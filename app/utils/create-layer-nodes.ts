@@ -83,6 +83,50 @@ export function byShot(a: LayerFlowNode, b: LayerFlowNode) {
   return byPosition(a, b)
 }
 
+/** 镜号比这一镜小、且最接近的那条镜头视频。没有镜号的不串，避免把老画布上无关的视频连成一条。 */
+export function previousShotVideo(videos: LayerFlowNode[], video: LayerFlowNode): LayerFlowNode | null {
+  const mine = shotNoOf(video)
+  if (!mine)
+    return null
+  let prev: LayerFlowNode | null = null
+  let prevNo = 0
+  for (const item of videos) {
+    if (item.id === video.id)
+      continue
+    const no = shotNoOf(item)
+    if (!no || no >= mine)
+      continue
+    if (!prev || no > prevNo || (no === prevNo && byPosition(item, prev) > 0)) {
+      prev = item
+      prevNo = no
+    }
+  }
+  return prev
+}
+
+export type ShotVideoDepend = { node_id: string, role: string, from?: 'last_frame' }
+
+/**
+ * 镜头视频的批量依赖。第一镜用分镜图当首帧；后面的镜用上一镜成片的末帧当首帧，分镜图改作参考。
+ */
+export function shotVideoDepends(video: LayerFlowNode, videos: LayerFlowNode[], refId: string): ShotVideoDepend[] {
+  const prev = previousShotVideo(videos, video)
+  const depends: ShotVideoDepend[] = []
+  if (prev)
+    depends.push({ node_id: prev.id, role: 'first_frame', from: 'last_frame' })
+  const ref = refId.trim()
+  if (ref)
+    depends.push({ node_id: ref, role: prev ? 'reference' : 'first_frame' })
+  return depends
+}
+
+/** 写进后一镜提示词，让模型知道画面要从上一镜末帧接上 */
+export function shotContinuityNote(chinese: boolean) {
+  return chinese
+    ? '从上一镜的最后一帧接上，动作和场景保持连续。'
+    : 'Continue from the last frame of the previous shot. Keep the action and the setting continuous.'
+}
+
 /** 视频节点的首帧图片节点：优先 data.refNodeId，其次画布连线里的上游图片节点 */
 export function refImageIn(nodes: LayerFlowNode[], edges: LayerFlowEdge[], video: LayerFlowNode): LayerFlowNode | null {
   const byId = (id: string) => nodes.find(node => node.id === id) ?? null

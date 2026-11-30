@@ -10,7 +10,7 @@
 import { computed, onMounted, ref } from 'vue'
 import taskApi from '~/api/task'
 import type { GenerationModel } from '~/types/creative'
-import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateTaskPoints, priceFactorOf } from '~/utils/model-price'
 import { useDirectorStore } from '~/utils/director/use-director-store'
 import { useCameraPlaybackStore } from '~/utils/director/playback/use-playback-store'
 import { isLinkedCameraLocked } from '~/utils/director/object-focus'
@@ -99,7 +99,7 @@ function quotePreviewModel(model: string, durationSeconds: number) {
   const found = generationModels.value.find(item => item.model === model)
   if (!found?.priced)
     return 0
-  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, durationSeconds)
+  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, durationSeconds, priceFactorOf(found.price_factors, '1080P', false, durationSeconds))
 }
 
 const previewVideoModel = computed(() => pickPreviewVideoModel(generationModels.value))

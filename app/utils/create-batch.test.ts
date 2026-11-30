@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { batchActive, batchNodePatches, waitingNodeIds } from './create-batch'
+import { batchActive, batchFrameAssetId, batchNodePatches, waitingNodeIds } from './create-batch'
 import type { GenerationBatch, GenerationBatchItem } from '~/types/creative'
 
 function item(node_id: string, patch: Partial<GenerationBatchItem> = {}): GenerationBatchItem {
@@ -26,5 +26,11 @@ describe('create-batch', () => {
     expect([...waitingNodeIds(batch)]).toEqual(['a'])
     expect(waitingNodeIds({ ...batch, status: 'done' }).size).toBe(0)
     expect(batchActive(null)).toBe(false)
+  })
+
+  it('抽好的末帧图 id 交给下一镜首帧，没有就当还没抽到', () => {
+    expect(batchFrameAssetId(item('video-2', { frame_asset_id: 686 }))).toBe(686)
+    expect(batchFrameAssetId(item('video-2'))).toBe(0)
+    expect(batchFrameAssetId(null)).toBe(0)
   })
 })

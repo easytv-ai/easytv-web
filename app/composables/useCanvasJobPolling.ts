@@ -4,6 +4,8 @@ import taskApi from '~/api/task'
 import mediaApi from '~/api/media'
 import type { MediaJob } from '~/types/creative'
 import { isMediaJobActive } from '~/utils/canvas-media-job'
+import assetApi from '~/api/asset'
+import { canvasAssetIsImage, canvasSyncRefFields, nodeHasUploadedImage, taskFirstFrameAssetId } from '~/utils/canvas-refs'
 import { canvasTaskPatch } from '~/utils/canvas-task-apply'
 import { isContentNode, type CanvasFlowNode } from '~/utils/canvas-group'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
@@ -30,6 +32,36 @@ export function useCanvasJobPolling(opts: {
   const pollers = new Map<string, () => void>()
   const mediaPollers = new Map<string, () => void>()
   const mediaPollBusy = new Set<string>()
+  const frameFilled = new Set<string>()
+
+  /** 衔接镜的首帧图在任务 inputs 里，节点上原来是空的。拉到图片后填进首帧槽，只填一次。 */
+  async function attachChainFrame(nodeId: string, inputs: Parameters<typeof taskFirstFrameAssetId>[0], params?: { mode?: unknown } | null) {
+    const assetId = taskFirstFrameAssetId(inputs)
+    if (!assetId || frameFilled.has(`${nodeId}:${assetId}`))
+      return
+    const node = opts.findNode(nodeId)
+    const mode = node?.data?.videoMode
+    const taskMode = params?.mode === 'fl2v' || params?.mode === 'i2v' ? params.mode : ''
+    if (!node?.data || node.data.kind !== 'video' || (mode !== 'fl2v' && mode !== 'i2v' && !taskMode))
+      return
+    if (nodeHasUploadedImage(node.data)) {
+      frameFilled.add(`${nodeId}:${assetId}`)
+      return
+    }
+    frameFilled.add(`${nodeId}:${assetId}`)
+    const res = await assetApi.get(assetId)
+    const asset = res?.success ? res.data : null
+    if (!canvasAssetIsImage(asset)) {
+      frameFilled.delete(`${nodeId}:${assetId}`)
+      return
+    }
+    if (!opts.findNode(nodeId) || nodeHasUploadedImage(opts.findNode(nodeId)?.data))
+      return
+    opts.updateNodeData(nodeId, {
+      ...canvasSyncRefFields([{ assetId: asset.id, url: asset.url, name: asset.name }]),
+      ...(taskMode ? { videoMode: taskMode } : {}),
+    })
+  }
 
   function applyTaskToNode(nodeId: string, task: Parameters<typeof canvasTaskPatch>[0]) {
     opts.updateNodeData(nodeId, canvasTaskPatch(task, opts.t('生成失败')))
@@ -58,7 +90,7 @@ export function useCanvasJobPolling(opts: {
 
   function pollTask(nodeId: string, taskId: number) {
     stopPolling(nodeId)
-    const stop = startHiddenAwarePoll(async () => {
+    const pull = async () => {
       if (!opts.findNode(nodeId)) {
         stopPolling(nodeId)
         return
@@ -67,6 +99,7 @@ export function useCanvasJobPolling(opts: {
       if (!res?.success || !res.data)
         return
       applyTaskToNode(nodeId, res.data)
+      void attachChainFrame(nodeId, res.data.inputs, res.data.params)
       if (res.data.status === 'pending' || res.data.status === 'running')
         return
       stopPolling(nodeId)
@@ -77,7 +110,9 @@ export function useCanvasJobPolling(opts: {
       }
       else if (res.data.status === 'failed')
         opts.notify(res.data.error_msg || opts.t('生成失败'), 'error')
-    }, CANVAS_TASK_POLL_MS)
+    }
+    void pull()
+    const stop = startHiddenAwarePoll(pull, CANVAS_TASK_POLL_MS)
     pollers.set(nodeId, stop)
   }
 
@@ -145,6 +180,7 @@ export function useCanvasJobPolling(opts: {
       if (!res?.success || !res.data)
         continue
       applyTaskToNode(nodeId, res.data)
+      void attachChainFrame(nodeId, res.data.inputs, res.data.params)
       if (res.data.status === 'pending' || res.data.status === 'running')
         continue
       opts.pushHistory()

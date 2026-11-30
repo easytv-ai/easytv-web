@@ -10,7 +10,7 @@ import assetApi from '~/api/asset'
 import { batchApi } from '~/api/batch'
 import taskApi from '~/api/task'
 import type { GenerationModel } from '~/types/creative'
-import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateTaskPoints, priceFactorOf } from '~/utils/model-price'
 import { graphHeavyNames, isDirectorProject, isGraphNearLimit, isGraphOverLimit } from '~/utils/director/persist'
 import type { DirectorProject } from '~/utils/director/schema'
 import { absPosition, defaultGroupColor, isContentNode, nodeSize, type CanvasFlowData, type CanvasFlowNode } from '~/utils/canvas-group'
@@ -67,7 +67,7 @@ function quotePreviewModel(model: string, durationSeconds: number) {
   const found = generationModels.value.find(item => item.model === model)
   if (!found?.priced)
     return 0
-  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, durationSeconds)
+  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, durationSeconds, priceFactorOf(found.price_factors, '1080P', false, durationSeconds))
 }
 
 definePageMeta({

@@ -3,10 +3,14 @@ import {
   canvasAssetNodeKind,
   canvasAttachThumbKind,
   canvasConnectedRefs,
+  canvasAssetIsImage,
   canvasMediaKindOfUrl,
   canvasRefAcceptFor,
+  canvasFrameThumbs,
   canvasSyncRefFields,
   canvasUploadedRefList,
+  nodeHasUploadedImage,
+  taskFirstFrameAssetId,
 } from './canvas-refs'
 
 describe('canvasRefAcceptFor', () => {
@@ -21,10 +25,51 @@ describe('canvasRefAcceptFor', () => {
 describe('canvasMediaKindOfUrl / canvasAttachThumbKind', () => {
   it('按扩展名区分图片视频音频', () => {
     expect(canvasMediaKindOfUrl('https://a/x.mp4?t=1')).toBe('video')
+    expect(canvasMediaKindOfUrl('https://a/x.mp4?x-oss-process=video/snapshot,t_1000,f_jpg')).toBe('image')
     expect(canvasMediaKindOfUrl('https://a/x.wav')).toBe('audio')
     expect(canvasMediaKindOfUrl('https://a/x.png')).toBe('image')
+    expect(canvasAssetIsImage({ type: 'other', mime: 'image/jpeg', url: 'https://a/last.jpg' })).toBe(true)
+    expect(canvasAssetIsImage({ type: 'video', url: 'https://a/shot.mp4' })).toBe(false)
+    expect(canvasAssetIsImage({ type: 'image', url: 'https://a/shot.mp4?x-oss-process=video/snapshot,t_1,f_jpg' })).toBe(true)
     expect(canvasAttachThumbKind('voice', 'https://a/x.png')).toBe('audio')
     expect(canvasAttachThumbKind('ref', 'https://a/x.webm')).toBe('video')
+  })
+})
+
+describe('canvasFrameThumbs', () => {
+  it('首尾帧槽跳过连进来的视频，用末帧图片当首帧', () => {
+    const thumbs = [
+      { key: 'edge:1', url: 'https://a/shot.mp4', kind: 'video' as const },
+      { key: 'upload:https://a/frame.jpg', url: 'https://a/frame.jpg', kind: 'image' as const },
+    ]
+    const slots = canvasFrameThumbs(thumbs, 'fl2v')
+    expect(slots.first?.url).toBe('https://a/frame.jpg')
+    expect(slots.last).toBeNull()
+  })
+
+  it('两张图分别落在首帧和尾帧', () => {
+    const thumbs = [
+      { key: 'upload:https://a/a.jpg', url: 'https://a/a.jpg', kind: 'image' as const },
+      { key: 'last', url: 'https://a/b.jpg', kind: 'image' as const },
+    ]
+    const slots = canvasFrameThumbs(thumbs, 'fl2v')
+    expect(slots.first?.url).toBe('https://a/a.jpg')
+    expect(slots.last?.url).toBe('https://a/b.jpg')
+  })
+})
+
+describe('taskFirstFrameAssetId', () => {
+  it('只认 first_frame', () => {
+    expect(taskFirstFrameAssetId([
+      { asset_id: 661, role: 'reference_video' },
+      { asset_id: 680, role: 'first_frame' },
+    ])).toBe(680)
+    expect(taskFirstFrameAssetId([{ asset_id: 661, role: 'reference_video' }])).toBe(0)
+  })
+
+  it('节点上已经有图就不再覆盖', () => {
+    expect(nodeHasUploadedImage({ refUrl: 'https://a/frame.jpg', refAssetId: 680 })).toBe(true)
+    expect(nodeHasUploadedImage({ refUrl: '' })).toBe(false)
   })
 })
 

@@ -197,6 +197,18 @@ export type GenerationModel = {
   durations?: number[]
   /** 该模型支持的分辨率（如 ["512P","768P","1080P"]）；空数组表示不限 */
   resolutions?: string[]
+  /**
+   * 相对基准单价的倍率（API.md 6.1）。points_per_unit 是 720P（没有则最低档）的价格。
+   * resolution 换档时乘，有参考视频再乘 video_input 或 video_input_ratio。
+   */
+  price_factors?: {
+    resolution?: Record<string, number>
+    video_input?: Record<string, number>
+    video_input_ratio?: number
+    video_input_add_seconds?: number
+    /** 为真时计费秒数 = 输出秒数 + 参考视频秒数（万相 3.0） */
+    video_input_bill_seconds?: boolean
+  }
   /** 近 7 天健康（API.md 37）：任务数 / 失败率（百分比 0–100）/ 是否失败偏多 */
   recent_total?: number
   recent_fail_rate?: number
@@ -1450,8 +1462,8 @@ export type BatchItemRequest = {
   prompt: string
   params: Record<string, unknown>
   inputs: TaskInput[]
-  /** 依赖节点的产物作为输入（本批次节点或画布里已有产物的节点） */
-  depends: Array<{ node_id: string, role: string }>
+  /** 依赖节点的产物作为输入（本批次节点或画布里已有产物的节点）。from=last_frame 时等上游视频成功后抽末帧再按 role 挂上 */
+  depends: Array<{ node_id: string, role: string, from?: string }>
 }
 
 export type GenerationBatchItem = {
@@ -1465,6 +1477,8 @@ export type GenerationBatchItem = {
   estimate: number
   task_id: number
   asset_id: number
+  /** 上一镜末帧抽好的图片。下一镜用它填首帧槽。还没抽到时没有这个字段 */
+  frame_asset_id?: number
   attempts: number
   error: string
   seq: number

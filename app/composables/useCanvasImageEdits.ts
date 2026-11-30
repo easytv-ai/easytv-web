@@ -1,11 +1,20 @@
 /**
  * 画布上的图片编辑、视频处理条和分镜拼接。
  */
-import { computed, nextTick, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
 import assetApi from '~/api/asset'
+import { batchApi } from '~/api/batch'
+import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralDuration, viralMappedEntities, viralModels, viralRatio, viralResolution, type ViralPlan } from '~/utils/canvas-viral'
+import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralShotBatchItems, viralShotSeconds, VIRAL_BATCH_LAYER, type ViralPlan } from '~/utils/canvas-viral'
+import { effectiveUnitPrice } from '~/utils/model-price'
+import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
+import { canvasRefSupport, firstFrameExcludedRoles } from '~/utils/canvas-reference-support'
+import { batchActive, batchFrameAssetId, batchNodePatches } from '~/utils/create-batch'
+import { canvasAssetIsImage, canvasSyncRefFields, nodeHasUploadedImage } from '~/utils/canvas-refs'
+import { startHiddenAwarePoll } from '~/utils/hidden-poll'
+import type { GenerationBatch, GenerationModelDetail } from '~/types/creative'
 import {
   IMAGE_EDIT_PROMPTS,
   outpaintPrompt,
@@ -147,7 +156,6 @@ export function useCanvasImageEdits(opts: { blocked?: () => boolean } & Record<s
     smartEditPick,
     smartEditSrc,
     viralBusy,
-    viralDurationPick,
     viralModelId,
     viralNodeId,
     viralOpen,
@@ -955,16 +963,104 @@ const viralAnalyzePoints = computed(() => {
   return vision ? estimateSpend(vision, {}) : 0
 })
 
+const { isMember } = useWallet()
+const { load: loadViralModelDetail } = useGenerationModelDetail()
+const viralDetail = ref<GenerationModelDetail | null>(null)
+const viralDetailStatus = ref<'idle' | 'loading' | 'ready' | 'missing'>('idle')
+let viralDetailWait: Promise<void> = Promise.resolve()
+
+function viralActiveModel() {
+  return viralModels(generationModelList.value).find(item => item.model === viralModelId.value) || null
+}
+
+function viralActiveOptions() {
+  return viralParamOptions(viralDetail.value, viralActiveModel())
+}
+
+function viralActiveResolution() {
+  return viralEffectiveResolution(viralResolutionPick.value, viralActiveOptions(), viralActiveModel()?.resolutions)
+}
+
+function viralActiveRatio(plan: ViralPlan | null | undefined) {
+  return viralEffectiveRatio(viralRatioPick.value, viralRatio(plan?.width || 0, plan?.height || 0), viralActiveOptions())
+}
+
+/** 每一镜按原片时长落到模型允许的档，条上不另选时间 */
+function viralActiveShotSeconds(sourceSeconds: number) {
+  return viralShotSeconds(sourceSeconds, 0, viralActiveOptions().durations)
+}
+
+let viralDetailModel = ''
+
+/** 读这个模型的参数表。清晰度默认值在这里，报价和提交都等它回来 */
+function loadViralDetail(id = viralModelId.value) {
+  const name = String(id || '').trim()
+  if (!name) {
+    viralDetail.value = null
+    viralDetailModel = ''
+    viralDetailStatus.value = 'missing'
+    viralDetailWait = Promise.resolve()
+    return viralDetailWait
+  }
+  if (viralDetailModel === name && viralDetailStatus.value !== 'idle')
+    return viralDetailWait
+  viralDetailModel = name
+  viralDetail.value = null
+  viralDetailStatus.value = 'loading'
+  const wait = loadViralModelDetail(name).then((detail) => {
+    if (String(viralModelId.value || '').trim() !== name)
+      return
+    viralDetail.value = detail
+    viralDetailStatus.value = detail ? 'ready' : 'missing'
+  }).catch(() => {
+    if (String(viralModelId.value || '').trim() !== name)
+      return
+    viralDetail.value = null
+    viralDetailStatus.value = 'missing'
+  })
+  viralDetailWait = wait
+  return wait
+}
+
+const viralSpecReady = computed(() => viralDetailStatus.value === 'ready' || viralDetailStatus.value === 'missing')
+const viralRatioValue = computed(() => viralActiveRatio(viralPlan.value))
+const viralResolutionValue = computed(() => viralSpecReady.value ? viralActiveResolution() : '')
+const viralRatioOptions = computed(() => viralSpecReady.value ? viralActiveOptions().ratios : [])
+const viralResolutionOptions = computed(() => viralSpecReady.value ? viralActiveOptions().resolutions : [])
+const viralModelChoices = computed(() => viralModels(generationModelList.value).map((item) => {
+  const price = effectiveUnitPrice(item, isMember.value)
+  const unit = item.unit === 'second' ? t('秒') : item.unit === 'image' ? t('张') : t('次')
+  return {
+    id: item.model,
+    label: item.label || item.model,
+    price: price > 0 ? t('{p} 积分/{unit}', { p: price, unit }) : '',
+  }
+}))
+
 const viralGeneratePoints = computed(() => {
   const plan = viralPlan.value
   if (!plan)
     return 0
-  const model = viralModels(generationModelList.value).find(item => item.model === viralModelId.value)
+  const model = viralActiveModel()
   if (!model)
     return 0
-  return plan.shots.reduce((sum, shot) => {
-    const seconds = viralDuration(Math.max(0, shot.end - shot.start), model.durations)
-    return sum + estimateSpend(model.model, { duration: seconds })
+  if (!viralSpecReady.value)
+    return null
+  const resolution = viralActiveResolution()
+  const excluded = firstFrameExcludedRoles(viralDetail.value)
+  const sourceSeconds = viralSourceSeconds.value
+  return plan.shots.reduce((sum, shot, index) => {
+    const seconds = viralActiveShotSeconds(Math.max(0, shot.end - shot.start))
+    const mine = index > 0
+      ? viralInputsForChain([{ asset_id: 0, role: 'reference_video' }], excluded)
+      : [{ asset_id: 0, role: 'reference_video' as const }]
+    const inputs = mine.some(item => item.role === 'reference_video')
+      ? [{ role: 'reference_video' as const, duration: sourceSeconds }]
+      : []
+    return sum + estimateSpend(model.model, {
+      duration: seconds,
+      resolution,
+    }, 1, inputs)
   }, 0)
 })
 
@@ -986,6 +1082,7 @@ function openViralBar() {
   viralNodeId.value = node.id
   viralOpen.value = true
   ensureViralModel()
+  void loadViralDetail()
   void loadViralDuration(node)
 }
 
@@ -1048,11 +1145,14 @@ function ensureViralModel() {
   })?.model || ''
 }
 
-/** 模型换了就清掉手选参数，提交按原片自动跟比例和时长 */
-watch(viralModelId, () => {
+/** 模型换了就清掉手选参数，清晰度回到这个模型参数表的默认档 */
+watch(viralModelId, (id) => {
   viralRatioPick.value = ''
   viralResolutionPick.value = ''
-  viralDurationPick.value = 0
+  if (id)
+    rememberViralModel(id)
+  if (viralOpen.value)
+    void loadViralDetail(id)
 })
 
 function currentViralNode() {
@@ -1139,7 +1239,7 @@ function onViralPick(entityId: string) {
 /**
  * 爆款复刻分两段，对齐「先拉片、再替换、后逐镜出片」：
  * 1. 还没有拉片结果时，抽帧交给看图模型拆镜头和可替换对象，写回原片节点，悬浮条留在替换面板；
- * 2. 已有拉片结果时，每个镜头单独交一个视频任务。原片作 reference_video，替换图按面板顺序作 reference。
+ * 2. 已有拉片结果时，每个镜头一条视频。多镜交给批量编排：后一镜等前一镜成片，用它的末帧当首帧。
  * 拉片失败就不进入出片。
  */
 async function onViralSubmit() {
@@ -1223,6 +1323,144 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }) {
   }
 }
 
+let viralPollOn = false
+let viralPolling = false
+let stopViralPoll = () => {}
+const chainFrameFilled = new Set<string>()
+
+/** 上一镜末帧抽成图片后，填进下一镜的首帧槽。节点上已经有图就不再盖。 */
+async function placeViralFrames(items: Array<{ node_id: string, frame_asset_id?: number }>) {
+  for (const item of items) {
+    const assetId = batchFrameAssetId(item)
+    if (!assetId)
+      continue
+    const key = `${item.node_id}:${assetId}`
+    if (chainFrameFilled.has(key))
+      continue
+    const data = findNode(item.node_id)?.data
+    if (!data || data.kind !== 'video')
+      continue
+    if (nodeHasUploadedImage(data)) {
+      chainFrameFilled.add(key)
+      continue
+    }
+    chainFrameFilled.add(key)
+    const res = await assetApi.get(assetId)
+    const asset = res?.success ? res.data : null
+    if (!canvasAssetIsImage(asset)) {
+      chainFrameFilled.delete(key)
+      continue
+    }
+    if (!findNode(item.node_id) || nodeHasUploadedImage(findNode(item.node_id)?.data))
+      continue
+    updateNodeData(item.node_id, {
+      ...canvasSyncRefFields([{ assetId: asset.id, url: asset.url, name: asset.name }]),
+      videoMode: 'fl2v',
+    })
+  }
+}
+
+function applyViralBatch(batch: GenerationBatch | null | undefined) {
+  const items = (batch?.items ?? []).filter(item => item.layer === VIRAL_BATCH_LAYER)
+  if (!items.length)
+    return
+  void placeViralFrames(items)
+  const patches = batchNodePatches(items, id => Number(findNode(id)?.data?.taskId) || 0)
+  // 还在等上一镜末帧的镜头没有任务，卡片保持空白，不要转圈
+  for (const item of items) {
+    if (item.status !== 'waiting' || item.task_id)
+      continue
+    const data = findNode(item.node_id)?.data
+    if (!data?.taskStatus || data.taskId)
+      continue
+    updateNodeData(item.node_id, { taskStatus: '', taskProgress: 0, taskError: '' })
+  }
+  for (const { nodeId, patch } of patches) {
+    updateNodeData(nodeId, patch)
+    const taskId = Number(patch.taskId) || 0
+    if (taskId > 0)
+      pollTask(nodeId, taskId)
+  }
+}
+
+function stopViralPolling() {
+  stopViralPoll()
+  stopViralPoll = () => {}
+  viralPollOn = false
+}
+
+async function pollViralBatch() {
+  if (viralPolling)
+    return
+  viralPolling = true
+  try {
+    const id = Number(canvasId()) || 0
+    if (!id)
+      return
+    const res = await batchApi.latest(id)
+    const batch = res?.success ? res.data : null
+    applyViralBatch(batch)
+    if (!batchActive(batch)) {
+      stopViralPolling()
+      void refreshWallet()
+    }
+  }
+  finally {
+    viralPolling = false
+  }
+}
+
+function ensureViralPolling() {
+  if (viralPollOn)
+    return
+  viralPollOn = true
+  stopViralPoll = startHiddenAwarePoll(() => { void pollViralBatch() }, 3000)
+}
+
+/** 刷新或换页后，把还在跑的逐镜复刻接回节点。服务端批次自己会跑完。 */
+async function restoreViralBatch() {
+  const id = Number(canvasId()) || 0
+  if (!id)
+    return
+  const res = await batchApi.latest(id)
+  const batch = res?.success ? res.data : null
+  const items = (batch?.items ?? []).filter(item => item.layer === VIRAL_BATCH_LAYER)
+  if (!batch || !items.length)
+    return
+  applyViralBatch(batch)
+  if (batchActive(batch))
+    ensureViralPolling()
+}
+
+onScopeDispose(stopViralPolling)
+watch(() => Number(canvasId()) || 0, (id) => {
+  if (id)
+    void restoreViralBatch()
+}, { immediate: true })
+
+async function viralNodesPersisted(ids: string[]) {
+  try {
+    await opts.saveCanvas?.()
+  }
+  catch {
+    // 保存失败的提示由页面给，这里只看节点有没有进库
+  }
+  for (let i = 0; i < 12; i++) {
+    const id = Number(canvasId()) || 0
+    if (id) {
+      const res = await canvasApi.get(id)
+      const saved = new Set<string>()
+      const graph = res?.data?.graph as { nodes?: Array<{ id?: unknown }> } | null | undefined
+      for (const node of graph?.nodes ?? [])
+        saved.add(String(node?.id ?? ''))
+      if (ids.every(nodeId => saved.has(nodeId)))
+        return true
+    }
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  return false
+}
+
 async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
   const plan = from.data.viralPlan
   if (!plan?.shots.length)
@@ -1233,7 +1471,8 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     return
   }
   ensureViralModel()
-  const model = viralModels(generationModelList.value).find(item => item.model === viralModelId.value)
+  await loadViralDetail()
+  const model = viralActiveModel()
   if (!model) {
     notify(t('暂无支持参考视频的模型，请联系运营开通'), 'error')
     return
@@ -1246,20 +1485,36 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
   ]
   const prepared = plan.shots.map(shot => ({
     shot,
-    seconds: viralDurationPick.value || viralDuration(Math.max(0, shot.end - shot.start), model.durations),
+    seconds: viralActiveShotSeconds(Math.max(0, shot.end - shot.start)),
   }))
-  const total = prepared.reduce((sum, item) => sum + estimateSpend(model.model, { duration: item.seconds }), 0)
+  let excluded: Set<string> | null = null
+  if (prepared.length > 1) {
+    const detail = await taskApi.modelDetail(model.model)
+    const data = detail?.success ? detail.data : null
+    const support = canvasRefSupport({ kind: 'video', detail: data })
+    if (support.known && !support.roles.has('first_frame')) {
+      notify(t('这个模型不收首帧，多镜头接不上，请换一个能图生视频的模型'), 'error')
+      return
+    }
+    excluded = firstFrameExcludedRoles(data)
+  }
+  const chainInputs = (index: number) => index > 0 ? viralInputsForChain(inputs, excluded) : inputs
+  const resolution = viralActiveResolution()
+  const total = prepared.reduce((sum, item, index) => sum + estimateSpend(model.model, {
+    duration: item.seconds,
+    resolution,
+  }, 1, chainInputs(index).map(ref => ref.role === 'reference_video'
+    ? { ...ref, duration: viralSourceSeconds.value }
+    : ref)), 0)
   if (!await gateSpend(total))
     return
-  const ratio = viralRatioPick.value || viralRatio(plan.width, plan.height)
-  const resolution = viralResolutionPick.value || viralResolution(model.resolutions)
+  const ratio = viralActiveRatio(plan)
   const size = nodeSize(from)
   viralBusy.value = true
   viralStep.value = 'generate'
-  let submitted = 0
   try {
-    for (let index = 0; index < prepared.length; index++) {
-      const item = prepared[index]!
+    if (prepared.length === 1) {
+      const item = prepared[0]!
       const prompt = buildViralShotPrompt({
         locale: locale.value,
         shot: item.shot,
@@ -1274,11 +1529,13 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       }
       if (resolution)
         params.resolution = resolution
-      const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${from.data.label || t('视频')}_${t('镜头')}${index + 1}`, {
-        at: { x: from.position.x + size.w + 420, y: from.position.y + index * (size.h + 36) },
+      const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${from.data.label || t('视频')}_${t('镜头')}1`, {
+        at: { x: from.position.x + size.w + 420, y: from.position.y },
         data: {
           prompt,
+          model: model.model,
           videoMode: 'reference',
+          params: { mode: 'reference', ratio, duration: item.seconds, audio: hasNativeAudio(model), ...(resolution ? { resolution } : {}) },
           viralSourceAssetId: sourceAssetId,
         },
       })
@@ -1289,17 +1546,86 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
         params,
         inputs,
       }, { confirm: false })
-      if (!task)
-        break
-      submitted++
+      if (task) {
+        viralOpen.value = false
+        notify(t('已按 {n} 个镜头提交复刻', { n: 1 }))
+      }
+      return
     }
-    if (submitted === prepared.length) {
-      viralOpen.value = false
-      notify(t('已按 {n} 个镜头提交复刻', { n: submitted }))
+    const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown> }> = []
+    for (let index = 0; index < prepared.length; index++) {
+      const item = prepared[index]!
+      const mine = chainInputs(index)
+      const frameOnly = index > 0 && !mine.some(ref => ref.role === 'reference_video' || ref.role === 'reference' || ref.role === 'reference_image')
+      const mode = frameOnly ? 'fl2v' : 'reference'
+      const prompt = buildViralShotPrompt({
+        locale: locale.value,
+        shot: item.shot,
+        entities: plan.entities,
+        extra: plan.extra,
+        continues: index > 0,
+        frameOnly,
+      })
+      const params: Record<string, unknown> = {
+        mode,
+        ratio,
+        duration: item.seconds,
+        audio: hasNativeAudio(model),
+      }
+      if (resolution)
+        params.resolution = resolution
+      const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${from.data.label || t('视频')}_${t('镜头')}${index + 1}`, {
+        at: { x: from.position.x + size.w + 420, y: from.position.y + index * (size.h + 36) },
+        // 后一镜只接上一镜末帧，不再从原视频拉一条参考线。那条线会在首帧槽旁边放一个视频参考。
+        ...(index > 0 ? { link: false } : {}),
+        data: {
+          prompt,
+          model: model.model,
+          videoMode: mode,
+          params: { mode, ratio, duration: item.seconds, audio: hasNativeAudio(model), ...(resolution ? { resolution } : {}) },
+          viralSourceAssetId: sourceAssetId,
+          // 只有第一镜马上就交；后面的镜等上一镜末帧，先别显示生成中
+          ...(index === 0 ? { taskStatus: 'pending' as const, taskProgress: 0, taskError: '' } : {}),
+        },
+      })
+      spawned.push({ nodeId: sibling.id, prompt, params, inputs: mine })
     }
-    else if (submitted > 0) {
-      notify(t('部分镜头提交失败'), 'error')
+    const abandonSpawned = async () => {
+      for (const shot of spawned)
+        opts.dropNode?.(shot.nodeId)
+      await nextTick()
+      try {
+        await opts.saveCanvas?.()
+      }
+      catch {
+        // 撤不掉服务端那份时，刷新还能看到节点，但没有批次在跑
+      }
     }
+    await nextTick()
+    pushHistory()
+    if (!await viralNodesPersisted(spawned.map(shot => shot.nodeId))) {
+      await abandonSpawned()
+      notify(t('画布还没保存，这次没有提交复刻'), 'error')
+      return
+    }
+    const canvas = Number(canvasId()) || 0
+    const latest = await batchApi.latest(canvas)
+    if (latest?.success && batchActive(latest.data)) {
+      await abandonSpawned()
+      notify(t('这张画布上还有批次在跑，等它结束或取消后再复刻'), 'error')
+      return
+    }
+    const res = await batchApi.create(canvas, { items: viralShotBatchItems(model.model, spawned, inputs) })
+    if (!res?.success || !res.data) {
+      await abandonSpawned()
+      notify(res?.message || t('提交失败'), 'error')
+      return
+    }
+    applyViralBatch(res.data)
+    ensureViralPolling()
+    viralOpen.value = false
+    void refreshWallet()
+    notify(t('已按 {n} 个镜头提交复刻，后一镜会接上一段的尾帧。关掉页面也会继续', { n: spawned.length }))
   }
   finally {
     viralBusy.value = false
@@ -2532,6 +2858,12 @@ async function runImageEdit(
     viralDurationReady,
     viralAnalyzePoints,
     viralGeneratePoints,
+    viralSpecReady,
+    viralModelChoices,
+    viralRatioValue,
+    viralRatioOptions,
+    viralResolutionValue,
+    viralResolutionOptions,
     openViralBar,
     onViralSubmit,
     onViralReset,

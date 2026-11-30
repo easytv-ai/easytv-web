@@ -7,7 +7,7 @@ import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { canvasImageSpec, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
@@ -15,6 +15,7 @@ import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModel
 import { prettyModelSlug, shortModelName } from '~/utils/model-name'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { hasVideoReference } from '~/utils/canvas-viral'
+import { canvasFrameThumbs } from '~/utils/canvas-refs'
 import CanvasPromptInput from '~/components/canvas/CanvasPromptInput.vue'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
 import type { RefCandidate } from '~/utils/canvas-autolink'
@@ -264,7 +265,7 @@ const props = withDefaults(defineProps<{
   /** 已套用的风格库预设名（API.md 34），「风格库」芯片点亮后显示「已选风格：名字」 */
   stylePresetName?: string
   /** 提示词区可叉掉的参考缩略图（参考 / 尾帧 / 风格等） */
-  attachThumbs?: Array<{ key: string, url: string, label: string, kind: 'image' | 'video' | 'audio' }>
+  attachThumbs?: Array<{ key: string, url: string, label: string, kind: 'image' | 'video' | 'audio', duration?: number }>
   /** 引用的主体 id（API.md 10.2），存在节点 data.subjectIds 上，最多 4 个 */
   subjectIds?: number[]
   /** 锁定的主体版本 */
@@ -409,8 +410,17 @@ const isFl2vMode = computed(() => isVideo.value && activeMode.value === 'fl2v')
 const isFrameMode = computed(() => isVideo.value && (activeMode.value === 'fl2v' || activeMode.value === 'i2v'))
 const refThumbs = computed(() => props.attachThumbs.filter(item => !EXTRA_THUMB_KEYS.has(item.key) && item.key !== 'last'))
 const extraThumbs = computed(() => props.attachThumbs.filter(item => EXTRA_THUMB_KEYS.has(item.key)))
-const firstThumb = computed(() => props.attachThumbs.find(item => item.key === 'first') || refThumbs.value[0] || null)
+const frameSlots = computed(() => isFrameMode.value
+  ? canvasFrameThumbs(props.attachThumbs, isFl2vMode.value ? 'fl2v' : 'i2v')
+  : null)
+const firstThumb = computed(() => {
+  if (frameSlots.value)
+    return frameSlots.value.first
+  return props.attachThumbs.find(item => item.key === 'first') || refThumbs.value[0] || null
+})
 const lastThumb = computed(() => {
+  if (frameSlots.value)
+    return frameSlots.value.last
   const explicit = props.attachThumbs.find(item => item.key === 'last')
   if (explicit)
     return explicit
@@ -733,16 +743,23 @@ const visibleModes = computed(() => {
   })
 })
 /** 节点上记住的模式这个模型没有时，落到当前列表里真有的那一项。全能参考只剩参考图时落到图片参考。 */
-const activeMode = computed(() => canvasActiveVideoMode(videoMode.value, visibleModes.value.map(item => item.id)) as VideoModeId)
+const activeMode = computed(() => {
+  const current = videoMode.value
+  // 详情还没到时不要把衔接镜的首尾帧改成文生视频，否则首帧槽会被藏起来。
+  if (!refSupport.value.known && (current === 'fl2v' || current === 'i2v'))
+    return current
+  return canvasActiveVideoMode(current, visibleModes.value.map(item => item.id)) as VideoModeId
+})
 /** 详情还没到时先记着用户原来的模式；详情证明这个模型也有，再改回去 */
 const carriedMode = ref<VideoModeId | ''>('')
 watch(activeMode, (mode) => {
   if (!isVideo.value || writeBlocked.value || mode === videoMode.value)
     return
-  if (!refSupport.value.known)
+  if (!refSupport.value.known) {
     carriedMode.value = carriedMode.value || videoMode.value
-  else
-    carriedMode.value = ''
+    return
+  }
+  carriedMode.value = ''
   videoMode.value = mode
   emit('update:videoMode', mode)
 }, { immediate: true })
@@ -1153,7 +1170,12 @@ const zapCost = computed<number | string>(() => {
   // 与服务端 EstimateTaskPoints 一致：促销期内按 effective_* 单价（会员取会员实际价）
   const unitPrice = effectiveUnitPrice(m, isMember.value)
   const seconds = videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
-  return estimateTaskPoints(unitPrice, m.unit, isImage.value ? count.value : 1, seconds)
+  const resolution = (isVideo.value || isDirector.value) ? videoRes.value : ''
+  const inputSeconds = hasRefVideo.value
+    ? props.attachThumbs.reduce((sum, item) => sum + (item.kind === 'video' ? Number(item.duration) || 0 : 0), 0)
+    : 0
+  const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model)
+  return estimateTaskPoints(unitPrice, m.unit, isImage.value ? count.value : 1, seconds, factor)
 })
 /** 当前模型促销中（生成按钮旁的预估高亮） */
 const zapPromo = computed(() => {
@@ -2039,14 +2061,14 @@ const placeholder = computed(() => {
             <button type="button" class="canvas-inspector__thumb-hit" :aria-label="firstFrameBan || t('首帧')" @click="emit('chip', 'first')">
               <img :src="thumbSrc(firstThumb.url)" alt="" draggable="false" @error="onThumbError($event, firstThumb.url)">
             </button>
-            <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true" />
+            <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
             <button type="button" class="canvas-inspector__thumb-x" :aria-label="t('移除')" @click.stop="emit('clear-chip', firstThumb.key)">
               <UIcon name="i-lucide-x" class="size-3" />
             </button>
           </span>
           <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :aria-label="firstFrameBan || t('选择首帧')" :title="firstFrameBan || t('选择首帧')" @click="emit('chip', 'first')">
             <UIcon name="i-lucide-plus" class="size-5" />
-            <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true" />
+            <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
           <em>{{ firstFrameBan ? t('不支持首帧') : t('首帧') }}</em>
         </span>
@@ -2055,14 +2077,14 @@ const placeholder = computed(() => {
             <button type="button" class="canvas-inspector__thumb-hit" :aria-label="lastFrameBan || t('尾帧')" @click="emit('chip', 'last')">
               <img :src="thumbSrc(lastThumb.url)" alt="" draggable="false" @error="onThumbError($event, lastThumb.url)">
             </button>
-            <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true" />
+            <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
             <button type="button" class="canvas-inspector__thumb-x" :aria-label="t('移除')" @click.stop="emit('clear-chip', lastThumb.key)">
               <UIcon name="i-lucide-x" class="size-3" />
             </button>
           </span>
           <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :aria-label="lastFrameBan || t('选择尾帧')" :title="lastFrameBan || t('选择尾帧')" @click="emit('chip', 'last')">
             <UIcon name="i-lucide-plus" class="size-5" />
-            <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true" />
+            <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
           <em>{{ lastFrameBan ? t('不支持尾帧') : t('尾帧') }}</em>
         </span>
@@ -2104,7 +2126,7 @@ const placeholder = computed(() => {
               <UIcon name="i-lucide-audio-lines" class="size-5" />
             </span>
           </button>
-          <i v-if="thumbBan(item)" class="canvas-inspector__ban" aria-hidden="true" />
+          <i v-if="thumbBan(item)" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           <button
             type="button"
             class="canvas-inspector__thumb-x"

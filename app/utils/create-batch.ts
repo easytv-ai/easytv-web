@@ -29,6 +29,12 @@ export function batchNodePatches(items: GenerationBatchItem[], nodeTaskId: (node
 }
 
 /** 节点在进行中批次里还没提交（排队 / 等上游）时的状态，用于卡片文案 */
+/** 这条已经抽好、要放进下一镜首帧槽的图片。还没抽到是 0。 */
+export function batchFrameAssetId(item: { frame_asset_id?: number } | null | undefined) {
+  const id = Number(item?.frame_asset_id) || 0
+  return id > 0 ? id : 0
+}
+
 export function waitingNodeIds(batch: GenerationBatch | null | undefined) {
   const ids = new Set<string>()
   if (!batchActive(batch))

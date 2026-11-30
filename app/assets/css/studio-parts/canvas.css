@@ -3313,7 +3313,7 @@ html.dark .canvas-inspector__chip:hover {
 .canvas-inspector__attach {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -3350,13 +3350,15 @@ html.dark .canvas-inspector__chip:hover {
 .canvas-inspector__ban {
   position: absolute;
   z-index: 1;
+  display: flex;
   width: 40px;
   height: 40px;
+  align-items: center;
+  justify-content: center;
   border-radius: 10px;
   pointer-events: none;
-  background:
-    linear-gradient(to top left, transparent calc(50% - 1.25px), #e11d48 calc(50% - 1.25px), #e11d48 calc(50% + 1.25px), transparent calc(50% + 1.25px)),
-    linear-gradient(to top right, transparent calc(50% - 1.25px), #e11d48 calc(50% - 1.25px), #e11d48 calc(50% + 1.25px), transparent calc(50% + 1.25px));
+  background: rgba(24, 24, 27, 0.46);
+  color: #fff;
 }
 
 .canvas-inspector__thumb .canvas-inspector__ban,

@@ -59,12 +59,116 @@ export function estimateSecondDuration(seconds: number, fallback = 5): number {
   return n >= 1 ? n : fallback
 }
 
-/** 与服务端 EstimateTaskPoints 一致：按秒计费的模型 = 单价 × 时长 × 数量，其余 = 单价 × 数量 */
-export function estimateTaskPoints(unitPrice: number, unit: string, count: number, durationSeconds = 0): number {
+/** 与 model_price.price_factors 同结构：相对基准档的倍率 */
+export type PriceFactors = {
+  resolution?: Record<string, number>
+  video_input?: Record<string, number>
+  video_input_ratio?: number
+  /** 大于 0 时，参考视频倍率 = (1 + 该值 / 秒数) × video_input[分辨率] */
+  video_input_add_seconds?: number
+  /** 为真时，参考视频按自身秒数并进计费时长：计费秒数 = 输出秒数 + 参考视频秒数 */
+  video_input_bill_seconds?: boolean
+}
+
+/** 720 / 720p / 2k → 720P / 2K，与服务端 NormalizePriceResolution 一致 */
+export function normalizePriceResolution(raw: string): string {
+  const value = String(raw || '').trim().toUpperCase()
+  if (!value)
+    return ''
+  if (value.endsWith('K') && /^\d+K$/.test(value))
+    return value
+  const digits = value.endsWith('P') ? value.slice(0, -1) : value
+  if (/^\d+$/.test(digits) && Number(digits) > 0)
+    return `${digits}P`
+  return ''
+}
+
+function factorAt(table: Record<string, number> | undefined, key: string): number {
+  if (!table || !key)
+    return 0
+  const hit = Number(table[key])
+  return Number.isFinite(hit) && hit > 0 ? hit : 0
+}
+
+function wanBillsReferenceSeconds(modelName: string) {
+  const name = String(modelName || '').trim().toLowerCase()
+  return name === 'wan3.0-video' || name === 'wan3.0-video-prime'
+}
+
+function hasVideoInputFactor(factors: PriceFactors) {
+  if (Number(factors.video_input_ratio) > 0 || Number(factors.video_input_add_seconds) > 0)
+    return true
+  return Object.values(factors.video_input || {}).some(value => Number(value) > 0)
+}
+
+/** 计费秒数 = 输出秒数 + 参考视频秒数。参考秒数四舍五入，和资产时长同一口径。 */
+function referenceSecondsFactor(outputSeconds: number, inputSeconds: number) {
+  const out = outputSeconds >= 1 ? Math.trunc(outputSeconds) : 5
+  const extra = Math.round(Number(inputSeconds) || 0)
+  if (extra < 1)
+    return 1
+  return (out + extra) / out
+}
+
+/**
+ * 相对基准单价的倍率。没表、没对上的分辨率按 1。
+ * 有参考视频时再乘 video_input[分辨率]，没有该档就用 video_input_ratio。
+ * video_input_add_seconds > 0 时改为 (1 + 该值 / 秒数) × 该档系数。
+ * video_input_bill_seconds（万相 3.0）改为计费秒数 = 输出秒数 + 参考视频秒数。
+ */
+export function priceFactorOf(factors: PriceFactors | null | undefined, resolution = '', hasVideoInput = false, durationSeconds = 0, inputSeconds = 0, modelName = ''): number {
+  if (!factors && !(hasVideoInput && wanBillsReferenceSeconds(modelName)))
+    return 1
+  const key = normalizePriceResolution(resolution)
+  const resolutionFactor = factorAt(factors?.resolution, key)
+  let mult = resolutionFactor || 1
+  if (hasVideoInput) {
+    const billSeconds = Boolean(factors?.video_input_bill_seconds)
+      || (wanBillsReferenceSeconds(modelName) && !(factors && hasVideoInputFactor(factors)))
+    if (billSeconds) {
+      mult *= referenceSecondsFactor(durationSeconds, inputSeconds)
+    }
+    else if (factors) {
+      let input = factorAt(factors.video_input, key)
+      if (!input && !(Number(factors.video_input_ratio) > 0) && !key) {
+        const base = Object.entries(factors.resolution || {}).find(([, ratio]) => Math.abs(Number(ratio) - 1) < 1e-6)
+        if (base)
+          input = factorAt(factors.video_input, base[0])
+      }
+      if (!input && Number(factors.video_input_ratio) > 0)
+        input = Number(factors.video_input_ratio)
+      const add = Number(factors.video_input_add_seconds) || 0
+      if (add > 0) {
+        const sec = durationSeconds >= 1 ? durationSeconds : 5
+        mult *= (1 + add / sec) * (input || 1)
+      }
+      else if (input) {
+        mult *= input
+      }
+    }
+  }
+  return mult > 0 ? mult : 1
+}
+
+/** 与服务端 ScalePoints 一致：贴近整数就取整数，否则向上取整 */
+export function scalePoints(points: number, factor: number): number {
+  if (!(points > 0) || !(factor > 0) || Math.abs(factor - 1) < 1e-9)
+    return points
+  const scaled = points * factor
+  const nearest = Math.round(scaled)
+  if (Math.abs(scaled - nearest) < 1e-6)
+    return Math.max(1, nearest)
+  const out = Math.ceil(scaled - 1e-9)
+  return out < 1 ? 1 : out
+}
+
+/** 与服务端 EstimateTaskPoints 一致：按秒计费的模型 = 单价 × 时长 × 数量，其余 = 单价 × 数量，再乘分辨率 / 参考视频倍率 */
+export function estimateTaskPoints(unitPrice: number, unit: string, count: number, durationSeconds = 0, factor = 1): number {
   const n = Math.max(1, Math.floor(count) || 1)
-  if (unit === 'second')
-    return unitPrice * Math.max(0, durationSeconds) * n
-  return unitPrice * n
+  const raw = unit === 'second'
+    ? unitPrice * Math.max(0, durationSeconds) * n
+    : unitPrice * n
+  return scalePoints(raw, factor)
 }
 
 /** 约一张 2K（1024×1024 再放大 2 倍）。与 billing.go upscaleBillBaseline 一致。 */

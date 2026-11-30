@@ -51,12 +51,29 @@ export function canvasRefAcceptFor(kind?: string): Array<'image' | 'video' | 'au
 
 /** 按扩展名判断参考素材是图片 / 视频 / 音频（refItems 只存了地址） */
 export function canvasMediaKindOfUrl(url: string): 'image' | 'video' | 'audio' {
-  const path = String(url || '').split(/[?#]/)[0]!.toLowerCase()
+  const raw = String(url || '')
+  // 视频截帧地址路径仍是 .mp4，但返回的是 JPEG，要当图片
+  if (/x-oss-process=video\/snapshot/i.test(raw) || /vframe\/jpg/i.test(raw))
+    return 'image'
+  const path = raw.split(/[?#]/)[0]!.toLowerCase()
   if (/\.(mp4|mov|webm|m4v|mkv)$/.test(path))
     return 'video'
   if (/\.(mp3|wav|m4a|aac|ogg|flac)$/.test(path))
     return 'audio'
   return 'image'
+}
+
+/** 这份素材能不能填进首帧槽。类型没写成 image 时，MIME 或地址是图片也算。 */
+export function canvasAssetIsImage(asset: { type?: string, mime?: string, url?: string } | null | undefined) {
+  if (!asset?.url)
+    return false
+  const type = String(asset.type || '').trim().toLowerCase()
+  const mime = String(asset.mime || '').trim().toLowerCase()
+  if (type === 'image' || mime.startsWith('image/'))
+    return true
+  if (type === 'video' || type === 'audio' || mime.startsWith('video/') || mime.startsWith('audio/'))
+    return false
+  return canvasMediaKindOfUrl(asset.url) === 'image'
 }
 
 export function canvasUploadedRefList(data: any): Array<{ assetId?: number, url: string, name?: string }> {
@@ -72,6 +89,38 @@ export function canvasUploadedRefList(data: any): Array<{ assetId?: number, url:
   if (url)
     return [{ assetId: data.refAssetId, url }]
   return []
+}
+
+/** 任务 inputs 里挂上的首帧图。没有就返回 0。 */
+export function taskFirstFrameAssetId(inputs: Array<{ asset_id?: number, role?: string }> | null | undefined): number {
+  for (const item of inputs || []) {
+    const id = Number(item?.asset_id) || 0
+    if (item?.role === 'first_frame' && id > 0)
+      return id
+  }
+  return 0
+}
+
+/** 节点自己已经选过一张图当参考 / 首帧时，不要再用任务里的首帧盖掉。 */
+export function nodeHasUploadedImage(data: unknown): boolean {
+  return canvasUploadedRefList(data).some(item => item.url && canvasMediaKindOfUrl(item.url) === 'image')
+}
+
+/**
+ * 首尾帧槽只认图片。连进来的视频不能拿去当首帧，否则缩略图加载失败，槽看起来是空的。
+ */
+export function canvasFrameThumbs<T extends { key: string, url: string, kind: 'image' | 'video' | 'audio' }>(
+  thumbs: T[],
+  mode: 'fl2v' | 'i2v',
+): { first: T | null, last: T | null } {
+  const images = thumbs.filter(item => item.kind === 'image' && item.key !== 'last' && !['style', 'cast', 'set', 'voice'].includes(item.key))
+  const first = thumbs.find(item => item.key === 'first') || images[0] || null
+  if (mode !== 'fl2v')
+    return { first, last: null }
+  const last = thumbs.find(item => item.key === 'last')
+    || images.find(item => item.url && item.url !== first?.url)
+    || null
+  return { first, last }
 }
 
 export function canvasSyncRefFields(items: Array<{ assetId?: number, url: string, name?: string }>) {

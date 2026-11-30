@@ -62,7 +62,7 @@ export function useCanvasMediaJobs(opts: {
   dropNode: (id: string) => void
   groupNodeList: (ids: string[]) => void
   gateSpend: (points: number) => Promise<boolean>
-  estimateSpend: (model: string, params?: Record<string, unknown>, count?: number) => number
+  estimateSpend: (model: string, params?: Record<string, unknown>, count?: number, inputs?: Array<{ role?: string }>) => number
   /** 跟练期间的早退闸：两个真提交点（submitMediaJob / submitDerivedTask 里的 mediaApi.create 与 taskApi.create）都先问它 */
   blocked?: () => boolean
 }) {
@@ -468,7 +468,7 @@ export function useCanvasMediaJobs(opts: {
       return null
     }
     // confirm: false 用在已经按总价确认过的批量提交，避免每一镜再问一次
-    if (options?.confirm !== false && !await opts.gateSpend(opts.estimateSpend(String(body.model || ''), (body.params || {}) as Record<string, unknown>))) {
+    if (options?.confirm !== false && !await opts.gateSpend(opts.estimateSpend(String(body.model || ''), (body.params || {}) as Record<string, unknown>, 1, body.inputs))) {
       opts.dropNode(sibling.id)
       return null
     }

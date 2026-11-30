@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
-import { buildViralPrompt, buildViralShotPrompt, hasVideoReference, parseViralBreakdown, pickViralModel, syncViralPromptRefs, trimViralStructure, viralCarryRefs, viralDuration, viralExtraRefCount, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralResolution } from './canvas-viral'
+import { buildViralPrompt, buildViralShotPrompt, hasVideoReference, parseViralBreakdown, pickViralModel, syncViralPromptRefs, trimViralStructure, viralCarryRefs, viralDuration, viralEffectiveRatio, viralEffectiveResolution, viralExtraRefCount, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralResolution, viralShotBatchItems, viralShotSeconds } from './canvas-viral'
 
 function model(name: string, extra: Partial<GenerationModel> = {}): GenerationModel {
   return {
@@ -214,7 +214,71 @@ describe('buildViralShotPrompt', () => {
     expect(prompt).toContain('参考图1替换角色「女孩」')
     expect(prompt).not.toContain('公路')
     expect(prompt).toContain('改成黄昏')
+    expect(prompt).not.toContain('最后一帧')
     expect(viralMappedEntities(entities).map(item => item.assetId)).toEqual([3])
+  })
+
+  it('后一镜写明要从上一镜末帧接上', () => {
+    const prompt = buildViralShotPrompt({
+      locale: 'en',
+      shot: { start: 3, end: 6, text: 'pull back' },
+      entities: [],
+      continues: true,
+    })
+    expect(prompt).toContain('last frame of the previous shot')
+  })
+
+  it('首帧和参考图互斥时，后一镜不再点名参考图', () => {
+    const prompt = buildViralShotPrompt({
+      locale: 'zh',
+      shot: { start: 3, end: 6, text: '拉远' },
+      entities: [{ id: 'role-1', kind: 'role', name: '女孩', note: '', assetId: 3, url: 'a' }],
+      continues: true,
+      frameOnly: true,
+    })
+    expect(prompt).toContain('沿用上一镜末帧')
+    expect(prompt).not.toContain('参考图')
+    expect(prompt).toContain('最后一帧')
+  })
+})
+
+describe('viralShotBatchItems', () => {
+  it('第一镜没有依赖，后面每一镜等上一镜的末帧', () => {
+    const items = viralShotBatchItems('wan', [
+      { nodeId: 'video-2', prompt: 'a', params: { duration: 4 } },
+      { nodeId: 'video-3', prompt: 'b', params: { duration: 4 } },
+    ], [{ asset_id: 9, role: 'reference_video' }])
+    expect(items.map(item => item.node_id)).toEqual(['video-2', 'video-3'])
+    expect(items[0]?.depends).toEqual([])
+    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: 'first_frame', from: 'last_frame' }])
+    expect(items[1]?.inputs).toEqual([{ asset_id: 9, role: 'reference_video' }])
+    expect(items[0]?.layer).toBe('viral_shot')
+  })
+
+  it('某一镜可以自带素材，用来拿掉和首帧互斥的参考视频', () => {
+    const items = viralShotBatchItems('wan', [
+      { nodeId: 'video-2', prompt: 'a', params: {}, inputs: [{ asset_id: 9, role: 'reference_video' }] },
+      { nodeId: 'video-3', prompt: 'b', params: {}, inputs: [] },
+    ], [{ asset_id: 1, role: 'reference' }])
+    expect(items[0]?.inputs).toEqual([{ asset_id: 9, role: 'reference_video' }])
+    expect(items[1]?.inputs).toEqual([])
+    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: 'first_frame', from: 'last_frame' }])
+  })
+})
+
+describe('viralInputsForChain', () => {
+  const inputs = [
+    { asset_id: 9, role: 'reference_video' as const },
+    { asset_id: 3, role: 'reference' as const },
+  ]
+
+  it('万相首帧互斥时拿掉参考视频和替换图', () => {
+    const excluded = new Set(['reference_video', 'reference_image', 'reference_audio'])
+    expect(viralInputsForChain(inputs, excluded)).toEqual([])
+  })
+
+  it('没写互斥时原样留下', () => {
+    expect(viralInputsForChain(inputs, null)).toEqual(inputs)
   })
 })
 
@@ -225,7 +289,7 @@ describe('viralParamOptions', () => {
         video: {
           properties: {
             ratio: { enum: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'adaptive'] },
-            resolution: { enum: ['480p', '720p'] },
+            resolution: { enum: ['480p', '720p'], default: '720p' },
             duration: { min: 4, max: 15 },
             generate_audio: { type: 'boolean' },
           },
@@ -236,8 +300,41 @@ describe('viralParamOptions', () => {
     expect(options.ratiosDeclared).toBe(true)
     expect(options.resolutions).toEqual(['480p', '720p'])
     expect(options.resolutionsDeclared).toBe(true)
+    expect(options.resolutionDefault).toBe('720p')
     expect(options.durations[0]).toBe(4)
     expect(options.audio).toBe(true)
     expect(options.ratios).not.toContain('2:3')
+  })
+
+  it('清晰度默认取参数表，不传时也能对上 1080P', () => {
+    const options = viralParamOptions({
+      params: {
+        video: {
+          properties: {
+            resolution: { enum: ['1080P', '720P', '480P'], default: '1080P' },
+          },
+        },
+      },
+    }, { durations: [], resolutions: [] })
+    expect(options.resolutionDefault).toBe('1080P')
+    expect(viralEffectiveResolution('', options, [])).toBe('1080P')
+    expect(viralEffectiveResolution('720p', options, [])).toBe('720P')
+  })
+})
+
+describe('viralEffectiveRatio / viralShotSeconds', () => {
+  const ratios = { ratios: ['adaptive', '16:9', '9:16'], ratioDefault: 'adaptive', ratiosDeclared: true }
+
+  it('画幅先用手选，再按原片对上枚举', () => {
+    expect(viralEffectiveRatio('', '16:9', ratios)).toBe('16:9')
+    expect(viralEffectiveRatio('9:16', '16:9', ratios)).toBe('9:16')
+    expect(viralEffectiveRatio('', '2:1', ratios)).toBe('adaptive')
+    expect(viralEffectiveRatio('', '16:9', { ratios: ['16:9', '9:16'], ratiosDeclared: false })).toBe('16:9')
+  })
+
+  it('时长手选覆盖每一镜，不合规的手选退回原片档', () => {
+    expect(viralShotSeconds(6, 0, [2, 3, 4, 5, 6])).toBe(6)
+    expect(viralShotSeconds(6, 5, [2, 3, 4, 5, 6])).toBe(5)
+    expect(viralShotSeconds(6, 99, [5, 10])).toBe(5)
   })
 })

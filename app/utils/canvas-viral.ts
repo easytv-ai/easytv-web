@@ -1,4 +1,4 @@
-import type { GenerationModel } from '~/types/creative'
+import type { BatchItemRequest, GenerationModel, TaskInput } from '~/types/creative'
 import { modelAbilities } from '~/utils/canvas-talking'
 
 /** 参考视频能力位（API.md 23.1 model_price.abilities）：视频模型能接收 reference_video 素材 */
@@ -7,6 +7,55 @@ export const VIDEO_REFERENCE_ABILITY = 'video_reference'
 /** 爆款复刻把原片当 reference_video 提交，不吃参考视频的模型到了网关才会被拒，所以只列这类模型 */
 export function hasVideoReference(model?: { abilities?: string[] | string | null } | null) {
   return modelAbilities(model).includes(VIDEO_REFERENCE_ABILITY)
+}
+
+/** 爆款复刻逐镜出片在批次里的层名，刷新后靠它把还在跑的批次接回节点 */
+export const VIRAL_BATCH_LAYER = 'viral_shot'
+
+export type ViralShotBatch = {
+  nodeId: string
+  prompt: string
+  params: Record<string, unknown>
+  /** 这一镜自己的素材。不传就用整批共用的 inputs */
+  inputs?: TaskInput[]
+}
+
+const VIRAL_GATEWAY_ROLE: Record<string, string> = {
+  image: 'first_frame',
+  first_frame: 'first_frame',
+  last_frame: 'last_frame',
+  reference: 'reference_image',
+  reference_image: 'reference_image',
+  character: 'reference_image',
+  scene: 'reference_image',
+  style: 'reference_image',
+  subject: 'reference_image',
+  reference_video: 'reference_video',
+  reference_audio: 'reference_audio',
+  voice: 'reference_audio',
+}
+
+/** 后一镜要挂上一镜末帧。模型写了首帧互斥时，把不能一起交的参考素材拿掉。没写互斥则原样留下。 */
+export function viralInputsForChain(inputs: TaskInput[], excluded: Set<string> | null | undefined): TaskInput[] {
+  if (!excluded?.size)
+    return inputs
+  return inputs.filter(item => !excluded.has(VIRAL_GATEWAY_ROLE[item.role] || item.role))
+}
+
+/** 逐镜复刻的批次：第一镜只带静态参考，后面每一镜等上一镜的末帧当首帧 */
+export function viralShotBatchItems(model: string, shots: ViralShotBatch[], inputs: TaskInput[]): BatchItemRequest[] {
+  return shots.map((shot, index) => ({
+    node_id: shot.nodeId,
+    layer: VIRAL_BATCH_LAYER,
+    type: 'video' as const,
+    model,
+    prompt: shot.prompt,
+    params: shot.params,
+    inputs: shot.inputs ?? inputs,
+    depends: index === 0
+      ? []
+      : [{ node_id: shots[index - 1]!.nodeId, role: 'first_frame', from: 'last_frame' }],
+  }))
 }
 
 /** 爆款复刻可选的模型：视频、已定价、能吃参考视频 */
@@ -124,16 +173,94 @@ export function viralParamOptions(
     }
   }
   const audio = groups.some(props => 'generate_audio' in props || 'audio' in props)
+  const resolutions = declaredResolutions.length
+    ? declaredResolutions
+    : (model?.resolutions || []).map(item => String(item || '').trim().toUpperCase()).filter(Boolean)
+  const ratios = declaredRatios.length ? declaredRatios : [...VIRAL_RATIO_CANDIDATES]
   return {
-    ratios: declaredRatios.length ? declaredRatios : [...VIRAL_RATIO_CANDIDATES],
-    resolutions: declaredResolutions.length
-      ? declaredResolutions
-      : (model?.resolutions || []).map(item => String(item || '').trim().toUpperCase()).filter(Boolean),
+    ratios,
+    resolutions,
     durations,
     ratiosDeclared: declaredRatios.length > 0,
     resolutionsDeclared: declaredResolutions.length > 0,
+    /** 参数表 default。清晰度不传时网关用的就是它，报价和提交都要带上 */
+    resolutionDefault: matchViralOption(propDefault(groups, ['resolution']), resolutions),
+    ratioDefault: matchViralOption(propDefault(groups, ['aspect_ratio', 'ratio']), ratios),
     audio,
   }
+}
+
+function propDefault(groups: Record<string, unknown>[], keys: string[]): string {
+  for (const props of groups) {
+    for (const key of keys) {
+      const value = (props[key] as { default?: unknown } | undefined)?.default
+      const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
+      if (text)
+        return text
+    }
+  }
+  return ''
+}
+
+/** 大小写不同也算同一档，返回枚举里的原文 */
+export function matchViralOption(want: string | null | undefined, options: readonly string[]): string {
+  const key = String(want || '').trim().toLowerCase()
+  if (!key)
+    return ''
+  return options.find(item => item.trim().toLowerCase() === key) || ''
+}
+
+/**
+ * 复刻实际提交的清晰度。手选优先，否则用参数表默认（wan3.0 是 1080P），
+ * 再退回清单里的 720P。都没有才留空，由网关自己取默认。
+ */
+export function viralEffectiveResolution(
+  pick: string | null | undefined,
+  options: { resolutions?: readonly string[] | null, resolutionDefault?: string | null },
+  listed?: readonly string[] | null,
+): string {
+  const declared = options.resolutions || []
+  const fromPick = matchViralOption(pick, declared.length ? declared : (listed || []))
+  if (fromPick)
+    return fromPick
+  const fromDefault = matchViralOption(options.resolutionDefault, declared)
+  if (fromDefault)
+    return fromDefault
+  if (listed?.length)
+    return viralResolution(listed)
+  if (declared.length)
+    return viralResolution(declared)
+  return ''
+}
+
+/**
+ * 复刻实际提交的画幅。手选优先，否则按原片对上枚举；对不上再用参数表默认。
+ * 模型没声明比例时，沿用按原片算出来的比例。
+ */
+export function viralEffectiveRatio(
+  pick: string | null | undefined,
+  source: string,
+  options: { ratios?: readonly string[] | null, ratioDefault?: string | null, ratiosDeclared?: boolean },
+): string {
+  const ratios = options.ratios || []
+  const fromPick = matchViralOption(pick, ratios)
+  if (fromPick)
+    return fromPick
+  const fromSource = matchViralOption(source, ratios)
+  if (fromSource)
+    return fromSource
+  if (!options.ratiosDeclared)
+    return source || '16:9'
+  return matchViralOption(options.ratioDefault, ratios) || ratios[0] || source || '16:9'
+}
+
+/** 手选时长覆盖每一镜；没选或选了模型不收的档，就按原片落到允许的档 */
+export function viralShotSeconds(sourceSeconds: number, pick: number, durations?: number[] | null): number {
+  const chosen = Number(pick) || 0
+  const tiers = durations || []
+  if (chosen > 0 && (!tiers.length || tiers.includes(chosen)))
+    return chosen
+  return viralDuration(sourceSeconds, tiers)
 }
 
 /** 视频参数可能写在 video / text_to_video，也可能写在别的分类；ratio 和 aspect_ratio 都要认 */
@@ -572,33 +699,45 @@ export function buildViralShotPrompt(opts: {
   shot: ViralShot
   entities: ViralEntity[]
   extra?: string
+  /** 这一镜的首帧是上一镜的末帧 */
+  continues?: boolean
+  /** 模型不允许首帧和参考图一起交，提示词里不再点名参考图 */
+  frameOnly?: boolean
 }): string {
   const zh = (opts.locale || 'zh').toLowerCase().startsWith('zh')
   const shot = opts.shot
-  const mapped = viralMappedEntities(opts.entities)
+  const mapped = opts.frameOnly ? [] : viralMappedEntities(opts.entities)
   const extra = String(opts.extra || '').trim()
   if (zh) {
-    const refs = mapped.length
-      ? mapped.map((item, index) => `参考图${index + 1}替换${KIND_LABEL_ZH[item.kind]}「${item.name}」`).join('，') + '。'
-      : '主体、场景与道具可以重新设计，但要保持同样的节奏与镜头语言。'
+    const refs = opts.frameOnly
+      ? '人物、场景和道具沿用上一镜末帧，不要中途换人。'
+      : mapped.length
+        ? mapped.map((item, index) => `参考图${index + 1}替换${KIND_LABEL_ZH[item.kind]}「${item.name}」`).join('，') + '。'
+        : '主体、场景与道具可以重新设计，但要保持同样的节奏与镜头语言。'
     const lines = [
       `复刻原片 ${shot.start}-${shot.end}s 这一镜，景别、运镜和节奏与原片一致。`,
       refs,
     ]
     if (extra)
       lines.push(`额外要求：${extra}`)
+    if (opts.continues)
+      lines.push('从上一镜的最后一帧接上，动作和场景保持连续。')
     lines.push(`镜头内容：${shot.text}`, '不要出现原片里的文字、水印和品牌标识。')
     return lines.join('\n')
   }
-  const refs = mapped.length
-    ? mapped.map((item, index) => `reference image ${index + 1} replaces the ${KIND_LABEL_EN[item.kind]} "${item.name}"`).join('; ') + '.'
-    : 'The subjects, setting and props may be redesigned while keeping the same pacing and camera language.'
+  const refs = opts.frameOnly
+    ? 'Keep the people, setting and props from the previous shot\'s last frame. Do not swap them midway.'
+    : mapped.length
+      ? mapped.map((item, index) => `reference image ${index + 1} replaces the ${KIND_LABEL_EN[item.kind]} "${item.name}"`).join('; ') + '.'
+      : 'The subjects, setting and props may be redesigned while keeping the same pacing and camera language.'
   const lines = [
     `Recreate the ${shot.start}-${shot.end}s shot from the original. Match its framing, camera move and pacing.`,
     refs,
   ]
   if (extra)
     lines.push(`Extra direction: ${extra}`)
+  if (opts.continues)
+    lines.push('Continue from the last frame of the previous shot. Keep the action and the setting continuous.')
   lines.push(`Shot: ${shot.text}`, 'Do not reproduce any text, watermark or brand mark from the original.')
   return lines.join('\n')
 }

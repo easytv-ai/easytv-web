@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canvasActiveVideoMode, canvasModeLimitText, canvasRefInputAllowed, canvasRefSupport, canvasThumbIssue, canvasVideoModes, filterCanvasModeInputs, filterUnsupportedRefInputs } from './canvas-reference-support'
+import { canvasActiveVideoMode, canvasModeLimitText, canvasRefInputAllowed, canvasRefSupport, canvasThumbIssue, canvasVideoModes, filterCanvasModeInputs, filterUnsupportedRefInputs, firstFrameExcludedRoles } from './canvas-reference-support'
 
 describe('canvasRefSupport', () => {
   it('Kling 只有首尾帧和参考图时，参考视频不支持', () => {
@@ -280,6 +280,8 @@ describe('canvasVideoModes', () => {
     expect(canvasActiveVideoMode('reference', ['t2v', 'imageRef', 'fl2v'])).toBe('imageRef')
     expect(canvasActiveVideoMode('reference', ['t2v', 'reference', 'fl2v'])).toBe('reference')
     expect(canvasActiveVideoMode('extend', ['t2v', 'fl2v'])).toBe('t2v')
+    expect(canvasActiveVideoMode('fl2v', ['t2v', 'i2v', 'reference'])).toBe('i2v')
+    expect(canvasActiveVideoMode('fl2v', ['t2v', 'fl2v'])).toBe('fl2v')
   })
 
   it('详情未到时不猜首尾帧', () => {
@@ -332,5 +334,30 @@ describe('canvas mode associations', () => {
         },
       },
     }) })).toBe('图片参考不收参考视频')
+  })
+})
+
+describe('firstFrameExcludedRoles', () => {
+  it('万相读出首帧不能和参考素材一起交', () => {
+    const excluded = firstFrameExcludedRoles({
+      params: {
+        video: {
+          properties: {
+            input_references: {
+              media_constraints: {
+                first_frame: { excludes: ['reference_image', 'reference_video'] },
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(excluded).toEqual(new Set(['reference_image', 'reference_video']))
+  })
+
+  it('没写互斥时不下结论', () => {
+    expect(firstFrameExcludedRoles({
+      params: { video: { properties: { input_references: { type: 'array' } } } },
+    })).toBeNull()
   })
 })

@@ -13,7 +13,7 @@ import {
 import { CANVAS_STORYBOARD_KEY, storyboardExpandPlan, storyboardShotsOf } from '~/utils/canvas-storyboard'
 import { pickImageEditModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, priceFactorOf } from '~/utils/model-price'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { defineAsyncComponent } from 'vue'
 import '@vue-flow/core/dist/style.css'
@@ -265,7 +265,16 @@ let skipSpendConfirm = 0
 /** 剧本批量生成排队：同时只跑一条，上一条结束再交下一条 */
 let briefGenerateTail = Promise.resolve()
 
-function estimateSpend(model: string, params?: Record<string, unknown>, count = 1) {
+/** 已探到的视频时长（秒），按资产 id 和地址记。报价要把参考视频的秒数加进去 */
+const mediaSeconds = ref<Record<string, number>>({})
+
+function rememberMediaSeconds(key: string, seconds: number) {
+  if (!key || !(seconds > 0) || mediaSeconds.value[key] === seconds)
+    return
+  mediaSeconds.value = { ...mediaSeconds.value, [key]: seconds }
+}
+
+function estimateSpend(model: string, params?: Record<string, unknown>, count = 1, inputs?: Array<{ role?: string, asset_id?: number, duration?: number }>) {
   const id = resolveCatalogModel(model, generationModels.value) || model
   const found = generationModels.value.find(item => item.model === id)
   if (!found?.priced)
@@ -275,7 +284,19 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
     return estimateUpscalePoints(price, Number(params.width), Number(params.height), Number(params.scale), count)
   const raw = Number(params?.duration)
   const seconds = raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
-  return estimateTaskPoints(price, found.unit, count, seconds)
+  const hasVideo = (inputs ?? []).some(item => item.role === 'reference_video')
+  const inputSeconds = (inputs ?? []).reduce((sum, item) => {
+    if (item.role !== 'reference_video')
+      return sum
+    const given = Number(item.duration)
+    if (given > 0)
+      return sum + given
+    const assetId = Number(item.asset_id)
+    const cached = assetId > 0 ? Number(mediaSeconds.value[`asset:${assetId}`]) : 0
+    return sum + (cached > 0 ? cached : 0)
+  }, 0)
+  const factor = priceFactorOf(found.price_factors, String(params?.resolution || ''), hasVideo, seconds, inputSeconds, found.model)
+  return estimateTaskPoints(price, found.unit, count, seconds, factor)
 }
 
 async function gateSpend(points: number) {
@@ -1639,6 +1660,9 @@ function endLiveViewport() {
   }
   commitWheelPan()
   liveHudStart = null
+  const settled = copyCanvasLiveViewport(viewport.value)
+  if (!sameCanvasLiveViewport(committedViewport.value, settled))
+    committedViewport.value = settled
   applyCanvasLiveHud(liveHudRef.value, '', false)
   publishCanvasEdgeCamera(viewport.value, false)
   paintCanvasEdgeCamera()
@@ -3440,10 +3464,9 @@ provide(CANVAS_NODE_VIEW_KEY, canvasNodeView)
 provide(CANVAS_ZOOM_KEY, () => viewport.value.zoom || 1)
 /** 原片时长（秒），悬浮条估复刻扣分用 */
 const viralSourceSeconds = ref(0)
-/** 用户在悬浮条上手动选的参数；空串 / 0 = 自动（跟原片） */
+/** 用户在悬浮条上手动选的画幅和清晰度；空串表示用原片比例和模型默认清晰度。时长跟分镜走，不在这里选 */
 const viralRatioPick = ref('')
 const viralResolutionPick = ref('')
-const viralDurationPick = ref(0)
 const textPickOpen = ref(false)
 const textPickMode = ref<'skill' | 'template' | 'prompt'>('skill')
 const helpOpen = ref(false)
@@ -3723,6 +3746,9 @@ function connectedRefThumbs(nodeId: string) {
     label: t('参考'),
     kind: item.kind,
     assetId: item.assetId,
+    duration: item.kind === 'video'
+      ? (Number(mediaSeconds.value[item.assetId ? `asset:${item.assetId}` : '']) || Number(mediaSeconds.value[item.url]) || 0)
+      : 0,
   }))
 }
 
@@ -3740,19 +3766,24 @@ const inspectorAttachThumbs = computed(() => {
       url: item.url,
       label: t('参考'),
       kind: attachThumbKind('ref', item.url),
+      assetId: 0,
+      duration: attachThumbKind('ref', item.url) === 'video' ? Number(mediaSeconds.value[item.url]) || 0 : 0,
     }))
-  const extras: Array<{ key: string, url: string, label: string, kind: 'image' | 'video' | 'audio' }> = []
+  const extras: Array<{ key: string, url: string, label: string, kind: 'image' | 'video' | 'audio', assetId: number, duration: number }> = []
   const seen = new Set(connected.map(item => item.url).concat(uploaded.map(item => item.url)))
   for (const key of ['style', 'cast', 'set', 'voice', 'last'] as CanvasAttachKey[]) {
     const url = String(data[CANVAS_ATTACH_FIELD[key].url] || '').trim()
     if (!url || seen.has(url))
       continue
     seen.add(url)
+    const kind = attachThumbKind(key, url)
     extras.push({
       key,
       url,
       label: ATTACH_THUMB_LABEL[key],
-      kind: attachThumbKind(key, url),
+      kind,
+      assetId: 0,
+      duration: kind === 'video' ? Number(mediaSeconds.value[url]) || 0 : 0,
     })
   }
   const thumbs = [...connected, ...uploaded, ...extras]
@@ -3764,6 +3795,23 @@ const inspectorAttachThumbs = computed(() => {
     uniq.add(mark)
     return true
   })
+})
+
+watch(inspectorAttachThumbs, (thumbs) => {
+  for (const thumb of thumbs) {
+    if (thumb.kind !== 'video' || !thumb.url)
+      continue
+    const assetKey = thumb.assetId ? `asset:${thumb.assetId}` : ''
+    if ((assetKey && mediaSeconds.value[assetKey] > 0) || mediaSeconds.value[thumb.url] > 0)
+      continue
+    void probeMediaDuration(thumb.url).then((seconds) => {
+      if (!(seconds > 0))
+        return
+      rememberMediaSeconds(thumb.url, seconds)
+      if (assetKey)
+        rememberMediaSeconds(assetKey, seconds)
+    }).catch(() => {})
+  }
 })
 
 /** 上传素材的名字：从地址里取文件名，没有就留空交给 dedupeRefNames 兜底 */
@@ -7518,6 +7566,12 @@ const {
   viralDurationReady,
   viralAnalyzePoints,
   viralGeneratePoints,
+  viralSpecReady,
+  viralModelChoices,
+  viralRatioValue,
+  viralRatioOptions,
+  viralResolutionValue,
+  viralResolutionOptions,
   openViralBar,
   onViralSubmit,
   onViralReset,
@@ -7651,7 +7705,6 @@ const {
   smartEditRefs,
   smartEditSrc,
   viralBusy,
-  viralDurationPick,
   viralModelId,
   viralNodeId,
   viralOpen,
@@ -7659,6 +7712,8 @@ const {
   viralResolutionPick,
   viralSourceSeconds,
   viralStep,
+  saveCanvas: async () => { await props.requestSave?.() },
+  dropNode: (id: string) => laterFns.dropNode(id),
   // 图片编辑 / 视频派生自己的两处 taskApi.create 也吃这道闸（回放拦不到它们，会真花点数）
   blocked: () => practiceLocked.value,
 })
@@ -8143,6 +8198,36 @@ const styleLibValue = computed(() => {
       @storyboard-cols="onStoryboardCols"
       @storyboard-off="onStoryboardOff"
     />
+
+    <CanvasViralBar
+      v-if="viralOpen"
+      :open="viralOpen"
+      :panel-style="viralBarStyle"
+      :stage="viralPlan ? 'review' : 'confirm'"
+      :points="viralPlan ? viralGeneratePoints : (viralDurationReady ? viralAnalyzePoints : null)"
+      :duration-ready="viralDurationReady"
+      :spec-ready="viralSpecReady"
+      :plan="viralPlan"
+      :submitting="viralBusy"
+      :step="viralStep"
+      :models="viralModelChoices"
+      :model-id="viralModelId"
+      :ratio="viralRatioValue"
+      :ratios="viralRatioOptions"
+      :resolution="viralResolutionValue"
+      :resolutions="viralResolutionOptions"
+      @update:model-id="viralModelId = $event"
+      @update:ratio="viralRatioPick = $event"
+      @update:resolution="viralResolutionPick = $event"
+      @close="viralOpen = false"
+      @submit="onViralSubmit"
+      @reset="onViralReset"
+      @pick="onViralPick"
+      @clear="onViralClear"
+      @extra="onViralExtra"
+      @shot="onViralShot"
+      @commit="onViralCommit"
+    />
     </div>
 
     <CanvasVideoTuneModal
@@ -8246,26 +8331,6 @@ const styleLibValue = computed(() => {
       :submitting="mattingBusy"
       @close="mattingOpen = false"
       @submit="onMattingSubmit"
-    />
-
-    <CanvasViralBar
-      v-if="viralOpen"
-      :open="viralOpen"
-      :panel-style="viralBarStyle"
-      :stage="viralPlan ? 'review' : 'confirm'"
-      :points="viralPlan ? viralGeneratePoints : (viralDurationReady ? viralAnalyzePoints : null)"
-      :duration-ready="viralDurationReady"
-      :plan="viralPlan"
-      :submitting="viralBusy"
-      :step="viralStep"
-      @close="viralOpen = false"
-      @submit="onViralSubmit"
-      @reset="onViralReset"
-      @pick="onViralPick"
-      @clear="onViralClear"
-      @extra="onViralExtra"
-      @shot="onViralShot"
-      @commit="onViralCommit"
     />
 
     <CanvasOutpaintModal

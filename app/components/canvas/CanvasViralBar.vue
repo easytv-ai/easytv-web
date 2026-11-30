@@ -3,26 +3,47 @@ import type { ViralEntityKind, ViralPlan } from '~/utils/canvas-viral'
 
 const { t } = useI18n()
 
+export type ViralModelChoice = {
+  id: string
+  label: string
+  price: string
+}
+
 const props = withDefaults(defineProps<{
   open: boolean
   /** confirm 先拉片；review 替换素材后再按分镜生成 */
   stage?: 'confirm' | 'review'
-  /** 这一步的预估积分。null 表示原片时长还在读 */
+  /** 这一步的预估积分。null 表示原片时长还在读，或清晰度还没从参数表读回来 */
   points?: number | null
   durationReady?: boolean
+  /** 模型参数表已读完，生成键可以按当前档报价 */
+  specReady?: boolean
   plan?: ViralPlan | null
   submitting?: boolean
   /** 进行中的阶段：analyze 拉片，generate 按分镜提交 */
   step?: '' | 'analyze' | 'generate'
   panelStyle?: Record<string, string> | null
+  models?: ViralModelChoice[]
+  modelId?: string
+  ratio?: string
+  ratios?: string[]
+  resolution?: string
+  resolutions?: string[]
 }>(), {
   stage: 'confirm',
   points: null,
   durationReady: false,
+  specReady: true,
   plan: null,
   submitting: false,
   step: '',
   panelStyle: null,
+  models: () => [],
+  modelId: '',
+  ratio: '',
+  ratios: () => [],
+  resolution: '',
+  resolutions: () => [],
 })
 
 const emit = defineEmits<{
@@ -34,7 +55,47 @@ const emit = defineEmits<{
   extra: [text: string]
   shot: [index: number, text: string]
   commit: []
+  'update:modelId': [id: string]
+  'update:ratio': [value: string]
+  'update:resolution': [value: string]
 }>()
+
+const root = ref<HTMLElement | null>(null)
+const menu = ref<'' | 'model' | 'ratio' | 'resolution'>('')
+
+const modelLabel = computed(() => props.models.find(item => item.id === props.modelId)?.label || props.modelId)
+
+function toggleMenu(name: typeof menu.value) {
+  if (props.submitting || !name)
+    return
+  menu.value = menu.value === name ? '' : name
+}
+
+function chooseModel(id: string) {
+  menu.value = ''
+  if (id && id !== props.modelId)
+    emit('update:modelId', id)
+}
+
+function chooseRatio(value: string) {
+  menu.value = ''
+  emit('update:ratio', value)
+}
+
+function chooseResolution(value: string) {
+  menu.value = ''
+  emit('update:resolution', value)
+}
+
+function onDocPointer(event: PointerEvent) {
+  const el = root.value
+  if (!el || el.contains(event.target as Node))
+    return
+  menu.value = ''
+}
+
+onMounted(() => document.addEventListener('pointerdown', onDocPointer, true))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer, true))
 
 const KIND_LABEL: Record<ViralEntityKind, string> = {
   role: '角色',
@@ -55,7 +116,7 @@ const sendDisabled = computed(() => {
     return true
   if (props.stage === 'confirm')
     return !props.durationReady
-  return !props.plan?.shots.length
+  return !props.plan?.shots.length || !props.specReady
 })
 
 const pointsText = computed(() => props.points === null ? '…' : String(props.points))
@@ -63,14 +124,15 @@ const pointsText = computed(() => props.points === null ? '…' : String(props.p
 function onSubmit() {
   if (sendDisabled.value)
     return
+  menu.value = ''
   emit('submit')
 }
 </script>
 
 <template>
-  <Teleport to="body">
     <div
       v-if="open && panelStyle"
+      ref="root"
       class="canvas-viral nodrag nopan nowheel"
       :class="{ 'is-review': stage === 'review' }"
       :style="panelStyle"
@@ -86,6 +148,82 @@ function onSubmit() {
           <UIcon name="i-lucide-info" class="size-4" />
           <span class="canvas-tip canvas-tip--up">{{ t('先拉片，再替换角色、场景和元素，最后按分镜生成') }}</span>
         </button>
+        <div v-if="models.length" class="canvas-viral__field">
+          <button
+            type="button"
+            class="canvas-viral__field-btn"
+            :class="{ 'is-on': menu === 'model' }"
+            :disabled="submitting"
+            :aria-label="t('模型')"
+            @click="toggleMenu('model')"
+          >
+            <span class="canvas-viral__field-name">{{ modelLabel }}</span>
+          </button>
+          <div v-if="menu === 'model'" class="canvas-viral__menu" role="menu">
+            <button
+              v-for="item in models"
+              :key="item.id"
+              type="button"
+              class="canvas-viral__menu-item"
+              :class="{ 'is-on': item.id === modelId }"
+              role="menuitem"
+              @click="chooseModel(item.id)"
+            >
+              <span class="canvas-viral__menu-name">{{ item.label }}</span>
+              <span v-if="item.price" class="canvas-viral__menu-price">{{ item.price }}</span>
+            </button>
+          </div>
+        </div>
+        <div v-if="ratio" class="canvas-viral__field">
+          <button
+            type="button"
+            class="canvas-viral__field-btn"
+            :class="{ 'is-on': menu === 'ratio' }"
+            :disabled="submitting || !ratios.length"
+            :aria-label="t('画幅')"
+            @click="toggleMenu('ratio')"
+          >
+            {{ ratio }}
+          </button>
+          <div v-if="menu === 'ratio'" class="canvas-viral__menu canvas-viral__menu--wide">
+            <div class="canvas-viral__picks">
+              <button
+                v-for="item in ratios"
+                :key="item"
+                type="button"
+                :class="{ 'is-on': item === ratio }"
+                @click="chooseRatio(item)"
+              >
+                {{ item }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-if="resolutions.length || !specReady" class="canvas-viral__field">
+          <button
+            type="button"
+            class="canvas-viral__field-btn"
+            :class="{ 'is-on': menu === 'resolution' }"
+            :disabled="submitting || !resolutions.length"
+            :aria-label="t('清晰度')"
+            @click="toggleMenu('resolution')"
+          >
+            {{ resolution || '…' }}
+          </button>
+          <div v-if="menu === 'resolution'" class="canvas-viral__menu">
+            <div class="canvas-viral__picks">
+              <button
+                v-for="item in resolutions"
+                :key="item"
+                type="button"
+                :class="{ 'is-on': item === resolution }"
+                @click="chooseResolution(item)"
+              >
+                {{ item }}
+              </button>
+            </div>
+          </div>
+        </div>
         <span v-if="stepText" class="canvas-viral__step">{{ stepText }}</span>
         <span class="canvas-viral__cost" :title="t('积分')">
           <UIcon name="i-lucide-sparkles" class="size-4" />
@@ -169,5 +307,4 @@ function onSubmit() {
         </div>
       </section>
     </div>
-  </Teleport>
 </template>

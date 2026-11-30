@@ -14,7 +14,7 @@ import { resolveMediaUrl } from '~/utils/media'
 import { videoCoverUrl } from '~/utils/canvas-video-frame'
 import { promptTemplates } from '~/utils/canvas-templates'
 import { writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 import { fetchLobeInlineSvg } from '~/utils/lobe-icon'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
@@ -2985,7 +2985,8 @@ function quoteChatMediaPoints(card: ChatMediaConfirmCard) {
     return 0
   const unit = String(row.unit || '')
   const duration = unit === 'second' ? estimateSecondDuration(card.seconds || genSeconds.value || 5) : 0
-  return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), unit, 1, duration)
+  const factor = priceFactorOf(row.price_factors, card.resolution || genResolution.value, false, duration)
+  return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), unit, 1, duration, factor)
 }
 
 function mediaKindLabel(kind: ChatFreeMediaKind) {

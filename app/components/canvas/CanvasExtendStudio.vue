@@ -8,7 +8,7 @@ import { captureVideoFrame, captureVideoStripFrames } from '~/utils/canvas-video
 import { CAMERA_MOVE_ITEMS } from '~/utils/canvas-node-kinds'
 import { rangeToSeconds, retakeChargeSeconds } from '~/utils/canvas-media-job'
 import { viralParamOptions } from '~/utils/canvas-viral'
-import { estimateTaskPoints, effectiveUnitPrice } from '~/utils/model-price'
+import { estimateTaskPoints, effectiveUnitPrice, priceFactorOf } from '~/utils/model-price'
 import assetApi from '~/api/asset'
 import type { GenerationModel, GenerationModelDetail } from '~/types/creative'
 import {
@@ -267,7 +267,7 @@ const points = computed(() => {
   if (!found?.priced)
     return 0
   const sec = seconds.value > 0 ? seconds.value : retakeChargeSeconds(selectionSpanSeconds())
-  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, sec)
+  const factor = priceFactorOf(found.price_factors, resolution.value, type.value === 'extend', sec)
 })
 
 function modelIconOf(id: string) {

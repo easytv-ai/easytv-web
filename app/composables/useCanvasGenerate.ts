@@ -58,7 +58,7 @@ export function useCanvasGenerate(opts: {
   t: (key: string, params?: Record<string, unknown>) => string
   track: (event: string, props?: Record<string, unknown>) => void
   gateSpend: (points: number) => Promise<boolean>
-  estimateSpend: (model: string, params?: Record<string, unknown>, count?: number) => number
+  estimateSpend: (model: string, params?: Record<string, unknown>, count?: number, inputs?: Array<{ role?: string }>) => number
   /** 查所选模型的清单行（API.md 37 recent_warn）；没有就不提醒 */
   modelInfo?: (model: string) => GenerationModel | undefined
   refreshWallet: () => void
@@ -316,7 +316,7 @@ export function useCanvasGenerate(opts: {
         warnedModels.add(notice.warnModel)
       opts.notify(opts.t(notice.key, notice.params))
     }
-    if (!await opts.gateSpend(opts.estimateSpend(plan.model, plan.params, plan.wanted)))
+    if (!await opts.gateSpend(opts.estimateSpend(plan.model, plan.params, plan.wanted, plan.inputs)))
       return
     const req: TaskRequest = {
       type: plan.type,

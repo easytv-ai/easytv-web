@@ -4,9 +4,12 @@ import {
   groupLayerNodes,
   hasPlanMarks,
   layerTagOf,
+  previousShotVideo,
   refImageIn,
+  shotContinuityNote,
   shotIdOf,
   shotNoOf,
+  shotVideoDepends,
   type LayerFlowNode,
 } from './create-layer-nodes'
 
@@ -125,5 +128,32 @@ describe('groupLayerNodes · 老画布按 kind 推断', () => {
     expect(refImageIn([img, other, video], [{ source: 'img', target: 'vid' }], video)?.id).toBe('img')
     expect(refImageIn([img, other, video], [], video)).toBeNull()
     expect(refImageIn([img, other, node('v2', { kind: 'video', refNodeId: 'img' })], [], node('v2', { kind: 'video', refNodeId: 'img' }))?.id).toBe('img')
+  })
+})
+
+describe('shotVideoDepends', () => {
+  const videos = [
+    node('video-2', { kind: 'video', sp: { layer: 'shot_video', shot: 2 } }),
+    node('video-1', { kind: 'video', sp: { layer: 'shot_video', shot: 1 } }),
+    node('loose', { kind: 'video' }),
+  ]
+
+  it('第一镜用分镜图当首帧，后面的镜用上一镜末帧，分镜图改作参考', () => {
+    expect(shotVideoDepends(videos[1]!, videos, 'frame-1')).toEqual([
+      { node_id: 'frame-1', role: 'first_frame' },
+    ])
+    expect(previousShotVideo(videos, videos[0]! )?.id).toBe('video-1')
+    expect(shotVideoDepends(videos[0]!, videos, 'frame-2')).toEqual([
+      { node_id: 'video-1', role: 'first_frame', from: 'last_frame' },
+      { node_id: 'frame-2', role: 'reference' },
+    ])
+  })
+
+  it('没有镜号的视频不跟别人串', () => {
+    expect(shotVideoDepends(videos[2]!, videos, 'frame-x')).toEqual([
+      { node_id: 'frame-x', role: 'first_frame' },
+    ])
+    expect(shotContinuityNote(true)).toContain('最后一帧')
+    expect(shotContinuityNote(false)).toContain('last frame')
   })
 })

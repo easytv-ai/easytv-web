@@ -42,7 +42,7 @@ type ParamProp = {
   max?: unknown
   enum?: unknown[]
   items?: { properties?: Record<string, ParamProp> }
-  media_constraints?: Record<string, { max_count?: unknown }>
+  media_constraints?: Record<string, { max_count?: unknown, excludes?: unknown }>
 }
 
 type DetailLike = {
@@ -104,6 +104,20 @@ function typesForRoles(roles: Set<CanvasRefRole>): Set<string> {
   for (const role of roles)
     types.add(ROLE_TYPE[role])
   return types
+}
+
+/** 首帧不能一起交的角色。参数表没写 first_frame 的 excludes 时返回 null，调用方不要猜。 */
+export function firstFrameExcludedRoles(detail: DetailLike): Set<string> | null {
+  const rule = propertiesOf(detail, VIDEO_KEYS)?.input_references?.media_constraints?.first_frame
+  if (!rule || !Array.isArray(rule.excludes))
+    return null
+  const out = new Set<string>()
+  for (const item of rule.excludes) {
+    const role = String(item ?? '').trim().toLowerCase()
+    if (role && role !== 'first_frame')
+      out.add(role)
+  }
+  return out
 }
 
 function readMaxCount(ref: ParamProp | undefined): Partial<Record<CanvasRefRole, number>> {
@@ -256,12 +270,14 @@ export function filterUnsupportedRefInputs<T extends { role?: string }>(inputs: 
 export const CANVAS_VIDEO_MODE_IDS = ['t2v', 'reference', 'imageRef', 'i2v', 'fl2v', 'extend', 'talking'] as const
 export type CanvasVideoModeId = (typeof CANVAS_VIDEO_MODE_IDS)[number]
 
-/** 当前模式不在这个模型的列表里时，改成列表里有的。全能参考只剩参考图时改成图片参考。 */
+/** 当前模式不在这个模型的列表里时，改成列表里有的。全能参考只剩参考图时改成图片参考。首尾帧没有单独一档时落到图生视频，首帧槽还在。 */
 export function canvasActiveVideoMode(current: string, modes: readonly string[]): string {
   if (!modes.length || modes.includes(current))
     return current
   if (current === 'reference' && modes.includes('imageRef'))
     return 'imageRef'
+  if (current === 'fl2v' && modes.includes('i2v'))
+    return 'i2v'
   return modes.find(id => id === 't2v') ?? modes.find(id => id !== 'talking') ?? modes[0] ?? current
 }
 

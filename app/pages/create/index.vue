@@ -8,7 +8,7 @@ import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, Screen
 import { CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
 import { MergeVideoError, type MergeVideoProgress } from '~/utils/canvas-video-merge'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, priceFactorOf } from '~/utils/model-price'
 import { resolveMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
 import { normalizeDialogue, normalizeLangLines, normalizeStates, planForSave } from '~/utils/plan-dialogue'
@@ -355,9 +355,11 @@ function quotePlan(): ScreenplayEstimate | null {
     const videoUnit = effectiveUnitPrice(video, member)
     for (const shot of current.shots)
       shotsVideo += estimateTaskPoints(videoUnit, video.unit, 1, estimateSecondDuration(shot.seconds))
-  }
-  let voice = 0
-  if (audio) {
+    for (const shot of current.shots) {
+      const seconds = estimateSecondDuration(shot.seconds)
+      const factor = priceFactorOf(video.price_factors, resolution, false, seconds)
+      shotsVideo += estimateTaskPoints(videoUnit, video.unit, 1, seconds, factor)
+    }
     const audioUnit = effectiveUnitPrice(audio, member)
     for (const shot of current.shots) {
       const spoken = Boolean(shot.line?.trim()) || (shot.dialogue ?? []).some(line => line.text?.trim())

@@ -26,14 +26,14 @@ import {
   reviewReasonLabel,
 } from '~/utils/create-review-gate'
 import { reviewRerollReasons, shotReviewsByAsset } from '~/utils/canvas-reroll'
-import { groupLayerNodes, layerTagOf, refImageIn, shotNoOf, type LayerFlowEdge } from '~/utils/create-layer-nodes'
+import { groupLayerNodes, layerTagOf, refImageIn, shotContinuityNote, shotNoOf, shotVideoDepends, type LayerFlowEdge } from '~/utils/create-layer-nodes'
 import {
   mergeTaskResults,
   snapshotTaskResults,
   type TaskResultBase,
 } from '~/utils/create-layers-sync'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 /**
  * 成片向导第 3 步：按层（角色图 → 分镜图 → 镜头视频 → 配音）给 build 出来的画布节点下任务。
@@ -802,7 +802,7 @@ async function runNode(layer: Layer, node: FlowNode, rerollReason: string[] = []
 
 /** 节点 → 批量条目；缺提示词 / 模型的直接标失败返回 null */
 function batchItemOf(layer: Layer, node: FlowNode): BatchItemRequest | null {
-  const prompt = promptOf(layer, node)
+  let prompt = promptOf(layer, node)
   if (!prompt) {
     patchNode(node.id, { taskStatus: 'failed', taskError: t('create.layers.task.missingPrompt') })
     return null
@@ -818,10 +818,15 @@ function batchItemOf(layer: Layer, node: FlowNode): BatchItemRequest | null {
   if (node.data.voiceAssetId)
     inputs.push({ asset_id: Number(node.data.voiceAssetId), role: 'voice' })
   const depends: BatchItemRequest['depends'] = []
-  if (layer.type === 'video') {
+  if (layer.key === 'video') {
     const ref = refImageOf(node)
-    if (ref)
-      depends.push({ node_id: ref.id, role: 'first_frame' })
+    const chained = shotVideoDepends(node, videoNodes.value, ref?.id || '')
+    if (chained.some(dep => dep.from === 'last_frame')) {
+      const note = shotContinuityNote(String(locale.value || '').toLowerCase().startsWith('zh'))
+      if (note && !prompt.includes(note))
+        prompt = prompt ? `${prompt}\n${note}` : note
+    }
+    depends.push(...chained)
   }
   // 分镜图带角色图参考：模型支持参考图才依赖角色节点
   if (layer.key === 'shot' && (props.imageInput === 'edits' || props.imageInput === 'url')) {
@@ -860,7 +865,10 @@ async function startBatch(targetLayers: Layer[]) {
       const missing = item.depends.find(dep => !included.has(dep.node_id) && !isDone(nodeById(dep.node_id) ?? { id: '', position: { x: 0, y: 0 }, data: {} }))
       if (!missing)
         return true
-      patchNode(item.node_id, { taskStatus: 'failed', taskError: item.type === 'video' ? t('create.layers.task.missingShot') : t('create.layers.task.upstream') })
+      const message = missing.from === 'last_frame'
+        ? t('create.layers.task.missingPrev')
+        : (item.type === 'video' ? t('create.layers.task.missingShot') : t('create.layers.task.upstream'))
+      patchNode(item.node_id, { taskStatus: 'failed', taskError: message })
       return false
     })
     // 依赖被剔除的节点，它的下游也不能提交
