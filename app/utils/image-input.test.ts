@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickCanvasImageEditModel, pickImageEditModel, listImageEditModels, pickImageUpscaleModel, pickLightModel, pickVisionTextModel, preferredImageModel, shownImageUpscaleModel, supportsImageRefs } from './image-input'
+import { pickCanvasImageEditModel, pickImageEditModel, listImageEditModels, pickImageUpscaleModel, pickLightModel, pickRemoveBgModel, pickVisionTextModel, preferredImageModel, shownImageUpscaleModel, supportsImageRefs } from './image-input'
 import type { GenerationModel } from '~/types/creative'
 
 function m(model: string, image_input: GenerationModel['image_input'], priced = true): GenerationModel {
@@ -33,6 +33,13 @@ describe('image-input', () => {
     expect(pickCanvasImageEditModel(list)).toBe('seedream-4.5')
     expect(pickCanvasImageEditModel(list)).toBe(pickImageEditModel(list, preferredImageModel(list), false))
     expect(pickImageEditModel(list, '', false)).toBe('seedream-4.5')
+  })
+
+  it('去除背景优先用后台指定的模型', () => {
+    expect(pickRemoveBgModel(list, 'gpt-image-2')).toBe('gpt-image-2')
+    expect(pickRemoveBgModel(list, 'dall-e-3')).toBe('seedream-4.5')
+    expect(pickRemoveBgModel(list, 'missing')).toBe('seedream-4.5')
+    expect(pickRemoveBgModel(list, '')).toBe(pickCanvasImageEditModel(list))
   })
 
   it('打光固定用 qwen-image-3.0-pro', () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasFlowNode } from '~/utils/canvas-group'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
-import { PANORAMA_SIZE } from '~/utils/canvas-node-kinds'
 import { canvasGenerateTaskType, planCanvasGenerate } from './canvas-generate-plan'
 
 function node(kind: CanvasNodeData['kind'], extra: Partial<CanvasNodeData> = {}): CanvasFlowNode {
@@ -92,18 +91,29 @@ describe('planCanvasGenerate', () => {
     expect(video.ok && video.ratio).toBe('9:16')
   })
 
-  it('全景图强制尺寸并丢掉比例', () => {
+  it('全景图沿用已选的 2:1 尺寸并丢掉比例', () => {
     const plan = planCanvasGenerate({
       node: node('panorama', { prompt: '海边' }),
-      payload: { model: 'img-1', params: { ratio: '16:9', count: 3 } },
+      payload: { model: 'img-1', params: { ratio: '16:9', count: 3, size: '2048x1024' } },
     })
     expect(plan.ok).toBe(true)
     if (!plan.ok)
       return
-    expect(plan.params.size).toBe(PANORAMA_SIZE)
+    expect(plan.params.size).toBe('2048x1024')
     expect(plan.params.ratio).toBeUndefined()
     expect(plan.wanted).toBe(1)
     expect(plan.ratio).toBeUndefined()
+  })
+
+  it('全景图没有 2:1 尺寸时不提交', () => {
+    const plan = planCanvasGenerate({
+      node: node('panorama', { prompt: '海边' }),
+      payload: { model: 'img-1', params: { ratio: '16:9', size: '1024x1024' } },
+    })
+    expect(plan.ok).toBe(false)
+    if (plan.ok)
+      return
+    expect(plan.messageKey).toBe('当前模型出不了 2:1 全景，换一个图片模型')
   })
 
   it('提示词里的运镜标记会展开，视频节点上的运镜会补一句译文', () => {

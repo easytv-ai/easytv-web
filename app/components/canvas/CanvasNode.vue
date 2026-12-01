@@ -5,6 +5,7 @@ import {
   CANVAS_NODE_ITEMS,
   canvasFitMediaSize,
   canvasMediaSizeClose,
+  canvasRatioSize,
   textCardHeight,
   canvasNodeIcon,
   canvasStageSize,
@@ -306,10 +307,13 @@ const kindNo = computed(() => {
 const stageSize = computed(() => {
   if (!isStage.value)
     return null
-  return {
+  const style: Record<string, string> = {
     width: `${stageBox.w}px`,
     height: `${stageBox.h}px`,
   }
+  if (isImage.value || props.data.kind === 'video')
+    style.aspectRatio = `${stageBox.w} / ${stageBox.h}`
+  return style
 })
 
 const canvasChange = inject(CANVAS_CHANGE_KEY, null)
@@ -518,7 +522,7 @@ function fitStageToMedia(width: number, height: number, dirty: boolean, label = 
 }
 
 function fitImageNode(img: { naturalWidth: number, naturalHeight: number }) {
-  if (!isImage.value || isPanorama.value)
+  if (!isImage.value)
     return
   // 缩小后的宽等于上限，说明原图更大，像素标签不能拿缩略图的尺寸冒充
   const capped = imageDisplaySrc.value !== imageSrc.value && img.naturalWidth >= OSS_NODE_IMAGE_WIDTH - 1
@@ -559,12 +563,55 @@ function videoDisplayPixels(measured?: { width: number, height: number } | null)
   return { width: ratio.width, height: ratio.height, label: false }
 }
 
+/** 还没出片时按已选比例占位。全景固定 2:1，其它没选过就用 16:9。 */
+function blankMediaBox() {
+  if (isPanorama.value)
+    return canvasRatioSize('2:1')
+  const size = typeof props.data.params?.size === 'string' ? props.data.params.size : ''
+  const matched = size.toLowerCase().match(/^(\d+)x(\d+)$/)
+  if (matched)
+    return canvasFitMediaSize(Number(matched[1]), Number(matched[2]))
+  const ratio = typeof props.data.params?.ratio === 'string' ? props.data.params.ratio : ''
+  return canvasRatioSize(ratio || '16:9')
+}
+
+function fitBlankMedia() {
+  const next = blankMediaBox()
+  if (canvasMediaSizeClose(next, stageBox))
+    return
+  applyStageSize(next.w, next.h)
+  nextTick(() => updateNodeInternals([props.id]))
+}
+
+/** 图片和视频的卡片只跟成片像素或所选比例走，不用节点上存的旧宽高 */
+function usesMediaRatio() {
+  return (isImage.value || props.data.kind === 'video') && !isFramePull.value
+}
+
+function syncMediaCard() {
+  if (!usesMediaRatio())
+    return
+  if (isImage.value) {
+    const img = mediaRef.value
+    if (imageSrc.value && img?.complete && img.naturalWidth) {
+      fitImageNode(img)
+      return
+    }
+    fitBlankMedia()
+    return
+  }
+  fitVideoNode()
+}
+
 function fitVideoNode(measured?: { width: number, height: number } | null) {
   if (props.data.kind !== 'video' || isFramePull.value)
     return
   const size = videoDisplayPixels(measured)
-  if (!size)
+  if (!size) {
+    if (!videoSrc.value)
+      fitBlankMedia()
     return
+  }
   const dirty = Boolean(videoSrc.value) && videoSrc.value !== initialVideoSrc
   fitStageToMedia(size.width, size.height, dirty, Boolean(videoSrc.value) && size.label)
 }
@@ -671,6 +718,8 @@ watch(
       containTextCard(textFitReady)
       return
     }
+    if (usesMediaRatio())
+      return
     if (width)
       stageBox.w = width
     if (height)
@@ -711,13 +760,9 @@ watch(imageSrc, async (src) => {
   if (!src) {
     mediaPx.value = ''
     imagePreviewOpen.value = false
-    if (!isImage.value || isPanorama.value || resizing.value)
+    if (!isImage.value || resizing.value)
       return
-    const preset = stagePreset.value
-    if (!canvasMediaSizeClose(stageBox, preset)) {
-      applyStageSize(preset.w, preset.h)
-      nextTick(() => updateNodeInternals([props.id]))
-    }
+    fitBlankMedia()
     return
   }
   await nextTick()
@@ -732,22 +777,24 @@ watch(videoSrc, (src) => {
   videoMeasured.value = null
   if (!src) {
     mediaPx.value = ''
-    const preset = stagePreset.value
-    if (!canvasMediaSizeClose(stageBox, preset)) {
-      applyStageSize(preset.w, preset.h)
-      nextTick(() => updateNodeInternals([props.id]))
-    }
+    fitBlankMedia()
     return
   }
   fitVideoNode()
 })
 
 watch(
-  () => (typeof props.data.params?.ratio === 'string' ? props.data.params.ratio : ''),
+  () => [
+    typeof props.data.params?.ratio === 'string' ? props.data.params.ratio : '',
+    typeof props.data.params?.size === 'string' ? props.data.params.size : '',
+  ],
   () => {
-    if (videoMeasured.value)
+    if (isImage.value && !imageSrc.value) {
+      fitBlankMedia()
       return
-    fitVideoNode()
+    }
+    if (props.data.kind === 'video' && !videoMeasured.value)
+      fitVideoNode()
   },
 )
 
@@ -761,16 +808,16 @@ onMounted(() => {
     nextTick(() => updateNodeInternals([props.id]))
     return
   }
+  if (usesMediaRatio()) {
+    syncMediaCard()
+    return
+  }
   const w = props.dimensions?.width || stagePreset.value.w
   const h = props.dimensions?.height || stagePreset.value.h
   stageBox.w = w
   stageBox.h = h
   if (!props.dimensions?.width || !props.dimensions?.height)
     applyStageSize(w, h)
-  const img = mediaRef.value
-  if (img?.complete && img.naturalWidth)
-    fitImageNode(img)
-  fitVideoNode()
 })
 </script>
 

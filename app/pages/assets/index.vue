@@ -448,6 +448,15 @@ function openAsset(item: Asset) {
   preview.value = { src: assetUrl(item), kind, caption: item.name }
 }
 
+/** 已经进入多选时，点封面中间也切换选中；未选中时才打开预览。 */
+function onThumb(item: Asset) {
+  if (picked.value.length) {
+    togglePicked(item.id)
+    return
+  }
+  openAsset(item)
+}
+
 function refHref(ref: AssetRef) {
   if (ref.type === 'work')
     return localePath(`/watch/${ref.id}`)
@@ -657,7 +666,7 @@ onBeforeUnmount(() => {
           </button>
 
           <article v-for="item in assets" :key="item.id" class="projects-card" :class="{ 'is-picked': picked.includes(item.id) }">
-            <button type="button" class="projects-card__thumb" @click="openAsset(item)">
+            <button type="button" class="projects-card__thumb" @click="onThumb(item)">
               <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy">
               <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="metadata" />
               <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="projects-card__ph" />

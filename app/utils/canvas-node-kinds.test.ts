@@ -41,8 +41,8 @@ describe('textCardHeight', () => {
 })
 
 describe('canvasFitMediaSize', () => {
-  it('竖图按宽度 320 拉高，完整露出', () => {
-    expect(canvasFitMediaSize(1024, 1792)).toEqual({ w: 320, h: 560 })
+  it('竖图长边对齐 320，和横图占用差不多', () => {
+    expect(canvasFitMediaSize(1024, 1792)).toEqual({ w: 183, h: 320 })
   })
 
   it('横图保持宽度 320，高度随比例变矮', () => {
@@ -53,13 +53,14 @@ describe('canvasFitMediaSize', () => {
     expect(canvasFitMediaSize(1024, 1024)).toEqual({ w: 320, h: 320 })
   })
 
-  it('9:16 不超过高度上限', () => {
-    expect(canvasFitMediaSize(1080, 1920)).toEqual({ w: 320, h: 569 })
+  it('9:16 长边对齐 320', () => {
+    expect(canvasFitMediaSize(1080, 1920)).toEqual({ w: 180, h: 320 })
   })
 
   it('对话落图按画幅占位，和生成后的卡片同尺寸', () => {
-    expect(canvasRatioSize('9:16')).toEqual({ w: 320, h: 569 })
+    expect(canvasRatioSize('9:16')).toEqual({ w: 180, h: 320 })
     expect(canvasRatioSize('16:9')).toEqual({ w: 320, h: 180 })
+    expect(canvasRatioSize('2:1')).toEqual({ w: 320, h: 160 })
     expect(canvasRatioSize('1:1')).toEqual({ w: 320, h: 320 })
     expect(canvasRatioSize()).toEqual({ w: CANVAS_STAGE_SIZE.image.w, h: CANVAS_STAGE_SIZE.image.h })
   })

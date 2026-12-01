@@ -46,6 +46,7 @@ function toggle() {
 }
 
 const menuBox = ref<Record<string, string>>({})
+let followFrame = 0
 
 function placeMenu() {
   const el = triggerRef.value || rootRef.value
@@ -53,10 +54,11 @@ function placeMenu() {
     return
   const rect = el.getBoundingClientRect()
   const width = `${Math.max(rect.width, 148)}px`
-  menuBox.value = props.placement === 'up'
+  const next = props.placement === 'up'
     ? {
         position: 'fixed',
         left: `${rect.left}px`,
+        right: 'auto',
         width,
         bottom: `${window.innerHeight - rect.top + 6}px`,
         top: 'auto',
@@ -64,26 +66,42 @@ function placeMenu() {
     : {
         position: 'fixed',
         left: `${rect.left}px`,
+        right: 'auto',
         width,
         top: `${rect.bottom + 6}px`,
+        bottom: 'auto',
       }
+  const prev = menuBox.value
+  if (prev.left === next.left && prev.width === next.width && prev.top === next.top && prev.bottom === next.bottom)
+    return
+  menuBox.value = next
 }
 
+function stopFollow() {
+  if (!followFrame)
+    return
+  cancelAnimationFrame(followFrame)
+  followFrame = 0
+}
+
+/**
+ * 菜单挂在 body 上，只在打开时量一次就会停在原地。
+ * 画布平移改的是检查器坐标，参数卡内部滚动也不冒泡成 window scroll，
+ * 所以打开期间每帧按触发器重新贴位。
+ */
+function followMenu() {
+  followFrame = 0
+  if (!open.value)
+    return
+  placeMenu()
+  followFrame = requestAnimationFrame(followMenu)
+}
 
 function onDocPointer(event: PointerEvent) {
   if (!open.value)
     return
   const target = event.target as Node
   if (rootRef.value?.contains(target) || listRef.value?.contains(target))
-    return
-  open.value = false
-}
-
-function onReposition(event?: Event) {
-  if (!open.value)
-    return
-  const target = event?.target
-  if (target instanceof Node && listRef.value?.contains(target))
     return
   open.value = false
 }
@@ -112,23 +130,24 @@ watch(() => props.disabled, (off) => {
 })
 
 watch(open, async (isOpen) => {
+  stopFollow()
   if (!isOpen)
     return
   await nextTick()
+  if (!open.value)
+    return
   placeMenu()
+  followFrame = requestAnimationFrame(followMenu)
 })
 
 onMounted(() => {
   document.addEventListener('pointerdown', onDocPointer, true)
   document.addEventListener('keydown', onKey)
-  window.addEventListener('scroll', onReposition, true)
-  window.addEventListener('resize', onReposition)
 })
 onBeforeUnmount(() => {
+  stopFollow()
   document.removeEventListener('pointerdown', onDocPointer, true)
   document.removeEventListener('keydown', onKey)
-  window.removeEventListener('scroll', onReposition, true)
-  window.removeEventListener('resize', onReposition)
 })
 </script>
 

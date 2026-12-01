@@ -6,7 +6,7 @@ import {
   cameraIdsInPrompt,
   cameraMoveLabel,
   expandCameraTokens,
-  PANORAMA_SIZE,
+  isPanoramaRatio,
 } from '~/utils/canvas-node-kinds'
 import { expandMarkTokens } from '~/utils/canvas-mark'
 import { audioUsesVoice, buildAudioPrompt, parseAudioKind } from '~/utils/canvas-audio'
@@ -194,7 +194,10 @@ export function planCanvasGenerate(input: {
 
   const subjectIds = (payload.subject_ids ?? node.data.subjectIds ?? []).slice(0, 4)
   if (kind === 'panorama') {
-    params.size = PANORAMA_SIZE
+    const [w, h] = String(params.size || '').toLowerCase().split('x').map(Number)
+    if (!isPanoramaRatio(w, h))
+      return { ok: false, messageKey: '当前模型出不了 2:1 全景，换一个图片模型' }
+    params.size = `${w}x${h}`
     delete params.ratio
   }
   const wanted = type === 'image' && kind !== 'panorama'

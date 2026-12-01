@@ -8,7 +8,7 @@ import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
-import { canvasImageSpec, canvasParamEnum } from '~/utils/canvas-image-spec'
+import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
 import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModelPresets, presetsForModel, upsertModelPreset, type CanvasModelPreset } from '~/utils/canvas-model-presets'
@@ -56,7 +56,7 @@ async function loadGenerationModels() {
 function taskTypeOf(kind: string) {
   if (kind === 'director')
     return 'video'
-  // 全景就是一次图片生成，只是尺寸锁死 2048x1024
+  // 全景走图片生成，尺寸由当前模型能出的 2:1 决定
   if (kind === 'panorama')
     return 'image'
   return kind
@@ -147,7 +147,7 @@ const QUALITY_ITEMS = [
 ] as const
 
 const CLARITY_ITEMS = ['1K', '2K', '4K'] as const
-const RATIO_ITEMS = ['1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21'] as const
+const RATIO_ITEMS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'] as const
 const COUNT_ITEMS = [1, 2, 4] as const
 const VIDEO_RES_ITEMS = ['480P', '720P', '1080P'] as const
 const VIDEO_DURATION_ITEMS = ['5s', '10s', '15s'] as const
@@ -629,8 +629,18 @@ const specSummary = computed(() => {
     const mood = AUDIO_MOODS.find(item => item.id === audioMood.value)
     return `${audioDuration.value} · ${mood ? t(`canvas.audio.mood.${mood.id}`) : t(`canvas.audio.kind.${audioKind.value}`)}`
   }
-  if (isPanorama.value)
-    return `2048×1024 · ${qualityLabel.value}`
+  if (isPanorama.value) {
+    if (!panoramaDetailReady.value)
+      return t('尺寸')
+    if (!panoramaSizes.value.length)
+      return t('没有 2:1 尺寸')
+    const label = `2:1 · ${panoramaSize.value.replace(/x/i, '×')}`
+    return acceptsImageQuality.value ? `${label} · ${qualityLabel.value}` : label
+  }
+  if (imageFrame.value?.active) {
+    const head = imageFrame.value.clarities.length ? `${ratio.value} · ${clarity.value}` : ratio.value
+    return `${head} · ${count.value}${t('张')}`
+  }
   if (imageSpec.value.declared) {
     const size = imageValues.value.size
     const head = typeof size === 'string' && size ? size.replace(/x/i, '×') : t('尺寸')
@@ -646,17 +656,68 @@ const currentApiModel = computed(() => {
     return detail
   return generationModels.value.find(item => item.model === modelId.value) ?? null
 })
+/** 画质只对 edits（gpt-image 系）有意义。Qwen 这类带图片地址的模型接口会丢掉 quality。 */
+const acceptsImageQuality = computed(() => currentApiModel.value?.image_input === 'edits')
 /** 视频参数卡：详情 params.video.properties 声明了什么就显示什么 */
 const videoSpec = computed(() => {
   void modelDetailTick.value
   const detail = peekModelDetail(modelId.value)
   return canvasVideoSpec(detail?.params ? detail : null)
 })
+/** 全景只使用当前模型能出的 2:1 尺寸，不再对所有模型写死 2048x1024 */
+const panoramaSizes = computed(() => {
+  if (!isPanorama.value)
+    return []
+  void modelDetailTick.value
+  const detail = peekModelDetail(modelId.value)
+  return canvasPanoramaSizes(detail?.params ? detail : null)
+})
+const panoramaDetailReady = computed(() => {
+  if (!isPanorama.value)
+    return false
+  void modelDetailTick.value
+  return Boolean(peekModelDetail(modelId.value)?.params)
+})
+const panoramaSize = ref('')
+watch(panoramaSizes, (list) => {
+  if (list.length && !list.includes(panoramaSize.value))
+    panoramaSize.value = list[0] || ''
+}, { immediate: true })
+/** 模型详情已经到了、但给不出 2:1：生成键置灰，避免发出去再被拦住 */
+const panoramaNoSize = computed(() => isPanorama.value && panoramaDetailReady.value && !panoramaSizes.value.length)
 /** 图片参数卡：详情 params.image.properties 声明了可用字段才换掉画质 / 清晰度 / 比例 */
 const imageSpec = computed(() => {
   void modelDetailTick.value
   const detail = peekModelDetail(modelId.value)
   return canvasImageSpec(isImage.value && !isPanorama.value && detail?.params ? detail : null)
+})
+/** 图片画幅：比例管形状，清晰度管像素。模型给了 size 才换掉像素下拉。 */
+const imageFrame = computed(() => {
+  if (!isImage.value || isPanorama.value)
+    return null
+  void modelDetailTick.value
+  const detail = peekModelDetail(modelId.value)
+  const frame = canvasImageFrame(detail?.params ? detail : null)
+  return frame.active ? frame : null
+})
+const imageOutputSize = computed(() => imageFrame.value?.sizeFor(ratio.value, clarity.value) || '')
+watch(imageFrame, (frame) => {
+  if (!frame)
+    return
+  const stored = typeof props.params?.ratio === 'string' ? props.params.ratio.trim() : ''
+  if (frame.ratios.includes(stored))
+    ratio.value = stored
+  else if (!frame.ratios.includes(ratio.value))
+    ratio.value = frame.ratioDefault
+  const storedClarity = typeof props.params?.clarity === 'string' ? props.params.clarity : ''
+  if (frame.clarities.includes(storedClarity))
+    clarity.value = storedClarity as typeof clarity.value
+  else if (frame.clarities.length && !frame.clarities.includes(clarity.value))
+    clarity.value = frame.clarityDefault as typeof clarity.value
+}, { immediate: true })
+const imageExtraFields = computed(() => {
+  const hidden = imageFrame.value ? new Set(['size', 'ratio', 'aspect_ratio']) : new Set<string>()
+  return imageSpec.value.fields.filter(field => !hidden.has(field.name))
 })
 /** 视频参数卡没画的字段（例如返回尾帧），和图片同一套控件 */
 const videoExtra = computed(() => {
@@ -915,7 +976,9 @@ const audioVoiceOptions = computed(() => {
 })
 const audioVoiceSelectOptions = computed(() => audioVoiceOptions.value.map(item => ({ value: item, label: item })))
 const ratioItems = computed(() => {
-  if ((isVideo.value || isDirector.value) && videoSpec.value.ratiosDeclared)
+  if (imageFrame.value?.active)
+    return imageFrame.value.ratios
+  if (isVideo.value || isDirector.value)
     return videoSpec.value.ratios
   return [...RATIO_ITEMS]
 })
@@ -975,6 +1038,33 @@ function pickVideoDuration(item: string) {
 function pickRatio(item: string) {
   ratio.value = item
   ratioTouched.value = true
+  if (imageFrame.value?.active)
+    persistImageFrame()
+  else if (isVideo.value || isDirector.value || (isImage.value && !isPanorama.value))
+    persistRatio()
+}
+function pickClarity(item: string) {
+  if (!imageFrame.value?.clarities.includes(item) && !CLARITY_ITEMS.includes(item as typeof CLARITY_ITEMS[number]))
+    return
+  clarity.value = item as typeof clarity.value
+  if (imageFrame.value?.active)
+    persistImageFrame()
+}
+function persistRatio() {
+  if (writeBlocked.value)
+    return
+  emit('update:params', { ...(props.params || {}), ratio: ratio.value })
+}
+function persistImageFrame() {
+  if (writeBlocked.value || !imageFrame.value?.active)
+    return
+  const next: Record<string, unknown> = { ...(props.params || {}), ratio: ratio.value }
+  if (imageFrame.value.clarities.length)
+    next.clarity = clarity.value
+  const size = imageFrame.value.sizeFor(ratio.value, clarity.value)
+  if (size)
+    next.size = size
+  emit('update:params', next)
 }
 function setAudio(on: boolean) {
   audioOn.value = on
@@ -1290,8 +1380,34 @@ onMounted(() => {
 /** 生成参数：透传给 POST /user/task 的 params（API.md 1.4） */
 function generatePayload(): GeneratePayload {
   const params: Record<string, unknown> = { count: isImage.value && !isPanorama.value ? count.value : 1 }
-  if (isPanorama.value)
-    Object.assign(params, { quality: quality.value })
+  if (isPanorama.value) {
+    if (panoramaSizes.value.includes(panoramaSize.value))
+      params.size = panoramaSize.value
+    if (acceptsImageQuality.value)
+      params.quality = quality.value
+  }
+  else if (isImage.value && imageFrame.value?.active) {
+    for (const field of imageSpec.value.fields) {
+      if (field.name === 'size' || field.name === 'ratio' || field.name === 'aspect_ratio')
+        continue
+      const value = imageValues.value[field.name]
+      if (value === '' || value === undefined)
+        continue
+      if (field.kind === 'number') {
+        const n = Number(value)
+        if (Number.isFinite(n))
+          params[field.name] = n
+        continue
+      }
+      params[field.name] = value
+    }
+    params.ratio = ratio.value
+    if (imageFrame.value.clarities.length)
+      params.clarity = clarity.value
+    const size = imageFrame.value.sizeFor(ratio.value, clarity.value)
+    if (size)
+      params.size = size
+  }
   else if (isImage.value && imageSpec.value.declared) {
     for (const field of imageSpec.value.fields) {
       const value = imageValues.value[field.name]
@@ -1840,6 +1956,8 @@ function onSend() {
     toast.add({ title: t('请先填写口播台词'), color: 'neutral', close: false, progress: false, orientation: 'horizontal' })
     return
   }
+  if (panoramaNoSize.value)
+    return
   emit('generate', generatePayload())
 }
 
@@ -2363,7 +2481,7 @@ const placeholder = computed(() => {
       <i v-if="isMedia && (!noModels || isVideo || isAudio)" class="canvas-inspector__split" />
       <div v-if="isMedia" class="canvas-inspector__spec">
         <button type="button" class="canvas-inspector__meta" data-guide="inspector-audio" :class="{ 'is-on': specMenu }" :disabled="writeBlocked" :title="writeBlockedTitle" @click="toggleSpec">
-          <i v-if="isVideo || isDirector" class="canvas-inspector__ratio-mini" :style="ratioBox(ratio)" />
+          <i v-if="isVideo || isDirector || imageFrame" class="canvas-inspector__ratio-mini" :style="ratioBox(ratio)" />
           {{ specSummary }}
           <UIcon
             v-if="isVideo && showVideoAudio"
@@ -2374,8 +2492,38 @@ const placeholder = computed(() => {
         </button>
         <div v-if="specMenu" class="canvas-inspector__specs" @pointerdown.stop>
           <template v-if="isImage && !isPanorama && imageSpec.declared">
-            <div class="canvas-inspector__rows">
-              <div v-for="field in imageSpec.fields" :key="field.name" class="canvas-inspector__row">
+            <section v-if="imageFrame">
+              <h4>{{ t('比例') }}</h4>
+              <div class="canvas-inspector__ratios">
+                <button
+                  v-for="item in imageFrame.ratios"
+                  :key="item"
+                  type="button"
+                  :class="{ 'is-on': ratio === item }"
+                  @click="pickRatio(item)"
+                >
+                  <i :style="ratioBox(item)" />
+                  {{ ratioLabel(item) }}
+                </button>
+              </div>
+            </section>
+            <section v-if="imageFrame && imageFrame.clarities.length">
+              <h4>{{ t('清晰度') }}</h4>
+              <div class="canvas-inspector__picks">
+                <button
+                  v-for="item in imageFrame.clarities"
+                  :key="item"
+                  type="button"
+                  :class="{ 'is-on': clarity === item }"
+                  @click="pickClarity(item)"
+                >
+                  {{ item }}
+                </button>
+              </div>
+            </section>
+            <p v-if="imageFrame && imageOutputSize" class="canvas-inspector__note">{{ t('本次输出') }} {{ imageOutputSize.replace(/x/i, '×') }}</p>
+            <div v-if="imageExtraFields.length" class="canvas-inspector__rows">
+              <div v-for="field in imageExtraFields" :key="field.name" class="canvas-inspector__row">
                 <span>{{ t(field.label) }}</span>
                 <StudioSelect
                   v-if="field.kind === 'select'"
@@ -2412,7 +2560,24 @@ const placeholder = computed(() => {
             </div>
           </template>
           <template v-else-if="isImage">
-            <section>
+            <p v-if="isPanorama && panoramaDetailReady && !panoramaSizes.length" class="canvas-inspector__note">
+              {{ t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') }}
+            </p>
+            <section v-if="isPanorama && panoramaSizes.length > 1">
+              <h4>{{ t('尺寸') }}</h4>
+              <div class="canvas-inspector__picks">
+                <button
+                  v-for="item in panoramaSizes"
+                  :key="item"
+                  type="button"
+                  :class="{ 'is-on': panoramaSize === item }"
+                  @click="panoramaSize = item"
+                >
+                  {{ item.replace(/x/i, '×') }}
+                </button>
+              </div>
+            </section>
+            <section v-if="!isPanorama || acceptsImageQuality">
               <h4>{{ t('画质') }}</h4>
               <div class="canvas-inspector__picks">
                 <button
@@ -2744,12 +2909,12 @@ const placeholder = computed(() => {
         type="button"
         class="canvas-inspector__send"
         data-guide="inspector-run"
-        :aria-label="submitting ? t('生成中…') : t('生成')"
-        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked"
+        :aria-label="submitting ? t('生成中…') : panoramaNoSize ? t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') : t('生成')"
+        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaNoSize"
         @click="onSend"
       >
         <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-4" :class="{ 'animate-spin': submitting }" />
-        <span class="canvas-tip canvas-tip--up">{{ submitting ? t('生成中…') : t('生成') }}</span>
+        <span class="canvas-tip canvas-tip--up" :class="{ 'canvas-tip--wrap': panoramaNoSize }">{{ submitting ? t('生成中…') : panoramaNoSize ? t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') : t('生成') }}</span>
       </button>
     </div>
     <p v-if="modeHint" class="canvas-inspector__note is-warn">{{ modeHint.text }}</p>

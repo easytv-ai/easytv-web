@@ -4680,6 +4680,12 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
   border-radius: 16px;
 }
 
+/* 图片和视频的外框就是画面比例，内边距会把 2:1 挤成大约 1.6:1 */
+.cnode.is-image .cnode__stage,
+.cnode.is-video .cnode__stage {
+  padding: 0;
+}
+
 .cnode.is-audio .cnode__stage {
   gap: 0;
   padding: 0;
@@ -5187,7 +5193,7 @@ html:not(.dark) .cnode__generating-cancel:hover {
 
 .cnode.is-panorama.has-prompt .cnode__media,
 .cnode.is-panorama.has-prompt .cnode__mark-ink {
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .cnode.is-video.has-prompt .cnode__stage,

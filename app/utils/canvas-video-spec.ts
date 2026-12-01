@@ -33,7 +33,8 @@ export interface CanvasVideoSpec {
   seedMax: number
 }
 
-const FALLBACK_RATIOS = ['1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21']
+/** 模型没声明画幅时的常用档，和 LibTV 图片/视频节点同一套：横竖屏、方图和几种交付比例 */
+const FALLBACK_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9']
 const FALLBACK_RESOLUTIONS = ['480P', '720P', '1080P']
 const FALLBACK_DURATIONS = [5, 10, 15]
 const VIDEO_KEYS = ['video', 'videos', 'video_generation', 'text_to_video', 'image_to_video']

@@ -2,7 +2,7 @@
 import type { GenerationModel, MediaAction } from '~/types/creative'
 import type { CanvasGroupLayout } from '~/utils/canvas-group'
 import { GROUP_COLORS, GROUP_LAYOUTS } from '~/utils/canvas-group'
-import { pickCanvasImageEditModel, pickVisionTextModel } from '~/utils/image-input'
+import { pickCanvasImageEditModel, pickRemoveBgModel, pickVisionTextModel } from '~/utils/image-input'
 import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
 import { mediaBarItemState } from '~/utils/canvas-media-job'
 import { fillI18n } from '~/utils/i18n-fill'
@@ -37,6 +37,17 @@ function imageEditModel() {
 
 const imageEditCost = computed(() => {
   const model = imageEditModel()
+  if (!model)
+    return ''
+  if (!model.priced)
+    return t('未定价')
+  return estimateTaskPoints(effectiveUnitPrice(model, isMember.value), model.unit, 1)
+})
+
+/** 和 runRemoveBg 同一条：后台去除背景模型，没配就退回图片编辑模型 */
+const removeBgCost = computed(() => {
+  const modelId = pickRemoveBgModel(generationModels.value, growthConfig.value?.remove_bg_model)
+  const model = generationModels.value.find(item => item.model === modelId)
   if (!model)
     return ''
   if (!model.priced)
@@ -678,9 +689,9 @@ function toggleVideoEdit() {
                 >
                   <UIcon :name="sub.icon" class="size-4" />
                   <span>{{ t(sub.label) }}</span>
-                  <i v-if="imageEditCost !== ''" class="canvas-selbar__cost">
+                  <i v-if="removeBgCost !== ''" class="canvas-selbar__cost">
                     <UIcon name="i-lucide-zap" class="size-3.5" />
-                    {{ imageEditCost }}
+                    {{ removeBgCost }}
                   </i>
                 </button>
               </div>
@@ -700,6 +711,11 @@ function toggleVideoEdit() {
         <!-- 同上：按钮→菜单死区的真实元素桥 -->
         <span v-if="editOpen" aria-hidden="true" style="position: absolute; left: 0; top: 100%; width: 220px; height: 12px;" />
       </div>
+      <span class="canvas-selbar__div" />
+      <button type="button" data-keep class="canvas-selbar__icon" :aria-label="t('下载')" @click="emit('action', 'download')">
+        <UIcon name="i-lucide-download" class="size-4" />
+        <span class="canvas-tip canvas-tip--up">{{ t('下载') }}</span>
+      </button>
     </template>
 
     <template v-else-if="mode === 'video'">

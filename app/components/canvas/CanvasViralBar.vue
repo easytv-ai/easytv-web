@@ -121,6 +121,9 @@ const sendDisabled = computed(() => {
 
 const pointsText = computed(() => props.points === null ? '…' : String(props.points))
 
+/** 拉片用后台默认看图模型，不吃这条视频模型和画幅、清晰度。出片阶段才显示。 */
+const showGenerateParams = computed(() => props.stage === 'review')
+
 function onSubmit() {
   if (sendDisabled.value)
     return
@@ -148,7 +151,7 @@ function onSubmit() {
           <UIcon name="i-lucide-info" class="size-4" />
           <span class="canvas-tip canvas-tip--up">{{ t('先拉片，再替换角色、场景和元素，最后按分镜生成') }}</span>
         </button>
-        <div v-if="models.length" class="canvas-viral__field">
+        <div v-if="showGenerateParams && models.length" class="canvas-viral__field">
           <button
             type="button"
             class="canvas-viral__field-btn"
@@ -174,7 +177,7 @@ function onSubmit() {
             </button>
           </div>
         </div>
-        <div v-if="ratio" class="canvas-viral__field">
+        <div v-if="showGenerateParams && ratio" class="canvas-viral__field">
           <button
             type="button"
             class="canvas-viral__field-btn"
@@ -199,7 +202,7 @@ function onSubmit() {
             </div>
           </div>
         </div>
-        <div v-if="resolutions.length || !specReady" class="canvas-viral__field">
+        <div v-if="showGenerateParams && (resolutions.length || !specReady)" class="canvas-viral__field">
           <button
             type="button"
             class="canvas-viral__field-btn"

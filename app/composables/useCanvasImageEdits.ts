@@ -38,7 +38,7 @@ import {
   promptReverseFrameRanges,
   samplePromptReverseTimes,
 } from '~/utils/canvas-video-frame'
-import { isGptImageModel, isImageEditModel, pickCanvasImageEditModel, pickImageEditModel, pickImageUpscaleModel, pickLightModel, pickVisionTextModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
+import { isGptImageModel, isImageEditModel, pickImageEditModel, pickImageUpscaleModel, pickLightModel, pickRemoveBgModel, pickVisionTextModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { splitBoardLayout, type GridCell } from '~/utils/canvas-grid-split'
 import { MONTAGE_CELL, montageCellAspect, montageNodeSize, type MontageOptions, type MontageSource } from '~/utils/canvas-montage'
 import { applyOptimizedPrompt, canOptimizePrompt, cleanOptimizedPrompt, promptOptimizeInstruction } from '~/utils/canvas-prompt-optimize'
@@ -187,8 +187,8 @@ function currentImageSrc(node = selected.value) {
   return ''
 }
 
-/** 多角度提交用的图片编辑模型；面板报价必须读同一份 */
-const imageEditModel = computed(() => pickCanvasImageEditModel(generationModelList.value) || '')
+/** 多视角和去除背景共用后台指定的图片模型；面板报价必须读同一份 */
+const imageEditModel = computed(() => pickRemoveBgModel(generationModelList.value, growthConfig.value?.remove_bg_model) || '')
 /** 打光固定 qwen-image-3.0-pro；报价和提交读同一份 */
 const lightModel = computed(() => pickLightModel(generationModelList.value) || '')
 
@@ -669,7 +669,7 @@ async function runRemoveBg(action: 'bg-object' | 'bg-person') {
     return
   }
   const models = await ensureModels()
-  const model = pickImageEditModel(models, defaultImageModel(), false)
+  const model = pickRemoveBgModel(models, growthConfig.value?.remove_bg_model)
   if (!model) {
     notify(t('暂无支持图片编辑的模型，请联系运营开通'), 'error')
     return

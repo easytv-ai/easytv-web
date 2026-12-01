@@ -626,7 +626,8 @@ export const CANVAS_NODE_ITEMS = [
   { kind: 'image', label: '图片', icon: 'i-lucide-image', badge: '' },
   { kind: 'video', label: '视频', icon: 'i-lucide-play', badge: '' },
   { kind: 'audio', label: '音频', icon: 'i-lucide-music', badge: '' },
-  { kind: 'storyboard', label: '分镜', icon: 'i-lucide-layout-list', badge: '' },
+  // hidden：添加菜单不展示。已有分镜节点仍靠这条取图标和名字。
+  { kind: 'storyboard', label: '分镜', icon: 'i-lucide-layout-list', badge: '', hidden: true },
   { kind: 'director', label: '3D 导演台', icon: 'i-lucide-clapperboard', badge: 'New' },
   { kind: 'panorama', label: '全景图', icon: 'i-lucide-globe', badge: 'New' },
 ] as const
@@ -713,22 +714,26 @@ export const IMAGE_TRY_ITEMS = [
 
 export const CANVAS_STAGE_SIZE = {
   text: { w: 252, h: 220, minW: 160, minH: 140 },
-  image: { w: 320, h: 220, minW: 220, minH: 160 },
-  video: { w: 320, h: 220, minW: 220, minH: 160 },
+  // 空图片 / 视频先按 16:9。320×220 约 1.45:1，会把成片框显示成另一档比例
+  image: { w: 320, h: 180, minW: 220, minH: 120 },
+  video: { w: 320, h: 180, minW: 220, minH: 120 },
   audio: { w: 280, h: 118, minW: 200, minH: 100 },
   storyboard: { w: 280, h: 280, minW: 220, minH: 200 },
   director: { w: 320, h: 220, minW: 220, minH: 160 },
-  // 2:1 等距柱状，卡片按这个比例给，免得缩略图被裁得看不出是全景
-  panorama: { w: 360, h: 220, minW: 240, minH: 160 },
+  // 空全景先按 2:1 占位。360×220 约是 1.6:1，画面会被裁成另一档比例
+  panorama: { w: 320, h: 160, minW: 240, minH: 120 },
 } as const
 
-/** 图片卡片宽随现有空节点，高允许拉长，竖图才能完整露出 */
+/**
+ * 卡片长边对齐。16:9 和 9:16 占用差不多，竖图不再被拉成一条高塔。
+ * 跟 LibTV 一样：比例只改形状，不把某一档画幅放大好几倍。
+ */
 export const CANVAS_MEDIA_MAX_W = 320
-export const CANVAS_MEDIA_MAX_H = 640
+export const CANVAS_MEDIA_MAX_H = 320
 export const CANVAS_MEDIA_MIN_SIDE = 160
 
 /**
- * 按媒体像素等比算出画布卡片尺寸：先完整放进上限框，太扁/太瘦再抬最短边。
+ * 按媒体像素等比算出画布卡片尺寸：先完整放进长边上限，太扁/太瘦再抬最短边。
  * 图片和视频都用它改节点体积，避免固定 320×220 把画面裁掉。
  */
 export function canvasFitMediaSize(width: number, height: number) {
@@ -804,9 +809,8 @@ export function canvasNodeTitle(kind: CanvasNodeKind, index: number, tr: (key: s
 }
 
 /**
- * 全景图固定 2048×1024：等距柱状投影必须严格 2:1，
- * 后端 sizeFromRatio 把 2:1 映射成 1792x1024（1.75:1）会让画面变形，
- * 所以这里直接传 params.size，provider 优先用它。
+ * 模型没给尺寸枚举、但像素范围装得下时，全景用的 2:1 尺寸。
+ * 等距柱状投影必须是 2:1；不能对每个模型都写死这一档。
  */
 export const PANORAMA_SIZE = '2048x1024'
 export const PANORAMA_RATIO = 2

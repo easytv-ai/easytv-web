@@ -13,17 +13,18 @@ import {
   type AnglePreset,
 } from '~/utils/canvas-angle'
 import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
-import { pickImageEditModel } from '~/utils/image-input'
+import { pickRemoveBgModel } from '~/utils/image-input'
 
 const { t } = useI18n()
 const { isMember } = useWallet()
+const { growth: growthConfig } = useStudioAppConfig()
 
 const props = withDefaults(defineProps<{
   open: boolean
   src: string
   submitting?: boolean
   panelStyle?: Record<string, string> | null
-  /** 和工作区提交用的同一条图片编辑模型，报价跟它走 */
+  /** 和去除背景、提交用的同一条图片模型，报价跟它走 */
   model?: string
 }>(), {
   submitting: false,
@@ -49,7 +50,7 @@ const cubeStyle = computed(() => ({
   transform: cubeTransform(rotate.value, tilt.value),
 }))
 const zapCost = computed(() => {
-  const modelId = props.model || pickImageEditModel(generationModels.value, '', false)
+  const modelId = props.model || pickRemoveBgModel(generationModels.value, growthConfig.value?.remove_bg_model)
   const model = generationModels.value.find(item => item.model === modelId)
   if (!model?.priced)
     return ''

@@ -40,6 +40,8 @@ export interface GrowthConfig {
   compose_audio_model: string
   /** 运营配的看图文本模型（反推提示词 / 智能识别），空串表示按偏好自动挑 */
   vision_text_model: string
+  /** 画布去除背景用的图片模型，空串表示按定价顺序自动挑。积分跟这个模型的单价 */
+  remove_bg_model: string
 }
 
 export function normalizeGrowth(raw: unknown): GrowthConfig | null {
@@ -81,6 +83,7 @@ export function normalizeGrowth(raw: unknown): GrowthConfig | null {
     compose_video_model: String(g.compose_video_model ?? ''),
     compose_audio_model: String(g.compose_audio_model ?? ''),
     vision_text_model: String(g.vision_text_model ?? '').trim(),
+    remove_bg_model: String(g.remove_bg_model ?? '').trim(),
   }
 }
 

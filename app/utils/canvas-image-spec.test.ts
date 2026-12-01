@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canvasImageSpec, canvasParamEnum } from './canvas-image-spec'
+import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from './canvas-image-spec'
 
 describe('canvasImageSpec', () => {
   it('详情没有图片参数时沿用检查器原来的画质和比例', () => {
@@ -78,6 +78,84 @@ describe('canvasImageSpec', () => {
       },
     })
     expect(spec.fields[0]).toMatchObject({ kind: 'select', options: ['2048x2048', '4096x4096'] })
+  })
+})
+
+describe('canvasImageFrame', () => {
+  it('Qwen 用比例和清晰度，2K 的 16:9 落在像素范围里', () => {
+    const frame = canvasImageFrame({
+      params: {
+        image: {
+          properties: {
+            size: { type: 'string', description: 'Pixel area from 512x512 to 2048x2048' },
+          },
+        },
+      },
+    })
+    expect(frame.active).toBe(true)
+    expect(frame.ratios).toEqual(['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'])
+    expect(frame.clarities).toEqual(['1K', '2K'])
+    expect(frame.clarityDefault).toBe('2K')
+    expect(frame.sizeFor('1:1', '2K')).toBe('2048x2048')
+    const wide = frame.sizeFor('16:9', '2K')
+    const [w, h] = wide.split('x').map(Number)
+    expect(w / h).toBeCloseTo(16 / 9, 1)
+    expect(w * h).toBeLessThanOrEqual(2048 * 2048)
+    expect(w * h).toBeGreaterThan(1024 * 1024)
+  })
+
+  it('枚举尺寸只留下对应比例，不再另造清晰度', () => {
+    const frame = canvasImageFrame({
+      params: {
+        image: {
+          properties: {
+            size: { type: 'string', enum: ['1024x1024', '1536x1024', '1024x1536'] },
+          },
+        },
+      },
+    })
+    expect(frame.ratios).toEqual(['1:1', '3:2', '2:3'])
+    expect(frame.clarities).toEqual([])
+    expect(frame.sizeFor('3:2', '2K')).toBe('1536x1024')
+    expect(frame.sizeFor('16:9', '2K')).toBe('')
+  })
+})
+
+describe('canvasPanoramaSizes', () => {
+  it('Qwen 像素范围装得下时用 2048x1024', () => {
+    expect(canvasPanoramaSizes({
+      params: {
+        image: {
+          properties: {
+            size: { type: 'string', description: 'Pixel area from 512x512 to 2048x2048' },
+          },
+        },
+      },
+    })).toEqual(['2048x1024'])
+  })
+
+  it('枚举里没有 2:1 就不补一个写死的尺寸', () => {
+    expect(canvasPanoramaSizes({
+      params: {
+        image: {
+          properties: {
+            size: { type: 'string', enum: ['1024x1024', '1536x1024', '1024x1536'] },
+          },
+        },
+      },
+    })).toEqual([])
+  })
+
+  it('枚举里的 2:1 按面积从大到小', () => {
+    expect(canvasPanoramaSizes({
+      params: {
+        image: {
+          properties: {
+            size: { type: 'string', enum: ['1024x512', '2048x1024', '1024x1024'] },
+          },
+        },
+      },
+    })).toEqual(['2048x1024', '1024x512'])
   })
 })
 

@@ -32,9 +32,18 @@ export function preferredImageModel(list: GenerationModel[]) {
     || ''
 }
 
-/** 多角度 / 工具条报价：和提交同一条图片编辑模型 */
+/** 三视图报价：和提交同一条图片编辑模型 */
 export function pickCanvasImageEditModel(list: GenerationModel[]) {
   return pickImageEditModel(list, preferredImageModel(list), false)
+}
+
+/**
+ * 去除背景、多视角共用：后台指定了（growth.remove_bg_model）且能带原图就用它，否则按定价顺序取第一个。
+ * 工具条和角度面板上的积分必须读这一条，和提交一致。
+ */
+export function pickRemoveBgModel(list: GenerationModel[], preferred?: string | null) {
+  const want = String(preferred || '').trim()
+  return pickImageEditModel(list, want || preferredImageModel(list), false)
 }
 
 /** 打光固定用 Qwen Image 3.0 Pro。清单里没有、未定价或带不了原图时，退回通用图片编辑模型。 */
