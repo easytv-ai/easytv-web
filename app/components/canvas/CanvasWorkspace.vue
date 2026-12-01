@@ -26,7 +26,7 @@ import type { StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
 import styleApi from '~/api/style'
 import assetApi from '~/api/asset'
 import subjectApi from '~/api/subject'
-import { IMAGE_EDIT_PROMPTS, compositeMarkImage } from '~/utils/canvas-image-edit'
+import { IMAGE_EDIT_PROMPTS, compositeMarkImage, cropImageFraction } from '~/utils/canvas-image-edit'
 import {
   absPosition,
   alignFlowNodes,
@@ -72,7 +72,7 @@ import {
   type CanvasStartSkill,
 } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
-import { emptyMarkPick, expandMarkTokens, insertMarkToken, markHitInstruction, newMarkId, parseMarkHit, stripMarkToken, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
+import { emptyMarkPick, expandMarkTokens, insertMarkToken, markHitInstruction, markRegionInstruction, newMarkId, parseMarkHit, parseMarkName, placeMarkBox, stripMarkToken, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
 import { renderMarkdown } from '~/utils/markdown'
 import { fillI18n } from '~/utils/i18n-fill'
 import { sanitizeGraphForSave } from '~/utils/canvas-graph-save'
@@ -312,6 +312,8 @@ const inspectorRef = ref<{
   openSpecMenu?: () => boolean
   openSubjectPicker?: () => boolean
   setVideoMode?: (id: string) => boolean
+  caretOffset?: () => number
+  setCaret?: (offset: number) => void
 } | null>(null)
 const markModalRef = ref<{ confirm: () => void } | null>(null)
 const props = withDefaults(defineProps<{
@@ -3440,7 +3442,7 @@ const picker = reactive({
 let chatPickHandler: ((assets: Asset[]) => void) | null = null
 
 const canvasMarkPick = useState<CanvasMarkPick>('canvas-mark-pick', emptyMarkPick)
-const canvasMarkTap = useState<{ seq: number, nodeId: string, x: number, y: number } | null>('canvas-mark-tap', () => null)
+const canvasMarkTap = useState<{ seq: number, nodeId: string, x: number, y: number, box?: CanvasMarkBox } | null>('canvas-mark-tap', () => null)
 const canvasNodeView = shallowRef(EMPTY_CANVAS_NODE_VIEW)
 let canvasNodeViewStampSeen = ''
 function refreshCanvasNodeView() {
@@ -6083,7 +6085,7 @@ function onTextPicked(text: string, title?: string) {
 function markSourceOf(node: CanvasFlowNode) {
   if (!isContentNode(node))
     return ''
-  if (node.data.kind === 'image') {
+  if (node.data.kind === 'image' || node.data.kind === 'panorama') {
     const content = node.data.content?.trim() || ''
     if (content && isMediaUrl(content))
       return content
@@ -6157,7 +6159,7 @@ function closeMarkPick() {
 
 let markHitPending = 0
 
-function commitMark(ownerId: string, sourceNodeId: string, name: string, box: CanvasMarkBox) {
+function commitMark(ownerId: string, sourceNodeId: string, name: string, box: CanvasMarkBox, media?: { assetId?: number, url?: string }) {
   if (!canvasMarkPick.value.open || canvasMarkPick.value.ownerId !== ownerId)
     return
   const owner = findNode(ownerId) as CanvasFlowNode | undefined
@@ -6169,12 +6171,16 @@ function commitMark(ownerId: string, sourceNodeId: string, name: string, box: Ca
     name: name || t('canvas.mark.label', { n: items.length + 1 }),
     sourceNodeId,
     box,
+    assetId: media?.assetId,
+    url: media?.url,
   }
   items.push(row)
+  const placed = insertMarkToken(owner.data.prompt || '', row.id, inspectorRef.value?.caretOffset?.())
   updateNodeData(owner.id, {
     markElements: items,
-    prompt: insertMarkToken(owner.data.prompt || '', row.id).prompt,
+    prompt: placed.prompt,
   })
+  inspectorRef.value?.setCaret?.(placed.caret)
   pushHistory()
 }
 
@@ -6201,8 +6207,8 @@ async function waitMarkHit(taskId: number, alive: () => boolean) {
   throw new Error(t('识别超时，请稍后重试'))
 }
 
-/** 点在图上的位置交给看图模型：认出物体名称，并按它的范围落框 */
-async function placeMark(nodeId: string, x: number, y: number) {
+/** 点在图上的物体：看图模型认出名称和范围，再把这块裁下来放进提示词 */
+async function placeMark(nodeId: string, x: number, y: number, drawn?: CanvasMarkBox) {
   const owner = findNode(canvasMarkPick.value.ownerId) as CanvasFlowNode | undefined
   const image = findNode(nodeId) as CanvasFlowNode | undefined
   if (!owner || !isContentNode(owner) || !image || !isContentNode(image) || nodeLocked(owner))
@@ -6211,20 +6217,14 @@ async function placeMark(nodeId: string, x: number, y: number) {
     notify(t('只有图片能标记'))
     return
   }
-  if (!nodeImageUrl(image)) {
+  const src = resolveMediaUrl(markSourceOf(image))
+  if (!src) {
     notify(t('请先生成或添加一张图片'), 'error')
     return
   }
   if (practiceBlocked())
     return
   const ownerId = owner.id
-  const model = await resolveVisionTextModel()
-  if (!model) {
-    notify(t('暂无能识别图片的文本模型，请联系运营开通'), 'error')
-    return
-  }
-  if (!await gateSpend(estimateSpend(model, {})))
-    return
   const epoch = markHitEpoch
   const alive = () => epoch === markHitEpoch && canvasMarkPick.value.open && canvasMarkPick.value.ownerId === ownerId
   if (!alive())
@@ -6232,43 +6232,85 @@ async function placeMark(nodeId: string, x: number, y: number) {
   markHitPending++
   canvasMarkPick.value = { ...canvasMarkPick.value, analyzingId: nodeId }
   try {
-    // 原图在 CDN 上，浏览器跨域读不了像素。只把已有资产 id 交给看图任务，由服务端自己取图。
-    let assetId = Number(image.data.assetId || image.data.refAssetId || 0)
-    if (!assetId)
-      assetId = await ensureNodeImageAsset(image)
+    const drawnBox = drawn && drawn.w > 0 && drawn.h > 0 ? drawn : null
+    let name = ''
+    let box: CanvasMarkBox | null = drawnBox
+    const model = await resolveVisionTextModel()
     if (!alive())
       return
-    if (!assetId)
-      throw new Error(t('原图无法读取，请先把图片上传到资产库再编辑'))
-    const res = await taskApi.create({
-      type: 'text',
-      model,
-      prompt: markHitInstruction(x, y, locale.value),
-      params: { mark_hit: true },
-      inputs: [{ asset_id: assetId, role: 'image' }],
-      canvas_id: props.canvasId || undefined,
-    })
+    if (model) {
+      if (!await gateSpend(estimateSpend(model, {})))
+        return
+      if (!alive())
+        return
+      try {
+        // 原图在 CDN 上，浏览器跨域读不了像素。只把已有资产 id 交给看图任务，由服务端自己取图。
+        let assetId = Number(image.data.assetId || image.data.refAssetId || 0)
+        if (!assetId)
+          assetId = await ensureNodeImageAsset(image)
+        if (!alive())
+          return
+        if (assetId) {
+          const res = await taskApi.create({
+            type: 'text',
+            model,
+            prompt: drawnBox ? markRegionInstruction(drawnBox, locale.value) : markHitInstruction(x, y, locale.value),
+            params: { mark_hit: true },
+            inputs: [{ asset_id: assetId, role: 'image' }],
+            canvas_id: props.canvasId || undefined,
+          })
+          if (!alive())
+            return
+          if (!res?.success || !res.data)
+            throw new Error(res?.message || t('识别失败，请稍后重试'))
+          void refreshWallet()
+          const text = res.data.status === 'succeeded'
+            ? String(res.data.result_text || '')
+            : await waitMarkHit(res.data.id, alive)
+          if (!alive())
+            return
+          if (drawnBox) {
+            name = parseMarkName(text)
+          }
+          else {
+            const hit = parseMarkHit(text, x, y)
+            if (hit) {
+              name = hit.name
+              box = hit.box
+            }
+          }
+        }
+      }
+      catch (error) {
+        if (!alive())
+          return
+        const message = error instanceof Error ? error.message : String(error)
+        if (message === 'cancelled')
+          return
+      }
+    }
     if (!alive())
       return
-    if (!res?.success || !res.data)
-      throw new Error(res?.message || t('识别失败，请稍后重试'))
-    void refreshWallet()
-    const text = res.data.status === 'succeeded'
-      ? String(res.data.result_text || '')
-      : await waitMarkHit(res.data.id, alive)
+    if (!box)
+      box = placeMarkBox(x, y)
+    const blob = await cropImageFraction(src, box)
     if (!alive())
       return
-    const hit = parseMarkHit(text, x, y)
-    if (!hit)
-      throw new Error(t('识别失败，请稍后重试'))
-    commitMark(ownerId, nodeId, hit.name, hit.box)
+    const uploaded = await assetApi.upload(new File([blob], 'mark.jpg', { type: 'image/jpeg' }))
+    if (!alive())
+      return
+    if (!uploaded?.success || !uploaded.data?.id || !uploaded.data.url)
+      throw new Error(uploaded?.message || t('标记上传失败'))
+    commitMark(ownerId, nodeId, name, box, { assetId: uploaded.data.id, url: uploaded.data.url })
   }
   catch (error) {
     if (!alive())
       return
     const message = error instanceof Error ? error.message : String(error)
-    if (message !== 'cancelled')
-      notify(message || t('识别失败，请稍后重试'), 'error')
+    if (message === 'cancelled')
+      return
+    const unreadable = message === 'image' || message === 'ctx' || message === 'blob'
+    notify(unreadable ? t('原图无法读取，请先把图片上传到资产库再编辑') : (message || t('标记上传失败')), 'error')
   }
   finally {
     finishMarkHit()
@@ -6293,7 +6335,7 @@ watch(() => canvasMarkTap.value?.seq, () => {
   const tap = canvasMarkTap.value
   if (!tap || !canvasMarkPick.value.open)
     return
-  placeMark(tap.nodeId, tap.x, tap.y)
+  placeMark(tap.nodeId, tap.x, tap.y, tap.box)
 })
 
 async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {

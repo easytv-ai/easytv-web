@@ -4012,8 +4012,8 @@
     },
     "mark": {
       "label": "標記 {n}",
-      "clickHint": "點擊圖片裡的物體，識別它是什麼並框出來",
-      "pickHint": "點一下畫面中的物體，會認出名稱和範圍"
+      "clickHint": "點一下或拖一個框，模型會說出裡面是什麼",
+      "pickHint": "點擊或拖動框選，模型認出裡面是什麼"
     },
     "media": {
       "transcribeTruncated": "只轉了前 {n} 分鐘",

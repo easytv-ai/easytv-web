@@ -4039,8 +4039,8 @@
     },
     "mark": {
       "label": "Mark {n}",
-      "clickHint": "Click an object in the image to identify it and draw a box",
-      "pickHint": "Click an object to detect its name and bounds"
+      "clickHint": "Click or drag a box. The model names what is inside",
+      "pickHint": "Click or drag. The model names what is inside"
     },
     "media": {
       "transcribeTruncated": "Only the first {n} minutes were transcribed",

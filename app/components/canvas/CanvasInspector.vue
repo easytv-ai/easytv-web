@@ -273,7 +273,7 @@ const props = withDefaults(defineProps<{
   /** 已选运镜预设 id，提示词区显示为可点标签 */
   cameraMove?: string
   /** 元素标记名称，展示在「标记」按钮下方 */
-  markElements?: Array<{ id: string, name: string }>
+  markElements?: Array<{ id: string, name: string, url?: string }>
   /** 片段重拍：提示词里的来源片段标签 */
   retakeClip?: { label: string, range: string, seconds: string } | null
   /** 视频节点上保存的生成模式（全能参考 / 首尾帧 / 首帧 / 口播） */
@@ -1502,7 +1502,16 @@ const promptInputRef = ref<{
   focus: () => void
   replaceRange: (start: number, end: number, text?: string) => Promise<void>
   caretOffset: () => number
+  setCaret: (offset: number) => void
 } | null>(null)
+
+function caretOffset() {
+  return promptInputRef.value?.caretOffset() ?? (props.prompt || '').length
+}
+
+function setCaret(offset: number) {
+  promptInputRef.value?.setCaret(offset)
+}
 
 function insertCameraMove(id: string) {
   promptInputRef.value?.insertCameraMove(id)
@@ -1582,7 +1591,7 @@ function setVideoMode(id: string) {
   return true
 }
 
-defineExpose({ generatePayload, videoMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode })
+defineExpose({ generatePayload, videoMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode, caretOffset, setCaret })
 
 watch(() => props.expanded, () => {
   closeMenus()

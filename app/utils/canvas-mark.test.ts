@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { dilateMarked, displayedClickToImage, expandMarkTokens, fittedMediaRect, insertMarkToken, mapMarkBox, markGridToMask, markHitCrop, markHitInstruction, markHitLocalPoint, parseMarkHit, placeMarkBox, stagePaintRect, stripMarkToken } from './canvas-mark'
+import { dilateMarked, displayedClickToImage, expandMarkTokens, fittedMediaRect, insertMarkToken, mapMarkBox, markDragBox, markGridToMask, markHitCrop, markHitInstruction, markHitLocalPoint, markRegionInstruction, parseMarkHit, parseMarkName, placeMarkBox, stagePaintRect, stripMarkToken } from './canvas-mark'
 
 describe('mark token', () => {
-  it('追加到文末', () => {
-    expect(insertMarkToken('黄昏沙漠', 'mark-1').prompt).toBe('黄昏沙漠{{mark:mark-1}}')
+  it('插在光标后面', () => {
+    expect(insertMarkToken('黄昏沙漠', 'mark-1', 2).prompt).toBe('黄昏{{mark:mark-1}}沙漠')
   })
 
-  it('多个标签依次追加到文末', () => {
+  it('没点过提示词时接到文末', () => {
     const once = insertMarkToken('黄昏沙漠', 'mark-1').prompt
-    expect(insertMarkToken(once, 'mark-2').prompt).toBe('黄昏沙漠{{mark:mark-1}}{{mark:mark-2}}')
+    expect(once).toBe('黄昏沙漠{{mark:mark-1}}')
+    expect(insertMarkToken(once, 'mark-2', 2).prompt).toBe('黄昏{{mark:mark-2}}沙漠{{mark:mark-1}}')
   })
 
   it('去掉指定标签', () => {
@@ -115,6 +116,25 @@ describe('parseMarkHit', () => {
     expect(markHitInstruction(0.4, 0.36, 'zh')).toContain('x=0.400')
     expect(markHitInstruction(0.4, 0.36, 'zh')).toContain('y=0.360')
     expect(markHitInstruction(0.4, 0.36, 'en')).toContain('English')
+  })
+
+  it('手动画的框只问名称，并带上这块范围', () => {
+    const text = markRegionInstruction({ x: 0.2, y: 0.3, w: 0.4, h: 0.25 }, 'zh')
+    expect(text).toContain('x=0.200')
+    expect(text).toContain('w=0.400')
+    expect(text).not.toContain('"box"')
+    expect(parseMarkName('{"name":"旗袍女子"}')).toBe('旗袍女子')
+    expect(parseMarkName('不是 JSON')).toBe('')
+  })
+})
+
+describe('markDragBox', () => {
+  it('两点围成的框，反向拖也能用', () => {
+    const box = markDragBox({ x: 0.7, y: 0.4 }, { x: 0.2, y: 0.8 })
+    expect(box.x).toBeCloseTo(0.2)
+    expect(box.y).toBeCloseTo(0.4)
+    expect(box.w).toBeCloseTo(0.5)
+    expect(box.h).toBeCloseTo(0.4)
   })
 })
 

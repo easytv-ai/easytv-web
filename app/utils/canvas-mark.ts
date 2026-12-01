@@ -1,7 +1,7 @@
 import { expandRefTokens } from '~/utils/canvas-autolink'
 import { expandCameraTokens } from '~/utils/canvas-node-kinds'
 
-/** 画布「标记」：把已有图片资产和点击坐标交给看图模型，认出该点上的物体并落框。 */
+/** 画布「标记」：点选图片局部，裁下来放进提示词，生成时把这块图一起交给模型。 */
 
 export type CanvasMarkBox = {
   x: number
@@ -15,6 +15,9 @@ export type CanvasMarkElement = {
   name: string
   sourceNodeId: string
   box: CanvasMarkBox
+  /** 裁下来的局部图，生成时按参考图提交 */
+  assetId?: number
+  url?: string
 }
 
 export type CanvasMarkPick = {
@@ -173,6 +176,34 @@ export function markHitInstruction(x = 0.5, y = 0.5, locale?: string) {
   return lines.join('\n')
 }
 
+/** 用户已经拖好框：只要模型说出框里是什么，框本身不要改。 */
+export function markRegionInstruction(box: CanvasMarkBox, locale?: string) {
+  const x = clamp01(box.x).toFixed(3)
+  const y = clamp01(box.y).toFixed(3)
+  const w = clamp01(box.w).toFixed(3)
+  const h = clamp01(box.h).toFixed(3)
+  const lines = [
+    '这是一张完整图片。用户已经框出了一块区域。',
+    `区域的归一化范围：左上角 x=${x}、y=${y}，宽 w=${w}、高 h=${h}（左上角 0,0，右下角 1,1）。`,
+    '请只给这块区域里的主体起名。区域外面的人、车、景物都不要认。',
+    '只返回一行 JSON，不要代码块、不要解释：',
+    '{"name":"2到8个字的名称"}',
+  ]
+  const code = (locale || '').toLowerCase()
+  const lang = MARK_HIT_LANG[code.split('-')[0] || '']
+  if (code === 'zh-tw')
+    lines.push('名称用繁体中文。')
+  else if (lang)
+    lines.push(`Name the subject inside the box in ${lang}, 2–6 words. Keep the JSON shape.`)
+  return lines.join('\n')
+}
+
+/** 只取名称。手动画的框不采用模型返回的范围。 */
+export function parseMarkName(raw: string) {
+  const data = readMarkHitJson(raw)
+  return data ? cleanMarkName(data.name) : ''
+}
+
 /**
  * 解析裁图上的识别结果。名称和框必须是同一处：框包不住点击点就整条丢掉，
  * 不能把旁边物体的名字配到点击位置上。
@@ -278,6 +309,19 @@ function coverMarkPoint(box: CanvasMarkBox, x: number, y: number): CanvasMarkBox
   return { x: left, y: top, w: right - left, h: bottom - top }
 }
 
+/** 按住拖出来的框。两点取外接矩形，贴边时收到画面里。 */
+export function markDragBox(a: { x: number, y: number }, b: { x: number, y: number }, min = 0.02): CanvasMarkBox {
+  const x1 = clamp01(a.x)
+  const y1 = clamp01(a.y)
+  const x2 = clamp01(b.x)
+  const y2 = clamp01(b.y)
+  const x = Math.min(x1, x2)
+  const y = Math.min(y1, y2)
+  const w = Math.min(1 - x, Math.max(min, Math.abs(x2 - x1)))
+  const h = Math.min(1 - y, Math.max(min, Math.abs(y2 - y1)))
+  return { x, y, w, h }
+}
+
 /** 识别失败时的兜底：在点击处落一个固定大小的框，超出画幅时往里收 */
 export function placeMarkBox(x = 0.5, y = 0.5): CanvasMarkBox {
   const w = 0.26
@@ -309,15 +353,16 @@ export function markIdsInPrompt(prompt?: string) {
   return ids
 }
 
-/** 标签一律追加到当前文案末尾 */
-export function insertMarkToken(prompt: string, id: string) {
+/** 插在光标处。没点过提示词时接到文末，不挤到第一行开头。 */
+export function insertMarkToken(prompt: string, id: string, index?: number | null) {
   const token = markToken(id)
   const src = String(prompt || '')
   if (!token || src.includes(token))
     return { prompt: src, caret: src.length }
+  const at = index == null || !Number.isFinite(index) ? src.length : Math.min(src.length, Math.max(0, Math.floor(index)))
   return {
-    prompt: src + token,
-    caret: src.length + token.length,
+    prompt: src.slice(0, at) + token + src.slice(at),
+    caret: at + token.length,
   }
 }
 

@@ -31,7 +31,7 @@ import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
 import { CANVAS_CHANGE_KEY } from '~/utils/canvas-change'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
-import { displayedClickToImage, emptyMarkPick, type CanvasMarkPick } from '~/utils/canvas-mark'
+import { displayedClickToImage, emptyMarkPick, markDragBox, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
 import { CANVAS_NODE_VIEW_KEY, CANVAS_ZOOM_KEY, EMPTY_CANVAS_NODE_VIEW } from '~/utils/canvas-node-view'
 import { CANVAS_STORYBOARD_KEY, storyboardShotsOf, STORYBOARD_MAX, type StoryboardShot } from '~/utils/canvas-storyboard'
 
@@ -179,7 +179,7 @@ const canvasTaskRetry = useState<{ seq: number, nodeId: string, taskId: number }
 /** 节点上的「按当前输入重跑」：工作区收到后选中该节点并按当前参数提交 */
 const canvasNodeRerun = useState<{ seq: number, nodeId: string } | null>('canvas-node-rerun', () => null)
 const canvasMarkPick = useState<CanvasMarkPick>('canvas-mark-pick', emptyMarkPick)
-const canvasMarkTap = useState<{ seq: number, nodeId: string, x: number, y: number } | null>('canvas-mark-tap', () => null)
+const canvasMarkTap = useState<{ seq: number, nodeId: string, x: number, y: number, box?: CanvasMarkBox } | null>('canvas-mark-tap', () => null)
 const imagePreviewOpen = ref(false)
 const markPickOn = computed(() => canvasMarkPick.value.open)
 const markAnalyzing = computed(() => markPickOn.value && canvasMarkPick.value.analyzingId === props.id)
@@ -195,21 +195,51 @@ function markBoxStyle(box: CanvasMarkElement['box']) {
   }
 }
 
-function onMarkHit(event: MouseEvent) {
-  if (!markAble.value)
-    return
-  const hit = event.currentTarget as HTMLElement
+const markDraft = ref<CanvasMarkBox | null>(null)
+
+function markPoint(event: PointerEvent, hit: HTMLElement) {
   const rect = hit.getBoundingClientRect()
   const relX = (event.clientX - rect.left) / Math.max(rect.width, 1)
   const relY = (event.clientY - rect.top) / Math.max(rect.height, 1)
   const img = hit.parentElement?.querySelector('img.cnode__media') as HTMLImageElement | null
-  const point = displayedClickToImage(relX, relY, rect.width, rect.height, img?.naturalWidth || 0, img?.naturalHeight || 0)
-  canvasMarkTap.value = {
-    seq: Date.now(),
-    nodeId: props.id,
-    x: point.x,
-    y: point.y,
+  return displayedClickToImage(relX, relY, rect.width, rect.height, img?.naturalWidth || 0, img?.naturalHeight || 0)
+}
+
+function onMarkPointerDown(event: PointerEvent) {
+  if (!markAble.value || event.button !== 0)
+    return
+  const hit = event.currentTarget as HTMLElement
+  hit.setPointerCapture(event.pointerId)
+  const start = markPoint(event, hit)
+  const origin = { x: event.clientX, y: event.clientY }
+  markDraft.value = null
+  const move = (ev: PointerEvent) => {
+    if (Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < 6)
+      return
+    markDraft.value = markDragBox(start, markPoint(ev, hit))
   }
+  const up = (ev: PointerEvent) => {
+    hit.removeEventListener('pointermove', move)
+    hit.removeEventListener('pointerup', up)
+    hit.removeEventListener('pointercancel', up)
+    const drafted = markDraft.value
+    markDraft.value = null
+    const point = markPoint(ev, hit)
+    if (drafted && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) >= 6) {
+      canvasMarkTap.value = {
+        seq: Date.now(),
+        nodeId: props.id,
+        x: drafted.x + drafted.w / 2,
+        y: drafted.y + drafted.h / 2,
+        box: drafted,
+      }
+      return
+    }
+    canvasMarkTap.value = { seq: Date.now(), nodeId: props.id, x: point.x, y: point.y }
+  }
+  hit.addEventListener('pointermove', move)
+  hit.addEventListener('pointerup', up)
+  hit.addEventListener('pointercancel', up)
 }
 
 function onOpenDirector(event: MouseEvent) {
@@ -1126,13 +1156,17 @@ onMounted(() => {
           type="button"
           class="cnode__mark-hit nodrag nopan nowheel"
           :aria-label="t('选择局部元素')"
-          @pointerdown.stop
-          @click.stop="onMarkHit"
+          @pointerdown.stop="onMarkPointerDown"
         />
         <span v-if="markAnalyzing" class="cnode__mark-busy">
           <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
           {{ t('分析中…') }}
         </span>
+        <div
+          v-if="markDraft"
+          class="cnode__mark-box is-draft nodrag nopan nowheel"
+          :style="markBoxStyle(markDraft)"
+        />
         <div
           v-for="item in markBoxes"
           :key="item.id"

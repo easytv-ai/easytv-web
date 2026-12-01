@@ -544,14 +544,11 @@ function enableAgentAuto() {
   popover.value = null
 }
 
+/** 在模型菜单里拨 Auto：菜单留着，方便接着看模型或再关掉 */
 function toggleAgentAutoModel() {
   agentAutoModel.value = !agentAutoModel.value
-  if (agentAutoModel.value) {
-    popover.value = null
-  }
-  else {
+  if (!agentAutoModel.value)
     pickSkill(null)
-  }
   writeStorage(AGENT_AUTO_MODEL_KEY, agentAutoModel.value)
 }
 

@@ -1666,8 +1666,8 @@
     },
     "mark": {
       "label": "标记 {n}",
-      "clickHint": "点击图片里的物体，识别它是什么并框出来",
-      "pickHint": "点一下画面中的物体，会认出名称和范围"
+      "clickHint": "点一下或拖一个框，模型会说出里面是什么",
+      "pickHint": "点击或拖动框选，模型认出里面是什么"
     },
     "media": {
       "transcribeTruncated": "只转了前 {n} 分钟",

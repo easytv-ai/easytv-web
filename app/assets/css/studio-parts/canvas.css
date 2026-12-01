@@ -3457,15 +3457,6 @@ html.dark .canvas-inspector__chip:hover {
   flex: 0 0 auto;
 }
 
-.canvas-inspector__add-wrap::after {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  width: 180px;
-  height: 10px;
-  content: '';
-}
-
 .canvas-inspector__add-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -3482,7 +3473,17 @@ html.dark .canvas-inspector__chip:hover {
   box-shadow: var(--st-shadow);
 }
 
-.canvas-inspector__add-wrap:hover .canvas-inspector__add-menu,
+.canvas-inspector__add-menu::before {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 40px;
+  height: 8px;
+  content: "";
+}
+
+.canvas-inspector__add:hover + .canvas-inspector__add-menu,
+.canvas-inspector__add-menu:hover,
 .canvas-inspector__add-wrap:focus-within .canvas-inspector__add-menu {
   display: flex;
 }

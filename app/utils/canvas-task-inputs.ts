@@ -1,4 +1,5 @@
 import type { TaskInput } from '~/types/creative'
+import { markIdsInPrompt } from '~/utils/canvas-mark'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
 
 export type CanvasRefImage = { assetId?: number, url: string }
@@ -94,6 +95,13 @@ export function buildCanvasTaskInputs(
     pushAsset(node.data.castAssetId, 'character')
     pushAsset(node.data.setAssetId, 'scene')
   }
+  // 提示词里点过的局部：裁图跟着正文里的名字一起交。视频不占首尾帧，只当参考图。
+  const markRole = isVideoLike ? 'reference' : 'image'
+  const usedMarks = new Set(markIdsInPrompt(node.data.prompt))
+  for (const item of node.data.markElements || []) {
+    if (usedMarks.has(item.id))
+      pushAsset(item.assetId, markRole)
+  }
   return inputs
 }
 
@@ -115,6 +123,11 @@ export function countUnlinkedCanvasRefs(
   ]
   for (const [id, url] of pairs) {
     if (!id && String(url || '').trim())
+      n += 1
+  }
+  const usedMarks = new Set(markIdsInPrompt(node.data.prompt))
+  for (const item of node.data.markElements || []) {
+    if (usedMarks.has(item.id) && !item.assetId && String(item.url || '').trim())
       n += 1
   }
   return n

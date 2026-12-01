@@ -76,6 +76,55 @@ describe('buildCanvasTaskInputs', () => {
     ])
   })
 
+  it('提示词里的标记裁图跟正文一起交，不占首尾帧', () => {
+    const mark = {
+      id: 'm1',
+      name: '白帧',
+      sourceNodeId: 'a',
+      box: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+      assetId: 7,
+      url: 'https://crop',
+    }
+    const inputs = buildCanvasTaskInputs(
+      node({
+        kind: 'video',
+        prompt: '{{mark:m1}}从白帧过渡',
+        markElements: [mark, { ...mark, id: 'm2', assetId: 8 }],
+      }),
+      'fl2v',
+      [{ assetId: 1, url: 'https://a' }, { assetId: 2, url: 'https://b' }],
+      [],
+    )
+    expect(inputs).toEqual([
+      { asset_id: 1, role: 'first_frame' },
+      { asset_id: 2, role: 'last_frame' },
+      { asset_id: 7, role: 'reference' },
+    ])
+  })
+
+  it('图片节点把标记裁图当作参考图', () => {
+    const inputs = buildCanvasTaskInputs(
+      node({
+        prompt: '{{mark:m1}}蛋糕',
+        markElements: [{
+          id: 'm1',
+          name: '蛋糕',
+          sourceNodeId: 'a',
+          box: { x: 0, y: 0, w: 0.4, h: 0.4 },
+          assetId: 4,
+          url: 'https://cake',
+        }],
+      }),
+      '',
+      [{ assetId: 1, url: 'https://a' }],
+      [],
+    )
+    expect(inputs).toEqual([
+      { asset_id: 1, role: 'image' },
+      { asset_id: 4, role: 'image' },
+    ])
+  })
+
   it('视频全能参考把视频 / 音频单独挂角色', () => {
     const inputs = buildCanvasTaskInputs(
       node({ kind: 'video' }),
@@ -96,9 +145,19 @@ describe('buildCanvasTaskInputs', () => {
 
 describe('countUnlinkedCanvasRefs', () => {
   it('只统计有地址没有资产 id 的参考', () => {
-    expect(countUnlinkedCanvasRefs(node({ lastUrl: 'https://x' }), [
+    expect(countUnlinkedCanvasRefs(node({
+      lastUrl: 'https://x',
+      prompt: '{{mark:m1}}',
+      markElements: [{
+        id: 'm1',
+        name: '标记 1',
+        sourceNodeId: 'a',
+        box: { x: 0, y: 0, w: 0.2, h: 0.2 },
+        url: 'https://crop',
+      }],
+    }), [
       { url: 'https://a' },
       { assetId: 1, url: 'https://b' },
-    ])).toBe(2)
+    ])).toBe(3)
   })
 })

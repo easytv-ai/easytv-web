@@ -19,7 +19,7 @@ const props = defineProps<{
   readonly?: boolean
   /** 旧数据只有单选运镜、提示词里还没有标签时，打开后落到文末 */
   cameraMove?: string
-  marks?: Array<{ id: string, name: string }>
+  marks?: Array<{ id: string, name: string, url?: string }>
   /** 可被智能引用的参考素材（API.md 31.2） */
   refs?: RefCandidate[]
 }>()
@@ -255,8 +255,20 @@ function createCamChip(id: string) {
   return chip
 }
 
+function markOf(id: string) {
+  return props.marks?.find(item => item.id === id)
+}
+
 function markLabel(id: string) {
-  return props.marks?.find(item => item.id === id)?.name || t('标记')
+  return markOf(id)?.name || t('标记')
+}
+
+function markThumbHtml(id: string) {
+  const url = String(markOf(id)?.url || '').trim()
+  if (!url)
+    return SPARKLE_ICON
+  const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  return `<img class="canvas-inspector__mark-thumb" alt="" draggable="false" src="${safe}">`
 }
 
 function createMarkChip(id: string) {
@@ -265,7 +277,7 @@ function createMarkChip(id: string) {
   chip.contentEditable = 'false'
   chip.dataset.markId = id
   chip.setAttribute('title', t('标记'))
-  chip.innerHTML = `<button type="button" class="canvas-inspector__cam-hit">${SPARKLE_ICON}<b></b></button><button type="button" class="canvas-inspector__cam-clear" aria-label="${t('清除')}">${CLOSE_ICON}</button>`
+  chip.innerHTML = `<button type="button" class="canvas-inspector__cam-hit">${markThumbHtml(id)}<b></b></button><button type="button" class="canvas-inspector__cam-clear" aria-label="${t('清除')}">${CLOSE_ICON}</button>`
   const name = chip.querySelector('b')
   if (name)
     name.textContent = markLabel(id)
@@ -511,6 +523,11 @@ function caretOffset() {
   return lastCaret.value ?? currentPrompt().length
 }
 
+function setCaret(offset: number) {
+  const src = currentPrompt()
+  lastCaret.value = Math.min(src.length, Math.max(0, Math.floor(offset)))
+}
+
 async function insertCameraMove(id: string) {
   const result = insertCameraToken(props.modelValue || '', id, lastCaret.value)
   lastCaret.value = result.caret
@@ -579,7 +596,7 @@ onUnmounted(() => {
   document.removeEventListener('selectionchange', rememberCaret)
 })
 
-defineExpose({ insertCameraMove, focus, replaceRange, caretOffset, confirmAllSuggests })
+defineExpose({ insertCameraMove, focus, replaceRange, caretOffset, setCaret, confirmAllSuggests })
 </script>
 
 <template>

@@ -5705,12 +5705,31 @@ html.dark .canvas-inspector__cam-tag:hover {
 }
 
 .canvas-inspector__cam-tag.is-mark {
+  height: 28px;
   max-width: none;
+  padding-left: 3px;
+  border-radius: 8px;
+}
+
+.canvas-inspector__cam-tag.is-mark .canvas-inspector__cam-hit {
+  height: 28px;
+  gap: 6px;
 }
 
 .canvas-inspector__cam-tag.is-mark b {
   overflow: visible;
+  line-height: 28px;
   text-overflow: unset;
+}
+
+.canvas-inspector__mark-thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  object-fit: cover;
+  background: rgba(24, 24, 27, 0.08);
 }
 
 .canvas-inspector__cam-clear {

@@ -206,7 +206,7 @@ html.dark .projects-card__menu button.is-danger:hover {
   border: 0;
   border-radius: inherit;
   background: transparent;
-  cursor: pointer;
+  cursor: crosshair;
 }
 
 .cnode__mark-busy {
@@ -236,6 +236,12 @@ html.dark .projects-card__menu button.is-danger:hover {
   border-radius: 8px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   pointer-events: none;
+}
+
+.cnode__mark-box.is-draft {
+  z-index: 5;
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .cnode.is-mark-able .cnode__stage {
