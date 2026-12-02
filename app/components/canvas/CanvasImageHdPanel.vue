@@ -136,7 +136,7 @@ watch(() => props.open, (open) => {
                 :key="item.model"
                 type="button"
                 :class="{ 'is-on': item.model === draft.model }"
-                :title="item.label || modelName(item)"
+                :title="modelName(item)"
                 @click="patch({ model: item.model }); menuOpen = false"
               >
                 <UIcon name="i-lucide-box" class="size-3.5" />

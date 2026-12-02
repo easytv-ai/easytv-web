@@ -18,6 +18,9 @@ const toast = useToast()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { track } = useTrack()
 const { statusLabel, notStarted, prizeRank, prizeReward, promoItems, entryStatusLabel } = useCampaign()
+// 活动价只存模型标识，展示名从模型清单查；SSR 阶段就拉好，避免首屏闪一下标识
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
+await ensureModelNames()
 
 const slug = computed(() => String(Array.isArray(route.params.slug) ? route.params.slug[0] : route.params.slug || ''))
 
@@ -243,7 +246,7 @@ onMounted(() => {
             <p class="campaign-rules">{{ t('活动期间用这些模型生成，按折后积分扣费') }}</p>
             <ul class="campaign-promos">
               <li v-for="item in promos" :key="item.model">
-                <strong>{{ item.model }}</strong>
+                <strong>{{ modelDisplayName(item.model) }}</strong>
                 <span>{{ item.label || t('活动价') }}</span>
               </li>
             </ul>

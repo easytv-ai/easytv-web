@@ -24,8 +24,15 @@ const emit = defineEmits<{
 
 const menuOpen = ref(false)
 
+// 媒体工具只给模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
+onMounted(() => void ensureModelNames())
+
 const modelOptions = computed(() => (props.models || []).map(String).filter(Boolean))
-const modelLabel = computed(() => props.model || modelOptions.value[0] || t('模型'))
+const modelLabel = computed(() => {
+  const id = props.model || modelOptions.value[0] || ''
+  return id ? modelDisplayName(id) : t('模型')
+})
 
 function toggleMenu() {
   if (!modelOptions.value.length)
@@ -108,7 +115,7 @@ onBeforeUnmount(() => {
             @click="pickModel(item)"
           >
             <UIcon name="i-lucide-hexagon" class="size-3.5" />
-            {{ item }}
+            {{ modelDisplayName(item) }}
           </button>
         </div>
       </div>

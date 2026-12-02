@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ViralEntityKind, ViralPlan } from '~/utils/canvas-viral'
+import { shortModelName } from '~/utils/model-name'
 
 const { t } = useI18n()
 
@@ -63,7 +64,10 @@ const emit = defineEmits<{
 const root = ref<HTMLElement | null>(null)
 const menu = ref<'' | 'model' | 'ratio' | 'resolution'>('')
 
-const modelLabel = computed(() => props.models.find(item => item.id === props.modelId)?.label || props.modelId)
+const modelLabel = computed(() => {
+  const hit = props.models.find(item => item.id === props.modelId)
+  return shortModelName({ model: props.modelId || '', label: hit?.label || '' })
+})
 
 function toggleMenu(name: typeof menu.value) {
   if (props.submitting || !name)

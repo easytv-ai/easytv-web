@@ -15,7 +15,7 @@ import { videoCoverUrl } from '~/utils/canvas-video-frame'
 import { promptTemplates } from '~/utils/canvas-templates'
 import { writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
-import { shortModelName } from '~/utils/model-name'
+import { shortModelName, prettyModelSlug } from '~/utils/model-name'
 import { fetchLobeInlineSvg } from '~/utils/lobe-icon'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import { CANVAS_AGENT_SETTINGS_KEY } from '~/composables/useCanvasAgentSettings'
@@ -509,6 +509,13 @@ function modelMark(item: { model: string, label?: string } | null | undefined) {
     return '?'
   const name = shortModelName(item as GenerationModel).trim()
   return (name[0] || '?').toUpperCase()
+}
+
+/** 对话卡片只带模型标识：从清单里换成展示名，清单没有就按标识生成可读名 */
+function modelDisplayNameOf(model: string) {
+  const id = String(model || '').trim()
+  const row = models.value.find(item => item.model === id)
+  return row ? shortModelName(row) : prettyModelSlug(id)
 }
 
 /** 当前展示的模型一确定就拉图标，不必等点开模型列表 */
@@ -4068,7 +4075,7 @@ function promoOf(item: GenerationModel) {
                 >
               </div>
               <template v-if="item.card.locked">
-                <p class="canvas-brief__pick">{{ mediaKindLabel(item.card.mediaType) }} · {{ item.card.model }}</p>
+                <p class="canvas-brief__pick">{{ mediaKindLabel(item.card.mediaType) }} · {{ modelDisplayNameOf(item.card.model) }}</p>
                 <p v-if="item.card.skipped" class="canvas-brief__note">{{ t('canvas.chat.media.skipped') }}</p>
                 <p v-else-if="item.card.points" class="canvas-brief__note">{{ t('canvas.chat.brief.countPoints', { n: item.card.points }) }}</p>
               </template>
@@ -4433,7 +4440,7 @@ function promoOf(item: GenerationModel) {
                   type="button"
                   class="canvas-chat__model-row"
                   :class="{ 'is-on': !agentAutoModel && item.model === (pickedModelId || chatModel) }"
-                  :title="item.label || item.model"
+                  :title="shortModelName(item)"
                   @click="pickModel(item)"
                 >
                   <CanvasModelIcon :icon="modelIconKey(item)" :fallback="modelMark(item)" />

@@ -19,6 +19,8 @@ const { memberDay, memberDayActive, load: loadBillingCatalog } = useBillingCatal
 const localePath = useLocalePath()
 const { tasks: growthTasks, allDone: tasksAllDone, checkin, todayDone, checkinBusy, lastCompleted, loadTasks, loadCheckin, checkinWithToast } = useGrowth()
 const { growth } = useStudioAppConfig()
+// 钱包里的任务流水只有模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 /** 任务刚完成的提示：lastCompleted 变化后在钱包 hero 上闪 4 秒 */
 const completedTip = ref<{ title: string, points: number } | null>(null)
@@ -272,7 +274,10 @@ watch(walletOpen, (open) => {
   }
 })
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void ensureModelNames()
+})
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   window.clearTimeout(completedTimer)
@@ -502,7 +507,7 @@ onUnmounted(() => {
                     @keydown.enter="openTaskByNo(task.task_no)"
                   >
                     <span class="wallet-list__label">
-                      {{ TASK_TYPE_LABEL[task.type] || task.type }} · {{ task.model }}
+                      {{ TASK_TYPE_LABEL[task.type] || task.type }} · {{ modelDisplayName(task.model) }}
                     </span>
                     <span class="wallet-list__num" :class="task.status === 'succeeded' ? 'is-out' : ''">
                       <template v-if="taskPoints(task)">-{{ taskPoints(task).toLocaleString() }}</template>

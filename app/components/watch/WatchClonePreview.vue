@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ClonePreview } from '~/types/creative'
+import { shortModelName } from '~/utils/model-name'
 
 /**
  * 做同款前的预览（API.md 14.3）：用到哪些模型、现在能不能用 / 调没调价、全部重新生成预计多少积分、
@@ -57,7 +58,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           <h3 v-if="preview.models.length" class="wcp__title">{{ t('用到的模型') }}</h3>
           <ul v-if="preview.models.length" class="wcp__list">
             <li v-for="m in preview.models" :key="`${m.type}-${m.model}`" :class="{ 'is-bad': !m.available || !m.priced }">
-              <strong>{{ m.label || m.model }}</strong>
+              <strong>{{ shortModelName(m) }}</strong>
               <small>{{ t('{n} 个节点', { n: m.nodes }) }}<template v-if="m.points_per_unit"> · {{ t('{p} 积分/{unit}', { p: m.points_per_unit, unit: m.unit === 'second' ? t('秒') : m.unit === 'image' ? t('张') : t('次') }) }}</template></small>
               <em v-for="c in m.changes" :key="c">{{ c }}</em>
             </li>

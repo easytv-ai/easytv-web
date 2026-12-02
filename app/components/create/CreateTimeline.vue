@@ -27,6 +27,8 @@ const { t } = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()
 const { langs, load: loadLangs } = useLangs()
+// 候选片段只带模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 const loading = ref(false)
 const timeline = ref<Timeline | null>(null)
@@ -548,11 +550,11 @@ function previewSrc(clip: TimelineClip) {
 
 function candidateLabel(index: number, created: number, model: string) {
   const time = created ? formatTime(created) : ''
-  return `${t('create.timeline.review.candidate', { n: index + 1 })} · ${model}${time ? ` · ${time}` : ''}`
+  return `${t('create.timeline.review.candidate', { n: index + 1 })} · ${modelDisplayName(model)}${time ? ` · ${time}` : ''}`
 }
 
 function candidateMeta(cand: NodeCandidate) {
-  const parts = [t('create.timeline.clip.seconds', { s: Number(cand.duration) || '?' }), cand.model]
+  const parts = [t('create.timeline.clip.seconds', { s: Number(cand.duration) || '?' }), modelDisplayName(cand.model)]
   if (cand.created_at)
     parts.push(formatTime(cand.created_at))
   return parts.join(' · ')
@@ -619,6 +621,7 @@ onMounted(() => {
   void loadLangs()
   void loadBgm()
   void loadSubtitleNodes()
+  void ensureModelNames()
 })
 onBeforeUnmount(() => {
   stopPreviewPolling()

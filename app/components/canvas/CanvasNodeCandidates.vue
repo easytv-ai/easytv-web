@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { NodeCandidate } from '~/types/creative'
-import { prettyModelSlug } from '~/utils/model-name'
 import { resolveMediaUrl } from '~/utils/media'
 import { ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 import {
@@ -30,6 +29,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// 候选记录只有模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 
@@ -73,6 +74,7 @@ function onKey(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('pointerdown', onDocPointer, true)
   window.addEventListener('keydown', onKey, true)
+  void ensureModelNames()
 })
 onUnmounted(() => {
   document.removeEventListener('pointerdown', onDocPointer, true)
@@ -116,7 +118,7 @@ onUnmounted(() => {
           <i v-if="mediaKind(item) !== 'image' && nodeCandidateDuration(item.duration)">{{ nodeCandidateDuration(item.duration) }}</i>
         </span>
         <span class="canvas-candidates__meta">
-          <strong>{{ prettyModelSlug(item.model) || t('canvas.candidates.unknownModel') }}</strong>
+          <strong>{{ modelDisplayName(item.model) || t('canvas.candidates.unknownModel') }}</strong>
           <em>{{ nodeCandidateTime(item.created_at) }}</em>
         </span>
         <span class="canvas-candidates__tags">

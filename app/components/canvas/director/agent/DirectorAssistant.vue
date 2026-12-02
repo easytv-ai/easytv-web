@@ -79,7 +79,7 @@ const modelOptions = computed(() =>
   textModels.value.map(item => ({
     value: item.model,
     label: shortModelName(item),
-    title: String(item.label || item.model),
+    title: shortModelName(item),
   })),
 )
 

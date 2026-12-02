@@ -7,12 +7,14 @@ export function prettyModelSlug(id: string) {
 }
 
 /**
- * 下拉里用的短名。运营配的 label 经常是一段英文能力介绍，
- * 超过 36 字就改用模型 id，避免选择框里全是 Flexible sizing…
+ * 用户可见的模型名：后台「模型定价 → 展示名」配的 label 优先，
+ * 没配（空或与模型标识相同）时回退到模型标识的可读形式。
+ * 不再按长度丢弃 label——长名字交给界面截断，不能悄悄换回模型标识。
  */
 export function shortModelName(item: Pick<GenerationModel, 'model' | 'label'>) {
+  const id = String(item.model || '').trim()
   const label = String(item.label || '').trim()
-  if (label && label.length <= 36)
+  if (label && label !== id)
     return label
-  return prettyModelSlug(item.model) || label.slice(0, 36)
+  return prettyModelSlug(id) || label
 }

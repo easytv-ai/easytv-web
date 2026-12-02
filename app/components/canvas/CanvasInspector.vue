@@ -12,7 +12,7 @@ import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
 import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModelPresets, presetsForModel, upsertModelPreset, type CanvasModelPreset } from '~/utils/canvas-model-presets'
-import { prettyModelSlug, shortModelName } from '~/utils/model-name'
+import { shortModelName } from '~/utils/model-name'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { hasVideoReference } from '~/utils/canvas-viral'
 import { canvasFrameThumbs } from '~/utils/canvas-refs'
@@ -41,6 +41,7 @@ const toast = useToast()
 /** GET /generation/models 的结果，跨实例共享，只拉一次 */
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
 const generationModelsLoaded = useState('generation-models-loaded', () => false)
+const { displayName: modelDisplayName } = useModelDisplayName()
 const { isMember } = useWallet()
 const { load: loadModelDetail, peek: peekModelDetail } = useGenerationModelDetail()
 
@@ -604,7 +605,7 @@ const currentModel = computed<ModelOption>(() => {
     return viaFuzzy
   // 节点已经指定了模型但清单对不上：显示这个 id，不要拿列表第一项（上次的 Seedance）顶掉
   if (modelId.value)
-    return { id: modelId.value, name: prettyModelSlug(modelId.value) || modelId.value, desc: '' }
+    return { id: modelId.value, name: modelDisplayName(modelId.value) || modelId.value, desc: '' }
   return models.value[0] ?? { id: '', name: noModelsText.value.title, desc: noModelsText.value.desc }
 })
 const currentMode = computed(() => VIDEO_MODES.find(item => item.id === activeMode.value) ?? VIDEO_MODES[0]!)

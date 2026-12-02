@@ -79,6 +79,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { displayName: modelDisplayName } = useModelDisplayName()
 
 const script = computed(() => findPracticeScript(props.session.scriptId))
 const steps = computed(() => script.value?.steps ?? [])
@@ -130,8 +131,11 @@ function readyLines(item: PracticeReadyItem): string[] {
       return [t('已放好音频轨（{n} 秒）', { n: item.seconds })]
     case 'camera':
       return [t('已配好运镜：{moves}', { moves: translateParts(item.moves) })]
-    case 'model':
-      return [t('模型已选好：{value}', { value: item.value })]
+    case 'model': {
+      // value 是「模型标识 · 参数…」拼串，只换第一段，参数原样保留
+      const [model, ...params] = item.value.split(' · ')
+      return [t('模型已选好：{value}', { value: [modelDisplayName(model || ''), ...params].filter(Boolean).join(' · ') })]
+    }
     case 'connect':
       return [t('已放好{from} → {to} 的连线', { from: t(practiceKindLabel(item.fromKind)), to: t(practiceKindLabel(item.toKind)) })]
     case 'node':

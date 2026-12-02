@@ -22,8 +22,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { displayName: modelDisplayName } = useModelDisplayName()
 
 const ready = computed(() => !props.busy && !props.error && props.optimized.trim().length > 0)
+const modelName = computed(() => props.model ? modelDisplayName(props.model) : '')
 
 function onKey(event: KeyboardEvent) {
   if (props.open && event.key === 'Escape') {
@@ -48,7 +50,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               <span v-if="points" class="canvas-optimize__points">{{ t('本次约扣 {n} 积分', { n: points }) }}</span>
             </p>
             <p v-else-if="model">
-              {{ t('由 {model} 改写，保留你的原意并补全维度', { model }) }}
+              {{ t('由 {model} 改写，保留你的原意并补全维度', { model: modelName }) }}
               <span v-if="points" class="canvas-optimize__points">{{ t('本次约扣 {n} 积分', { n: points }) }}</span>
             </p>
           </div>

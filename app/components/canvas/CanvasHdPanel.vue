@@ -9,6 +9,8 @@ import type { MediaAction } from '~/types/creative'
 const { t } = useI18n()
 /** 媒体工具清单：upscale 动作的 models 就是可选的高清模型（API.md 23.4） */
 const mediaActions = useState<MediaAction[]>('media-actions', () => [])
+// 媒体工具只给模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -40,7 +42,7 @@ const draft = computed(() => ({
 const modelItems = computed(() => {
   const upscale = mediaActions.value.find(item => item.action === 'upscale')
   const models = upscale?.models || []
-  return [{ id: '', label: t('自动选择') }, ...models.map(id => ({ id, label: id }))]
+  return [{ id: '', label: t('自动选择') }, ...models.map(id => ({ id, label: modelDisplayName(id) }))]
 })
 const modelLabel = computed(() => {
   const found = modelItems.value.find(item => item.id === draft.value.model)
@@ -92,7 +94,10 @@ function onEsc(event: KeyboardEvent) {
   closeMenus()
 }
 
-onMounted(() => window.addEventListener('keydown', onEsc, true))
+onMounted(() => {
+  window.addEventListener('keydown', onEsc, true)
+  void ensureModelNames()
+})
 onUnmounted(() => window.removeEventListener('keydown', onEsc, true))
 </script>
 

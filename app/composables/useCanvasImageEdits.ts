@@ -9,6 +9,7 @@ import taskApi from '~/api/task'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralShotBatchItems, viralShotSeconds, VIRAL_BATCH_LAYER, type ViralPlan } from '~/utils/canvas-viral'
 import { effectiveUnitPrice } from '~/utils/model-price'
+import { shortModelName } from '~/utils/model-name'
 import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
 import { canvasRefSupport, firstFrameExcludedRoles } from '~/utils/canvas-reference-support'
 import { batchActive, batchFrameAssetId, batchNodePatches } from '~/utils/create-batch'
@@ -1032,7 +1033,7 @@ const viralModelChoices = computed(() => viralModels(generationModelList.value).
   const unit = item.unit === 'second' ? t('秒') : item.unit === 'image' ? t('张') : t('次')
   return {
     id: item.model,
-    label: item.label || item.model,
+    label: shortModelName(item),
     price: price > 0 ? t('{p} 积分/{unit}', { p: price, unit }) : '',
   }
 }))

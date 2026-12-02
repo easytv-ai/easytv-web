@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { COMPARE_MODELS, compareTierLabel, estimateYield } from '~/utils/pricing-plans'
+import { shortModelName } from '~/utils/model-name'
 
 const { t } = useI18n()
 
@@ -13,7 +14,7 @@ const compareModels = computed(() => {
   if (!priced.length)
     return COMPARE_MODELS.map(item => ({ ...item }))
   return priced.slice(0, 6).map(item => ({
-    name: item.label || item.model,
+    name: shortModelName(item),
     unit: UNIT_LABEL[item.unit] ?? t('次'),
     pointsPer: item.member_points_per_unit || item.points_per_unit,
   }))

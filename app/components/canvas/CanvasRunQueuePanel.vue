@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { GenerationTask } from '~/types/creative'
-import { prettyModelSlug } from '~/utils/model-name'
 import {
   runQueueAction,
   runQueueClock,
@@ -54,6 +53,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const localePath = useLocalePath()
+// 队列里的任务只有模型标识，展示名从模型清单查
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 const TYPE_ICON: Record<string, string> = {
   text: 'i-lucide-file-text',
@@ -89,7 +90,7 @@ function toRow(task: GenerationTask, active: boolean, nodeIds: Set<string>): Row
     statusKey: runQueueStatusKey(task.status),
     typeKey: runQueueTypeKey(task.type),
     icon: TYPE_ICON[task.type] || 'i-lucide-box',
-    model: prettyModelSlug(task.model),
+    model: modelDisplayName(task.model),
     clock: runQueueClock(task.created_at, props.refreshedAt || Date.now()),
     progress: runQueueProgress(task),
     points: runQueuePoints(task),
@@ -136,7 +137,10 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown, true)
+  void ensureModelNames()
+})
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 

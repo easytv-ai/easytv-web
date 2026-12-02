@@ -25,6 +25,8 @@ const toast = useToast()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { openLogin } = useLoginModal()
 const { track } = useTrack()
+// 作品过程里的节点只存模型标识；打开「提示词 / 模型」时再拉模型清单换展示名
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 const workId = computed(() => Number(Array.isArray(route.params.id) ? route.params.id[0] : route.params.id) || 0)
 
@@ -430,6 +432,7 @@ async function toggleSource() {
     return
   sourceLoading.value = true
   sourceError.value = ''
+  void ensureModelNames()
   try {
     const res = await workApi.process(current.value.id)
     if (!res?.success || !res.data) {
@@ -786,7 +789,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           <li v-for="node in sourceNodes" :key="node.id">
             <div class="watch-source__meta">
               <strong>{{ node.label || node.kind }}</strong>
-              <span v-if="node.model" class="watch-source__model">{{ node.model }}</span>
+              <span v-if="node.model" class="watch-source__model">{{ modelDisplayName(node.model) }}</span>
               <button v-if="node.prompt" type="button" class="watch-source__copy" @click="copyPrompt(node.prompt)">
                 <UIcon name="i-lucide-copy" class="size-3.5" />
                 {{ t('复制') }}

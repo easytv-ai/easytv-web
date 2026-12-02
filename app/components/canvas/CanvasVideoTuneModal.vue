@@ -23,6 +23,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
+const { displayName: modelDisplayName } = useModelDisplayName()
 const { resolveVisionTextModel } = useCanvasCatalog()
 const { load: loadModelDetail } = useGenerationModelDetail()
 
@@ -199,7 +200,7 @@ function apply() {
         <header class="asset-picker__head">
           <div>
             <h2>{{ t('视频提示词调优') }}</h2>
-            <p>{{ targetModel || t('当前视频模型') }} · {{ t('结合素材和参数改写提示词，原文先留着，确认后再用') }}</p>
+            <p>{{ targetModel ? modelDisplayName(targetModel) : t('当前视频模型') }} · {{ t('结合素材和参数改写提示词，原文先留着，确认后再用') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />

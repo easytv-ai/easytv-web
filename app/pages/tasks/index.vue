@@ -19,6 +19,8 @@ const toast = useToast()
 const localePath = useLocalePath()
 const { confirm } = useConfirm()
 const { refresh: refreshWallet } = useWallet()
+// 任务只存模型标识，展示名从模型清单里查；没配展示名的回退可读标识
+const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
 const PAGE_SIZE = 20
 const POLL_MS = 4000
@@ -307,6 +309,7 @@ watch([typeFilter, statusFilter], () => applyFilters())
 onMounted(() => {
   void loadSummary()
   void load()
+  void ensureModelNames()
   stopTaskPoll = startHiddenAwarePoll(() => pollActive(), POLL_MS)
 })
 
@@ -425,7 +428,7 @@ onBeforeUnmount(() => {
               {{ t(STATUS_LABEL[item.status]) }}
               <template v-if="item.status === 'running' && item.progress"> {{ item.progress }}%</template>
             </span>
-            <strong>{{ item.model }}</strong>
+            <strong>{{ modelDisplayName(item.model) }}</strong>
             <small>{{ t(typeLabel(item.type)) }} · {{ fmtTime(item.created_at) }} · {{ duration(item) }}</small>
           </div>
           <p class="tasks-item__prompt" :title="item.prompt">{{ item.prompt || t('（无提示词）') }}</p>
