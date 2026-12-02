@@ -7,6 +7,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   const router = useRouter()
   const positions = new Map<string, number>()
   let restoreTo = 0
+  let skipRestore = false
+
+  if (typeof history !== 'undefined' && 'scrollRestoration' in history)
+    history.scrollRestoration = 'manual'
 
   function scroller() {
     return document.querySelector<HTMLElement>('.studio-content')
@@ -16,6 +20,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     const el = scroller()
     if (el && from.fullPath)
       positions.set(from.fullPath, el.scrollTop)
+    // 进画布时列表往往还在。这里把 scrollTop 打成 0，就会先弹回顶部再进去。
+    skipRestore = Boolean(to.meta.immersive)
     restoreTo = positions.get(to.fullPath) ?? 0
   })
 
@@ -41,6 +47,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   nuxtApp.hook('page:finish', () => {
+    if (skipRestore)
+      return
     restore(restoreTo)
   })
 })

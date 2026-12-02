@@ -4220,13 +4220,11 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 }
 
 .canvas-inspector__models em {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   color: var(--st-muted);
   font-size: 11px;
   font-style: normal;
+  line-height: 1.45;
+  white-space: normal;
 }
 
 /* 网关详情：供应商 · 分类（API.md 28） */
@@ -8400,14 +8398,6 @@ html.dark .watch-comments-inline .watch-comments__list::-webkit-scrollbar-thumb 
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.08),
     0 18px 48px rgba(0, 0, 0, 0.32);
-}
-
-.skill-modal__stage video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: #000;
 }
 
 .skill-modal__intro {

@@ -2517,78 +2517,93 @@
 .canvas-inspector__talking {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 0 0 8px;
+  gap: 8px;
+  padding: 0 0 10px;
 }
 
-.canvas-inspector__talking-script {
-  width: 100%;
+.canvas-inspector__talking-script-wrap {
+  position: relative;
+}
+
+.canvas-inspector .canvas-inspector__talking-script {
   min-height: 64px;
-  padding: 8px 10px;
-  border: 1px solid var(--st-border);
-  border-radius: 9px;
-  background: var(--st-elevated);
-  color: var(--st-text);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  resize: vertical;
+  padding: 0 0 18px;
+  resize: none;
 }
 
 .canvas-inspector__talking-script:focus {
   outline: none;
-  border-color: var(--st-text-soft);
 }
 
 .canvas-inspector__talking-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  color: var(--st-muted);
-  font-size: 12px;
+  gap: 6px;
 }
 
-.canvas-inspector__talking-row label {
+.canvas-inspector__talking-pick {
+  position: relative;
+}
+
+.canvas-inspector__talking-pick .canvas-inspector__models {
+  left: 0;
+  min-width: 112px;
+}
+
+.canvas-inspector__talking-chip {
   display: inline-flex;
+  height: 28px;
   align-items: center;
-  gap: 4px;
-}
-
-.canvas-inspector__talking-row select {
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--st-border);
-  border-radius: 7px;
-  background: var(--st-elevated);
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--st-hover);
   color: var(--st-text);
   font: inherit;
   font-size: 12px;
-}
-
-.canvas-inspector__talking-dur {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--st-border);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--st-text);
-  font: inherit;
-  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.canvas-inspector__talking-dur:hover {
-  border-color: var(--st-text-soft);
+.canvas-inspector__talking-chip > span {
+  color: var(--st-muted);
+}
+
+.canvas-inspector__talking-chip svg {
+  flex-shrink: 0;
+  color: var(--st-muted);
+}
+
+.canvas-inspector__talking-chip:hover,
+.canvas-inspector__talking-chip.is-on {
+  background: rgba(24, 24, 27, 0.1);
+  color: var(--st-text);
+}
+
+html.dark .canvas-inspector__talking-chip:hover,
+html.dark .canvas-inspector__talking-chip.is-on {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.canvas-inspector__talking-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .canvas-inspector__talking-count {
-  margin-left: auto;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 11px;
   font-style: normal;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .canvas-inspector__note.is-warn {

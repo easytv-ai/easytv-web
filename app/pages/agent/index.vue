@@ -3,7 +3,7 @@ import type { Asset, Style } from '~/types/creative'
 
 const { t } = useI18n()
 
-/** 首页匿名可看：上面是创作入口，下面是精选成片；创建 Skill / 加入创作台需要登录 */
+/** 首页匿名可看：上面是创作入口，下面是精选成片；资产、创建 Skill、加入创作台需要登录 */
 definePageMeta({
   layout: 'studio',
   // 列表页缓存实例：从详情页返回时保留已加载的数据与滚动位置
@@ -30,6 +30,12 @@ function openCreate() {
   if (!requireLogin())
     return
   editorOpen.value = true
+}
+
+function openAssets() {
+  if (!requireLogin())
+    return
+  pickerOpen.value = true
 }
 
 // ---- 风格库 / 资产：交给画布同一套输入栏
@@ -80,7 +86,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
         entry
         :canvas-id="0"
         @open-style="styleOpen = true"
-        @pick-asset="pickerOpen = true"
+        @pick-asset="openAssets"
         @create-skill="openCreate"
       />
     </div>

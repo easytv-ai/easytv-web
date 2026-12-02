@@ -41,6 +41,7 @@ const {
   items: projects,
   busy,
   failed,
+  loaded: projectsLoaded,
   loadingMore,
   hasMore,
   reload,
@@ -346,7 +347,12 @@ onMounted(() => {
   void loadTeams()
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onRenameKeydown, true)
-  void reload().then(() => openCommentsFromQuery())
+  // 画布会拆掉 keepalive。快照里已经有滚出来的多页时再 reload，会先把列表缩成第 1 页，
+  // 滚到底又立刻补拉第 2 页，高度一缩一长就抖。有缓存就接着用，只在第一次进来拉数据。
+  if (projectsLoaded.value)
+    void openCommentsFromQuery()
+  else
+    void reload().then(() => openCommentsFromQuery())
 })
 
 onBeforeUnmount(() => {

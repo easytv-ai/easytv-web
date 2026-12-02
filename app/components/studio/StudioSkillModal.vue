@@ -13,7 +13,6 @@ export type AgentSkill = {
   stars?: string
   tag: string
   cover: string
-  src?: string
   scene?: string
   howto?: string
   output?: string
@@ -68,7 +67,6 @@ const sharePct = computed(() => Math.round((growth.value?.skill_author_share ?? 
 const saved = ref(false)
 const starsCount = ref(0)
 const favoriting = ref(false)
-const videoRef = ref<HTMLVideoElement | null>(null)
 
 const scene = computed(() => props.skill?.scene || t('{category}、内容成片', { category: props.skill?.tag ?? '' }))
 const howto = computed(() => props.skill?.howto || t('一份剧本或一句话，可选人脸/造型参考图'))
@@ -87,13 +85,6 @@ watch(() => props.skill, (skill) => {
   if (!import.meta.client)
     return
   document.body.style.overflow = skill ? 'hidden' : ''
-  nextTick(() => {
-    const video = videoRef.value
-    if (!video)
-      return
-    video.pause()
-    video.currentTime = 0
-  })
 })
 
 function onKeydown(event: KeyboardEvent) {
@@ -316,17 +307,7 @@ function onAdd() {
 
           <div class="skill-modal__body">
             <div class="skill-modal__stage">
-              <video
-                v-if="skill.src"
-                :key="skill.src || skill.cover"
-                ref="videoRef"
-                :src="skill.src"
-                :poster="skill.cover"
-                controls
-                playsinline
-                preload="metadata"
-              />
-              <img v-else :src="skill.cover" :alt="skill.title">
+              <img :src="skill.cover" :alt="skill.title">
             </div>
 
             <div class="skill-modal__intro">

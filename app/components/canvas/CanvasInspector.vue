@@ -24,7 +24,7 @@ import { resolveMediaUrl } from '~/utils/media'
 import { ossImageDisplayUrl, ossVideoSnapshotUrl } from '~/utils/canvas-video-frame'
 import { useToast } from '#imports'
 import type { TalkingData } from '~/utils/canvas-talking'
-import { buildTalkingPrompt, hasNativeAudio, normalizeTalkingData, TALKING_FRAMINGS, TALKING_PRESET, TALKING_SCRIPT_MAX, TALKING_TONES, talkingDuration } from '~/utils/canvas-talking'
+import { buildTalkingPrompt, hasNativeAudio, normalizeTalkingData, TALKING_FRAMINGS, TALKING_PRESET, TALKING_SCRIPT_MAX, TALKING_TONES, talkingDuration, talkingFramingLabel, talkingToneLabel } from '~/utils/canvas-talking'
 import {
   AUDIO_KIND_DEFAULT_SECONDS,
   AUDIO_KINDS,
@@ -1598,11 +1598,14 @@ watch(() => props.expanded, () => {
   closeMenus()
 })
 
+const talkingMenu = ref<'tone' | 'framing' | null>(null)
+
 function closeMenus() {
   modelMenu.value = false
   modeMenu.value = false
   specMenu.value = false
   kindMenu.value = false
+  talkingMenu.value = null
 }
 
 function toggleExpand() {
@@ -1629,10 +1632,29 @@ function scrollModelMenuToSelected() {
 }
 
 /** 选中模型再拉它的详情：列表里每项的副文案按缓存命中即时展示，没有就先空着，点中后再补 */
+function toggleTalkingMenu(which: 'tone' | 'framing') {
+  if (writeBlocked.value)
+    return
+  const next = talkingMenu.value === which ? null : which
+  closeMenus()
+  talkingMenu.value = next
+}
+
+function pickTalkingTone(id: TalkingData['tone']) {
+  patchTalking({ tone: id })
+  talkingMenu.value = null
+}
+
+function pickTalkingFraming(id: TalkingData['framing']) {
+  patchTalking({ framing: id })
+  talkingMenu.value = null
+}
+
 function toggleModel() {
   modeMenu.value = false
   specMenu.value = false
   kindMenu.value = false
+  talkingMenu.value = null
   modelMenu.value = !modelMenu.value
   if (modelMenu.value)
     nextTick(scrollModelMenuToSelected)
@@ -1651,6 +1673,7 @@ function toggleMode() {
   modelMenu.value = false
   specMenu.value = false
   kindMenu.value = false
+  talkingMenu.value = null
   modeMenu.value = !modeMenu.value
 }
 
@@ -1658,6 +1681,7 @@ function toggleSpec() {
   modelMenu.value = false
   modeMenu.value = false
   kindMenu.value = false
+  talkingMenu.value = null
   specMenu.value = !specMenu.value
   if (specMenu.value)
     void pullModelPresets()
@@ -1915,6 +1939,7 @@ function setAudioLang(code: string) {
 function toggleKind() {
   modelMenu.value = false
   specMenu.value = false
+  talkingMenu.value = null
   kindMenu.value = !kindMenu.value
 }
 
@@ -1979,6 +2004,8 @@ function onPanelPointer(event: PointerEvent) {
     modeMenu.value = false
   if (!el.closest('.canvas-inspector__spec'))
     specMenu.value = false
+  if (!el.closest('.canvas-inspector__talking-pick'))
+    talkingMenu.value = null
 }
 
 /** 受控输入把值写回去时，浏览器会把光标放到开头。记下位置，渲染后再放回去。 */
@@ -2030,7 +2057,7 @@ function onVideoThumbError(key: string) {
 }
 
 function onEsc(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || (!specMenu.value && !modelMenu.value && !modeMenu.value && !kindMenu.value))
+  if (event.key !== 'Escape' || (!specMenu.value && !modelMenu.value && !modeMenu.value && !kindMenu.value && !talkingMenu.value))
     return
   event.stopPropagation()
   closeMenus()
@@ -2310,34 +2337,60 @@ const placeholder = computed(() => {
         <em v-if="canUseSubjects && subjectChips.length">{{ t('引用主体后会自动带上参考图并补充描述') }}</em>
       </div>
       <div v-if="isTalkingMode" class="canvas-inspector__talking">
-        <textarea
-          class="canvas-inspector__talking-script nowheel"
-          data-guide="inspector-talking"
-          :value="talking.script"
-          :maxlength="TALKING_SCRIPT_MAX"
-          :rows="expanded ? 6 : 3"
-          :placeholder="t('输入要说的台词（必填，最多 {n} 字）', { n: TALKING_SCRIPT_MAX })"
-          :readonly="writeBlocked"
-          @input="onTalkingScript"
-        />
+        <div class="canvas-inspector__talking-script-wrap">
+          <textarea
+            class="canvas-inspector__talking-script nowheel"
+            data-guide="inspector-talking"
+            :value="talking.script"
+            :maxlength="TALKING_SCRIPT_MAX"
+            :rows="expanded ? 6 : 3"
+            :placeholder="t('输入要说的台词（必填，最多 {n} 字）', { n: TALKING_SCRIPT_MAX })"
+            :readonly="writeBlocked"
+            @input="onTalkingScript"
+          />
+          <em class="canvas-inspector__talking-count">{{ talking.script.length }}/{{ TALKING_SCRIPT_MAX }}</em>
+        </div>
         <div class="canvas-inspector__talking-row">
-          <label>
-            {{ t('语气') }}
-            <select :value="talking.tone" :disabled="writeBlocked" @change="patchTalking({ tone: ($event.target as HTMLSelectElement).value as TalkingData['tone'] })">
-              <option v-for="item in TALKING_TONES" :key="item.id" :value="item.id">{{ t(item.label) }}</option>
-            </select>
-          </label>
-          <label>
-            {{ t('景别') }}
-            <select :value="talking.framing" :disabled="writeBlocked" @change="patchTalking({ framing: ($event.target as HTMLSelectElement).value as TalkingData['framing'] })">
-              <option v-for="item in TALKING_FRAMINGS" :key="item.id" :value="item.id">{{ t(item.label) }}</option>
-            </select>
-          </label>
-          <button type="button" class="canvas-inspector__talking-dur" :title="writeBlocked ? (writeBlockedTitle || t('点击改时长档')) : t('点击改时长档')" :disabled="writeBlocked" @click="toggleSpec">
+          <div class="canvas-inspector__talking-pick">
+            <button type="button" class="canvas-inspector__talking-chip" :class="{ 'is-on': talkingMenu === 'tone' }" :disabled="writeBlocked" @click="toggleTalkingMenu('tone')">
+              <span>{{ t('语气') }}</span>
+              {{ t(talkingToneLabel(talking.tone)) }}
+              <UIcon :name="talkingMenu === 'tone' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3" />
+            </button>
+            <div v-if="talkingMenu === 'tone'" class="canvas-inspector__models is-menu nowheel" @pointerdown.stop @wheel.stop>
+              <button
+                v-for="item in TALKING_TONES"
+                :key="item.id"
+                type="button"
+                :class="{ 'is-on': talking.tone === item.id }"
+                @click="pickTalkingTone(item.id)"
+              >
+                {{ t(item.label) }}
+              </button>
+            </div>
+          </div>
+          <div class="canvas-inspector__talking-pick">
+            <button type="button" class="canvas-inspector__talking-chip" :class="{ 'is-on': talkingMenu === 'framing' }" :disabled="writeBlocked" @click="toggleTalkingMenu('framing')">
+              <span>{{ t('景别') }}</span>
+              {{ t(talkingFramingLabel(talking.framing)) }}
+              <UIcon :name="talkingMenu === 'framing' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3" />
+            </button>
+            <div v-if="talkingMenu === 'framing'" class="canvas-inspector__models is-menu nowheel" @pointerdown.stop @wheel.stop>
+              <button
+                v-for="item in TALKING_FRAMINGS"
+                :key="item.id"
+                type="button"
+                :class="{ 'is-on': talking.framing === item.id }"
+                @click="pickTalkingFraming(item.id)"
+              >
+                {{ t(item.label) }}
+              </button>
+            </div>
+          </div>
+          <button type="button" class="canvas-inspector__talking-chip" :title="writeBlocked ? (writeBlockedTitle || t('点击改时长档')) : t('点击改时长档')" :disabled="writeBlocked" @click="toggleSpec">
             <UIcon name="i-lucide-clock-3" class="size-3.5" />
             {{ talkingManualSeconds ? t('时长 {n} 秒（手动）', { n: talkingManualSeconds }) : t('自动时长 {n} 秒', { n: talkingAutoSeconds }) }}
           </button>
-          <em class="canvas-inspector__talking-count">{{ talking.script.length }}/{{ TALKING_SCRIPT_MAX }}</em>
         </div>
         <p v-if="talkingNoModel" class="canvas-inspector__note is-warn">{{ t('暂无原生带声的视频模型，请联系运营') }}</p>
       </div>
@@ -2409,8 +2462,8 @@ const placeholder = computed(() => {
           <span class="canvas-inspector__model-name">{{ currentModel.name }}</span>
           <i v-if="currentModel.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
           <UIcon :name="expanded || modelMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
-          <!-- 原生 title 一动就消失；换应用统一的悬停提示，模型菜单打开时不显示 -->
-          <span v-if="!modelMenu && (currentModel.desc || currentModel.name)" class="canvas-tip canvas-tip--up">
+          <!-- 原生 title 一动就消失；换应用统一的悬停提示，模型菜单打开时不显示。整段换行，移到气泡上也能读完。 -->
+          <span v-if="!modelMenu && (currentModel.desc || currentModel.name)" class="canvas-tip canvas-tip--up canvas-tip--model">
             {{ currentModel.desc || currentModel.name }}
           </span>
         </button>
@@ -2428,7 +2481,7 @@ const placeholder = computed(() => {
             <span>
               <strong>{{ item.name }}</strong>
               <i v-if="item.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
-              <em v-if="item.desc" :title="item.desc">{{ item.desc }}</em>
+              <em v-if="item.desc">{{ item.desc }}</em>
               <small v-if="item.detail?.gateway_available && item.detail.vendor?.name" class="canvas-inspector__model-vendor">
                 {{ item.detail.vendor.name }}
                 <template v-if="item.detail.category"> · {{ item.detail.category }}</template>

@@ -47,6 +47,25 @@
   text-align: center;
 }
 
+/* 模型说明整段换行。停在气泡上也能读完，不会横着铺满画面。 */
+.canvas-tip--model {
+  white-space: normal;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  line-height: 1.5;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.canvas-tip--up.canvas-tip--model::before {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 14px;
+  content: "";
+}
+
 .canvas-tip--up::after {
   top: 100%;
   right: auto;

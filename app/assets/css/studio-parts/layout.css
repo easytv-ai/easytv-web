@@ -19,8 +19,12 @@
 .studio-shell.is-immersive .studio-content {
   --studio-content-pad-x: 0px;
   padding: 0;
-  overflow: hidden;
   scrollbar-gutter: auto;
+}
+
+/* 全屏页真正挂上再锁滚动。列表还在时改 overflow，浏览器会把 scrollTop 清成 0。 */
+.studio-shell.is-immersive .studio-content:has(.canvas-editor, .director-page, .watch-page, .share-page) {
+  overflow: hidden;
 }
 
 .studio-shell.is-immersive .canvas-editor,
@@ -633,6 +637,9 @@ html.dark .studio-sidebar {
 }
 
 .studio-lang-pop {
+  /* 浮层挂到 body 后，外层会抄这份 z-index。静态元素的 z-index 算出来是 auto，登录遮罩（500）会把它盖住，所以这里要定位。 */
+  position: relative;
+  z-index: 520;
   min-width: 196px;
   padding: 8px !important;
   overflow: hidden;

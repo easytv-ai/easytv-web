@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<{
   loadMore?: () => Promise<void> | void
   /** 请求失败且列表为空：不要显示「暂无」 */
   error?: boolean
+  /** 滚到底后不显示「没有更多数据了」 */
+  hideEnd?: boolean
 }>(), {
   loading: false,
   loadingMore: false,
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<{
   gridClass: 'agent-grid',
   compact: false,
   error: false,
+  hideEnd: false,
 })
 
 const { t } = useI18n()
@@ -96,9 +99,9 @@ watch(() => [props.loadingMore, props.hasMore, props.count], async () => {
     </div>
     <template v-else-if="count > 0">
       <slot />
-      <div class="agent-more">
+      <div v-if="loadingMore || (!hideEnd && !hasMore)" class="agent-more">
         <StudioLoading v-if="loadingMore" :text="t('加载中…')" />
-        <span v-else-if="!hasMore">{{ t('没有更多数据了') }}</span>
+        <span v-else>{{ t('没有更多数据了') }}</span>
       </div>
     </template>
     <template v-else-if="error && count <= 0">

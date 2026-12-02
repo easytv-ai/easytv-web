@@ -379,15 +379,7 @@ onActivated(() => {
             @mouseleave="stopPreview"
           >
             <div class="rank-hero__cover">
-              <video
-                v-if="row.skill.video_url"
-                :src="resolveMediaUrl(row.skill.video_url)"
-                :poster="resolveMediaUrl(row.skill.cover_url)"
-                muted
-                playsinline
-                preload="none"
-              />
-              <img v-else-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
+              <img v-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
               <span v-else class="rank-hero__fallback"><UIcon name="i-lucide-sparkles" class="size-8" /></span>
               <i class="studio-hot__rank" :class="rankTone(idx)">{{ idx + 1 }}</i>
               <span class="rank-hero__chip">
@@ -411,15 +403,7 @@ onActivated(() => {
               @mouseleave="stopPreview"
             >
               <span class="rank-row__thumb">
-                <video
-                  v-if="row.skill.video_url"
-                  :src="resolveMediaUrl(row.skill.video_url)"
-                  :poster="resolveMediaUrl(row.skill.cover_url)"
-                  muted
-                  playsinline
-                  preload="none"
-                />
-                <img v-else-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
+                <img v-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
                 <span v-else class="rank-row__thumb-fallback"><UIcon name="i-lucide-sparkles" class="size-4" /></span>
               </span>
               <span class="rank-row__main">

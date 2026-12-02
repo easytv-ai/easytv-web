@@ -266,6 +266,7 @@ onBeforeUnmount(() => {
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       :load-more="loadMore"
+      :hide-end="featured"
     >
       <template #skeleton>
         <article v-for="n in 8" :key="n" class="show-card show-card--skeleton">

@@ -57,7 +57,6 @@ function toCard(item: Skill): SkillCard {
     stars: formatCount(item.stars),
     tag: item.category,
     cover: resolveMediaUrl(item.cover_url) || '/images/work-cover.svg',
-    src: resolveMediaUrl(item.video_url),
     scene: item.scene || t('{category}、内容成片', { category: item.category }),
     howto: item.howto || undefined,
     output: item.output || undefined,

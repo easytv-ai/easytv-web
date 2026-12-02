@@ -5,8 +5,45 @@ const { load: loadAppConfig } = useStudioAppConfig()
 const { settingsMounted } = useSettingsModal()
 const mobileNavOpen = useState('studio-mobile-nav', () => false)
 const route = useRoute()
-/** 画布等全屏页：侧栏还在 DOM 里，只是藏起来，回首页不用重新挂菜单 */
-const immersive = computed(() => Boolean(route.meta.immersive))
+const nuxtApp = useNuxtApp()
+/**
+ * 画布等全屏页：侧栏还在 DOM 里，只是藏起来，回首页不用重新挂菜单。
+ * 不能跟着路由或 page:finish 马上加上。内容区一切 overflow:hidden，浏览器会把滚动清零，
+ * 而全屏页还没挂上时旧的项目列表还在，看起来就是先弹回顶部再进去。
+ */
+const immersive = ref(Boolean(route.meta.immersive))
+let immersiveToken = 0
+
+function immersiveRootReady() {
+  return Boolean(document.querySelector('.studio-content .canvas-editor, .studio-content .director-page, .studio-content .watch-page, .studio-content .share-page'))
+}
+
+watch(() => route.meta.immersive, (on) => {
+  if (!on) {
+    immersiveToken += 1
+    immersive.value = false
+  }
+})
+
+nuxtApp.hook('page:finish', () => {
+  const token = ++immersiveToken
+  if (!route.meta.immersive) {
+    immersive.value = false
+    return
+  }
+  let frames = 0
+  const apply = () => {
+    if (token !== immersiveToken || !route.meta.immersive)
+      return
+    if (immersiveRootReady()) {
+      immersive.value = true
+      return
+    }
+    if (++frames < 90)
+      requestAnimationFrame(apply)
+  }
+  requestAnimationFrame(apply)
+})
 
 watch(immersive, (on) => {
   if (on)
