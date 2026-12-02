@@ -4359,6 +4359,11 @@
     "to": "Chia sẻ lên",
     "scanVisit": "Quét để truy cập"
   },
+  "skill": {
+    "library": {
+      "leave": "Gỡ bỏ"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "Không tải được quy trình. Hãy thử lại sau.",

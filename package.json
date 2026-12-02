@@ -19,8 +19,8 @@
   },
   "scripts": {
     "dev": "nuxt dev --dotenv .env.development",
-    "build": "cross-env NODE_OPTIONS=--max-old-space-size=4096 nuxt build --dotenv .env.production",
-    "generate": "cross-env NODE_OPTIONS=--max-old-space-size=4096 nuxt generate --dotenv .env.production",
+    "build": "cross-env NODE_OPTIONS=--max-old-space-size=4096 nuxt build --dotenv .env.production && node scripts/emit-i18n-messages.mjs",
+    "generate": "cross-env NODE_OPTIONS=--max-old-space-size=4096 nuxt generate --dotenv .env.production && node scripts/emit-i18n-messages.mjs",
     "preview": "pnpm run build && wrangler dev",
     "start": "cross-env NODE_ENV=production nuxt start",
     "deploy": "pnpm run build && wrangler deploy",

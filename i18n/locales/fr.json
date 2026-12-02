@@ -4359,6 +4359,11 @@
     "to": "Partager sur",
     "scanVisit": "Scanner pour visiter"
   },
+  "skill": {
+    "library": {
+      "leave": "Retirer"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "Impossible de charger les workflows. Réessayez plus tard.",

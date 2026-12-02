@@ -4360,6 +4360,11 @@
     "to": "共有先",
     "scanVisit": "スキャンして見る"
   },
+  "skill": {
+    "library": {
+      "leave": "外す"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "ワークフローを読み込めませんでした。しばらくしてから再試行してください。",

@@ -4361,6 +4361,11 @@
     "to": "分享到",
     "scanVisit": "掃碼訪問"
   },
+  "skill": {
+    "library": {
+      "leave": "移出庫"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "工作流載入失敗，請稍後重試",

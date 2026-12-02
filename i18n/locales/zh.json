@@ -2015,6 +2015,11 @@
     "to": "分享到",
     "scanVisit": "扫码访问"
   },
+  "skill": {
+    "library": {
+      "leave": "移出库"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "工作流加载失败，请稍后重试",

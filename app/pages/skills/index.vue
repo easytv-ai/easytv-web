@@ -111,10 +111,8 @@ const currentItems = computed(() => currentState.value.items)
 const tabLoading = computed(() => !currentState.value.failed && !currentState.value.loaded && currentItems.value.length === 0)
 const tabHasMore = computed(() => currentState.value.loaded && currentItems.value.length < currentState.value.total)
 
-const tags = computed(() => {
-  const extra = lists.plaza.items.map(item => item.tag).filter(tag => tag && !baseTags.value.includes(tag))
-  return [ALL_TAG, ...baseTags.value, ...Array.from(new Set(extra))]
-})
+// 只展示后台「内容分类」里的项。不要从当前页技能上补分类，否则未配置的分类会跟着筛选结果出现或消失。
+const tags = computed(() => [ALL_TAG, ...baseTags.value])
 
 const sectionTitle = computed(() => {
   if (activeTab.value === 'plaza')
@@ -600,10 +598,27 @@ onBeforeUnmount(() => {
                   class="skill-lib-card__btn"
                   :class="{ 'is-on': item.favorited }"
                   :disabled="favoriting === item.id"
+                  :aria-label="item.favorited ? t('移出技能库') : t('加入技能库')"
                   @click.stop="toggleLibrary(item)"
                 >
-                  <UIcon :name="favoriting === item.id ? 'i-lucide-loader-circle' : item.favorited ? 'i-lucide-check' : 'i-lucide-plus'" class="size-4" :class="{ 'animate-spin': favoriting === item.id }" />
-                  {{ item.favorited ? t('已加入') : t('加入技能库') }}
+                  <template v-if="favoriting === item.id">
+                    <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+                    {{ item.favorited ? t('已加入') : t('加入技能库') }}
+                  </template>
+                  <template v-else-if="item.favorited">
+                    <span class="skill-lib-card__btn-on">
+                      <UIcon name="i-lucide-check" class="size-4" />
+                      {{ t('已加入') }}
+                    </span>
+                    <span class="skill-lib-card__btn-off">
+                      <UIcon name="i-lucide-minus" class="size-4" />
+                      {{ t('skill.library.leave') }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    <UIcon name="i-lucide-plus" class="size-4" />
+                    {{ t('加入技能库') }}
+                  </template>
                 </button>
                 <small><UIcon name="i-lucide-users" class="size-3.5" />{{ item.uses }}</small>
               </div>

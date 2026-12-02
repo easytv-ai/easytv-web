@@ -4388,6 +4388,11 @@
     "to": "Share to",
     "scanVisit": "Scan to visit"
   },
+  "skill": {
+    "library": {
+      "leave": "Remove"
+    }
+  },
   "account": {
     "workflow": {
       "loadFailed": "Couldn't load workflows. Try again later.",
