@@ -23,6 +23,26 @@ export const OSS_NODE_IMAGE_QUALITY = 85
  * 公开 OSS 图片的展示地址。签名和已经带处理参数的不改，避免把签名算坏。
  * 视频、音频地址原样返回。存储不认这个参数时，调用方应退回原图。
  */
+/** 公开 OSS 原图的宽高信息。缩略图被压到上限时，卡片上的像素标签用这个，不用缩略图尺寸。 */
+export function ossImageInfoUrl(src: string) {
+  const value = String(src || '').trim()
+  if (!isOssSnapshotableUrl(value) || !looksLikeStillImage(value))
+    return ''
+  const sep = value.includes('?') ? '&' : '?'
+  return `${value}${sep}x-oss-process=image/info`
+}
+
+export function parseOssImageInfo(data: unknown) {
+  if (!data || typeof data !== 'object')
+    return null
+  const row = data as { ImageWidth?: { value?: unknown }, ImageHeight?: { value?: unknown } }
+  const width = Number(row.ImageWidth?.value)
+  const height = Number(row.ImageHeight?.value)
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
+    return null
+  return { width, height }
+}
+
 export function ossImageDisplayUrl(src: string, width = OSS_IMAGE_DISPLAY_WIDTH, quality = 70) {
   const value = String(src || '').trim()
   if (!isOssSnapshotableUrl(value) || !looksLikeStillImage(value))

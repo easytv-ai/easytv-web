@@ -583,6 +583,7 @@ function dialogueTextModel(attachments: ChatAttachment[] = []) {
 
 // ---- 风格：名字和封面留在底栏按钮上，提示词片段发送时拼在最前面 ----
 const styleKey = computed(() => `easytv-chat-style-${props.entry ? 'entry' : (props.canvasId || 'draft')}`)
+const activeStyleId = ref(0)
 const activeStyleName = ref('')
 const activeStylePrompt = ref('')
 const activeStyleCover = ref('')
@@ -593,19 +594,22 @@ watch(styleCoverSrc, () => {
   styleCoverBroken.value = false
 })
 
-function writeActiveStyle(name: string, prompt: string, cover: string) {
+function writeActiveStyle(id: number, name: string, prompt: string, cover: string) {
+  activeStyleId.value = name ? id : 0
   activeStyleName.value = name
   activeStylePrompt.value = prompt
   activeStyleCover.value = cover
-  writeStorage(styleKey.value, { name, prompt, cover })
+  writeStorage(styleKey.value, { id: activeStyleId.value, name, prompt, cover })
 }
 
-function applyStyle(style: { name?: string, prompt?: string, cover_url?: string } | null) {
+function applyStyle(style: { id?: number, name?: string, prompt?: string, cover_url?: string } | null) {
   const name = style?.name || ''
-  if (!name || activeStyleName.value === name)
-    writeActiveStyle('', '', '')
+  const id = Number(style?.id) || 0
+  const same = id ? activeStyleId.value === id : name === activeStyleName.value
+  if (!name || same)
+    writeActiveStyle(0, '', '', '')
   else
-    writeActiveStyle(name, style?.prompt || name, style?.cover_url || '')
+    writeActiveStyle(id, name, style?.prompt || name, style?.cover_url || '')
 }
 
 // ---- 提示词结构模板（与节点模板弹窗共用一份定义）----
@@ -902,7 +906,7 @@ const activeTabKey = computed(() => `easytv-chat-active-${storageScope.value}`)
 const skillKey = computed(() => `easytv-chat-skill-${storageScope.value}`)
 /**
  * 当前激活的 Skill：激活后整段对话都带 skill_id，服务端据此注入这个 Skill 的
- * 执行规则与输出格式（API.md 1.6），同时给作者记分成。
+ * 技能指令（API.md 1.6），同时给作者记分成。
  */
 const activeSkill = ref<ChatSkill | null>(null)
 
@@ -1014,13 +1018,15 @@ function remapSessionId(from: string, to: string) {
 
 function loadChatPrefs() {
   activeSkill.value = readStorage<ChatSkill | null>(skillKey.value, null)
-  const savedStyle = readStorage<{ name?: string, prompt?: string, cover?: string } | string>(styleKey.value, '')
+  const savedStyle = readStorage<{ id?: number, name?: string, prompt?: string, cover?: string } | string>(styleKey.value, '')
   if (typeof savedStyle === 'string') {
+    activeStyleId.value = 0
     activeStyleName.value = savedStyle
     activeStylePrompt.value = savedStyle
     activeStyleCover.value = ''
   }
   else {
+    activeStyleId.value = Number(savedStyle?.id) || 0
     activeStyleName.value = savedStyle?.name || ''
     activeStylePrompt.value = savedStyle?.prompt || savedStyle?.name || ''
     activeStyleCover.value = savedStyle?.cover || ''
@@ -3315,6 +3321,7 @@ function send(text?: string) {
       skill: activeSkill.value,
       agentAuto: agentAutoModel.value,
       model: pickedModelId.value || chatModel.value,
+      styleId: activeStyleId.value,
       styleName: activeStyleName.value,
       stylePrompt: activeStylePrompt.value,
       styleCover: activeStyleCover.value,
@@ -3508,10 +3515,12 @@ function applyEntryDraft(draft: ChatEntryDraft) {
     chatModel.value = draft.model
     ensureModelIcon(draft.model)
   }
+  activeStyleId.value = Number(draft.styleId) || 0
   activeStyleName.value = draft.styleName || ''
   activeStylePrompt.value = draft.stylePrompt || ''
   activeStyleCover.value = draft.styleCover || ''
   writeStorage(styleKey.value, {
+    id: activeStyleId.value,
     name: activeStyleName.value,
     prompt: activeStylePrompt.value,
     cover: activeStyleCover.value,
@@ -3696,7 +3705,7 @@ function focusAssist() {
   nextTick(() => inputRef.value?.focus())
 }
 
-defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, applyStyle, acceptEntry })
+defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, applyStyle, acceptEntry, activeStyleId, activeStyleName })
 
 function useSkill(item: ChatSkill) {
   startSkillDraft(item)

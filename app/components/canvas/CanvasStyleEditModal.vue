@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import styleApi, { type MyStylePayload } from '~/api/style'
+import { assetApi } from '~/api/asset'
 import type { Asset, Style } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { STYLE_CATEGORIES } from '~/utils/style-library'
 
 /**
  * 我的风格编辑器（API.md 34.5，POST / PUT /user/style）：名字 + 提示词片段 + 封面，
@@ -17,6 +19,7 @@ export type StylePreset = {
   tags?: string[]
   kinds?: Array<'image' | 'video'>
   source_asset_id?: number
+  ref_urls?: string[]
 }
 
 const props = defineProps<{
@@ -42,11 +45,21 @@ const NEGATIVE_MAX = 500
 type KindChoice = 'all' | 'image' | 'video'
 
 const submitting = ref(false)
+const uploadingRefs = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
-/** 官方风格库已有的分类，做分类输入建议 */
-const categories = ref<string[]>([])
-const form = reactive({ name: '', prompt: '', negative: '', tags: '', category: '', kind: 'all' as KindChoice, cover_url: '', source_asset_id: 0 })
+const REF_MAX = 20
+const form = reactive({
+  name: '',
+  prompt: '',
+  negative: '',
+  tags: '',
+  category: '',
+  kind: 'all' as KindChoice,
+  cover_url: '',
+  source_asset_id: 0,
+  ref_urls: [] as string[],
+})
 
 const kindChoices = computed<Array<{ id: KindChoice, label: string }>>(() => [
   { id: 'all', label: t('都可') },
@@ -68,22 +81,18 @@ watch(() => props.open, (open) => {
     return
   error.value = ''
   pickerOpen.value = false
-  if (!categories.value.length) {
-    styleApi.categories().then((res) => {
-      if (res?.success && Array.isArray(res.data))
-        categories.value = res.data
-    }).catch(() => {})
-  }
   const src: StylePreset = props.editing ?? props.preset ?? {}
+  const category = src.category && (STYLE_CATEGORIES as readonly string[]).includes(src.category) ? src.category : ''
   Object.assign(form, {
     name: src.name ?? '',
     prompt: src.prompt ?? '',
     negative: src.negative ?? '',
     tags: (src.tags ?? []).join(', '),
-    category: src.category ?? '',
+    category,
     kind: kindOf(src.kinds),
     cover_url: src.cover_url ?? '',
     source_asset_id: props.editing?.source_asset_id ?? src.source_asset_id ?? 0,
+    ref_urls: [...(src.ref_urls ?? [])],
   })
 }, { immediate: true })
 
@@ -101,6 +110,44 @@ function onCoverPicked(assets: Asset[]) {
   pickerOpen.value = false
   if (asset)
     form.cover_url = asset.url
+}
+
+function removeRef(url: string) {
+  form.ref_urls = form.ref_urls.filter(item => item !== url)
+}
+
+async function onRefFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length || uploadingRefs.value)
+    return
+  uploadingRefs.value = true
+  error.value = ''
+  try {
+    for (const file of files) {
+      if (form.ref_urls.length >= REF_MAX)
+        break
+      if (!file.type.startsWith('image/'))
+        continue
+      const res = await assetApi.upload(file)
+      const url = res?.data?.url?.trim()
+      if (!res?.success || !url) {
+        error.value = res?.message || t('参考图上传失败')
+        break
+      }
+      if (!form.ref_urls.includes(url))
+        form.ref_urls.push(url)
+      if (!form.cover_url)
+        form.cover_url = url
+    }
+  }
+  catch (err) {
+    error.value = err instanceof Error ? err.message : t('参考图上传失败')
+  }
+  finally {
+    uploadingRefs.value = false
+  }
 }
 
 function parseTags(raw: string) {
@@ -145,8 +192,9 @@ async function submit() {
       cover_url: form.cover_url.trim(),
       negative,
       tags: parseTags(form.tags),
-      category: form.category.trim().slice(0, 50),
+      category: form.category,
       kinds,
+      ref_urls: [...form.ref_urls],
       ...(props.editing ? {} : { source_asset_id: form.source_asset_id || 0 }),
     }
     const res = props.editing
@@ -169,6 +217,7 @@ async function submit() {
       tags: payload.tags || [],
       category: payload.category || '',
       kinds,
+      ref_urls: payload.ref_urls || [],
     }
     if (res.data && typeof res.data === 'object' && res.data.id)
       saved.id = res.data.id
@@ -193,7 +242,7 @@ async function submit() {
           <div>
             <h2 id="style-editor-title">{{ editing ? t('编辑风格') : t('新建风格') }}</h2>
             <p v-if="editing && editing.status === 4">{{ t('这个风格已收录进官方风格库，改动后会重新送审') }}</p>
-            <p v-else>{{ t('生成时把提示词片段接在节点提示词末尾；只有你自己可见，也可以投稿进官方风格库') }}</p>
+            <p v-else>{{ t('上传参考图作为视觉模板，提示词是补充。只有你自己可见，也可以投稿进官方风格库') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -220,10 +269,10 @@ async function submit() {
           </label>
           <label class="publish-field">
             <span>{{ t('分类') }}</span>
-            <input v-model="form.category" list="style-editor-categories" maxlength="50" :placeholder="t('选填，例如：电影感')">
-            <datalist id="style-editor-categories">
-              <option v-for="c in categories" :key="c" :value="c" />
-            </datalist>
+            <select v-model="form.category">
+              <option value="">{{ t('不设置') }}</option>
+              <option v-for="item in STYLE_CATEGORIES" :key="item" :value="item">{{ t(item) }}</option>
+            </select>
           </label>
           <div class="publish-field">
             <span>{{ t('适用') }}</span>
@@ -253,12 +302,26 @@ async function submit() {
             </div>
             <small v-if="!form.cover_url" class="skill-editor__hint">{{ t('没有封面时显示纯文字卡片；投稿需要一张封面') }}</small>
           </div>
+          <div class="publish-field">
+            <span>{{ t('参考图') }} <small>{{ form.ref_urls.length }} / {{ REF_MAX }}</small></span>
+            <div class="style-editor__refs">
+              <figure v-for="url in form.ref_urls" :key="url">
+                <img :src="resolveMediaUrl(url)" alt="">
+                <button type="button" :disabled="submitting || uploadingRefs" @click="removeRef(url)">{{ t('移除') }}</button>
+              </figure>
+            </div>
+            <label class="plan-btn plan-btn--ghost style-editor__ref-add">
+              {{ uploadingRefs ? t('上传中…') : t('上传参考图') }}
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple :disabled="submitting || uploadingRefs || form.ref_urls.length >= REF_MAX" @change="onRefFiles">
+            </label>
+            <small class="skill-editor__hint">{{ t('1 到 20 张。模型能接收参考图时，套用风格会把这些图一起提交') }}</small>
+          </div>
           <p v-if="error" class="publish-error">{{ error }}</p>
         </div>
 
         <footer class="plan-confirm__actions publish-modal__foot">
           <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting" @click="emit('close')">{{ t('取消') }}</button>
-          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting" @click="submit">
+          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting || uploadingRefs" @click="submit">
             {{ submitting ? t('保存中…') : t('保存') }}
           </button>
         </footer>

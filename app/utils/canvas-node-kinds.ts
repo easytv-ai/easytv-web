@@ -29,7 +29,7 @@ export type CanvasNodeData = {
   /** 参考素材（图生视频等），通过 Inspector「参考」设置 */
   refAssetId?: number
   refUrl?: string
-  /** 手动添加的参考图列表；连线上游的图片不写在这里，从边推导 */
+  /** 从资产库挂上的参考列表。本地上传和连线上游的图不写在这里，各自落成节点后从边推导 */
   refItems?: { assetId?: number, url: string, name?: string }[]
   /** 视频尾帧 */
   lastAssetId?: number
@@ -79,7 +79,7 @@ export type CanvasNodeData = {
   cameraMove?: string
   fxPreset?: string
   /** 风格库预设（API.md 34）：生成时把 prompt 片段接到提示词末尾；negative 先存着不用 */
-  stylePreset?: { id: number, name: string, prompt: string, negative?: string }
+  stylePreset?: { id: number, name: string, prompt: string, negative?: string, refUrls?: string[] }
   /** 摄影配置（机身/镜头/焦段/光圈），开启后拼进提示词，见 canvas-camera.ts */
   camera?: import('~/utils/canvas-camera').CameraSetup
   /** 单独锁定：不能拖、不能删，随画布保存 */

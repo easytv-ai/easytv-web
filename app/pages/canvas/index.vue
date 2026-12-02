@@ -444,7 +444,7 @@ function flushPendingGraph() {
 
 watch(workspace, () => flushPendingGraph())
 
-/** Agent 页带 skill / asset 进入：Skill 提示词模板包住灵感生成文本节点，素材放成节点 */
+/** Agent 页带 skill / asset 进入：有画布模板就整块载入，否则激活对话里的技能 */
 let entryHintsApplied = false
 async function applyEntryHints() {
   if (entryHintsApplied || !workspace.value || (!skillIdHint && !assetIdHint))
@@ -462,13 +462,24 @@ async function applyEntryHints() {
         workspace.value?.insertTextNode(rawPrompt, t('灵感'))
       markDirty()
     }
-    else {
-      const template = skill?.prompt || ''
-      const text = template
-        ? (template.includes('{{prompt}}') ? template.replaceAll('{{prompt}}', rawPrompt) : `${template}\n${rawPrompt}`.trim())
-        : rawPrompt
-      if (text)
-        workspace.value?.insertTextNode(text, skill ? skill.title : undefined)
+    else if (skill) {
+      const legacy = skill.guide?.trim()
+        ? rawPrompt
+        : (skill.prompt?.includes('{{prompt}}')
+            ? skill.prompt.replaceAll('{{prompt}}', rawPrompt)
+            : [skill.prompt, rawPrompt].filter(Boolean).join('\n'))
+      onSkillStart({
+        id: skill.id,
+        title: skill.title,
+        slug: skill.slug || `/skill/${skill.id}`,
+        cover: skill.cover_url || '',
+        description: skill.description || '',
+        prompt: legacy,
+        hasGuide: Boolean(skill.guide?.trim() || skill.output_format?.trim()),
+      })
+    }
+    else if (rawPrompt) {
+      workspace.value?.insertTextNode(rawPrompt, t('灵感'))
     }
     if (skill && draftName.value === t('未命名草稿')) {
       draftName.value = skill.title
@@ -1470,7 +1481,7 @@ function onResizeStart(event: PointerEvent) {
         @close="closeSpine"
       />
       <ClientOnly>
-        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
+        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
         <template #fallback>
           <div class="canvas-editor__stage" />
         </template>

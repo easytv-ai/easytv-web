@@ -3,7 +3,8 @@ import taskApi from '~/api/task'
 import type { GenerationModel } from '~/types/creative'
 import { buildCanvasTuningMessages, canvasTuningMode, flattenTuningMessages, introducedReferenceTokens, isWanVideoModel, type CanvasTuningDomain, type CanvasTuningMode } from '~/utils/canvas-video-tune'
 import { canvasRefSupport } from '~/utils/canvas-reference-support'
-import { shortModelName } from '~/utils/model-name'
+import { prettyModelSlug } from '~/utils/model-name'
+import StudioSelect from '~/components/studio/StudioSelect.vue'
 import { loadKnowledge, parseTuningResult } from '~/utils/wan-tuner/wan-tuner-core.js'
 
 const props = defineProps<{
@@ -44,13 +45,31 @@ const textModels = computed(() => {
   const text = generationModels.value.filter(item => item.type === 'text' && item.priced && !/tts|audio|transcribe|realtime|embedding/i.test(item.model))
   return text.length ? text : generationModels.value.filter(item => item.type === 'text')
 })
-const modeOptions: Array<{ id: CanvasTuningMode, label: string }> = [
-  { id: 'text-to-video', label: t('文生视频') },
-  { id: 'first-frame', label: t('首帧') },
-  { id: 'first-last-frame', label: t('首尾帧') },
-  { id: 'reference', label: t('参考素材') },
-  { id: 'v2v', label: t('视频编辑') },
-]
+const domainOptions = computed(() => [
+  { value: 'general', label: t('通用') },
+  { value: 'drama', label: t('短剧') },
+  { value: 'ecommerce', label: t('电商') },
+])
+const modeOptions = computed(() => [
+  { value: 'text-to-video', label: t('文生视频') },
+  { value: 'first-frame', label: t('首帧') },
+  { value: 'first-last-frame', label: t('首尾帧') },
+  { value: 'reference', label: t('参考素材') },
+  { value: 'v2v', label: t('视频编辑') },
+])
+const outputOptions = computed(() => [
+  { value: 'quick', label: t('快速优化') },
+  { value: 'full', label: t('完整分析') },
+  { value: 'diagnose', label: t('问题诊断') },
+])
+const modelOptions = computed(() => {
+  if (!textModels.value.length)
+    return [{ value: '', label: t('暂无文本模型'), disabled: true }]
+  return textModels.value.map(item => ({
+    value: item.model,
+    label: prettyModelSlug(item.model) || item.model,
+  }))
+})
 const readyMedia = computed(() => (props.media || []).filter(item => item.url))
 
 watch(() => props.open, (open) => {
@@ -71,10 +90,12 @@ watch(() => props.open, (open) => {
 })
 
 function onKey(event: KeyboardEvent) {
-  if (props.open && event.key === 'Escape') {
-    event.stopPropagation()
-    emit('close')
-  }
+  if (!props.open || event.key !== 'Escape')
+    return
+  if (document.querySelector('.studio-select__menu'))
+    return
+  event.stopPropagation()
+  emit('close')
 }
 onMounted(() => window.addEventListener('keydown', onKey, true))
 onUnmounted(() => window.removeEventListener('keydown', onKey, true))
@@ -215,33 +236,20 @@ function apply() {
           <div class="canvas-tune__grid">
             <label class="canvas-tune__field">
               <span>{{ t('内容场景') }}</span>
-              <select v-model="domain" :disabled="busy">
-                <option value="general">{{ t('通用') }}</option>
-                <option value="drama">{{ t('短剧') }}</option>
-                <option value="ecommerce">{{ t('电商') }}</option>
-              </select>
+              <StudioSelect v-model="domain" :options="domainOptions" :sr-label="t('内容场景')" :disabled="busy" />
             </label>
             <label class="canvas-tune__field">
               <span>{{ t('主体形式') }}</span>
-              <select v-model="mode" :disabled="busy">
-                <option v-for="item in modeOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
-              </select>
+              <StudioSelect v-model="mode" :options="modeOptions" :sr-label="t('主体形式')" :disabled="busy" />
             </label>
             <label class="canvas-tune__field">
               <span>{{ t('调优方式') }}</span>
-              <select v-model="output" :disabled="busy">
-                <option value="quick">{{ t('快速优化') }}</option>
-                <option value="full">{{ t('完整分析') }}</option>
-                <option value="diagnose">{{ t('问题诊断') }}</option>
-              </select>
+              <StudioSelect v-model="output" :options="outputOptions" :sr-label="t('调优方式')" :disabled="busy" />
             </label>
           </div>
           <label class="canvas-tune__field">
             <span>{{ t('调优模型') }}</span>
-            <select v-model="modelId" :disabled="busy">
-              <option v-if="!textModels.length" value="">{{ t('暂无文本模型') }}</option>
-              <option v-for="item in textModels" :key="item.model" :value="item.model">{{ shortModelName(item) }}</option>
-            </select>
+            <StudioSelect v-model="modelId" :options="modelOptions" :sr-label="t('调优模型')" :disabled="busy || !textModels.length" />
           </label>
           <label class="canvas-tune__check">
             <input v-model="analyze" type="checkbox" :disabled="busy">

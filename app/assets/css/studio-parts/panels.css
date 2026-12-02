@@ -4230,6 +4230,15 @@ html.dark .canvas-history__tag.is-now {
   white-space: pre-wrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.skill-modal__video {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  background: #000;
 }
 
 /* ===== 我的 Skill 编辑器 ===== */
@@ -4238,7 +4247,13 @@ html.dark .canvas-history__tag.is-now {
 }
 
 .skill-editor {
-  width: min(92vw, 560px);
+  width: min(92vw, 720px);
+}
+
+.skill-editor__instruction {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .skill-editor__form {

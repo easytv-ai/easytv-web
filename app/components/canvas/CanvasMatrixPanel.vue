@@ -17,6 +17,7 @@ import {
   type MatrixVersion,
 } from '~/utils/canvas-matrix'
 import type { MatrixRunState } from '~/composables/useCanvasMatrix'
+import StudioSelect from '~/components/studio/StudioSelect.vue'
 import type { GenerationBatchItem } from '~/types/creative'
 
 /**
@@ -374,6 +375,8 @@ function versionKey(version: MatrixVersion) {
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !props.open || confirmState.value.open)
     return
+  if (document.querySelector('.studio-select__menu'))
+    return
   event.stopPropagation()
   closePanel()
 }
@@ -411,9 +414,13 @@ onUnmounted(() => {
         <div class="canvas-wf__body">
     <section class="canvas-wf__section">
       <p class="canvas-wf__label">{{ t('源节点（选一个已出片的图片 / 视频节点）') }}</p>
-      <select v-model="sourceId" class="canvas-matrix__select" :aria-label="t('源节点')" :disabled="pickingLocked">
-        <option v-for="item in sources" :key="item.id" :value="item.id">{{ item.label }}（{{ item.kind === 'video' ? t('视频') : t('图片') }}）</option>
-      </select>
+      <StudioSelect
+        :model-value="sourceId"
+        :options="sources.map(item => ({ value: item.id, label: `${item.label}（${item.kind === 'video' ? t('视频') : t('图片')}）` }))"
+        :sr-label="t('源节点')"
+        :disabled="pickingLocked || !sources.length"
+        @update:model-value="sourceId = String($event)"
+      />
       <p v-if="!sources.length" class="canvas-wf__empty">{{ t('画布上还没有出片的图片 / 视频节点：先生成一个再回来派生') }}</p>
       <p v-else-if="blockReason" class="canvas-matrix__hint is-warn">{{ t(blockReason) }}</p>
       <p v-else class="canvas-matrix__hint">{{ t('提示词与模型会沿用到每个版本；视频源沿用原节点的首帧图与参考素材。') }}</p>

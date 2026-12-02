@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import skillApi from '~/api/skill'
 import type { SkillReviewStatus } from '~/types/creative'
+import { resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
 
@@ -13,11 +14,11 @@ export type AgentSkill = {
   stars?: string
   tag: string
   cover: string
-  scene?: string
-  howto?: string
-  output?: string
-  /** 提示词模板（{{prompt}} 占位），「加入创作台」时带进画布 */
+  /** 技能指令。详情里展示，对话激活后由服务端注入 */
+  guide?: string
+  /** 旧提示词模板。没有指令时才展示 */
   prompt?: string
+  videoUrl?: string
   favorited?: boolean
   /** 自己创建的私有 Skill：可编辑 / 删除 */
   mine?: boolean
@@ -68,15 +69,9 @@ const saved = ref(false)
 const starsCount = ref(0)
 const favoriting = ref(false)
 
-const scene = computed(() => props.skill?.scene || t('{category}、内容成片', { category: props.skill?.tag ?? '' }))
-const howto = computed(() => props.skill?.howto || t('一份剧本或一句话，可选人脸/造型参考图'))
-const output = computed(() => {
-  if (props.skill?.output)
-    return props.skill.output
-  if (props.skill?.tag === '短剧漫剧')
-    return t('角色/道具/场景资产图、逐镜分镜表格、仙侠短剧视频成片')
-  return t('角色/道具/场景资产图、逐镜分镜表格、视频成片')
-})
+const instruction = computed(() => props.skill?.guide?.trim() || '')
+const legacyPrompt = computed(() => (!instruction.value && props.skill?.mine) ? (props.skill?.prompt?.trim() || '') : '')
+const videoSrc = computed(() => props.skill?.videoUrl ? resolveMediaUrl(props.skill.videoUrl) : '')
 const stars = computed(() => starsCount.value ? String(starsCount.value) : (props.skill?.stars || '0'))
 
 watch(() => props.skill, (skill) => {
@@ -198,7 +193,7 @@ async function onWithdrawReview() {
   }
 }
 
-/** 加入创作台：带着 Skill 进入新画布，画布会用提示词模板生成文本节点 */
+/** 加入创作台：打开新画布并激活这个技能，对话按技能指令来做 */
 function onAdd() {
   if (!props.skill?.id)
     return
@@ -314,24 +309,22 @@ function onAdd() {
               <h3>{{ t('简介') }}</h3>
               <dl>
                 <div>
-                  <dt>{{ t('介绍') }}</dt>
+                  <dt>{{ t('技能简介') }}</dt>
                   <dd>{{ skill.desc || t('暂无介绍') }}</dd>
                 </div>
-                <div>
-                  <dt>{{ t('使用场景') }}</dt>
-                  <dd>{{ scene }}</dd>
+                <div v-if="instruction">
+                  <dt>{{ t('技能指令') }}</dt>
+                  <dd class="skill-modal__prompt">{{ instruction }}</dd>
                 </div>
-                <div>
-                  <dt>{{ t('如何使用') }}</dt>
-                  <dd>{{ howto }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('输出内容') }}</dt>
-                  <dd>{{ output }}</dd>
-                </div>
-                <div v-if="skill.mine && skill.prompt">
+                <div v-if="legacyPrompt">
                   <dt>{{ t('提示词模板') }}</dt>
-                  <dd class="skill-modal__prompt">{{ skill.prompt }}</dd>
+                  <dd class="skill-modal__prompt">{{ legacyPrompt }}</dd>
+                </div>
+                <div v-if="videoSrc">
+                  <dt>{{ t('示例视频') }}</dt>
+                  <dd>
+                    <video :src="videoSrc" controls preload="metadata" class="skill-modal__video" />
+                  </dd>
                 </div>
                 <div v-if="canManage && reviewStatus === 3 && skill.reviewRemark">
                   <dt>{{ t('驳回原因') }}</dt>

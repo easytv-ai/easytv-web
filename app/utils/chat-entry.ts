@@ -26,6 +26,7 @@ export type ChatEntryDraft = {
   skill: ChatEntrySkill | null
   agentAuto: boolean
   model: string
+  styleId?: number
   styleName: string
   stylePrompt: string
   styleCover?: string

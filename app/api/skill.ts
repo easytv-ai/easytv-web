@@ -6,11 +6,13 @@ export type MySkillPayload = {
   description?: string
   category?: string
   cover_url?: string
-  /** 提示词模板，{{prompt}} 为灵感占位 */
+  /** 旧提示词模板，可空。新技能把正文写在 guide */
   prompt?: string
-  /** 执行契约（API.md 1.6）：只对文本任务注入，拼在提示词最前面 */
+  /** 技能指令（Markdown）。文本任务会拼在用户需求前面 */
   guide?: string
   output_format?: string
+  /** 示例视频地址 */
+  video_url?: string
   /** 从画布存为 Skill：以该画布为模板；传 0 清除 */
   canvas_id?: number
   scene?: string
@@ -50,7 +52,7 @@ export const skillApi = {
     return http.get(`/user/skill/${id}`)
   },
 
-  create(data: MySkillPayload & { title: string, prompt: string }): Promise<ApiResponse<Skill>> {
+  create(data: MySkillPayload & { title: string }): Promise<ApiResponse<Skill>> {
     return http.post('/user/skill', data)
   },
 
@@ -62,7 +64,7 @@ export const skillApi = {
     return http.delete(`/user/skill/${id}`)
   },
 
-  /** 提交上架（API.md 8.3）：私有 / 驳回可提交，需有标题、提示词、封面 */
+  /** 提交上架（API.md 8.3）：私有 / 驳回可提交，需有标题、技能指令、封面 */
   submit(id: number): Promise<ApiResponse<null>> {
     return http.post(`/user/skill/${id}/submit`)
   },

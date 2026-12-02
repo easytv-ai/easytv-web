@@ -16,6 +16,7 @@ import {
 } from '~/utils/canvas-compose'
 import { pickComposeBgmId } from '~/utils/canvas-audio'
 import type { ComposeRunState } from '~/composables/useCanvasCompose'
+import StudioSelect from '~/components/studio/StudioSelect.vue'
 
 /**
  * 画布多段合成：选中的视频已按阅读顺序排好，这里定画幅 / 字幕 / 原声 / BGM，
@@ -148,10 +149,12 @@ function closePanel() {
 }
 
 function onKey(event: KeyboardEvent) {
-  if (props.open && event.key === 'Escape') {
-    event.stopPropagation()
-    closePanel()
-  }
+  if (!props.open || event.key !== 'Escape')
+    return
+  if (document.querySelector('.studio-select__menu'))
+    return
+  event.stopPropagation()
+  closePanel()
 }
 
 watch(() => props.open, (open) => {
@@ -267,18 +270,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 
         <div v-if="subtitlesOn && subtitles.length" class="canvas-montage__row">
           <span>{{ t('canvas.compose.subtitleSource') }}</span>
-          <select v-model="subtitleNodeId" class="canvas-compose__select">
-            <option value="">{{ t('canvas.compose.subtitleNone') }}</option>
-            <option v-for="item in subtitles" :key="item.id" :value="item.id">{{ item.label }}</option>
-          </select>
+          <StudioSelect
+            :model-value="subtitleNodeId"
+            :options="[{ value: '', label: t('canvas.compose.subtitleNone') }, ...subtitles.map(item => ({ value: item.id, label: item.label }))]"
+            :sr-label="t('canvas.compose.subtitleSource')"
+            @update:model-value="subtitleNodeId = String($event)"
+          />
         </div>
 
         <div v-if="audios.length" class="canvas-montage__row">
           <span>{{ t('canvas.compose.bgm') }}</span>
-          <select v-model.number="bgmId" class="canvas-compose__select">
-            <option :value="0">{{ t('canvas.compose.bgmNone') }}</option>
-            <option v-for="item in audios" :key="item.id" :value="item.assetId">{{ item.label }}</option>
-          </select>
+          <StudioSelect
+            :model-value="bgmId"
+            :options="[{ value: 0, label: t('canvas.compose.bgmNone') }, ...audios.map(item => ({ value: item.assetId, label: item.label }))]"
+            :sr-label="t('canvas.compose.bgm')"
+            @update:model-value="bgmId = Number($event)"
+          />
         </div>
 
         <div class="canvas-montage__row">

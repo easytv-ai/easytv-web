@@ -517,6 +517,14 @@ export type Style = {
   tags: string[]
   category: string
   kinds: Array<'image' | 'video'>
+  /** 适用的图片模型；空数组表示全部图片模型 */
+  models?: string[]
+  /** 参考图地址，最多 20 张。封面只负责展示 */
+  ref_urls?: string[]
+  /** 官方为「官方」，用户风格为昵称 */
+  author?: string
+  /** 当前用户是否已收藏。匿名列表为 false */
+  favorited?: boolean
   uses: number
   /** 我的风格视图（API.md 34.5）才有：1 可用 / 私有、2 下架、3 待审核、4 已收录 */
   status?: 1 | 2 | 3 | 4
@@ -546,8 +554,9 @@ export type Skill = {
   scene: string
   howto: string
   output: string
+  /** 旧提示词模板，可空 */
   prompt: string
-  /** 执行契约（API.md 1.6）：只对文本任务注入，拼在提示词最前面 */
+  /** 技能指令（Markdown）。文本任务会拼在用户需求前面 */
   guide: string
   output_format: string
   uses: number

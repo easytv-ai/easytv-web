@@ -3,7 +3,7 @@ import type { ApiResponse, PageQuery, Paged, Style } from '~/types/creative'
 
 /** 风格库（API.md 34）：匿名可看，套用时记一次（需登录） */
 export default {
-  list(query: PageQuery & { keyword?: string, tag?: string, category?: string, kind?: 'image' | 'video' } = {}): Promise<ApiResponse<Paged<Style>>> {
+  list(query: PageQuery & { keyword?: string, tag?: string, category?: string, kind?: 'image' | 'video', model?: string } = {}): Promise<ApiResponse<Paged<Style>>> {
     return http.get('/style', query)
   },
 
@@ -16,7 +16,20 @@ export default {
     return http.post(`/style/${id}/use`, {})
   },
 
-  /** 我的风格（API.md 34.5，需登录）：私有 + 待审核 + 已收录，全部状态 */
+  /** 最近套用（需登录），按使用时间倒序，最多 50 条 */
+  recent(kind?: 'image' | 'video'): Promise<ApiResponse<Style[]>> {
+    return http.get('/user/style/recent', kind ? { kind } : {})
+  },
+
+  /** 我的收藏（需登录），按收藏时间倒序 */
+  favorites(kind?: 'image' | 'video'): Promise<ApiResponse<Style[]>> {
+    return http.get('/user/style/favorites', kind ? { kind } : {})
+  },
+
+  /** 收藏或取消，返回最新状态 */
+  favorite(id: number): Promise<ApiResponse<{ favorited: boolean }>> {
+    return http.post(`/user/style/${id}/favorite`, {})
+  },
   mine(query: PageQuery & { keyword?: string, kind?: 'image' | 'video' } = {}): Promise<ApiResponse<Paged<Style>>> {
     return http.get('/user/style', query)
   },
@@ -54,5 +67,7 @@ export type MyStylePayload = {
   tags?: string[]
   category?: string
   kinds?: Array<'image' | 'video'>
+  models?: string[]
+  ref_urls?: string[]
   source_asset_id?: number
 }

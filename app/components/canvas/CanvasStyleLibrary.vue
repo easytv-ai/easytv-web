@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import styleApi from '~/api/style'
-import type { Style } from '~/types/creative'
+import type { GenerationModel, Style } from '~/types/creative'
 import { styleStatusLabel } from '~/utils/canvas-style-extract'
+import { shortModelName } from '~/utils/model-name'
+import { STYLE_CATEGORIES, styleMatchesModel } from '~/utils/style-library'
 
 const { t } = useI18n()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { confirm } = useConfirm()
 const toast = useToast()
+const { ensure, displayName } = useModelDisplayName()
+const generationModels = useState<import('~/types/creative').GenerationModel[]>('generation-models', () => [])
 
 const props = defineProps<{
   open: boolean
   /** 当前节点已套用的风格 id，0 / undefined 表示没选 */
   value?: number
+  /** 还没有 id 时，用名字对上已选风格（对话栏旧数据） */
+  selectedName?: string
+  /** 当前节点的图片模型。打开时用来预选模型筛选，空表示不限 */
+  model?: string
   /** 节点类型：只列 kinds 为空或包含该类型的风格 */
   kind?: 'image' | 'video'
   /** 当前节点的图（「从当前图定风格」的来源）；没有则该按钮置灰 */
@@ -38,54 +46,108 @@ const emit = defineEmits<{
 const PAGE_SIZE = 200
 /** 我的风格每人上限 100 条（API.md 34.5），一页拉完 */
 const MINE_PAGE_SIZE = 100
-const ALL = '__all__'
-const MINE = '__mine__'
+const ALL = 'all'
+const FAV = 'fav'
+const MINE = 'mine'
+const RECENT = 'recent'
 
 const keyword = ref('')
-const category = ref(ALL)
-const categories = ref<string[]>([])
+const shelf = ref(ALL)
+const scene = ref('')
+const modelId = ref('')
+const modelMenu = ref(false)
+const modelQuery = ref('')
 const list = ref<Style[]>([])
 const loading = ref(false)
 const failed = ref(false)
 const mine = ref<Style[]>([])
 const mineLoading = ref(false)
 const mineFailed = ref(false)
+const recent = ref<Style[]>([])
+const recentLoading = ref(false)
+const recentFailed = ref(false)
+const fav = ref<Style[]>([])
+const favLoading = ref(false)
+const favFailed = ref(false)
 /** 正在投稿 / 撤回 / 删除的那条 */
 const busyId = ref(0)
 let seq = 0
 let mineSeq = 0
+let recentSeq = 0
+let favSeq = 0
 
 const tabs = computed(() => [
-  { id: ALL, label: t('全部') },
-  ...categories.value.map(item => ({ id: item, label: item })),
-  { id: MINE, label: t('我的') },
+  { id: ALL, label: t('全部风格') },
+  { id: FAV, label: t('我的收藏') },
+  { id: RECENT, label: t('最近使用') },
+  { id: MINE, label: t('我的风格') },
 ])
 
-const onMine = computed(() => category.value === MINE)
+const imageModels = computed(() => generationModels.value.filter(item => item.type === 'image'))
+
+const modelChoices = computed(() => {
+  const q = modelQuery.value.trim().toLowerCase()
+  return imageModels.value.filter((item) => {
+    if (!q)
+      return true
+    const name = shortModelName(item).toLowerCase()
+    return name.includes(q) || item.model.toLowerCase().includes(q) || String(item.label || '').toLowerCase().includes(q)
+  })
+})
+
+const modelLabel = computed(() => modelId.value ? displayName(modelId.value) : t('全部模型'))
+const currentModel = computed(() => imageModels.value.find(item => item.model === modelId.value) || null)
+
+function closeModelMenu() {
+  modelMenu.value = false
+}
+
+const onMine = computed(() => shelf.value === MINE)
+const onRecent = computed(() => shelf.value === RECENT)
+const onFav = computed(() => shelf.value === FAV)
 
 function matches(item: Style, q: string) {
   return item.name.toLowerCase().includes(q)
     || item.prompt.toLowerCase().includes(q)
     || item.tags.some(tag => tag.toLowerCase().includes(q))
+    || (item.author || '').toLowerCase().includes(q)
 }
 
 const items = computed(() => {
   const q = keyword.value.trim().toLowerCase()
-  let out = onMine.value ? mine.value : list.value
-  if (!onMine.value && category.value !== ALL)
-    out = out.filter(item => item.category === category.value)
+  let out = onMine.value ? mine.value : onRecent.value ? recent.value : onFav.value ? fav.value : list.value
+  if (shelf.value === ALL && scene.value)
+    out = out.filter(item => item.category === scene.value)
+  out = out.filter(item => styleMatchesModel(item.models, modelId.value))
   if (!q)
     return out
   return out.filter(item => matches(item, q))
 })
 
+function isPicked(item: Style) {
+  if (props.value)
+    return item.id === props.value
+  const name = props.selectedName?.trim()
+  return !!name && item.name === name
+}
+
 const current = computed(() =>
-  list.value.find(item => item.id === props.value)
-  || mine.value.find(item => item.id === props.value)
+  list.value.find(isPicked)
+  || mine.value.find(isPicked)
+  || recent.value.find(isPicked)
+  || fav.value.find(isPicked)
   || null,
 )
 
-const showLoading = computed(() => onMine.value ? mineLoading.value && !mine.value.length : loading.value && !list.value.length)
+const showLoading = computed(() => {
+  if (onMine.value)
+    return mineLoading.value && !mine.value.length
+  if (onRecent.value)
+    return recentLoading.value && !recent.value.length
+  if (onFav.value)
+    return favLoading.value && !fav.value.length
+  return loading.value && !list.value.length
+})
 
 const emptyTitle = computed(() => {
   if (onMine.value) {
@@ -93,13 +155,31 @@ const emptyTitle = computed(() => {
       return t('登录后管理我的风格')
     if (mineFailed.value)
       return t('我的风格加载失败')
-    if (keyword.value.trim())
+    if (keyword.value.trim() || modelId.value)
       return t('没有匹配的风格')
     return t('还没有自定义风格')
   }
+  if (onRecent.value) {
+    if (!isLoggedIn.value)
+      return t('登录后查看最近使用')
+    if (recentFailed.value)
+      return t('最近使用加载失败')
+    if (keyword.value.trim() || modelId.value)
+      return t('没有匹配的风格')
+    return t('还没有用过风格')
+  }
+  if (onFav.value) {
+    if (!isLoggedIn.value)
+      return t('登录后查看收藏')
+    if (favFailed.value)
+      return t('收藏加载失败')
+    if (keyword.value.trim() || modelId.value)
+      return t('没有匹配的风格')
+    return t('还没有收藏风格')
+  }
   if (failed.value)
     return t('风格库加载失败')
-  if (keyword.value.trim())
+  if (keyword.value.trim() || scene.value || modelId.value)
     return t('没有匹配的风格')
   return t('暂无风格')
 })
@@ -107,17 +187,31 @@ const emptyTitle = computed(() => {
 const emptyDesc = computed(() => {
   if (onMine.value) {
     if (!isLoggedIn.value)
-      return t('把一段风格描述存成自己的风格，也可以从画布上的图定风格')
+      return t('上传几张参考图，存成自己的风格')
     if (mineFailed.value)
       return t('稍后再试')
-    if (keyword.value.trim())
-      return t('换个关键词试试')
+    if (keyword.value.trim() || modelId.value)
+      return t('换个关键词或模型试试')
     return t('新建一个，或从当前图定风格')
+  }
+  if (onRecent.value) {
+    if (!isLoggedIn.value)
+      return t('套用过的风格会出现在这里')
+    if (recentFailed.value)
+      return t('稍后再试')
+    return t('套用过的风格会出现在这里')
+  }
+  if (onFav.value) {
+    if (!isLoggedIn.value)
+      return t('点封面右上角的星标，收进这里')
+    if (favFailed.value)
+      return t('稍后再试')
+    return t('点封面右上角的星标，收进这里')
   }
   if (failed.value)
     return t('稍后再试')
-  if (keyword.value.trim())
-    return t('换个关键词试试')
+  if (keyword.value.trim() || scene.value || modelId.value)
+    return t('换个分类或模型试试')
   return t('运营还没有配置风格')
 })
 
@@ -128,6 +222,66 @@ const extractTitle = computed(() => {
     return t('当前节点没有图片，先生成或添加一张图')
   return t('让 AI 看图总结风格，再存成我的风格')
 })
+
+async function loadFavorites() {
+  const mySeq = ++favSeq
+  if (!isLoggedIn.value) {
+    fav.value = []
+    favFailed.value = false
+    return
+  }
+  favLoading.value = true
+  favFailed.value = false
+  try {
+    const res = await styleApi.favorites(props.kind)
+    if (mySeq !== favSeq || !props.open)
+      return
+    if (!res?.success || !Array.isArray(res.data)) {
+      favFailed.value = true
+      fav.value = []
+      return
+    }
+    fav.value = res.data
+  }
+  catch {
+    if (mySeq === favSeq)
+      favFailed.value = true
+  }
+  finally {
+    if (mySeq === favSeq)
+      favLoading.value = false
+  }
+}
+
+async function loadRecent() {
+  const mySeq = ++recentSeq
+  if (!isLoggedIn.value) {
+    recent.value = []
+    recentFailed.value = false
+    return
+  }
+  recentLoading.value = true
+  recentFailed.value = false
+  try {
+    const res = await styleApi.recent(props.kind)
+    if (mySeq !== recentSeq || !props.open)
+      return
+    if (!res?.success || !Array.isArray(res.data)) {
+      recentFailed.value = true
+      recent.value = []
+      return
+    }
+    recent.value = res.data
+  }
+  catch {
+    if (mySeq === recentSeq)
+      recentFailed.value = true
+  }
+  finally {
+    if (mySeq === recentSeq)
+      recentLoading.value = false
+  }
+}
 
 async function loadMine() {
   const mySeq = ++mineSeq
@@ -163,10 +317,12 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    const [listRes, catRes] = await Promise.all([
+    const [listRes] = await Promise.all([
       styleApi.list({ page: 1, page_size: PAGE_SIZE, kind: props.kind }),
-      styleApi.categories(),
       loadMine(),
+      loadRecent(),
+      loadFavorites(),
+      ensure(),
     ])
     if (mySeq !== seq || !props.open)
       return
@@ -176,12 +332,11 @@ async function load() {
       return
     }
     list.value = Array.isArray(listRes.data?.items) ? listRes.data.items : []
-    categories.value = catRes?.success && Array.isArray(catRes.data) ? catRes.data : []
-    if (category.value !== ALL && category.value !== MINE && !categories.value.includes(category.value))
-      category.value = ALL
-    // 节点套的是自己的私有风格：直接落在「我的」页签
+    const wanted = String(props.model || '').trim()
+    if (!modelId.value && imageModels.value.some(item => item.model === wanted))
+      modelId.value = wanted
     if (props.value && !list.value.some(item => item.id === props.value) && mine.value.some(item => item.id === props.value))
-      category.value = MINE
+      shelf.value = MINE
   }
   catch {
     if (mySeq === seq) {
@@ -196,12 +351,7 @@ async function load() {
 }
 
 function selectTab(id: string) {
-  if (id === MINE && !isLoggedIn.value) {
-    // 未登录也能进「我的」看提示，登录门槛放在动作上
-    category.value = MINE
-    return
-  }
-  category.value = id
+  shelf.value = id
 }
 
 function onCreate() {
@@ -297,11 +447,71 @@ async function onRemove(item: Style) {
   }
 }
 
-function onKey(event: KeyboardEvent) {
-  if (props.open && !props.locked && event.key === 'Escape') {
-    event.stopPropagation()
-    emit('close')
+function modelDesc(item: GenerationModel) {
+  const name = shortModelName(item)
+  const label = String(item.label || '').trim()
+  if (label && label !== name && label !== item.model)
+    return label
+  return item.provider || ''
+}
+
+function onCard(event: MouseEvent, item: Style) {
+  if ((event.target as HTMLElement | null)?.closest('button'))
+    return
+  emit('pick', item)
+}
+
+function pickModel(id: string) {
+  modelId.value = id
+  modelMenu.value = false
+  modelQuery.value = ''
+}
+
+function patchFavorited(id: number, favorited: boolean) {
+  const apply = (rows: Style[]) => rows.map(item => item.id === id ? { ...item, favorited } : item)
+  list.value = apply(list.value)
+  mine.value = apply(mine.value)
+  recent.value = apply(recent.value)
+  const source = [...list.value, ...mine.value, ...recent.value, ...fav.value].find(item => item.id === id)
+  fav.value = favorited
+    ? (fav.value.some(item => item.id === id) ? apply(fav.value) : (source ? [{ ...source, favorited: true }, ...fav.value] : fav.value))
+    : fav.value.filter(item => item.id !== id)
+}
+
+async function onFavorite(item: Style) {
+  if (!requireLogin() || busyId.value === item.id)
+    return
+  busyId.value = item.id
+  const next = !item.favorited
+  patchFavorited(item.id, next)
+  try {
+    const res = await styleApi.favorite(item.id)
+    if (!res?.success || !res.data) {
+      patchFavorited(item.id, !next)
+      fail(res?.message || t('收藏失败'))
+      return
+    }
+    patchFavorited(item.id, !!res.data.favorited)
   }
+  catch (error) {
+    patchFavorited(item.id, !next)
+    fail(error instanceof Error ? error.message : t('收藏失败'))
+  }
+  finally {
+    busyId.value = 0
+  }
+}
+
+function onKey(event: KeyboardEvent) {
+  if (!props.open || props.locked || event.key !== 'Escape')
+    return
+  if (modelMenu.value) {
+    modelMenu.value = false
+    event.stopPropagation()
+    return
+  }
+  event.stopPropagation()
+  emit('close')
 }
 
 function onMask() {
@@ -318,11 +528,19 @@ function statusLabel(item: Style) {
   return styleStatusLabel(item.status, t)
 }
 
+function authorOf(item: Style) {
+  return item.author || (item.user_id ? '' : t('官方'))
+}
+
 watch(() => props.open, (open) => {
   if (!open)
     return
   keyword.value = ''
-  category.value = ALL
+  shelf.value = ALL
+  scene.value = ''
+  modelId.value = ''
+  modelMenu.value = false
+  modelQuery.value = ''
   void load()
 }, { immediate: true })
 
@@ -343,19 +561,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
       @click.self="onMask"
       @pointerdown.stop
     >
-      <div class="studio-modal camera-lib style-lib" role="dialog" aria-modal="true" aria-labelledby="style-lib-title">
+      <div class="studio-modal camera-lib style-lib" role="dialog" aria-modal="true" aria-labelledby="style-lib-title" @pointerdown="closeModelMenu">
+        <h2 id="style-lib-title" class="style-lib__title">{{ t('风格库') }}</h2>
         <header class="camera-lib__head style-lib__head">
-          <div class="style-lib__heading">
-            <h2 id="style-lib-title">{{ t('风格库') }}</h2>
+          <div class="style-lib__tabs" role="tablist">
             <button
-              v-if="value"
+              v-for="item in tabs"
+              :key="item.id"
               type="button"
-              class="style-lib__clear"
-              :title="current ? t('已选风格：{name}', { name: current.name }) : t('清除风格')"
-              @click="emit('clear')"
+              role="tab"
+              :aria-selected="shelf === item.id"
+              :class="{ 'is-on': shelf === item.id }"
+              @click="selectTab(item.id)"
             >
-              <UIcon name="i-lucide-x" class="size-3.5" />
-              {{ t('清除风格') }}
+              {{ item.label }}
             </button>
           </div>
           <label class="projects-search camera-lib__search">
@@ -367,16 +586,69 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           </button>
         </header>
 
-        <div class="camera-lib__tabs">
+        <div class="style-lib__filters">
+          <div class="style-lib__model" @pointerdown.stop>
+            <button
+              type="button"
+              class="style-lib__model-btn"
+              :class="{ 'is-on': modelMenu }"
+              :aria-expanded="modelMenu"
+              @click="modelMenu = !modelMenu"
+            >
+              <CanvasModelIcon v-if="currentModel" :icon="currentModel.icon" :fallback="modelLabel" />
+              <UIcon v-else name="i-lucide-layout-grid" class="size-3.5" />
+              <span>{{ modelLabel }}</span>
+              <UIcon :name="modelMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
+            </button>
+            <div v-if="modelMenu" class="style-lib__models nowheel" @wheel.stop>
+              <label class="style-lib__model-search">
+                <UIcon name="i-lucide-search" class="size-3.5" />
+                <input v-model="modelQuery" type="search" :placeholder="t('搜索图片模型')">
+              </label>
+              <div class="style-lib__model-list">
+                <p>{{ t('图片模型') }}</p>
+                <button
+                  v-for="item in modelChoices"
+                  :key="item.model"
+                  type="button"
+                  :class="{ 'is-on': modelId === item.model }"
+                  @click="pickModel(item.model)"
+                >
+                  <CanvasModelIcon :icon="item.icon" :fallback="shortModelName(item)" />
+                  <span>
+                    <strong>{{ shortModelName(item) }}</strong>
+                    <em v-if="modelDesc(item)">{{ modelDesc(item) }}</em>
+                  </span>
+                  <UIcon v-if="modelId === item.model" name="i-lucide-check" class="size-4" />
+                </button>
+                <p v-if="!modelChoices.length" class="style-lib__model-empty">{{ t('没有匹配的模型') }}</p>
+              </div>
+              <button type="button" class="style-lib__model-all" @click="pickModel('')">
+                <UIcon name="i-lucide-layout-grid" class="size-3.5" />
+                <span>{{ t('全部模型') }}</span>
+              </button>
+            </div>
+          </div>
+          <div v-if="shelf === ALL" class="style-lib__cats">
+            <button type="button" :class="{ 'is-on': scene === '' }" @click="scene = ''">{{ t('推荐') }}</button>
+            <button
+              v-for="item in STYLE_CATEGORIES"
+              :key="item"
+              type="button"
+              :class="{ 'is-on': scene === item }"
+              @click="scene = item"
+            >
+              {{ t(item) }}
+            </button>
+          </div>
           <button
-            v-for="item in tabs"
-            :key="item.id"
+            v-if="current"
             type="button"
-            :class="{ 'is-on': category === item.id, 'is-mine': item.id === MINE }"
-            @click="selectTab(item.id)"
+            class="style-lib__clear"
+            :title="current ? t('已选风格：{name}', { name: current.name }) : t('清除风格')"
+            @click="emit('clear')"
           >
-            <UIcon v-if="item.id === MINE" name="i-lucide-user-round" class="size-3.5" />
-            {{ item.label }}
+            {{ t('清除风格') }}
           </button>
         </div>
 
@@ -404,93 +676,95 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           </div>
           <div v-else-if="items.length === 0" class="asset-picker__empty camera-lib__empty">
             <span class="asset-picker__empty-mark">
-              <UIcon :name="onMine ? 'i-lucide-user-round' : 'i-lucide-palette'" class="size-8" />
+              <UIcon :name="onMine ? 'i-lucide-user-round' : onRecent ? 'i-lucide-history' : onFav ? 'i-lucide-star' : 'i-lucide-palette'" class="size-8" />
             </span>
             <strong>{{ emptyTitle }}</strong>
             <p v-if="emptyDesc">{{ emptyDesc }}</p>
-            <button v-if="onMine && !isLoggedIn" type="button" class="style-lib__act is-primary" @click="requireLogin()">
+            <button v-if="(onMine || onRecent || onFav) && !isLoggedIn" type="button" class="style-lib__act is-primary" @click="requireLogin()">
               {{ t('去登录') }}
             </button>
           </div>
-          <div v-else-if="onMine" class="camera-lib__grid">
+          <div v-else class="camera-lib__grid">
             <div
               v-for="item in items"
               :key="item.id"
-              class="camera-lib__card style-lib__card style-lib__card--mine"
-              :class="{ 'is-on': value === item.id, 'is-text': !item.cover_url, 'is-busy': busyId === item.id }"
+              class="style-lib__card"
+              :class="{ 'is-on': isPicked(item), 'is-text': !item.cover_url, 'style-lib__card--mine': onMine, 'is-busy': onMine && busyId === item.id }"
               role="button"
               tabindex="0"
               :title="item.prompt"
-              @click="emit('pick', item)"
+              @click="onCard($event, item)"
               @keydown.enter.self="emit('pick', item)"
             >
-              <img
-                v-if="item.cover_url"
-                class="camera-lib__media is-ready"
-                :src="item.cover_url"
-                :alt="item.name"
-                loading="lazy"
-              >
-              <span v-else class="style-lib__text">
-                <strong>{{ initials(item.name) }}</strong>
-                <small>{{ item.prompt }}</small>
+              <span class="style-lib__cover">
+                <img
+                  v-if="item.cover_url"
+                  class="camera-lib__media is-ready"
+                  :src="item.cover_url"
+                  :alt="item.name"
+                  loading="lazy"
+                >
+                <span v-else class="style-lib__text">
+                  <strong>{{ initials(item.name) }}</strong>
+                </span>
+                <span v-if="isPicked(item)" class="style-lib__picked" />
+                <span v-else class="style-lib__hover" aria-hidden="true">
+                  <span class="style-lib__hover-label">{{ t('选择') }}</span>
+                </span>
+                <button
+                  v-if="isPicked(item)"
+                  type="button"
+                  class="style-lib__picked-btn"
+                  @pointerdown.stop
+                  @click.stop="emit('clear')"
+                >
+                  <span class="style-lib__picked-hold">{{ t('已选择') }}</span>
+                  <span class="style-lib__picked-clear">{{ t('取消选择') }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="style-lib__star"
+                  :class="{ 'is-on': item.favorited }"
+                  :aria-label="item.favorited ? t('取消收藏') : t('收藏')"
+                  :aria-pressed="!!item.favorited"
+                  @pointerdown.stop
+                  @click.stop="onFavorite(item)"
+                >
+                  <UIcon name="i-lucide-star" class="size-3.5" />
+                </button>
+                <span v-if="onMine && statusLabel(item)" class="style-lib__badge" :class="`is-${item.status}`">{{ statusLabel(item) }}</span>
+                <span v-if="onMine" class="style-lib__tools" @click.stop>
+                  <button type="button" :title="t('编辑')" :disabled="busyId === item.id" @click="emit('edit', item)">
+                    <UIcon name="i-lucide-pencil" class="size-3.5" />
+                  </button>
+                  <button
+                    v-if="item.status === 3 || item.status === 4"
+                    type="button"
+                    :title="item.status === 4 ? t('撤下已收录的风格') : t('撤回投稿')"
+                    :disabled="busyId === item.id"
+                    @click="onWithdraw(item)"
+                  >
+                    <UIcon name="i-lucide-undo-2" class="size-3.5" />
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    :title="t('投稿到官方风格库')"
+                    :disabled="busyId === item.id"
+                    @click="onSubmit(item)"
+                  >
+                    <UIcon name="i-lucide-send" class="size-3.5" />
+                  </button>
+                  <button type="button" class="is-danger" :title="t('删除')" :disabled="busyId === item.id" @click="onRemove(item)">
+                    <UIcon name="i-lucide-trash-2" class="size-3.5" />
+                  </button>
+                </span>
               </span>
-              <span class="camera-lib__shade" />
-              <span v-if="statusLabel(item)" class="style-lib__badge" :class="`is-${item.status}`">{{ statusLabel(item) }}</span>
-              <span class="camera-lib__label">{{ item.name }}</span>
-              <span class="style-lib__tools" @click.stop>
-                <button type="button" :title="t('编辑')" :disabled="busyId === item.id" @click="emit('edit', item)">
-                  <UIcon name="i-lucide-pencil" class="size-3.5" />
-                </button>
-                <button
-                  v-if="item.status === 3 || item.status === 4"
-                  type="button"
-                  :title="item.status === 4 ? t('撤下已收录的风格') : t('撤回投稿')"
-                  :disabled="busyId === item.id"
-                  @click="onWithdraw(item)"
-                >
-                  <UIcon name="i-lucide-undo-2" class="size-3.5" />
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  :title="t('投稿到官方风格库')"
-                  :disabled="busyId === item.id"
-                  @click="onSubmit(item)"
-                >
-                  <UIcon name="i-lucide-send" class="size-3.5" />
-                </button>
-                <button type="button" class="is-danger" :title="t('删除')" :disabled="busyId === item.id" @click="onRemove(item)">
-                  <UIcon name="i-lucide-trash-2" class="size-3.5" />
-                </button>
+              <span class="style-lib__foot">
+                <strong>{{ item.name }}</strong>
+                <small v-if="authorOf(item)">{{ authorOf(item) }}</small>
               </span>
             </div>
-          </div>
-          <div v-else class="camera-lib__grid">
-            <button
-              v-for="item in items"
-              :key="item.id"
-              type="button"
-              class="camera-lib__card style-lib__card"
-              :class="{ 'is-on': value === item.id, 'is-text': !item.cover_url }"
-              :title="item.prompt"
-              @click="emit('pick', item)"
-            >
-              <img
-                v-if="item.cover_url"
-                class="camera-lib__media is-ready"
-                :src="item.cover_url"
-                :alt="item.name"
-                loading="lazy"
-              >
-              <span v-else class="style-lib__text">
-                <strong>{{ initials(item.name) }}</strong>
-                <small>{{ item.prompt }}</small>
-              </span>
-              <span class="camera-lib__shade" />
-              <span v-if="item.category" class="style-lib__cat">{{ item.category }}</span>
-              <span class="camera-lib__label">{{ item.name }}</span>
-            </button>
           </div>
         </div>
       </div>

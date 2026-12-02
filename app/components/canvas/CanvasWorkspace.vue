@@ -63,6 +63,8 @@ import {
   pickHdUpscaleModel,
   isRetakeInProgress,
   settledRetakePatch,
+  canvasFitMediaSize,
+  canvasStageSize,
   isPanoramaRatio,
   stripCameraTokens,
   type CanvasEmptyStart,
@@ -153,7 +155,7 @@ import {
   canvasUploadedRefList as uploadedRefList,
 } from '~/utils/canvas-refs'
 import { snapNodeAlign, type AlignGuide } from '~/utils/canvas-align'
-import { canvasCenterFlowPoint, canvasClampMenu, canvasOrganizePositions } from '~/utils/canvas-viewport'
+import { canvasCenterFlowPoint, canvasClampMenu, canvasOrganizePositions, canvasSlotsLeftOf } from '~/utils/canvas-viewport'
 import {
   applyCanvasLiveHud,
   applyCanvasPaneTransform,
@@ -328,10 +330,15 @@ const props = withDefaults(defineProps<{
    * 一稿多版交服务端批量前要用：服务端建批次要求条目 node_id 已在库里的画布 graph 上。
    */
   requestSave?: () => Promise<unknown>
+  /** 对话栏当前风格，风格库从对话打开时用来点亮已选卡片 */
+  chatStyleId?: number
+  chatStyleName?: string
 }>(), {
   canvasId: 0,
   initialPrompt: '',
   readonly: false,
+  chatStyleId: 0,
+  chatStyleName: '',
 })
 const {
   addNodes,
@@ -2670,6 +2677,12 @@ function onEmptyStartSkill(skill: CanvasStartSkill) {
   emit('skill-start', skill)
 }
 
+/** 节点上的「技能」跟空画布技能卡同一条路：激活对话，不把指令写进节点 */
+function onSkillUsed(skill: CanvasStartSkill) {
+  textPickOpen.value = false
+  onEmptyStartSkill(skill)
+}
+
 /**
  * 通过 vue-flow API 删节点 / 连线（右键删除、连线上的剪刀、批量副本回滚）不会经过 pushHistory，
  * 这里兜底：本轮有 remove 就在变更落地后压一条历史（节点和连线一起删时只压一次）。
@@ -4019,6 +4032,228 @@ function openAssetPicker(opts: Partial<Omit<typeof picker, 'chatPick' | 'open'>>
   picker.open = true
 }
 
+function refNodeSize(kind: 'image' | 'video' | 'audio', asset: { width?: number, height?: number }) {
+  if ((kind === 'image' || kind === 'video') && Number(asset.width) > 0 && Number(asset.height) > 0)
+    return canvasFitMediaSize(Number(asset.width), Number(asset.height))
+  const stage = canvasStageSize(kind)
+  return stage ? { w: stage.w, h: stage.h } : { w: 320, h: kind === 'audio' ? 118 : 180 }
+}
+
+function fileRefKind(file: File): 'image' | 'video' | 'audio' | '' {
+  if (file.type.startsWith('video/'))
+    return 'video'
+  if (file.type.startsWith('audio/'))
+    return 'audio'
+  if (file.type.startsWith('image/'))
+    return 'image'
+  return ''
+}
+
+/** 参考节点落在目标左侧。目标所在的组不参与避让，避免整组把新卡片挤到很远 */
+function refUploadSlots(node: CanvasFlowNode, sizes: Array<{ w: number, h: number }>) {
+  const abs = absPosition(node, nodes.value)
+  const box = nodeSize(node)
+  const ancestors = new Set<string>()
+  let parentId = node.parentNode
+  while (parentId && !ancestors.has(parentId)) {
+    ancestors.add(parentId)
+    parentId = findNode(parentId)?.parentNode
+  }
+  const occupied = nodes.value
+    .filter(item => item.id !== node.id && !ancestors.has(item.id))
+    .map((item) => {
+      const pos = absPosition(item, nodes.value)
+      const size = nodeSize(item)
+      return { x: pos.x, y: pos.y, w: size.w, h: size.h }
+    })
+  return canvasSlotsLeftOf({ x: abs.x, y: abs.y, w: box.w, h: box.h }, sizes, occupied)
+}
+
+/** 这张素材已经是当前节点的参考（上游连线，或资产库挂在 refItems 上的） */
+function refAlreadyAttached(node: CanvasFlowNode & { data: CanvasNodeData }, asset: Asset) {
+  for (const edge of edges.value) {
+    if (edge.target !== node.id)
+      continue
+    const peer = findNode(edge.source) as CanvasFlowNode | undefined
+    if (!peer || !isContentNode(peer))
+      continue
+    if ((asset.id > 0 && peer.data.assetId === asset.id) || (asset.url && peer.data.content === asset.url))
+      return true
+  }
+  return uploadedRefList(node.data).some(item => item.url === asset.url || (asset.id > 0 && item.assetId === asset.id))
+}
+
+/** 选完文件立刻在左侧放一个空节点并连上，上传中的转圈画在这张卡片上 */
+function beginAttachedRefUpload(file: File) {
+  const target = findNode(picker.nodeId) as CanvasFlowNode | undefined
+  if (!target || !isContentNode(target))
+    return
+  const kind = fileRefKind(file)
+  if (!kind || !refAcceptFor(target.data.kind).includes(kind))
+    return
+  const slot = refUploadSlots(target, [refNodeSize(kind, {})])[0]
+  if (!slot)
+    return
+  let id: string | null = null
+  gate.lock = true
+  try {
+    id = addNode(kind, slot.x, slot.y, null, { label: file.name })
+    if (id) {
+      linkNodes({
+        source: id,
+        target: target.id,
+        sourceHandle: 'out',
+        targetHandle: 'in',
+      }, { force: false, allowLocked: true })
+    }
+  }
+  finally {
+    gate.lock = false
+  }
+  if (!id)
+    return
+  picker.pendingNodeId = id
+  canvasNodeUploadingId.value = id
+  const keepId = target.id
+  const createdId = id
+  nextTick(() => {
+    if (findNode(createdId))
+      pushHistory()
+    nextTick(() => {
+      const createdNode = findNode(createdId)
+      if (createdNode)
+        createdNode.selected = false
+      const stay = findNode(keepId)
+      if (stay)
+        stay.selected = true
+    })
+  })
+}
+
+function linkRefNode(sourceId: string, targetId: string) {
+  if (edges.value.some(edge => edge.source === sourceId && edge.target === targetId))
+    return
+  linkNodes({
+    source: sourceId,
+    target: targetId,
+    sourceHandle: 'out',
+    targetHandle: 'in',
+  }, { force: false, allowLocked: true })
+}
+
+/**
+ * 本地上传的参考：左侧占位节点在选文件时已经连上，这里只把传完的素材填进去。
+ * 没有占位（或占位已被撤掉）时再补一张节点。当前节点收不了的类型仍写进 refItems。
+ */
+function attachUploadedRefs(node: CanvasFlowNode & { data: CanvasNodeData }, picked: Asset[]) {
+  const accept = refAcceptFor(node.data.kind)
+  const linked: Asset[] = []
+  const loose: Asset[] = []
+  for (const asset of picked) {
+    const kind = assetNodeKind(asset)
+    if ((kind !== 'image' && kind !== 'video' && kind !== 'audio') || !accept.includes(kind)) {
+      loose.push(asset)
+      continue
+    }
+    if (refAlreadyAttached(node, asset))
+      continue
+    linked.push(asset)
+  }
+  const pendingId = picker.pendingNodeId
+  if (pendingId)
+    picker.pendingNodeId = ''
+  const pending = pendingId ? findNode(pendingId) as CanvasFlowNode | undefined : undefined
+  const created: string[] = []
+  const attachedNames: string[] = []
+  if (pending && isContentNode(pending)) {
+    const asset = linked.shift()
+    if (!asset) {
+      onPickerUploadFail(pending.id)
+    }
+    else {
+      const kind = assetNodeKind(asset)
+      applyMediaNodeSize(pending.id, asset.width, asset.height)
+      updateNodeData(pending.id, {
+        ...(kind && kind !== pending.data.kind ? { kind } : {}),
+        label: asset.name,
+        content: asset.url,
+        assetId: asset.id,
+      })
+      linkRefNode(pending.id, node.id)
+      attachedNames.push(asset.name)
+    }
+  }
+  if (!linked.length && !loose.length && !attachedNames.length) {
+    notify(t('该参考素材已添加'))
+    return
+  }
+  const sizes = linked.map((asset) => {
+    const kind = assetNodeKind(asset)
+    return refNodeSize(kind === 'video' || kind === 'audio' ? kind : 'image', asset)
+  })
+  const slots = linked.length ? refUploadSlots(node, sizes) : []
+  gate.lock = true
+  try {
+    linked.forEach((asset, index) => {
+      const kind = assetNodeKind(asset)
+      if (kind !== 'image' && kind !== 'video' && kind !== 'audio')
+        return
+      const slot = slots[index]
+      if (!slot)
+        return
+      const id = addNode(kind, slot.x, slot.y, null, {
+        label: asset.name,
+        content: asset.url,
+        assetId: asset.id,
+      })
+      if (!id)
+        return
+      applyMediaNodeSize(id, asset.width, asset.height)
+      linkRefNode(id, node.id)
+      created.push(id)
+      attachedNames.push(asset.name)
+    })
+    if (loose.length) {
+      const items = uploadedRefList(node.data)
+      let added = 0
+      for (const asset of loose) {
+        if (items.some(item => item.url === asset.url || item.assetId === asset.id))
+          continue
+        items.push({ assetId: asset.id, url: asset.url, name: asset.name })
+        attachedNames.push(asset.name)
+        added += 1
+      }
+      if (added)
+        updateNodeData(node.id, syncRefFields(items))
+    }
+  }
+  finally {
+    gate.lock = false
+  }
+  if (!attachedNames.length) {
+    notify(t('该参考素材已添加'))
+    return
+  }
+  pushHistory()
+  const keepId = node.id
+  // addNode 会在下一拍把新节点选中；再等一拍把选区还回当前节点，检查器不用跟着跳走
+  nextTick(() => {
+    nextTick(() => {
+      for (const id of created) {
+        const createdNode = findNode(id)
+        if (createdNode)
+          createdNode.selected = false
+      }
+      const target = findNode(keepId)
+      if (target)
+        target.selected = true
+    })
+  })
+  notify(attachedNames.length === 1
+    ? t('已设置参考素材：{name}', { name: attachedNames[0] })
+    : t('已添加 {n} 个参考素材', { n: attachedNames.length }))
+}
+
 async function onAssetPicked(list: Asset[]) {
   picker.open = false
   canvasNodeUploadingId.value = ''
@@ -4068,6 +4303,11 @@ async function onAssetPicked(list: Asset[]) {
       return
     }
     if (picker.attach === 'ref') {
+      // 本地上传：落成上游节点再连进来。参考关系只认连线，和从画布选图是同一条路
+      if (picker.autoUpload) {
+        attachUploadedRefs(node, picked)
+        return
+      }
       const items = uploadedRefList(node.data)
       const names: string[] = []
       for (const asset of picked) {
@@ -4221,11 +4461,16 @@ watch(canvasNodeUploadId, (id) => {
 })
 
 function onPickerUploading(on: boolean) {
-  // 只有节点上「上传」直传时挂 loading；资产库弹窗里上传不盖节点。
+  // 参考图上传的转圈在左侧占位节点上，不能盖到当前节点。
   // 右键上传的占位节点由 onPickerUploadStart 挂状态——这个 watcher 在 upload-start
   // 之后才异步触发，且此时 picker.nodeId 为空，不挡一下会把转圈状态冲掉
   if (picker.pendingNodeId)
     return
+  if (picker.mode === 'attach' && picker.attach === 'ref') {
+    if (!on)
+      canvasNodeUploadingId.value = ''
+    return
+  }
   canvasNodeUploadingId.value = on && picker.autoUpload && picker.nodeId ? picker.nodeId : ''
 }
 
@@ -4238,19 +4483,20 @@ function onPickerClose() {
 }
 
 /**
- * 右键上传（空白右键 → 上传）：选完文件先在右键落点放一个「上传中」空节点，
- * 上传完成由 onAssetPicked 填充，失败 / 类型不符由 onPickerUploadFail 撤掉——
- * 不然选完文件到节点出现之间画布毫无反馈，大视频尤其突兀。
+ * 选完文件先放一个「上传中」空节点，上传完成由 onAssetPicked 填充，失败则撤掉。
+ * 空白处上传落在右键位置；给节点加参考则落在它左侧，并立刻连上。
  */
 function onPickerUploadStart(file: File) {
-  if (picker.mode !== 'add' || !picker.autoUpload || picker.nodeId || picker.chatPick)
+  if (picker.chatPick || !picker.autoUpload)
     return
-  const kind = file.type.startsWith('video/')
-    ? 'video'
-    : file.type.startsWith('audio/')
-      ? 'audio'
-      : file.type.startsWith('image/') ? 'image' : ''
-  if (kind !== 'image' && kind !== 'video' && kind !== 'audio')
+  if (picker.mode === 'attach' && picker.attach === 'ref' && picker.nodeId) {
+    beginAttachedRefUpload(file)
+    return
+  }
+  if (picker.mode !== 'add' || picker.nodeId)
+    return
+  const kind = fileRefKind(file)
+  if (!kind)
     return
   const id = addNode(kind, picker.flowX, picker.flowY, addInto.value, { label: file.name })
   if (!id)
@@ -4265,8 +4511,14 @@ function onPickerUploadFail(targetId = picker.pendingNodeId) {
   if (!targetId)
     return
   const node = findNode(targetId)
-  if (node)
-    removeNodes([node])
+  if (!node)
+    return
+  const edgeIds = edges.value
+    .filter(edge => edge.source === targetId || edge.target === targetId)
+    .map(edge => edge.id)
+  if (edgeIds.length)
+    removeEdges(edgeIds)
+  removeNodes([node])
   pushHistory()
 }
 
@@ -6067,14 +6319,24 @@ function openTextPick(mode: 'skill' | 'template' | 'prompt') {
 function onTextPicked(text: string, title?: string) {
   textPickOpen.value = false
   const node = selected.value
-  if (!node || !isContentNode(node) || node.data.kind !== 'text')
+  if (!node || !isContentNode(node))
     return
   const body = text.trim()
   if (!body)
     return
-  if (textPickMode.value === 'skill')
-    updateNodeData(node.id, { prompt: body, label: title || node.data.label })
+  if (textPickMode.value === 'prompt' && node.data.kind !== 'text') {
+    const prev = String(node.data.prompt || '').trimEnd()
+    const next = prev ? `${prev}\n${body}` : body
+    const ids = cameraIdsInPrompt(next)
+    updateNodeData(node.id, {
+      prompt: next,
+      cameraMoves: ids.length ? [...new Set(ids)] : undefined,
+      cameraMove: ids.at(-1),
+    })
+  }
   else {
+    if (node.data.kind !== 'text')
+      return
     const prev = (node.data.content || '').trimEnd()
     updateNodeData(node.id, { content: prev ? `${prev}\n${body}` : body })
   }
@@ -6500,22 +6762,17 @@ function onPresetPick(id: string) {
   pushHistory()
 }
 
-/** 风格库：再点同一个风格即取消；套用即 POST /style/:id/use 记一次，失败静默 */
+/** 风格库：再点同一个风格即取消；套用即 POST /style/:id/use 记一次，失败静默。选中后留在弹窗里。 */
 function onStyleLibPick(style: Style) {
   if (stylePickFor.value === 'extend') {
-    styleLibOpen.value = false
     extendStudioRef.value?.applyStyle?.(style)
-    stylePickFor.value = ''
     return
   }
   if (stylePickFor.value === 'chat') {
-    styleLibOpen.value = false
     emit('chat-style', style)
-    stylePickFor.value = ''
     return
   }
   const node = selected.value
-  styleLibOpen.value = false
   if (!node || !isContentNode(node))
     return
   if (node.data.stylePreset?.id === style.id) {
@@ -6530,6 +6787,7 @@ function onStyleLibPick(style: Style) {
       name: style.name,
       prompt: style.prompt,
       negative: style.negative || undefined,
+      refUrls: style.ref_urls?.length ? [...style.ref_urls] : undefined,
     },
   })
   pushHistory()
@@ -6539,19 +6797,14 @@ function onStyleLibPick(style: Style) {
 
 function onStyleLibClear() {
   if (stylePickFor.value === 'extend') {
-    styleLibOpen.value = false
     extendStudioRef.value?.clearStyle?.()
-    stylePickFor.value = ''
     return
   }
   if (stylePickFor.value === 'chat') {
-    styleLibOpen.value = false
     emit('chat-style', null)
-    stylePickFor.value = ''
     return
   }
   const node = selected.value
-  styleLibOpen.value = false
   if (!node || !isContentNode(node) || !node.data.stylePreset)
     return
   updateNodeData(node.id, { stylePreset: undefined })
@@ -7866,10 +8119,12 @@ const styleLibValue = computed(() => {
   if (stylePickFor.value === 'extend')
     return Number(extendStudioRef.value?.styleId) || 0
   if (stylePickFor.value === 'chat')
-    return 0
+    return props.chatStyleId || 0
   const node = selected.value
   return node && isContentNode(node) ? node.data.stylePreset?.id || 0 : 0
 })
+
+const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatStyleName || '' : '')
 
 </script>
 
@@ -8400,6 +8655,7 @@ const styleLibValue = computed(() => {
       :mode="textPickMode"
       @close="textPickOpen = false"
       @pick="onTextPicked"
+      @use-skill="onSkillUsed"
     />
 
     <CanvasHelpModal
@@ -8519,7 +8775,9 @@ const styleLibValue = computed(() => {
       v-if="styleLibOpen"
       :open="styleLibOpen"
       :value="styleLibValue"
+      :selected-name="styleLibName"
       :kind="selected && isContentNode(selected) && (selected.data.kind === 'image' || selected.data.kind === 'video') ? selected.data.kind : undefined"
+      :model="selected && isContentNode(selected) ? selected.data.model || '' : ''"
       :source-image="styleSourceImage"
       :extracting="styleExtractBusy"
       :locked="styleEditOpen"

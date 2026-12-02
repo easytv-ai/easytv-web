@@ -563,8 +563,9 @@ html.canvas-is-interacting video {
 }
 
 .canvas-align line {
-  stroke: var(--st-on);
+  stroke: #7f8ea3;
   stroke-width: 1;
+  stroke-dasharray: 4 4;
 }
 
 .canvas-flow .vue-flow__edge-path,
@@ -1997,10 +1998,14 @@ html.dark .canvas-sel-layer__box {
   border-bottom: 4px solid currentColor;
 }
 
+/* 文本背景色往上展开：工具条已经贴在卡片上沿，往下会压住卡片。排成一行，避免 5+4+1 的残行。 */
 .canvas-selbar.is-text .canvas-selbar__pop {
-  top: calc(100% + 8px);
-  bottom: auto;
+  top: auto;
+  bottom: calc(100% + 8px);
   left: 50%;
+  width: max-content;
+  flex-wrap: nowrap;
+  gap: 8px;
   transform: translateX(-50%);
 }
 
@@ -3549,7 +3554,7 @@ html.dark .canvas-inspector__chip:hover {
 
 .canvas-inspector.is-text textarea {
   min-height: 88px;
-  padding-right: 32px;
+  padding-right: 8px;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -4220,6 +4225,10 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 }
 
 .canvas-inspector__models em {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--st-muted);
   font-size: 11px;
   font-style: normal;

@@ -47,23 +47,19 @@
   text-align: center;
 }
 
-/* 模型说明整段换行。停在气泡上也能读完，不会横着铺满画面。 */
+/* 说明单独放在内层，全文换行。外层还挂着小箭头，不接收鼠标，避免停在按钮上方空白处就弹出来。 */
 .canvas-tip--model {
+  display: block;
+  width: min(280px, 70vw);
   white-space: normal;
-  width: max-content;
-  max-width: min(320px, 70vw);
-  line-height: 1.5;
   text-align: left;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
-.canvas-tip--up.canvas-tip--model::before {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  left: 0;
-  height: 14px;
-  content: "";
+.canvas-tip--model > span {
+  display: block;
+  line-height: 1.45;
+  white-space: normal;
 }
 
 .canvas-tip--up::after {

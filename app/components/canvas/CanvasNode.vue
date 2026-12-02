@@ -24,7 +24,7 @@ import {
   type CanvasNodeData,
 } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
-import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl } from '~/utils/canvas-video-frame'
+import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl, ossImageInfoUrl, parseOssImageInfo } from '~/utils/canvas-video-frame'
 import CanvasVideoPlayer from '~/components/canvas/CanvasVideoPlayer.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
@@ -551,14 +551,61 @@ function fitStageToMedia(width: number, height: number, dirty: boolean, label = 
     canvasChange?.change()
 }
 
+const originalPixelCache = new Map<string, string>()
+let imageLabelToken = 0
+
+function measureImageSize(src: string) {
+  return new Promise<{ width: number, height: number } | null>((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? { width: img.naturalWidth, height: img.naturalHeight } : null)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+/** 缩略图被压到上限时，先问 OSS 原图信息，失败再量原图，右上角才有真实尺寸。 */
+async function fillOriginalImageLabel(src: string) {
+  const cached = originalPixelCache.get(src)
+  if (cached) {
+    if (imageSrc.value === src)
+      mediaPx.value = cached
+    return
+  }
+  const token = ++imageLabelToken
+  const infoUrl = ossImageInfoUrl(src)
+  let size: { width: number, height: number } | null = null
+  if (infoUrl) {
+    try {
+      const res = await fetch(infoUrl)
+      if (token !== imageLabelToken || imageSrc.value !== src)
+        return
+      if (res.ok)
+        size = parseOssImageInfo(await res.json())
+    }
+    catch {
+      size = null
+    }
+  }
+  if (!size)
+    size = await measureImageSize(src)
+  if (!size || token !== imageLabelToken || imageSrc.value !== src)
+    return
+  const label = `${Math.round(size.width)} × ${Math.round(size.height)}`
+  originalPixelCache.set(src, label)
+  mediaPx.value = label
+}
+
 function fitImageNode(img: { naturalWidth: number, naturalHeight: number }) {
   if (!isImage.value)
     return
   // 缩小后的宽等于上限，说明原图更大，像素标签不能拿缩略图的尺寸冒充
   const capped = imageDisplaySrc.value !== imageSrc.value && img.naturalWidth >= OSS_NODE_IMAGE_WIDTH - 1
-  if (capped)
-    mediaPx.value = ''
-  fitStageToMedia(img.naturalWidth, img.naturalHeight, imageSrc.value !== initialImageSrc, !capped)
+  const src = imageSrc.value
+  if (capped) {
+    mediaPx.value = originalPixelCache.get(src) || ''
+    void fillOriginalImageLabel(src)
+  }
+  fitStageToMedia(img.naturalWidth, img.naturalHeight, src !== initialImageSrc, !capped)
 }
 
 function onImageError() {
@@ -787,6 +834,7 @@ watch(
 )
 
 watch(imageSrc, async (src) => {
+  imageLabelToken += 1
   if (!src) {
     mediaPx.value = ''
     imagePreviewOpen.value = false

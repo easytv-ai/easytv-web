@@ -6,14 +6,15 @@ import { resolveMediaUrl } from '~/utils/media'
 const { t } = useI18n()
 
 /**
- * 我的 Skill 编辑器（POST / PUT /user/skill）：私有提示词模板，{{prompt}} 为灵感占位。
+ * 我的技能编辑器（POST / PUT /user/skill）。
+ * 一份技能是给 Agent 的手册：名称、何时使用、Markdown 指令、示例视频。
  */
 const props = defineProps<{
   open: boolean
   /** 传入表示编辑，否则新建 */
   skill: Skill | null
   /** 新建时的预填（从画布「存为 Skill」） */
-  preset?: { title?: string, description?: string, prompt?: string, category?: string, cover_url?: string, scene?: string } | null
+  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, cover_url?: string } | null
   /** 新建时把该画布作为模板一起保存 */
   canvasId?: number
   /** 画布节点数，仅展示用 */
@@ -26,13 +27,13 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-/** 模板里的灵感占位，写成常量避免模板解析把 {{ 当插值 */
-const PH = '{{prompt}}'
 const { names: categories, load: loadCategories } = useContentCategories('skill')
 const submitting = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
-const form = reactive({ title: '', description: '', category: '', cover_url: '', prompt: '', guide: '', output_format: '', scene: '', howto: '', output: '', shared: false })
+const form = reactive({ title: '', description: '', category: '', cover_url: '', video_url: '', guide: '', shared: false })
+/** 这份技能原先只有提示词模板、没有指令。保存时清掉模板，避免对话里再贴一遍。 */
+const clearLegacyPrompt = ref(false)
 
 watch(() => props.open, (open) => {
   if (!open)
@@ -40,18 +41,16 @@ watch(() => props.open, (open) => {
   void loadCategories()
   error.value = ''
   const src = props.skill ?? props.preset ?? {}
+  const storedGuide = props.skill?.guide?.trim() || props.preset?.guide?.trim() || ''
+  const legacyPrompt = (props.skill?.prompt || props.preset?.prompt || '').trim()
+  clearLegacyPrompt.value = Boolean(props.skill && !storedGuide && legacyPrompt)
   Object.assign(form, {
     title: src.title ?? '',
     description: src.description ?? '',
     category: src.category ?? '',
     cover_url: src.cover_url ?? '',
-    prompt: src.prompt ?? '',
-    guide: props.skill?.guide ?? '',
-    output_format: props.skill?.output_format ?? '',
-    scene: src.scene ?? '',
-    howto: props.skill?.howto ?? '',
-    output: props.skill?.output ?? '',
-    // 只有编辑已有技能时才带共享状态；shared=1 即已共享给团队（API.md 10.10）
+    video_url: props.skill?.video_url ?? '',
+    guide: storedGuide || legacyPrompt,
     shared: props.skill?.shared === 1,
   })
 })
@@ -75,22 +74,26 @@ function onCoverPicked(assets: Asset[]) {
   form.cover_url = asset.url
 }
 
-function insertPlaceholder() {
-  if (!form.prompt.includes(PH))
-    form.prompt = `${form.prompt.trim()}${form.prompt.trim() ? '\n' : ''}${PH}`
-}
-
 async function submit() {
   if (submitting.value)
     return
   const title = form.title.trim()
-  const prompt = form.prompt.trim()
+  const description = form.description.trim()
+  const guide = form.guide.trim()
   if (!title) {
-    error.value = t('请填写名称')
+    error.value = t('请填写技能名称')
     return
   }
-  if (!prompt) {
-    error.value = t('请填写提示词模板')
+  if (!description) {
+    error.value = t('请填写技能简介')
+    return
+  }
+  if (!form.category) {
+    error.value = t('请选择技能分类')
+    return
+  }
+  if (!guide) {
+    error.value = t('请填写技能指令')
     return
   }
   submitting.value = true
@@ -98,20 +101,17 @@ async function submit() {
   try {
     const payload: MySkillPayload = {
       title,
-      prompt,
-      description: form.description.trim(),
+      description,
       category: form.category,
       cover_url: form.cover_url.trim(),
-      guide: form.guide.trim(),
-      output_format: form.output_format.trim(),
-      scene: form.scene.trim(),
-      howto: form.howto.trim(),
-      output: form.output.trim(),
+      video_url: form.video_url.trim(),
+      guide,
       shared: form.shared,
+      ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
     }
     const res = props.skill
       ? await skillApi.update(props.skill.id, payload)
-      : await skillApi.create({ ...payload, title, prompt, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
+      : await skillApi.create({ ...payload, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
     if (!res?.success) {
       error.value = res?.message || t('保存失败')
       return
@@ -132,9 +132,9 @@ async function submit() {
       <div class="studio-modal publish-modal skill-editor" role="dialog" aria-modal="true" aria-labelledby="skill-editor-title">
         <header class="asset-picker__head">
           <div>
-            <h2 id="skill-editor-title">{{ skill ? t('编辑 Skill') : t('新建 Skill') }}</h2>
-            <p v-if="withTemplate">{{ t('会把当前画布的 {n} 个节点一起保存为模板，下次「加入创作台」直接生成整块画布', { n: canvasNodes ?? 0 }) }}</p>
-            <p v-else>{{ t('私有提示词模板，只有你自己可见；在模板里用 {ph} 代表输入的灵感', { ph: PH }) }}</p>
+            <h2 id="skill-editor-title">{{ skill ? t('编辑技能') : t('新建技能') }}</h2>
+            <p v-if="withTemplate">{{ t('会把当前画布的 {n} 个节点一起保存，下次「加入创作台」直接生成整块画布', { n: canvasNodes ?? 0 }) }}</p>
+            <p v-else>{{ t('写成一份给 Agent 的手册：什么时候用、按什么步骤做、最后交出什么') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -143,20 +143,11 @@ async function submit() {
 
         <div class="publish-modal__form skill-editor__form">
           <label class="publish-field">
-            <span>{{ t('名称') }} <i>*</i></span>
-            <input v-model="form.title" maxlength="100" :placeholder="t('例如：赛博夜景广告')">
+            <span>{{ t('技能名称') }} <i>*</i></span>
+            <input v-model="form.title" maxlength="80" :placeholder="t('例如：短剧导演分镜')">
           </label>
           <label class="publish-field">
-            <span>{{ t('提示词模板') }} <i>*</i></span>
-            <textarea v-model="form.prompt" rows="5" maxlength="4000" :placeholder="withTemplate ? t('说明这个模板怎么用，或写一段总提示词；{ph} 会被替换成输入的灵感', { ph: PH }) : t('描述风格、镜头、节奏……用 {ph} 放入灵感', { ph: PH })" />
-            <button type="button" class="skill-editor__ph" @click="insertPlaceholder">{{ t('插入 {ph} 占位', { ph: PH }) }}</button>
-          </label>
-          <label class="publish-field">
-            <span>{{ t('一句话介绍') }}</span>
-            <input v-model="form.description" maxlength="500" :placeholder="t('选填')">
-          </label>
-          <label class="publish-field">
-            <span>{{ t('分类') }}</span>
+            <span>{{ t('技能分类') }} <i>*</i></span>
             <div class="publish-tags">
               <button
                 v-for="c in categories"
@@ -170,6 +161,21 @@ async function submit() {
             </div>
           </label>
           <label class="publish-field">
+            <span>{{ t('技能简介') }} <i>*</i></span>
+            <textarea v-model="form.description" rows="3" maxlength="500" :placeholder="t('说明适用场景、输入条件和最终产出')" />
+          </label>
+          <label class="publish-field">
+            <span>{{ t('技能指令') }} <i>*</i></span>
+            <textarea
+              v-model="form.guide"
+              rows="12"
+              maxlength="30000"
+              class="skill-editor__instruction"
+              :placeholder="t('用 Markdown 写角色、约束、流程和产出。例如：先确认时长和画幅，再输出分镜表')"
+            />
+            <small class="skill-editor__hint">{{ t('用户在对话里选中这个技能后，这段会作为指令交给 Agent') }}</small>
+          </label>
+          <label class="publish-field">
             <span>{{ t('封面') }}</span>
             <div class="skill-editor__cover">
               <img v-if="form.cover_url" :src="resolveMediaUrl(form.cover_url)" alt="">
@@ -178,27 +184,8 @@ async function submit() {
             </div>
           </label>
           <label class="publish-field">
-            <span>{{ t('执行规则') }}</span>
-            <textarea
-              v-model="form.guide"
-              rows="4"
-              maxlength="4000"
-              :placeholder="t('选填。这个技能要求 AI 按什么步骤做、必须先问清什么、有哪些不能做的事')"
-            />
-            <small class="skill-editor__hint">{{ t('只对文字对话生效，会拼在提示词最前面；生图生视频不受影响') }}</small>
-          </label>
-          <label class="publish-field">
-            <span>{{ t('输出格式') }}</span>
-            <textarea
-              v-model="form.output_format"
-              rows="3"
-              maxlength="4000"
-              :placeholder="t('选填。产出应该长什么样，比如分镜表的列、每段的字数上限')"
-            />
-          </label>
-          <label class="publish-field">
-            <span>{{ t('使用场景') }}</span>
-            <input v-model="form.scene" maxlength="200" :placeholder="t('选填')">
+            <span>{{ t('示例视频') }}</span>
+            <input v-model="form.video_url" maxlength="1000" :placeholder="t('选填，https:// 开头的视频地址')">
           </label>
           <label class="publish-switch">
             <span class="pref-switch"><input v-model="form.shared" type="checkbox" :disabled="submitting"><i /></span>

@@ -4,6 +4,7 @@ import skillApi from '~/api/skill'
 import type { Prompt, PromptSourceBrief, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 import { promptTemplates } from '~/utils/canvas-templates'
+import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -19,6 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   pick: [text: string, title?: string]
+  /** 选中技能：交给对话栏激活，不把指令写进节点 */
+  'use-skill': [skill: CanvasStartSkill]
 }>()
 
 const loading = ref(false)
@@ -268,7 +271,7 @@ const items = computed<PickItem[]>(() => {
       title: item.title,
       desc: item.description || item.category,
       cover: coverOf(item.cover_url),
-      take: () => item.prompt || item.description || item.title,
+      take: () => item.title,
       teamOwner: item.team_shared ? (item.author_nickname || t('团队成员')) : undefined,
     }))
   }
@@ -297,11 +300,29 @@ const items = computed<PickItem[]>(() => {
     }))
 })
 
+function toStartSkill(item: Skill): CanvasStartSkill {
+  return {
+    id: item.id,
+    title: item.title,
+    slug: item.slug || `/skill/${item.id}`,
+    cover: coverOf(item.cover_url),
+    description: item.description || '',
+    prompt: item.guide?.trim() ? '' : (item.prompt || ''),
+    hasGuide: Boolean(item.guide?.trim() || item.output_format?.trim()),
+  }
+}
+
 async function onPick(item: PickItem) {
   if (picking.value)
     return
   picking.value = item.key
   try {
+    if (props.mode === 'skill') {
+      const skill = skills.value.find(row => row.id === item.key)
+      if (skill)
+        emit('use-skill', toStartSkill(skill))
+      return
+    }
     const text = await item.take()
     if (text)
       emit('pick', text, item.title)
@@ -313,9 +334,9 @@ async function onPick(item: PickItem) {
 
 const heading = computed(() => {
   if (props.mode === 'skill')
-    return { title: t('技能'), hint: t('选一个 Skill，提示词会写入当前文本节点') }
+    return { title: t('技能'), hint: t('选一个技能，对话会按它的指令来做') }
   if (props.mode === 'prompt')
-    return { title: t('提示词库'), hint: t('选一条提示词，插入到当前文本') }
+    return { title: t('提示词库'), hint: t('选一条提示词，插入到当前节点的提示词') }
   return { title: t('模板'), hint: t('选一段模板，插入到当前文本') }
 })
 

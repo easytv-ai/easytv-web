@@ -4785,15 +4785,9 @@ html.dark .canvas-wf__tabs button.is-on {
   width: min(92vw, 640px);
 }
 
-.canvas-matrix__select {
+.canvas-matrix .canvas-wf__section > .studio-select {
+  flex: none;
   width: 100%;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--st-border);
-  border-radius: 10px;
-  background: var(--st-elevated);
-  color: var(--st-text);
-  font-size: 13px;
 }
 
 .canvas-matrix__hint {

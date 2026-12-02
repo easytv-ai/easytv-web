@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   isOssSnapshotableUrl,
   ossImageDisplayUrl,
+  ossImageInfoUrl,
+  parseOssImageInfo,
   ossVideoSnapshotUrl,
   videoCoverUrl,
   promptReverseFrameRanges,
@@ -37,6 +39,14 @@ describe('ossImageDisplayUrl', () => {
     expect(ossImageDisplayUrl('https://tv-oss.easyapi.com/easytv/a.mp4')).toBe('https://tv-oss.easyapi.com/easytv/a.mp4')
     expect(ossImageDisplayUrl(`${src}?OSSAccessKeyId=x&Signature=y`)).toBe(`${src}?OSSAccessKeyId=x&Signature=y`)
     expect(ossImageDisplayUrl('/upload/a.png')).toBe('/upload/a.png')
+  })
+
+  it('原图信息地址只加在公开图片上', () => {
+    const src = 'https://tv-oss.easyapi.com/easytv/a.png'
+    expect(ossImageInfoUrl(src)).toBe(`${src}?x-oss-process=image/info`)
+    expect(ossImageInfoUrl('/upload/a.png')).toBe('')
+    expect(parseOssImageInfo({ ImageWidth: { value: '2048' }, ImageHeight: { value: '1152' } })).toEqual({ width: 2048, height: 1152 })
+    expect(parseOssImageInfo({ ImageWidth: { value: '0' } })).toBeNull()
   })
 })
 

@@ -205,6 +205,42 @@ export function canvasSlotRightOf(
   return { x, y: source.y }
 }
 
+function canvasRectsOverlap(a: CanvasRect, b: CanvasRect) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+/**
+ * 上传的参考落在目标左侧，并连进目标。同一张已经占住左侧时往下排，多张依次往下叠。
+ */
+export function canvasSlotsLeftOf(
+  source: CanvasRect,
+  items: Array<{ w: number, h: number }>,
+  others: CanvasRect[],
+  gapX = ORGANIZE_GAP_X,
+  gapY = ORGANIZE_GAP_Y,
+) {
+  const taken = others.map(box => ({ ...box }))
+  const placed: Array<{ x: number, y: number }> = []
+  for (const item of items) {
+    let x = source.x - item.w - gapX
+    let y = source.y
+    for (let guard = 0; guard < 24; guard++) {
+      const box = { x, y, w: item.w, h: item.h }
+      const hit = taken.find(other => canvasRectsOverlap(box, other))
+      if (!hit)
+        break
+      const below = hit.y + hit.h + gapY
+      if (below > y)
+        y = below
+      else
+        x = hit.x - item.w - gapX
+    }
+    placed.push({ x, y })
+    taken.push({ x, y, w: item.w, h: item.h })
+  }
+  return placed
+}
+
 /** 整理画布：卡片之间的空隙。要比默认 320×220 的卡片小一截，否则会叠在一起。 */
 export const ORGANIZE_GAP_X = 80
 export const ORGANIZE_GAP_Y = 64

@@ -12,7 +12,7 @@ import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
 import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModelPresets, presetsForModel, upsertModelPreset, type CanvasModelPreset } from '~/utils/canvas-model-presets'
-import { shortModelName } from '~/utils/model-name'
+import { prettyModelSlug, shortModelName } from '~/utils/model-name'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { hasVideoReference } from '~/utils/canvas-viral'
 import { canvasFrameThumbs } from '~/utils/canvas-refs'
@@ -41,7 +41,6 @@ const toast = useToast()
 /** GET /generation/models 的结果，跨实例共享，只拉一次 */
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
 const generationModelsLoaded = useState('generation-models-loaded', () => false)
-const { displayName: modelDisplayName } = useModelDisplayName()
 const { isMember } = useWallet()
 const { load: loadModelDetail, peek: peekModelDetail } = useGenerationModelDetail()
 
@@ -95,9 +94,7 @@ function rememberModel(kind: string, id: string) {
 }
 
 const IMAGE_CHIPS = [
-  { key: 'ref', label: t('参考'), icon: 'i-lucide-plus' },
   { key: 'mark', label: t('标记'), icon: 'i-lucide-scan-search' },
-  { key: 'style', label: t('风格'), icon: 'i-lucide-box' },
   { key: 'stylelib', label: t('风格库'), icon: 'i-lucide-palette' },
   { key: 'grid', label: t('宫格'), icon: 'i-lucide-layout-grid' },
   { key: 'lens', label: t('镜头'), icon: 'i-lucide-aperture' },
@@ -113,12 +110,10 @@ const VIDEO_CHIPS = [
 ] as const
 
 const AUDIO_CHIPS = [
-  { key: 'ref', label: t('参考'), icon: 'i-lucide-plus' },
   { key: 'voice', label: t('音色'), icon: 'i-lucide-audio-lines' },
 ] as const
 
 const DIRECTOR_CHIPS = [
-  { key: 'ref', label: t('参考'), icon: 'i-lucide-plus' },
   { key: 'cast', label: t('角色'), icon: 'i-lucide-user-round' },
   { key: 'set', label: t('场景'), icon: 'i-lucide-box' },
   { key: 'lens', label: t('镜头'), icon: 'i-lucide-aperture' },
@@ -216,7 +211,7 @@ function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): 
       const keep = modelKeepInfo(item)
       return {
         id: item.model,
-        name: shortModelName(item),
+        name: prettyModelSlug(item.model) || item.model,
         desc: modelOptionDesc(item, detail),
         detail,
         ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
@@ -605,7 +600,7 @@ const currentModel = computed<ModelOption>(() => {
     return viaFuzzy
   // 节点已经指定了模型但清单对不上：显示这个 id，不要拿列表第一项（上次的 Seedance）顶掉
   if (modelId.value)
-    return { id: modelId.value, name: modelDisplayName(modelId.value) || modelId.value, desc: '' }
+    return { id: modelId.value, name: prettyModelSlug(modelId.value) || modelId.value, desc: '' }
   return models.value[0] ?? { id: '', name: noModelsText.value.title, desc: noModelsText.value.desc }
 })
 const currentMode = computed(() => VIDEO_MODES.find(item => item.id === activeMode.value) ?? VIDEO_MODES[0]!)
@@ -2200,16 +2195,6 @@ const placeholder = computed(() => {
     </div>
 
     <div class="canvas-inspector__body">
-      <button
-        v-if="!isMedia"
-        type="button"
-        class="canvas-inspector__expand"
-        :aria-label="expanded ? t('收起') : t('展开')"
-        :disabled="readonly"
-        @click="toggleExpand"
-      >
-        <UIcon :name="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="size-3.5" />
-      </button>
       <div v-if="isMedia" class="canvas-inspector__attach">
         <span v-if="isFrameMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(firstFrameBan) }">
           <span v-if="firstThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :title="firstFrameBan || t('首帧')">
@@ -2462,9 +2447,9 @@ const placeholder = computed(() => {
           <span class="canvas-inspector__model-name">{{ currentModel.name }}</span>
           <i v-if="currentModel.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
           <UIcon :name="expanded || modelMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
-          <!-- 原生 title 一动就消失；换应用统一的悬停提示，模型菜单打开时不显示。整段换行，移到气泡上也能读完。 -->
-          <span v-if="!modelMenu && (currentModel.desc || currentModel.name)" class="canvas-tip canvas-tip--up canvas-tip--model">
-            {{ currentModel.desc || currentModel.name }}
+          <!-- 原生 title 一动就消失；换应用统一的悬停提示，模型菜单打开时不显示。说明单独包一层，箭头才不会把省略号撑破。 -->
+          <span v-if="!modelMenu && currentModel.desc" class="canvas-tip canvas-tip--up canvas-tip--model">
+            <span>{{ currentModel.desc }}</span>
           </span>
         </button>
         <div v-if="modelMenu" ref="modelMenuRef" class="canvas-inspector__models nowheel" @pointerdown.stop @wheel.stop>
@@ -2946,7 +2931,7 @@ const placeholder = computed(() => {
         <UIcon name="i-lucide-lightbulb" class="size-3.5" />
         {{ t('模板') }}
       </button>
-      <button v-if="isText" type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'prompt')">
+      <button type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'prompt')">
         <UIcon name="i-lucide-quote" class="size-3.5" />
         {{ t('提示词库') }}
       </button>
@@ -2962,7 +2947,7 @@ const placeholder = computed(() => {
         {{ t('调优') }}
       </button>
       <span class="canvas-inspector__grow" />
-      <button v-if="!isText && !noModels && !readonly" type="button" class="canvas-inspector__icon canvas-inspector__cost" :class="{ 'is-promo': zapPromo }" :aria-label="t('额度')" @click="emit('quota')">
+      <button v-if="!noModels && !readonly" type="button" class="canvas-inspector__icon canvas-inspector__cost" :class="{ 'is-promo': zapPromo }" :aria-label="t('额度')" @click="emit('quota')">
         <UIcon name="i-lucide-zap" class="size-4" />
         <span class="canvas-inspector__cost-text">{{ typeof zapCost === 'number' ? t('预计扣 {n} 积分', { n: zapCost }) : zapCost }}</span>
         <i v-if="zapPromo" class="canvas-promo__chip">{{ currentModel.promo?.label || t('促销') }}</i>

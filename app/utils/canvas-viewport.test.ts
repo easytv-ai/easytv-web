@@ -10,6 +10,7 @@ import {
   canvasOrganizeOverlaps,
   canvasOrganizePositions,
   canvasSlotRightOf,
+  canvasSlotsLeftOf,
   canvasViewRect,
   INSERT_GROUP_GAP,
   ORGANIZE_FALLBACK_W,
@@ -78,6 +79,27 @@ describe('canvasSlotRightOf', () => {
       [{ x: 400, y: 0, w: 320, h: 569 }],
       ORGANIZE_GAP_X,
     )).toEqual({ x: 400 + 320 + ORGANIZE_GAP_X, y: 0 })
+  })
+})
+
+describe('canvasSlotsLeftOf', () => {
+  const source = { x: 480, y: 120, w: 320, h: 180 }
+
+  it('空着的左侧就贴着目标放下', () => {
+    expect(canvasSlotsLeftOf(source, [{ w: 320, h: 180 }], [])).toEqual([
+      { x: 480 - 320 - ORGANIZE_GAP_X, y: 120 },
+    ])
+  })
+
+  it('多张参考从上往下叠，不压住已经占着左侧的卡片', () => {
+    const slots = canvasSlotsLeftOf(
+      source,
+      [{ w: 320, h: 180 }, { w: 280, h: 118 }],
+      [{ x: 480 - 320 - ORGANIZE_GAP_X, y: 120, w: 320, h: 180 }],
+    )
+    expect(slots[0]).toEqual({ x: 480 - 320 - ORGANIZE_GAP_X, y: 120 + 180 + ORGANIZE_GAP_Y })
+    expect(slots[1]?.y).toBeGreaterThan(slots[0]!.y)
+    expect(slots[1]?.x).toBe(480 - 280 - ORGANIZE_GAP_X)
   })
 })
 

@@ -47,8 +47,7 @@ const styleMineVersion = ref(0)
 const pickerOpen = ref(false)
 
 function onStylePick(style: Style) {
-  entryChat.value?.applyStyle({ name: style.name, prompt: style.prompt || style.name, cover_url: style.cover_url })
-  styleOpen.value = false
+  entryChat.value?.applyStyle({ id: style.id, name: style.name, prompt: style.prompt || style.name, cover_url: style.cover_url })
 }
 
 function onStyleCreate() {
@@ -107,6 +106,8 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       <CanvasStyleLibrary
         v-if="styleOpen"
         :open="styleOpen"
+        :value="entryChat?.activeStyleId || 0"
+        :selected-name="entryChat?.activeStyleName || ''"
         :locked="styleEditOpen"
         :mine-version="styleMineVersion"
         @close="styleOpen = false"
