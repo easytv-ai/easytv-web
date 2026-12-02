@@ -208,6 +208,16 @@ export type GenerationModel = {
     video_input_add_seconds?: number
     /** 为真时计费秒数 = 输出秒数 + 参考视频秒数（万相 3.0） */
     video_input_bill_seconds?: boolean
+    /** 带参考图时再乘的倍率；没有则按 1 */
+    reference_image_ratio?: number
+    /** 大于 0 时，参考图倍率 = (1 + 该值 / 秒数) × reference_image_ratio */
+    reference_image_add_seconds?: number
+    /** 输出带音频（params.audio / generate_audio 为真）时再乘的倍率 */
+    audio_output_ratio?: number
+    /** 输入图相对基准输出价的加法倍率：每张输入图 += 该值 */
+    image_input_ratio?: number
+    /** 图片输出尺寸档倍率，如 { "1K": 1, "2K": 2 } */
+    image_output_tier?: Record<string, number>
   }
   /** 近 7 天健康（API.md 37）：任务数 / 失败率（百分比 0–100）/ 是否失败偏多 */
   recent_total?: number

@@ -13,7 +13,7 @@ import {
 import { CANVAS_STORYBOARD_KEY, storyboardExpandPlan, storyboardShotsOf } from '~/utils/canvas-storyboard'
 import { pickImageEditModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, priceFactorOf } from '~/utils/model-price'
+import { countInputImages, effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, imageChargeFactor, paramBool, priceFactorOf } from '~/utils/model-price'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { defineAsyncComponent } from 'vue'
 import '@vue-flow/core/dist/style.css'
@@ -284,10 +284,20 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   const price = effectiveUnitPrice(found, isMember.value)
   if (params?.edit === 'upscale')
     return estimateUpscalePoints(price, Number(params.width), Number(params.height), Number(params.scale), count)
+  const inputList = inputs ?? []
+  const inputImages = countInputImages(inputList)
+  // 图片（非高清）：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
+  if (found.type === 'image') {
+    const factor = imageChargeFactor(found.price_factors, String(params?.size || ''), Number(params?.width) || 0, Number(params?.height) || 0, inputImages)
+    return estimateTaskPoints(price, found.unit, count, 0, factor)
+  }
   const raw = Number(params?.duration)
-  const seconds = raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
-  const hasVideo = (inputs ?? []).some(item => item.role === 'reference_video')
-  const inputSeconds = (inputs ?? []).reduce((sum, item) => {
+  let seconds = raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
+  // 缺 duration：音频按文本 / 分段估算，视频按 5 秒，与服务端 audioOrVideoSeconds 一致
+  if (found.unit === 'second' && seconds < 1)
+    seconds = found.type === 'audio' ? estimateAudioSeconds(params) : estimateSecondDuration(seconds)
+  const hasVideo = inputList.some(item => item.role === 'reference_video')
+  const inputSeconds = inputList.reduce((sum, item) => {
     if (item.role !== 'reference_video')
       return sum
     const given = Number(item.duration)
@@ -297,7 +307,9 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
     const cached = assetId > 0 ? Number(mediaSeconds.value[`asset:${assetId}`]) : 0
     return sum + (cached > 0 ? cached : 0)
   }, 0)
-  const factor = priceFactorOf(found.price_factors, String(params?.resolution || ''), hasVideo, seconds, inputSeconds, found.model)
+  const hasImage = inputImages > 0 || inputList.some(item => String(item.role || '').trim().toLowerCase() === 'first_frame')
+  const hasAudioOut = paramBool(params?.audio) || paramBool(params?.generate_audio)
+  const factor = priceFactorOf(found.price_factors, String(params?.resolution || ''), hasVideo, seconds, inputSeconds, found.model, hasImage, hasAudioOut)
   return estimateTaskPoints(price, found.unit, count, seconds, factor)
 }
 

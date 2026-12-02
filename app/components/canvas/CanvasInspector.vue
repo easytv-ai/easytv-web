@@ -7,7 +7,7 @@ import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
@@ -1255,13 +1255,29 @@ const zapCost = computed<number | string>(() => {
     return t('未定价')
   // 与服务端 EstimateTaskPoints 一致：促销期内按 effective_* 单价（会员取会员实际价）
   const unitPrice = effectiveUnitPrice(m, isMember.value)
-  const seconds = videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
+  const inputImages = props.attachThumbs.filter(item => item.kind === 'image').length
+  // 图片：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
+  if (isImage.value) {
+    const size = imageOutputSize.value
+      || (typeof imageValues.value.size === 'string' ? imageValues.value.size : '')
+      || (isPanorama.value ? panoramaSize.value : '')
+    const factor = imageChargeFactor(m.price_factors, size, Number(imageValues.value.width) || 0, Number(imageValues.value.height) || 0, inputImages)
+    return estimateTaskPoints(unitPrice, m.unit, isPanorama.value ? 1 : count.value, 0, factor)
+  }
+  let seconds = videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
+  // 音频缺 duration 时按文本估算，与服务端 audioOrVideoSeconds 一致
+  if (isAudio.value) {
+    const dur = Number.parseInt(audioDuration.value)
+    seconds = dur >= 1 ? dur : estimateAudioSeconds({ text: props.prompt })
+  }
   const resolution = (isVideo.value || isDirector.value) ? videoRes.value : ''
   const inputSeconds = hasRefVideo.value
     ? props.attachThumbs.reduce((sum, item) => sum + (item.kind === 'video' ? Number(item.duration) || 0 : 0), 0)
     : 0
-  const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model)
-  return estimateTaskPoints(unitPrice, m.unit, isImage.value ? count.value : 1, seconds, factor)
+  const hasImage = inputImages > 0 || props.attachThumbs.some(item => item.key === 'first')
+  const hasAudioOut = isTalkingMode.value || ((isVideo.value || isDirector.value) && videoSpec.value.audio !== 'hide' && audioOn.value)
+  const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model, hasImage, hasAudioOut)
+  return estimateTaskPoints(unitPrice, m.unit, 1, seconds, factor)
 })
 /** 当前模型促销中（生成按钮旁的预估高亮） */
 const zapPromo = computed(() => {

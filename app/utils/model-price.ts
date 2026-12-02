@@ -68,6 +68,16 @@ export type PriceFactors = {
   video_input_add_seconds?: number
   /** 为真时，参考视频按自身秒数并进计费时长：计费秒数 = 输出秒数 + 参考视频秒数 */
   video_input_bill_seconds?: boolean
+  /** 带参考图时再乘的倍率；没有则按 1 */
+  reference_image_ratio?: number
+  /** 大于 0 时，参考图倍率 = (1 + 该值 / 秒数) × reference_image_ratio */
+  reference_image_add_seconds?: number
+  /** 输出带音频（params.audio / generate_audio 为真）时再乘的倍率 */
+  audio_output_ratio?: number
+  /** 输入图相对基准输出价的加法倍率：每张输入图 += 该值 */
+  image_input_ratio?: number
+  /** 图片输出尺寸档倍率，如 { "1K": 1, "2K": 2 } */
+  image_output_tier?: Record<string, number>
 }
 
 /** 720 / 720p / 2k → 720P / 2K，与服务端 NormalizePriceResolution 一致 */
@@ -110,13 +120,26 @@ function referenceSecondsFactor(outputSeconds: number, inputSeconds: number) {
   return (out + extra) / out
 }
 
+/** 参考图倍率：reference_image_ratio（没有按 1）；有 add_seconds 时 = (1 + 该值 / 秒数) × ratio。与服务端 referenceImageFactor 一致。 */
+function referenceImageFactorOf(factors: PriceFactors, seconds: number): number {
+  const ratioRaw = Number(factors.reference_image_ratio)
+  const ratio = ratioRaw > 0 ? ratioRaw : 1
+  const add = Number(factors.reference_image_add_seconds) || 0
+  if (add > 0) {
+    const sec = seconds >= 1 ? seconds : 5
+    return (1 + add / sec) * ratio
+  }
+  return ratio
+}
+
 /**
  * 相对基准单价的倍率。没表、没对上的分辨率按 1。
  * 有参考视频时再乘 video_input[分辨率]，没有该档就用 video_input_ratio。
  * video_input_add_seconds > 0 时改为 (1 + 该值 / 秒数) × 该档系数。
  * video_input_bill_seconds（万相 3.0）改为计费秒数 = 输出秒数 + 参考视频秒数。
+ * 有参考图再乘 reference_image_ratio（含 add_seconds），输出带音频再乘 audio_output_ratio。
  */
-export function priceFactorOf(factors: PriceFactors | null | undefined, resolution = '', hasVideoInput = false, durationSeconds = 0, inputSeconds = 0, modelName = ''): number {
+export function priceFactorOf(factors: PriceFactors | null | undefined, resolution = '', hasVideoInput = false, durationSeconds = 0, inputSeconds = 0, modelName = '', hasImageInput = false, hasAudioOutput = false): number {
   if (!factors && !(hasVideoInput && wanBillsReferenceSeconds(modelName)))
     return 1
   const key = normalizePriceResolution(resolution)
@@ -147,6 +170,10 @@ export function priceFactorOf(factors: PriceFactors | null | undefined, resoluti
       }
     }
   }
+  if (hasImageInput && factors)
+    mult *= referenceImageFactorOf(factors, durationSeconds)
+  if (hasAudioOutput && factors && Number(factors.audio_output_ratio) > 0)
+    mult *= Number(factors.audio_output_ratio)
   return mult > 0 ? mult : 1
 }
 
@@ -169,6 +196,108 @@ export function estimateTaskPoints(unitPrice: number, unit: string, count: numbe
     ? unitPrice * Math.max(0, durationSeconds) * n
     : unitPrice * n
   return scalePoints(raw, factor)
+}
+
+/** 解析 "1024x1024" / "2048*2048" 形式的尺寸；认不出返回 null。与服务端 parseImageSize 一致。 */
+function parseImageSize(value: string): [number, number] | null {
+  const at = value.indexOf('x')
+  if (at < 0)
+    return null
+  const w = Number(value.slice(0, at).trim())
+  const h = Number(value.slice(at + 1).trim())
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0)
+    return null
+  return [w, h]
+}
+
+/**
+ * 图片输出尺寸归一成 1K / 2K 档：size 含 2k/4k，或宽×高 ≥ 400 万像素记 2K，其余记 1K。
+ * size 形如 "1024x1024" / "2048*2048" / "2k"，解析出的宽高优先于传入的 width/height。
+ * 与服务端 NormalizePriceImageTier 一致。
+ */
+export function normalizePriceImageTier(size: string, width = 0, height = 0): string {
+  const value = String(size || '').trim().toLowerCase().replace(/\*/g, 'x').replace(/×/g, 'x')
+  if (value.includes('2k') || value.includes('4k'))
+    return '2K'
+  let w = Math.floor(Number(width) || 0)
+  let h = Math.floor(Number(height) || 0)
+  const parsed = parseImageSize(value)
+  if (parsed) {
+    w = parsed[0]
+    h = parsed[1]
+  }
+  if (w > 0 && h > 0 && w * h >= UPSCALE_BILL_BASELINE)
+    return '2K'
+  return '1K'
+}
+
+/**
+ * 图片任务倍率：输出尺寸档（image_output_tier[1K/2K]）+ 输入图数量 × image_input_ratio（加法）。
+ * 没表按 1。与服务端 ImageChargeFactor 一致。
+ */
+export function imageChargeFactor(factors: PriceFactors | null | undefined, size = '', width = 0, height = 0, inputCount = 0): number {
+  if (!factors)
+    return 1
+  const tier = normalizePriceImageTier(size, width, height)
+  let factor = factorAt(factors.image_output_tier, tier) || 1
+  const ratio = Number(factors.image_input_ratio) || 0
+  const n = Math.max(0, Math.floor(Number(inputCount) || 0))
+  if (n > 0 && ratio > 0)
+    factor += ratio * n
+  return factor > 0 ? factor : 1
+}
+
+/** 统计输入素材里的图片张数：role 非空且不是 reference_video / reference_audio 都算。与服务端 countInputImages 一致。 */
+export function countInputImages(inputs: Array<{ role?: string }> | null | undefined): number {
+  let n = 0
+  for (const item of inputs || []) {
+    const role = String(item?.role || '').trim().toLowerCase()
+    if (!role || role === 'reference_video' || role === 'reference_audio')
+      continue
+    n++
+  }
+  return n
+}
+
+/** params 里的布尔口径：true / "true" / "1" / 非 0 数字为真。与服务端 paramBool 一致。 */
+export function paramBool(value: unknown): boolean {
+  if (typeof value === 'boolean')
+    return value
+  if (typeof value === 'string')
+    return value.trim().toLowerCase() === 'true' || value === '1'
+  if (typeof value === 'number')
+    return value !== 0
+  return false
+}
+
+/**
+ * 音频缺 duration 时的秒数兜底，与服务端 audioOrVideoSeconds 同一口径：
+ * 有分段按各段文本 rune 数 / 4 累加，段间加 pause（默认 0.35），总和向上取整（至少 1）；
+ * 否则按 params.text 的 rune 数 / 4 向上取整（至少 1）；都没有按 5。
+ */
+export function estimateAudioSeconds(params: Record<string, unknown> | null | undefined): number {
+  const p = params || {}
+  const segments = Array.isArray(p.segments) ? p.segments : []
+  if (segments.length) {
+    let total = 0
+    for (let i = 0; i < segments.length; i++) {
+      const seg = (segments[i] && typeof segments[i] === 'object' ? segments[i] : {}) as Record<string, unknown>
+      const text = typeof seg.text === 'string' ? seg.text.trim() : ''
+      total += [...text].length / 4
+      if (i < segments.length - 1) {
+        const pause = typeof seg.pause === 'number' && seg.pause > 0 ? seg.pause : 0.35
+        total += pause
+      }
+    }
+    const n = Math.ceil(total)
+    return n >= 1 ? n : 1
+  }
+  const text = typeof p.text === 'string' ? p.text.trim() : ''
+  if (text) {
+    const n = Math.ceil([...text].length / 4)
+    return n >= 1 ? n : 1
+  }
+  return 5
 }
 
 /** 约一张 2K（1024×1024 再放大 2 倍）。与 billing.go upscaleBillBaseline 一致。 */

@@ -1050,17 +1050,19 @@ const viralGeneratePoints = computed(() => {
   const resolution = viralActiveResolution()
   const excluded = firstFrameExcludedRoles(viralDetail.value)
   const sourceSeconds = viralSourceSeconds.value
+  // 报价和真提交一样带上替换参考图（reference）与输出音频，参考图 / 音频倍率才算得进
+  const baseInputs: TaskInput[] = [
+    { asset_id: 0, role: 'reference_video' },
+    ...viralMappedEntities(plan.entities).map(item => ({ asset_id: Number(item.assetId), role: 'reference' as const })),
+  ]
   return plan.shots.reduce((sum, shot, index) => {
     const seconds = viralActiveShotSeconds(Math.max(0, shot.end - shot.start))
-    const mine = index > 0
-      ? viralInputsForChain([{ asset_id: 0, role: 'reference_video' }], excluded)
-      : [{ asset_id: 0, role: 'reference_video' as const }]
-    const inputs = mine.some(item => item.role === 'reference_video')
-      ? [{ role: 'reference_video' as const, duration: sourceSeconds }]
-      : []
+    const mine = index > 0 ? viralInputsForChain(baseInputs, excluded) : baseInputs
+    const inputs = mine.map(ref => ref.role === 'reference_video' ? { ...ref, duration: sourceSeconds } : ref)
     return sum + estimateSpend(model.model, {
       duration: seconds,
       resolution,
+      audio: hasNativeAudio(model),
     }, 1, inputs)
   }, 0)
 })
@@ -1504,6 +1506,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
   const total = prepared.reduce((sum, item, index) => sum + estimateSpend(model.model, {
     duration: item.seconds,
     resolution,
+    audio: hasNativeAudio(model),
   }, 1, chainInputs(index).map(ref => ref.role === 'reference_video'
     ? { ...ref, duration: viralSourceSeconds.value }
     : ref)), 0)
