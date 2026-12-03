@@ -72,11 +72,19 @@ const favoriting = ref(false)
 const instruction = computed(() => props.skill?.guide?.trim() || '')
 const legacyPrompt = computed(() => (!instruction.value && props.skill?.mine) ? (props.skill?.prompt?.trim() || '') : '')
 const videoSrc = computed(() => props.skill?.videoUrl ? resolveMediaUrl(props.skill.videoUrl) : '')
+const coverSrc = computed(() => {
+  const cover = props.skill?.cover?.trim() || ''
+  if (!cover || cover.endsWith('/images/work-cover.svg'))
+    return ''
+  return cover
+})
+const guideView = ref<'preview' | 'source'>('preview')
 const stars = computed(() => starsCount.value ? String(starsCount.value) : (props.skill?.stars || '0'))
 
 watch(() => props.skill, (skill) => {
   saved.value = Boolean(skill?.favorited)
   starsCount.value = 0
+  guideView.value = 'preview'
   if (!import.meta.client)
     return
   document.body.style.overflow = skill ? 'hidden' : ''
@@ -214,10 +222,6 @@ function onAdd() {
       >
         <section class="skill-modal" role="dialog" aria-modal="true" aria-labelledby="skill-modal-title">
           <div class="skill-modal__top">
-            <button type="button" class="skill-modal__close" :aria-label="t('关闭')" @click="emit('close')">
-              <UIcon name="i-lucide-x" class="size-4" />
-            </button>
-
             <header class="skill-modal__head">
               <div>
                 <h2 id="skill-modal-title">{{ skill.title }}</h2>
@@ -296,41 +300,52 @@ function onAdd() {
                 <button type="button" class="skill-modal__add" @click="onAdd">
                   {{ t('加入创作台') }}
                 </button>
+                <button type="button" class="skill-modal__close" :aria-label="t('关闭')" @click="emit('close')">
+                  <UIcon name="i-lucide-x" class="size-4" />
+                </button>
               </div>
             </header>
           </div>
 
           <div class="skill-modal__body">
-            <div class="skill-modal__stage">
-              <img :src="skill.cover" :alt="skill.title">
+            <div v-if="coverSrc" class="skill-modal__stage">
+              <img :src="coverSrc" :alt="skill.title">
             </div>
 
-            <div class="skill-modal__intro">
-              <h3>{{ t('简介') }}</h3>
-              <dl>
-                <div>
-                  <dt>{{ t('技能简介') }}</dt>
-                  <dd>{{ skill.desc || t('暂无介绍') }}</dd>
+            <div class="skill-modal__intro" :class="{ 'is-bare': !coverSrc }">
+              <section class="skill-modal__block">
+                <h3>{{ t('技能简介') }}</h3>
+                <p>{{ skill.desc || t('暂无介绍') }}</p>
+              </section>
+              <section v-if="instruction" class="skill-modal__block">
+                <div class="skill-modal__block-head">
+                  <h3>{{ t('技能指令') }}</h3>
+                  <div class="skill-modal__view" role="tablist">
+                    <button type="button" role="tab" :class="{ 'is-on': guideView === 'preview' }" :aria-selected="guideView === 'preview'" @click="guideView = 'preview'">
+                      <UIcon name="i-lucide-file-text" class="size-3.5" />
+                      {{ t('预览') }}
+                    </button>
+                    <button type="button" role="tab" :class="{ 'is-on': guideView === 'source' }" :aria-selected="guideView === 'source'" @click="guideView = 'source'">
+                      <UIcon name="i-lucide-code-xml" class="size-3.5" />
+                      {{ t('源码') }}
+                    </button>
+                  </div>
                 </div>
-                <div v-if="instruction">
-                  <dt>{{ t('技能指令') }}</dt>
-                  <dd class="skill-modal__prompt">{{ instruction }}</dd>
-                </div>
-                <div v-if="legacyPrompt">
-                  <dt>{{ t('提示词模板') }}</dt>
-                  <dd class="skill-modal__prompt">{{ legacyPrompt }}</dd>
-                </div>
-                <div v-if="videoSrc">
-                  <dt>{{ t('示例视频') }}</dt>
-                  <dd>
-                    <video :src="videoSrc" controls preload="metadata" class="skill-modal__video" />
-                  </dd>
-                </div>
-                <div v-if="canManage && reviewStatus === 3 && skill.reviewRemark">
-                  <dt>{{ t('驳回原因') }}</dt>
-                  <dd class="skill-modal__remark">{{ skill.reviewRemark }}</dd>
-                </div>
-              </dl>
+                <v-md-preview v-if="guideView === 'preview'" class="skill-modal__md" :text="instruction" />
+                <div v-else class="skill-modal__sheet">{{ instruction }}</div>
+              </section>
+              <section v-if="legacyPrompt" class="skill-modal__block">
+                <h3>{{ t('提示词模板') }}</h3>
+                <div class="skill-modal__sheet">{{ legacyPrompt }}</div>
+              </section>
+              <section v-if="videoSrc" class="skill-modal__block">
+                <h3>{{ t('示例视频') }}</h3>
+                <video :src="videoSrc" controls preload="metadata" class="skill-modal__video" />
+              </section>
+              <section v-if="canManage && reviewStatus === 3 && skill.reviewRemark" class="skill-modal__block">
+                <h3>{{ t('驳回原因') }}</h3>
+                <p class="skill-modal__remark">{{ skill.reviewRemark }}</p>
+              </section>
             </div>
           </div>
         </section>

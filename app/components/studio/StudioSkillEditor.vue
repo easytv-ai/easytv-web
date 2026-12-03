@@ -31,6 +31,8 @@ const { names: categories, load: loadCategories } = useContentCategories('skill'
 const submitting = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
+const pickerKind = ref<'image' | 'video'>('image')
+const pickerAuto = ref(false)
 const form = reactive({ title: '', description: '', category: '', cover_url: '', video_url: '', guide: '', shared: false })
 /** 这份技能原先只有提示词模板、没有指令。保存时清掉模板，避免对话里再贴一遍。 */
 const clearLegacyPrompt = ref(false)
@@ -58,20 +60,41 @@ watch(() => props.open, (open) => {
 const withTemplate = computed(() => !props.skill && !!props.canvasId)
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.open && !submitting.value && !pickerOpen.value) {
-    event.stopPropagation()
-    emit('close')
-  }
+  if (event.key !== 'Escape' || !props.open || submitting.value || pickerOpen.value)
+    return
+  event.stopPropagation()
+  emit('close')
 }
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 
-function onCoverPicked(assets: Asset[]) {
-  const asset = assets.find(item => item.type === 'image') || assets[0]
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown, true)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown, true)
+})
+
+function openPicker(kind: 'image' | 'video', auto = false) {
+  pickerKind.value = kind
+  pickerAuto.value = auto
+  pickerOpen.value = true
+}
+
+function clearMedia(kind: 'image' | 'video') {
+  if (kind === 'video')
+    form.video_url = ''
+  else
+    form.cover_url = ''
+}
+
+function onPicked(assets: Asset[]) {
+  const asset = assets.find(item => item.type === pickerKind.value) || assets[0]
   if (!asset)
     return
   pickerOpen.value = false
-  form.cover_url = asset.url
+  if (pickerKind.value === 'video')
+    form.video_url = asset.url
+  else
+    form.cover_url = asset.url
 }
 
 async function submit() {
@@ -175,18 +198,58 @@ async function submit() {
             />
             <small class="skill-editor__hint">{{ t('用户在对话里选中这个技能后，这段会作为指令交给 Agent') }}</small>
           </label>
-          <label class="publish-field">
-            <span>{{ t('封面') }}</span>
-            <div class="skill-editor__cover">
-              <img v-if="form.cover_url" :src="resolveMediaUrl(form.cover_url)" alt="">
-              <button type="button" class="plan-btn plan-btn--ghost" @click="pickerOpen = true">{{ form.cover_url ? t('更换封面') : t('从资产库选择') }}</button>
-              <button v-if="form.cover_url" type="button" class="plan-btn plan-btn--ghost" @click="form.cover_url = ''">{{ t('清除') }}</button>
+          <div class="skill-editor__media">
+            <div class="skill-editor__slot">
+              <span>{{ t('封面') }}</span>
+              <button v-if="!form.cover_url" type="button" class="skill-editor__frame" @click="openPicker('image', true)">
+                <span class="skill-editor__empty">
+                  <UIcon name="i-lucide-image" class="size-5" />
+                  <em>{{ t('展示在技能卡片上') }}</em>
+                </span>
+              </button>
+              <div v-else class="skill-editor__frame is-filled">
+                <img :src="resolveMediaUrl(form.cover_url)" alt="">
+                <button type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('image')">
+                  <UIcon name="i-lucide-x" class="size-3.5" />
+                </button>
+              </div>
+              <div class="skill-editor__acts">
+                <button type="button" @click="openPicker('image', true)">
+                  <UIcon name="i-lucide-upload" class="size-3.5" />
+                  {{ t('本地上传') }}
+                </button>
+                <button type="button" @click="openPicker('image')">
+                  <UIcon name="i-lucide-folder-input" class="size-3.5" />
+                  {{ t('从资产选择') }}
+                </button>
+              </div>
             </div>
-          </label>
-          <label class="publish-field">
-            <span>{{ t('示例视频') }}</span>
-            <input v-model="form.video_url" maxlength="1000" :placeholder="t('选填，https:// 开头的视频地址')">
-          </label>
+            <div class="skill-editor__slot">
+              <span>{{ t('示例视频') }}</span>
+              <button v-if="!form.video_url" type="button" class="skill-editor__frame" @click="openPicker('video', true)">
+                <span class="skill-editor__empty">
+                  <UIcon name="i-lucide-clapperboard" class="size-5" />
+                  <em>{{ t('选填，详情里播放') }}</em>
+                </span>
+              </button>
+              <div v-else class="skill-editor__frame is-filled">
+                <video :src="resolveMediaUrl(form.video_url)" controls preload="metadata" />
+                <button type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('video')">
+                  <UIcon name="i-lucide-x" class="size-3.5" />
+                </button>
+              </div>
+              <div class="skill-editor__acts">
+                <button type="button" @click="openPicker('video', true)">
+                  <UIcon name="i-lucide-upload" class="size-3.5" />
+                  {{ t('本地上传') }}
+                </button>
+                <button type="button" @click="openPicker('video')">
+                  <UIcon name="i-lucide-folder-input" class="size-3.5" />
+                  {{ t('从资产选择') }}
+                </button>
+              </div>
+            </div>
+          </div>
           <label class="publish-switch">
             <span class="pref-switch"><input v-model="form.shared" type="checkbox" :disabled="submitting"><i /></span>
             <span class="publish-switch__text">
@@ -207,10 +270,11 @@ async function submit() {
     </div>
     <CanvasAssetPicker
       :open="pickerOpen"
-      :title="t('选择封面')"
-      :accept="['image']"
+      :title="pickerKind === 'video' ? t('选择示例视频') : t('选择封面')"
+      :accept="pickerKind === 'video' ? ['video'] : ['image']"
+      :auto-upload="pickerAuto"
       @close="pickerOpen = false"
-      @pick="onCoverPicked"
+      @pick="onPicked"
     />
   </Teleport>
 </template>
