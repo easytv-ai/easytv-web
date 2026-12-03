@@ -25,7 +25,7 @@ export type CanvasGroupData = {
   expandedH?: number
   /** 有这个字段就是分镜组：grid 排版按 cols 列铺，工具条可改列数或转回普通组 */
   storyboard?: { cols: number }
-  /** 自己带名字（宫格切分这类），不参与「组 1、组 2」重排，标题一直显示 */
+  /** 自己起过名（宫格切分、双击改名），不参与「组 1、组 2」重排，标题一直显示 */
   named?: boolean
   /** 单独锁定：组不能拖、不能删，随画布保存 */
   locked?: boolean
@@ -180,11 +180,34 @@ export function setGroupSize(node: CanvasFlowNode, w: number, h: number) {
     width: `${w}px`,
     height: `${h}px`,
   }
-  const dim = (node as { dimensions?: { width?: number, height?: number } }).dimensions
-  if (dim) {
-    dim.width = w
-    dim.height = h
+  const host = node as { dimensions?: { width?: number, height?: number } }
+  if (host.dimensions) {
+    host.dimensions.width = w
+    host.dimensions.height = h
   }
+  else {
+    host.dimensions = { width: w, height: h }
+  }
+}
+
+/**
+ * 载入时钉住组的尺寸，并关掉子节点的 expandParent。
+ * Vue Flow 新建节点时 dimensions 是 0。子节点一带 expandParent，第一次量到尺寸就会把
+ * 「子节点相对坐标 + 子节点宽高」加进组的 style 宽高。刷新一次涨一截，存档后再刷新继续涨。
+ */
+export function stabilizeLoadedNode(node: CanvasFlowNode): CanvasFlowNode {
+  const next: CanvasFlowNode = { ...node, position: { ...node.position } }
+  if (next.parentNode)
+    next.expandParent = false
+  if (!isGroupNode(next))
+    return next
+  const styleW = Number.parseFloat(String(next.style?.width ?? ''))
+  const styleH = Number.parseFloat(String(next.style?.height ?? ''))
+  const w = next.width || (Number.isFinite(styleW) ? styleW : 0)
+  const h = next.height || (Number.isFinite(styleH) ? styleH : 0)
+  if (w > 0 && h > 0)
+    setGroupSize(next, w, h)
+  return next
 }
 
 export const COLLAPSED_THUMB = 84

@@ -63,6 +63,8 @@ export type CanvasNodeData = {
   }
   /** 卡片左上角标签；有值时盖过默认的「图片2」这类编号 */
   tag?: string
+  /** 用户改过的左上角名称。有值时盖过「图片16」这类自动编号，清空后回到自动编号 */
+  title?: string
   /** 音色 / 角色 / 场景参考 */
   voiceAssetId?: number
   voiceUrl?: string

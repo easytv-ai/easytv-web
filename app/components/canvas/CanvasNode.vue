@@ -24,11 +24,11 @@ import {
   type CanvasNodeData,
 } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
-import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl, ossImageInfoUrl, parseOssImageInfo } from '~/utils/canvas-video-frame'
+import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 import CanvasVideoPlayer from '~/components/canvas/CanvasVideoPlayer.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
-import { CANVAS_CHANGE_KEY } from '~/utils/canvas-change'
+import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
 import { displayedClickToImage, emptyMarkPick, markDragBox, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
@@ -299,7 +299,7 @@ const tagIcon = computed(() => {
     return 'i-lucide-layers'
   return canvasNodeIcon(props.data.kind)
 })
-const tagText = computed(() => {
+const baseTagText = computed(() => {
   if (isHd.value)
     return hdNodeTag(props.data.hdParams?.resolution)
   if (isRetake.value) {
@@ -325,6 +325,47 @@ const tagText = computed(() => {
   if (props.data.tag && (props.data.tag !== '片段重拍' || isRetake.value))
     return t(props.data.tag)
   return kindLabel.value ? `${t(kindLabel.value)}${kindNo.value || ''}` : ''
+})
+const tagText = computed(() => props.data.title?.trim() || baseTagText.value)
+const TITLE_MAX = 40
+const titleEditing = ref(false)
+const titleDraft = ref('')
+const titleInput = ref<HTMLInputElement | null>(null)
+const renameTargetId = inject(CANVAS_RENAME_KEY, null)
+
+function startTitleEdit() {
+  if (writeFrozen.value || titleEditing.value)
+    return
+  titleDraft.value = isStage.value ? tagText.value : (props.data.title?.trim() || props.data.label)
+  titleEditing.value = true
+  nextTick(() => {
+    titleInput.value?.focus()
+    titleInput.value?.select()
+  })
+}
+
+function commitTitle() {
+  if (!titleEditing.value)
+    return
+  titleEditing.value = false
+  const name = titleDraft.value.trim().slice(0, TITLE_MAX)
+  const fallback = isStage.value ? baseTagText.value : props.data.label
+  const next = !name || name === fallback ? '' : name
+  if ((props.data.title || '') === next)
+    return
+  updateNodeData(props.id, { title: next })
+  canvasChange?.commit()
+}
+
+function cancelTitleEdit() {
+  titleEditing.value = false
+}
+
+watch(() => renameTargetId?.value, (id) => {
+  if (!renameTargetId || id !== props.id)
+    return
+  renameTargetId.value = ''
+  startTitleEdit()
 })
 const kindNo = computed(() => {
   const kind = props.data.kind
@@ -551,61 +592,10 @@ function fitStageToMedia(width: number, height: number, dirty: boolean, label = 
     canvasChange?.change()
 }
 
-const originalPixelCache = new Map<string, string>()
-let imageLabelToken = 0
-
-function measureImageSize(src: string) {
-  return new Promise<{ width: number, height: number } | null>((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? { width: img.naturalWidth, height: img.naturalHeight } : null)
-    img.onerror = () => resolve(null)
-    img.src = src
-  })
-}
-
-/** 缩略图被压到上限时，先问 OSS 原图信息，失败再量原图，右上角才有真实尺寸。 */
-async function fillOriginalImageLabel(src: string) {
-  const cached = originalPixelCache.get(src)
-  if (cached) {
-    if (imageSrc.value === src)
-      mediaPx.value = cached
-    return
-  }
-  const token = ++imageLabelToken
-  const infoUrl = ossImageInfoUrl(src)
-  let size: { width: number, height: number } | null = null
-  if (infoUrl) {
-    try {
-      const res = await fetch(infoUrl)
-      if (token !== imageLabelToken || imageSrc.value !== src)
-        return
-      if (res.ok)
-        size = parseOssImageInfo(await res.json())
-    }
-    catch {
-      size = null
-    }
-  }
-  if (!size)
-    size = await measureImageSize(src)
-  if (!size || token !== imageLabelToken || imageSrc.value !== src)
-    return
-  const label = `${Math.round(size.width)} × ${Math.round(size.height)}`
-  originalPixelCache.set(src, label)
-  mediaPx.value = label
-}
-
 function fitImageNode(img: { naturalWidth: number, naturalHeight: number }) {
   if (!isImage.value)
     return
-  // 缩小后的宽等于上限，说明原图更大，像素标签不能拿缩略图的尺寸冒充
-  const capped = imageDisplaySrc.value !== imageSrc.value && img.naturalWidth >= OSS_NODE_IMAGE_WIDTH - 1
-  const src = imageSrc.value
-  if (capped) {
-    mediaPx.value = originalPixelCache.get(src) || ''
-    void fillOriginalImageLabel(src)
-  }
-  fitStageToMedia(img.naturalWidth, img.naturalHeight, src !== initialImageSrc, !capped)
+  fitStageToMedia(img.naturalWidth, img.naturalHeight, imageSrc.value !== initialImageSrc)
 }
 
 function onImageError() {
@@ -834,7 +824,6 @@ watch(
 )
 
 watch(imageSrc, async (src) => {
-  imageLabelToken += 1
   if (!src) {
     mediaPx.value = ''
     imagePreviewOpen.value = false
@@ -938,9 +927,27 @@ onMounted(() => {
       {{ commentCount }}
     </button>
     <p v-if="isStage && !isFramePull" class="cnode__tag">
-      <span class="cnode__tag-name">
+      <span
+        class="cnode__tag-name nodrag nopan nowheel"
+        :class="{ 'is-editing': titleEditing }"
+        :title="titleEditing ? undefined : t('双击改名')"
+        @pointerdown.stop
+        @dblclick.stop.prevent="startTitleEdit"
+      >
         <UIcon :name="tagIcon" class="size-3.5" />
-        {{ tagText }}
+        <input
+          v-if="titleEditing"
+          ref="titleInput"
+          v-model="titleDraft"
+          class="cnode__title-input"
+          :maxlength="TITLE_MAX"
+          :aria-label="t('名称')"
+          @pointerdown.stop
+          @keydown.enter.prevent="commitTitle"
+          @keydown.esc.stop.prevent="cancelTitleEdit"
+          @blur="commitTitle"
+        >
+        <template v-else>{{ tagText }}</template>
       </span>
       <span v-if="data.kind === 'video' && data.videoMode === 'talking'" class="cnode__tag-talking">
         <UIcon name="i-lucide-mic" class="size-3" />
@@ -1294,7 +1301,26 @@ onMounted(() => {
         <span class="cnode__icon">
           <UIcon :name="canvasNodeIcon(data.kind)" class="size-3.5" />
         </span>
-        <strong>{{ data.label }}</strong>
+        <strong
+          class="nodrag nopan nowheel"
+          :title="titleEditing ? undefined : t('双击改名')"
+          @pointerdown.stop
+          @dblclick.stop.prevent="startTitleEdit"
+        >
+          <input
+            v-if="titleEditing"
+            ref="titleInput"
+            v-model="titleDraft"
+            class="cnode__title-input"
+            :maxlength="TITLE_MAX"
+            :aria-label="t('名称')"
+            @pointerdown.stop
+            @keydown.enter.prevent="commitTitle"
+            @keydown.esc.stop.prevent="cancelTitleEdit"
+            @blur="commitTitle"
+          >
+          <template v-else>{{ data.title?.trim() || data.label }}</template>
+        </strong>
       </header>
       <div class="cnode__body">
         <span class="cnode__mark">

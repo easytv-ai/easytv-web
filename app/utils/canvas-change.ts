@@ -1,4 +1,4 @@
-import type { InjectionKey } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
 
 /**
  * 画布节点组件（CanvasNode / CanvasGroupNode）通知工作区「数据变了」。
@@ -13,3 +13,6 @@ export type CanvasChangeNotifier = {
 }
 
 export const CANVAS_CHANGE_KEY: InjectionKey<CanvasChangeNotifier> = Symbol('canvas-change')
+
+/** 工作区点「重命名」或刚成组时，把要改名的节点 id 写到这里，对应卡片自己打开输入框 */
+export const CANVAS_RENAME_KEY: InjectionKey<Ref<string>> = Symbol('canvas-rename')

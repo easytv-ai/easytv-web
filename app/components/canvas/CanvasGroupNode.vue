@@ -2,7 +2,7 @@
 import type { NodeProps } from '@vue-flow/core'
 import { useVueFlow } from '@vue-flow/core'
 import { type CanvasGroupData, type GroupThumb } from '~/utils/canvas-group'
-import { CANVAS_CHANGE_KEY } from '~/utils/canvas-change'
+import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import { CANVAS_NODE_VIEW_KEY, CANVAS_ZOOM_KEY, EMPTY_CANVAS_NODE_VIEW } from '~/utils/canvas-node-view'
 import { ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 
@@ -11,10 +11,49 @@ const { updateNode } = useVueFlow('easytv-canvas')
 const nodeView = inject(CANVAS_NODE_VIEW_KEY, shallowRef(EMPTY_CANVAS_NODE_VIEW))
 const readZoom = inject(CANVAS_ZOOM_KEY, () => 1)
 const canvasChange = inject(CANVAS_CHANGE_KEY, null)
+const renameTargetId = inject(CANVAS_RENAME_KEY, null)
 const groupLocked = computed(() => Boolean(nodeView.value.locked[props.id]))
 const groupView = computed(() => nodeView.value.groups[props.id])
 const thumbLayout = computed(() => groupView.value?.layout || props.data.layout)
 const thumbs = computed(() => groupView.value?.thumbs || props.data.thumbs || [])
+const { t } = useI18n()
+const NAME_MAX = 40
+const nameEditing = ref(false)
+const nameDraft = ref('')
+const nameInput = ref<HTMLInputElement | null>(null)
+
+function startGroupRename() {
+  if (groupLocked.value || nameEditing.value)
+    return
+  nameDraft.value = props.data.label
+  nameEditing.value = true
+  nextTick(() => {
+    nameInput.value?.focus()
+    nameInput.value?.select()
+  })
+}
+
+function commitGroupRename() {
+  if (!nameEditing.value)
+    return
+  nameEditing.value = false
+  const name = nameDraft.value.trim().slice(0, NAME_MAX)
+  if (!name || name === props.data.label)
+    return
+  updateNode(props.id, { data: { ...props.data, label: name, named: true } })
+  canvasChange?.commit()
+}
+
+function cancelGroupRename() {
+  nameEditing.value = false
+}
+
+watch(() => renameTargetId?.value, (id) => {
+  if (!renameTargetId || id !== props.id)
+    return
+  renameTargetId.value = ''
+  startGroupRename()
+})
 
 type Corner = 'tl' | 'tr' | 'bl' | 'br'
 
@@ -97,9 +136,27 @@ function onResize(event: PointerEvent, corner: Corner) {
     :class="{ 'is-on': selected, 'is-collapsed': data.collapsed }"
     :style="{ background: data.color }"
   >
-    <span v-if="selected || data.collapsed || groupLocked || data.named" class="cgroup__name">
+    <span
+      class="cgroup__name nodrag nopan nowheel"
+      :class="{ 'is-editing': nameEditing }"
+      :title="nameEditing ? undefined : t('双击改名')"
+      @pointerdown.stop
+      @dblclick.stop.prevent="startGroupRename"
+    >
       <UIcon v-if="groupLocked" name="i-lucide-lock" class="size-3" />
-      {{ data.label }}
+      <input
+        v-if="nameEditing"
+        ref="nameInput"
+        v-model="nameDraft"
+        class="cnode__title-input"
+        :maxlength="NAME_MAX"
+        :aria-label="t('组名')"
+        @pointerdown.stop
+        @keydown.enter.prevent="commitGroupRename"
+        @keydown.esc.stop.prevent="cancelGroupRename"
+        @blur="commitGroupRename"
+      >
+      <template v-else>{{ data.label }}</template>
     </span>
     <span v-if="data.storyboard" class="cgroup__badge">{{ $t('分镜组') }}</span>
     <div v-if="data.collapsed" class="cgroup__thumbs" :class="`is-${thumbLayout}`">

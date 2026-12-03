@@ -706,8 +706,11 @@ html.canvas-is-interacting .canvas-edge__flow-g.is-run .canvas-edge__flow {
   z-index: 2;
 }
 
+/* 不能给节点容器设 z-index。连线画布是它在变换层里的兄弟（z-index: 1）。
+   容器一旦自成层，组的 z-index: 0 出不来，底色会把组里的线整段盖住。
+   组 0、线 1、卡片 2，三层都挂在变换层上比较。 */
 .canvas-flow .vue-flow__nodes {
-  z-index: 3;
+  z-index: auto;
 }
 
 @keyframes canvas-edge-flow {
@@ -1635,7 +1638,7 @@ html.dark .canvas-marquee {
   background: transparent;
   border: 0;
   box-shadow: none;
-  /* 组是整块底，默认 z 和连线一样、又排在节点层，会把组内连线完全盖住 */
+  /* 底色压在连线画布下面；卡片另有 z-index: 2，线从卡片之间露出来 */
   z-index: 0 !important;
 }
 
@@ -1681,14 +1684,20 @@ html.dark .cgroup {
   position: absolute;
   top: -22px;
   left: 2px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: calc(100% - 8px);
   color: var(--st-muted);
   font-size: 12px;
   line-height: 1;
-  pointer-events: none;
+  cursor: text;
   white-space: nowrap;
+}
+
+.cgroup__name:hover {
+  color: var(--st-text);
 }
 
 /* 分镜组角标：常显在组的右上角，和组名同排 */
@@ -1890,6 +1899,11 @@ html.dark .canvas-sel-layer__box {
 .canvas-selbar.is-text,
 .canvas-selbar.is-image {
   transform: translate(-50%, calc(-100% - 28px));
+}
+
+/* 组名画在组框上方 22px（随缩放）。工具条要再抬过这一行，不然解组、重命名会压住左上角的名字 */
+.canvas-selbar.is-group {
+  transform: translate(-50%, calc(-100% - var(--selbar-lift, 36px)));
 }
 
 .canvas-selbar > button,
@@ -4672,6 +4686,35 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
   gap: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: text;
+}
+
+.cnode__tag-name:hover {
+  color: var(--st-text);
+}
+
+.cnode__tag-name.is-editing,
+.cgroup__name.is-editing {
+  overflow: visible;
+}
+
+.cnode__title-input {
+  box-sizing: content-box;
+  width: 8em;
+  min-width: 2em;
+  max-width: 16em;
+  field-sizing: content;
+  margin: 0;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1px solid var(--st-muted);
+  border-radius: 0;
+  background: transparent;
+  color: var(--st-text);
+  font: inherit;
+  line-height: 1.2;
+  outline: none;
 }
 
 .cnode__tag-size {
@@ -5073,6 +5116,8 @@ html:not(.dark) .cnode__generating-cancel:hover {
   border-radius: inherit;
   background: #000;
   cursor: default;
+  container-type: inline-size;
+  container-name: cnode-player;
 }
 
 .cnode-player__video {
@@ -5178,15 +5223,22 @@ html:not(.dark) .cnode__generating-cancel:hover {
   right: 0;
   bottom: 0;
   z-index: 3;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   padding: 18px 12px 10px;
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.62));
   color: #fff;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
+}
+
+.cnode-player__bar > span {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .cnode-player__bar > button {
@@ -5211,6 +5263,24 @@ html:not(.dark) .cnode__generating-cancel:hover {
 .cnode-player__bar > i {
   flex: 1;
   min-width: 8px;
+}
+
+/* 竖屏卡片短边只有 160px 左右，横屏那套间距会把时间和声音顶出画面 */
+@container cnode-player (max-width: 220px) {
+  .cnode-player__bar {
+    gap: 2px;
+    padding: 12px 8px 8px;
+    font-size: 11px;
+  }
+
+  .cnode-player__bar > button {
+    width: 26px;
+    height: 26px;
+  }
+
+  .cnode-player__bar > i {
+    min-width: 0;
+  }
 }
 
 .cnode-player:fullscreen,

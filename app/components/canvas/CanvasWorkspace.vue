@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { defineComponent, h } from 'vue'
 import { ConnectionLineType, ConnectionMode, Position, SelectionMode, VueFlow, getBezierPath, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import type { Connection, Edge, EdgeChange, NodeChange, NodeDragEvent, NodeMouseEvent } from '@vue-flow/core'
-import { CANVAS_CHANGE_KEY } from '~/utils/canvas-change'
+import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import {
   CANVAS_NODE_VIEW_KEY,
   CANVAS_ZOOM_KEY,
@@ -44,6 +45,7 @@ import {
   collapsedGroupSize,
   collapseLayoutForKids,
   setGroupSize,
+  stabilizeLoadedNode,
   type CanvasFlowNode,
 } from '~/utils/canvas-group'
 import type { NodeAlignMode } from '~/utils/canvas-align'
@@ -376,6 +378,21 @@ const {
   $destroy,
 } = useVueFlow('easytv-canvas')
 
+/**
+ * 背景点不用 @vue-flow/background 自带的函数式圆点。
+ * 那个圆点在缩放时被反复打补丁，旧实例已经是 null，Vue 会在 shouldUpdateComponent 里读 emitsOptions 直接抛错。
+ */
+const CanvasFlowDot = defineComponent({
+  name: 'CanvasFlowDot',
+  setup() {
+    const { viewport: flowViewport } = useVueFlow('easytv-canvas')
+    return () => {
+      const r = 1.15 * (flowViewport.value.zoom || 1) / 2
+      return h('circle', { cx: r, cy: r, r, fill: 'var(--st-dot)' })
+    }
+  },
+})
+
 /** 平移中不写这个，工具条 / 小地图跟 committed 走，避免每帧重绘整棵工作区 */
 const committedViewport = shallowRef<CanvasLiveViewport>(copyCanvasLiveViewport(viewport.value))
 const liveHudRef = ref<HTMLElement | null>(null)
@@ -604,8 +621,19 @@ const {
   closeOverlaysForNodes,
 } = useCanvasToolOverlays({ selectedId })
 const nodeTypes = { easytv: markRaw(CanvasNode), group: markRaw(CanvasGroupNode) }
-/** 类型必须留着。缺了它，Vue Flow 会退回默认 SVG 贝塞尔。线本身画在 CanvasEdgeLayer。 */
-const edgeTypes = { easytv: markRaw(() => null) }
+/**
+ * 类型必须留着。缺了它，Vue Flow 会退回默认 SVG 贝塞尔。线本身画在 CanvasEdgeLayer。
+ * 不能写成 `() => null`：那是函数式组件，节点一移动或一删除，Vue 会拿着已经是 null 的实例去打补丁，
+ * shouldUpdateComponent 读 emitsOptions 直接抛错，删除也就停在半路，卡片还留在画布上。
+ */
+const CanvasFlowEdge = defineComponent({
+  name: 'CanvasFlowEdge',
+  inheritAttrs: false,
+  setup() {
+    return () => null
+  },
+})
+const edgeTypes = { easytv: markRaw(CanvasFlowEdge) }
 const showInspector = computed(() => {
   const node = selected.value
   if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director')
@@ -1926,6 +1954,8 @@ const {
 })
 
 provide(CANVAS_CHANGE_KEY, { change: notifyChange, commit: pushHistory })
+const renameTargetId = ref('')
+provide(CANVAS_RENAME_KEY, renameTargetId)
 
 const { teamId: workspaceTeamId } = useWorkspace()
 
@@ -2054,6 +2084,7 @@ const {
   updateNodeData,
   pushHistory,
   t: (key, params) => String(params ? t(key, params) : t(key)),
+  onGrouped: id => { renameTargetId.value = id },
 })
 
 const {
@@ -2786,7 +2817,15 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
     }
     return next as CanvasFlowNode
   })
-  nodes.value = loaded.map((node) => {
+  const stabilized = loaded.map(node => stabilizeLoadedNode(node))
+  const loadedLayout = stabilized.map(node => ({
+    id: node.id,
+    x: node.position.x,
+    y: node.position.y,
+    w: node.width,
+    h: node.height,
+  }))
+  nodes.value = stabilized.map((node) => {
     const frozen = isNodeLocked(node, loaded)
     return { ...node, draggable: !frozen, connectable: !frozen }
   })
@@ -2815,11 +2854,32 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
       setGroupSize(node, box.w, box.h)
     }
   }
+  // 折叠切换会把 expandParent 开回去。载入阶段父组尺寸还是 0，开着它组就会被撑大
+  for (const node of nodes.value) {
+    if (node.parentNode)
+      node.expandParent = false
+  }
+  function restoreLoadedLayout() {
+    const byId = new Map(loadedLayout.map(item => [item.id, item]))
+    for (const node of nodes.value) {
+      const saved = byId.get(node.id)
+      if (!saved)
+        continue
+      if (node.parentNode)
+        node.expandParent = false
+      if (node.position.x !== saved.x || node.position.y !== saved.y)
+        node.position = { x: saved.x, y: saved.y }
+      if (isGroupNode(node) && saved.w && saved.h && (node.width !== saved.w || node.height !== saved.h))
+        setGroupSize(node, saved.w, saved.h)
+    }
+  }
   relabelGroups()
   // keepHistory：跟练退出还原走这条路——恢复的是"进去之前的那张图"，撤销栈要一起留着
   if (!opts.keepHistory)
     resetHistory()
   nextTick(() => {
+    restoreLoadedLayout()
+    requestAnimationFrame(restoreLoadedLayout)
     const vp = graph?.viewport
     if (vp && Number.isFinite(vp.x) && Number.isFinite(vp.y) && vp.zoom > 0)
       setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom })
@@ -5125,6 +5185,25 @@ function onConnect(connection: Connection) {
     },
   })
   pushHistory()
+  // 从参考图拖到视频上时，起点图片会被选中，检查器卸掉再装就会把刚改的模型配置打回默认
+  const source = findNode(connection.source) as CanvasFlowNode | undefined
+  const target = findNode(connection.target) as CanvasFlowNode | undefined
+  if (
+    source && target && isContentNode(source) && isContentNode(target)
+    && source.data.kind === 'image'
+    && (target.data.kind === 'video' || target.data.kind === 'director')
+  ) {
+    const keepId = target.id
+    nextTick(() => {
+      for (const node of nodes.value) {
+        if (node.id !== keepId && node.selected)
+          node.selected = false
+      }
+      const live = findNode(keepId)
+      if (live)
+        live.selected = true
+    })
+  }
 }
 
 function onConnectStart({ nodeId, handleId, handleType }: {
@@ -5319,6 +5398,12 @@ function onSelAction(name: string) {
   }
   if (name === 'save-workflow') {
     void saveWorkflow()
+    return
+  }
+  if (name === 'rename') {
+    const id = selectedGroup.value?.id || (selectedNodes.value.length === 1 ? selectedNodes.value[0]?.id : '')
+    if (id)
+      renameTargetId.value = id
     return
   }
   dispatchCanvasSelAction(name, {
@@ -8233,12 +8318,11 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
           :target-position="targetPosition"
         />
       </template>
-      <Background
-        variant="dots"
-        :gap="22"
-        :size="1.15"
-        color="var(--st-dot)"
-      />
+      <Background variant="dots" :gap="22" :size="1.15">
+        <template #pattern>
+          <CanvasFlowDot />
+        </template>
+      </Background>
     </VueFlow>
 
     <CanvasEdgeLayer
@@ -8483,6 +8567,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :storyboard-cols="selectedGroup && isGroupNode(selectedGroup) && selectedGroup.data.storyboard ? selectedGroup.data.storyboard.cols : 0"
       :storyboard-max="selectedGroup ? Math.max(1, nodes.filter(node => node.parentNode === selectedGroup!.id).length) : 1"
       :show-box="barMode === 'pick'"
+      :lift="barMode === 'group' ? Math.round(22 * (committedViewport.zoom || 1) + 14) : 0"
       :font-size="barMode === 'text' && selected && isContentNode(selected) ? (selected.data.fontSize || 16) : 16"
       :montage-ready="barMode === 'pick' && montageAvailable"
       :compose-ready="barMode === 'pick' && composeAvailable"

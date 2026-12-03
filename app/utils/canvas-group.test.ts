@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignFlowNodes, distributeFlowNodes, fitBoxZoom, isNodeLocked, isSelfLocked, layoutGroupChildren, storyboardCols, type CanvasFlowNode } from './canvas-group'
+import { alignFlowNodes, distributeFlowNodes, fitBoxZoom, isNodeLocked, isSelfLocked, layoutGroupChildren, stabilizeLoadedNode, storyboardCols, type CanvasFlowNode } from './canvas-group'
 
 const kid = (id: string): CanvasFlowNode => ({
   id,
@@ -113,6 +113,29 @@ describe('isNodeLocked', () => {
     expect(isSelfLocked(child)).toBe(true)
     expect(isNodeLocked(child, [parent, child])).toBe(true)
     expect(isNodeLocked(parent, [parent, child])).toBe(false)
+  })
+})
+
+describe('stabilizeLoadedNode', () => {
+  it('关掉子节点的 expandParent，并按存档宽高钉住组尺寸', () => {
+    const child = kid('a')
+    child.parentNode = 'g'
+    child.expandParent = true
+    child.position = { x: 28, y: 40 }
+    const parent: CanvasFlowNode = {
+      id: 'g',
+      type: 'group',
+      position: { x: 100, y: 200 },
+      style: { width: '640px', height: '480px' },
+      data: { kind: 'group', label: '组', color: '#fff', layout: 'grid' },
+    }
+    const nextChild = stabilizeLoadedNode(child)
+    const nextParent = stabilizeLoadedNode(parent)
+    expect(nextChild.expandParent).toBe(false)
+    expect(nextChild.position).toEqual({ x: 28, y: 40 })
+    expect(nextParent.width).toBe(640)
+    expect(nextParent.height).toBe(480)
+    expect((nextParent as { dimensions?: { width: number, height: number } }).dimensions).toEqual({ width: 640, height: 480 })
   })
 })
 

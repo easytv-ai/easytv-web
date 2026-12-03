@@ -36,6 +36,8 @@ export function useCanvasGroups(opts: {
   updateNodeData: (id: string, patch: Record<string, unknown>) => void
   pushHistory: () => void
   t: (key: string, params?: Record<string, unknown>) => string
+  /** 用户手动成组之后：打开组名输入，宫格切分这类自带名字的组不走这里 */
+  onGrouped?: (id: string) => void
 }) {
   function relabelGroups() {
     const groups = opts.nodes.value
@@ -97,6 +99,7 @@ export function useCanvasGroups(opts: {
         opts.addSelectedNodes([created])
       relabelGroups()
       opts.pushHistory()
+      opts.onGrouped?.(id)
     })
   }
 

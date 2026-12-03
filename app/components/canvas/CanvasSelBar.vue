@@ -77,6 +77,8 @@ const props = withDefaults(defineProps<{
   mergeCount?: number
   /** 浏览器拼接进行中：按钮转圈并禁用 */
   mergingVideos?: boolean
+  /** 组工具条要抬过左上角组名的屏幕像素。名字随缩放变高，固定 16px 会压住它 */
+  lift?: number
   /** 选中的组是分镜组时的列数（0 = 普通组），列数控件替代排序下拉 */
   storyboardCols?: number
   /** 分镜组里子节点数：列数上限 */
@@ -450,7 +452,8 @@ function toggleVideoEdit() {
     <div v-if="showBox" class="canvas-sel-layer__box" />
     <div
       class="canvas-selbar"
-      :class="{ 'is-text': mode === 'text', 'is-image': mode === 'image', 'is-write-blocked': locked }"
+      :class="{ 'is-text': mode === 'text', 'is-image': mode === 'image', 'is-group': mode === 'group', 'is-write-blocked': locked }"
+      :style="lift ? { '--selbar-lift': `${lift}px` } : undefined"
       @pointerdown.stop
       @dblclick.stop
     >
@@ -843,7 +846,7 @@ function toggleVideoEdit() {
         >
           <span class="canvas-tip canvas-tip--up">{{ t('背景色') }}</span>
         </button>
-        <div v-if="colorOpen" class="canvas-selbar__pop canvas-selbar__pop--down">
+        <div v-if="colorOpen" class="canvas-selbar__pop">
           <button
             v-for="item in GROUP_COLORS"
             :key="item"
@@ -861,6 +864,10 @@ function toggleVideoEdit() {
       <button v-if="!collapsed" type="button" :disabled="locked" @click="emit('action', 'ungroup')">
         <UIcon name="i-lucide-ungroup" class="size-4" />
         {{ t('解组') }}
+      </button>
+      <button type="button" :disabled="locked" @click="emit('action', 'rename')">
+        <UIcon name="i-lucide-pencil" class="size-4" />
+        {{ t('重命名') }}
       </button>
       <button v-if="!collapsed" type="button" :disabled="locked" @click="emit('action', 'save-workflow')">
         <UIcon name="i-lucide-workflow" class="size-4" />
@@ -897,9 +904,9 @@ function toggleVideoEdit() {
         <button type="button" :class="{ 'is-on': layoutOpen }" :disabled="locked" @click="toggleLayout">
           <UIcon name="i-lucide-layout-grid" class="size-4" />
           {{ t('排序') }}
-          <UIcon name="i-lucide-chevron-down" class="size-3.5 canvas-selbar__chev" />
+          <UIcon name="i-lucide-chevron-up" class="size-3.5 canvas-selbar__chev" />
         </button>
-        <div v-if="layoutOpen" class="canvas-selbar__pop canvas-selbar__pop--list canvas-selbar__pop--down">
+        <div v-if="layoutOpen" class="canvas-selbar__pop canvas-selbar__pop--list">
           <button
             v-for="item in GROUP_LAYOUTS"
             :key="item.id"

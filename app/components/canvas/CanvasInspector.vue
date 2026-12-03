@@ -940,9 +940,14 @@ watch(imageSpec, (spec) => {
 }, { immediate: true })
 const videoExtraValues = ref<Record<string, string | boolean | number>>({})
 const videoExtraTouched = ref<Record<string, boolean>>({})
+/** 用户改过视频规格后，详情缓存再刷不能把档位打回默认 */
+let specDirty = false
+let appliedSpecModel = ''
 function setVideoExtra(name: string, value: string | boolean | number) {
   videoExtraTouched.value = { ...videoExtraTouched.value, [name]: true }
   videoExtraValues.value = { ...videoExtraValues.value, [name]: value }
+  specDirty = true
+  persistVideoSpec()
 }
 watch(videoExtra, (fields) => {
   if (!fields.length) {
@@ -1031,17 +1036,25 @@ function chooseSpec(key: 'duration' | 'resolution') {
 function pickVideoRes(item: string) {
   videoRes.value = item
   chooseSpec('resolution')
+  specDirty = true
+  persistVideoSpec()
 }
 function pickVideoDuration(item: string) {
   videoDuration.value = item
   chooseSpec('duration')
+  specDirty = true
+  persistVideoSpec()
 }
 function pickRatio(item: string) {
   ratio.value = item
   ratioTouched.value = true
   if (imageFrame.value?.active)
     persistImageFrame()
-  else if (isVideo.value || isDirector.value || (isImage.value && !isPanorama.value))
+  else if (isVideo.value || isDirector.value) {
+    specDirty = true
+    persistVideoSpec()
+  }
+  else if (isImage.value && !isPanorama.value)
     persistRatio()
 }
 function pickClarity(item: string) {
@@ -1055,6 +1068,64 @@ function persistRatio() {
   if (writeBlocked.value)
     return
   emit('update:params', { ...(props.params || {}), ratio: ratio.value })
+}
+/**
+ * 视频规格写回节点。检查器按选中节点卸载重装，只留在面板里的分辨率 / 时长会丢。
+ * 接一条参考图就会换选区，所以用户改过的规格必须在节点上。
+ */
+function videoSpecParams(): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(props.params || {}) }
+  if (ratioTouched.value)
+    next.ratio = ratio.value
+  if (specChosen.resolution && videoRes.value)
+    next.resolution = videoRes.value
+  if (specChosen.duration) {
+    if (videoDuration.value === 'auto')
+      next.duration = -1
+    else {
+      const seconds = Number.parseInt(videoDuration.value)
+      if (seconds > 0)
+        next.duration = seconds
+    }
+  }
+  if (audioTouched.value && videoSpec.value.audio !== 'hide')
+    next.audio = audioOn.value
+  if (promptExtendTouched.value && videoSpec.value.promptExtendDeclared)
+    next.prompt_extend = promptExtend.value
+  if (watermarkTouched.value && videoSpec.value.watermarkDeclared)
+    next.watermark = watermarkOn.value
+  for (const field of videoExtra.value) {
+    if (!videoExtraTouched.value[field.name])
+      continue
+    const value = videoExtraValues.value[field.name]
+    if (value === '' || value === undefined)
+      continue
+    if (field.kind === 'number') {
+      const n = Number(value)
+      if (Number.isFinite(n))
+        next[field.name] = n
+      continue
+    }
+    next[field.name] = value
+  }
+  return next
+}
+function sameParams(prev: Record<string, unknown> | null | undefined, next: Record<string, unknown>) {
+  const before = prev || {}
+  const keys = new Set([...Object.keys(before), ...Object.keys(next)])
+  for (const key of keys) {
+    if (before[key] !== next[key])
+      return false
+  }
+  return true
+}
+function persistVideoSpec() {
+  if (writeBlocked.value || (!isVideo.value && !isDirector.value))
+    return
+  const next = videoSpecParams()
+  if (sameParams(props.params, next))
+    return
+  emit('update:params', next)
 }
 function persistImageFrame() {
   if (writeBlocked.value || !imageFrame.value?.active)
@@ -1070,14 +1141,26 @@ function persistImageFrame() {
 function setAudio(on: boolean) {
   audioOn.value = on
   audioTouched.value = true
+  if (isVideo.value || isDirector.value) {
+    specDirty = true
+    persistVideoSpec()
+  }
 }
 function setPromptExtend(on: boolean) {
   promptExtend.value = on
   promptExtendTouched.value = true
+  if (isVideo.value || isDirector.value) {
+    specDirty = true
+    persistVideoSpec()
+  }
 }
 function setWatermark(on: boolean) {
   watermarkOn.value = on
   watermarkTouched.value = true
+  if (isVideo.value || isDirector.value) {
+    specDirty = true
+    persistVideoSpec()
+  }
 }
 const ratioSelectOptions = computed(() => ratioItems.value.map(item => ({ value: item, label: ratioLabel(item) })))
 const videoResOptions = computed(() => videoResItems.value.map(item => ({ value: item, label: item })))
@@ -1157,6 +1240,15 @@ watch(audioDurationItems, (items) => {
 watch(videoSpec, (spec) => {
   if (!isVideo.value && !isDirector.value)
     return
+  const ready = spec.ratiosDeclared || spec.resolutionsDeclared || spec.durationsDeclared
+  // 同一个模型的详情缓存再刷一次（接参考图也会碰到这份缓存）时，不要把用户刚改的档位打回默认
+  if (ready && appliedSpecModel === modelId.value) {
+    if (specDirty)
+      persistVideoSpec()
+    return
+  }
+  if (ready)
+    appliedSpecModel = modelId.value
   if (spec.ratiosDeclared && (!ratioTouched.value || !spec.ratios.includes(ratio.value)))
     ratio.value = spec.ratioDefault
   if (spec.resolutionsDeclared && (!specChosen.resolution || !spec.resolutions.includes(videoRes.value)))
@@ -1169,6 +1261,8 @@ watch(videoSpec, (spec) => {
     promptExtend.value = spec.promptExtendDefault
   if (spec.watermarkDeclared && !watermarkTouched.value)
     watermarkOn.value = spec.watermarkDefault
+  if (specDirty)
+    persistVideoSpec()
 }, { immediate: true })
 
 /** 口播配置：以节点 data.talking 为准，改动即时写回节点 */
@@ -1912,6 +2006,9 @@ function syncModelFromNode(kind = props.kind) {
 function pickModel(id: string) {
   if (writeBlocked.value)
     return
+  specDirty = true
+  if (id !== modelId.value)
+    appliedSpecModel = ''
   applyModel(id)
   modelMenu.value = false
 }
