@@ -3191,6 +3191,8 @@ html.dark .canvas-help__card {
 
 .canvas-inspector {
   position: fixed;
+  container-name: canvas-inspector;
+  container-type: inline-size;
   /* 高过 .canvas-sel-layer(14)：选中视频节点时上方的工具条不能盖住生成条上弹出的参数面板 */
   z-index: 15;
   /* 父级 .canvas-live-hud 是 none：不写 auto 时点击会穿透到画布，节点被取消选中、条跟着消失 */
@@ -3710,7 +3712,7 @@ html.dark .canvas-inspector__chip:hover {
 .canvas-inspector__model {
   position: relative;
   min-width: 0;
-  max-width: min(240px, 42%);
+  max-width: min(200px, 46%);
   flex: 0 1 auto;
 }
 
@@ -4318,6 +4320,78 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
   align-items: center;
   gap: 4px;
   margin-top: 8px;
+  min-width: 0;
+}
+
+.canvas-inspector__bar-lead {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.canvas-inspector__bar-lead::-webkit-scrollbar {
+  display: none;
+}
+
+/* 下拉向上弹出，滚动容器裁切会把菜单切掉 */
+.canvas-inspector__bar-lead:has(.canvas-inspector__models, .canvas-inspector__specs) {
+  overflow: visible;
+}
+
+.canvas-inspector__bar-lead > * {
+  flex-shrink: 0;
+}
+
+.canvas-inspector__bar-lead > .canvas-inspector__model,
+.canvas-inspector__bar-lead > .canvas-inspector__spec {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.canvas-inspector__bar-tail {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.canvas-inspector__spec-text {
+  overflow: hidden;
+  min-width: 2.5em;
+  text-overflow: ellipsis;
+}
+
+.canvas-inspector__spec .canvas-inspector__meta {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.canvas-inspector__icon-tip {
+  display: none;
+}
+
+/* 条变窄时，次要动作先收成图标；生成和积分留在右边 */
+@container canvas-inspector (max-width: 820px) {
+  .canvas-inspector__bar-tail .canvas-inspector__icon:not(.canvas-inspector__cost),
+  .canvas-inspector__bar-tail > .canvas-inspector__meta {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+    gap: 0;
+  }
+
+  .canvas-inspector__bar-tail .canvas-inspector__icon-label {
+    display: none;
+  }
+
+  .canvas-inspector__icon-tip {
+    display: inline-flex;
+  }
 }
 
 .canvas-inspector__mode {
@@ -7252,11 +7326,15 @@ html.dark .canvas-brief {
   box-shadow: inset 0 0 0 1px var(--st-border);
 }
 
-.canvas-chat__skill-grid img {
+.canvas-chat__skill-grid img,
+.canvas-chat__skill-grid .canvas-chat__skill-mark {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
   border-radius: 999px;
+}
+
+.canvas-chat__skill-grid img {
   object-fit: cover;
 }
 
@@ -7289,6 +7367,27 @@ html.dark .canvas-brief {
   flex-shrink: 0;
   border-radius: 6px;
   object-fit: cover;
+}
+
+.canvas-chat__skill-trigger {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.canvas-chat__skill-trigger.is-fallback {
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
+.canvas-chat.is-entry .canvas-chat__skill-trigger {
+  width: 18px;
+  height: 18px;
 }
 
 .canvas-chat__input {

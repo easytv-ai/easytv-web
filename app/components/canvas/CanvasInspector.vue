@@ -644,11 +644,16 @@ const specSummary = computed(() => {
   }
   return `${ratio.value} · ${qualityLabel.value} · ${clarity.value} · ${count.value}${t('张')}`
 })
-/** 当前模型的定价 / 能力信息：优先用模型详情（选中后才拉），没有再回落到列表项 */
+/** 详情缓存里只有图标时 peek 会返回半截对象，不能拿来计价 */
+function detailHasPricing(detail: GenerationModelDetail | null): detail is GenerationModelDetail {
+  return Boolean(detail && typeof (detail as GenerationModel).points_per_unit === 'number' && 'priced' in detail)
+}
+
+/** 当前模型的定价 / 能力信息：优先用带定价的详情，没有再回落到列表项 */
 const currentApiModel = computed(() => {
   void modelDetailTick.value
   const detail = peekModelDetail(modelId.value)
-  if (detail)
+  if (detailHasPricing(detail))
     return detail
   return generationModels.value.find(item => item.model === modelId.value) ?? null
 })
@@ -1278,6 +1283,25 @@ const zapCost = computed<number | string>(() => {
   const hasAudioOut = isTalkingMode.value || ((isVideo.value || isDirector.value) && videoSpec.value.audio !== 'hide' && audioOn.value)
   const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model, hasImage, hasAudioOut)
   return estimateTaskPoints(unitPrice, m.unit, 1, seconds, factor)
+})
+/** 把「预计扣 {n} 积分」拆开，数字单独占一位，文案本身不跟着卸载 */
+const COST_SLOT = '\uE000'
+const costPhrase = computed(() => {
+  const text = t('预计扣 {n} 积分', { n: COST_SLOT })
+  const at = text.indexOf(COST_SLOT)
+  if (at < 0)
+    return { before: text, after: '' }
+  return { before: text.slice(0, at), after: text.slice(at + COST_SLOT.length) }
+})
+/**
+ * 列表价还是 0、详情还没到：数字先空着。
+ * 详情到了仍是 0（真免费）才把 0 显示出来。整句文案不卸。
+ */
+const costNumberPending = computed(() => {
+  if (typeof zapCost.value !== 'number' || zapCost.value > 0)
+    return false
+  void modelDetailTick.value
+  return !detailHasPricing(peekModelDetail(modelId.value))
 })
 /** 当前模型促销中（生成按钮旁的预估高亮） */
 const zapPromo = computed(() => {
@@ -2084,6 +2108,9 @@ function onWheel(event: WheelEvent) {
   if (!el)
     return
   // 这些元素自己吃滚轮：文本输入、自带滚动条的下拉 / 列表
+  const lead = el.closest('.canvas-inspector__bar-lead')
+  if (lead instanceof HTMLElement && lead.scrollWidth > lead.clientWidth + 1 && Math.abs(event.deltaX) >= Math.abs(event.deltaY))
+    return
   if (el.closest('textarea, [contenteditable="true"], .canvas-inspector__models, .canvas-inspector__specs, .canvas-inspector__slash, .canvas-inspector__attach, .canvas-inspector__subjects, .canvas-inspector__talking-script'))
     return
   // 其余区域：阻止默认行为，把滚轮交给画布平移
@@ -2456,6 +2483,7 @@ const placeholder = computed(() => {
     </div>
 
     <div class="canvas-inspector__bar">
+      <div class="canvas-inspector__bar-lead">
       <div v-if="!noModels" class="canvas-inspector__model">
         <button type="button" class="canvas-inspector__model-btn" data-guide="inspector-model" :disabled="writeBlocked" :title="writeBlockedTitle" @click="toggleModel">
           <UIcon v-if="isText" name="i-lucide-box" class="size-3.5" />
@@ -2544,9 +2572,9 @@ const placeholder = computed(() => {
 
       <i v-if="isMedia && (!noModels || isVideo || isAudio)" class="canvas-inspector__split" />
       <div v-if="isMedia" class="canvas-inspector__spec">
-        <button type="button" class="canvas-inspector__meta" data-guide="inspector-audio" :class="{ 'is-on': specMenu }" :disabled="writeBlocked" :title="writeBlockedTitle" @click="toggleSpec">
+        <button type="button" class="canvas-inspector__meta" data-guide="inspector-audio" :class="{ 'is-on': specMenu }" :disabled="writeBlocked" :title="writeBlockedTitle || specSummary" @click="toggleSpec">
           <i v-if="isVideo || isDirector || imageFrame" class="canvas-inspector__ratio-mini" :style="ratioBox(ratio)" />
-          {{ specSummary }}
+          <span class="canvas-inspector__spec-text">{{ specSummary }}</span>
           <UIcon
             v-if="isVideo && showVideoAudio"
             :name="audioOn || isTalkingMode ? 'i-lucide-volume-2' : 'i-lucide-volume-x'"
@@ -2937,19 +2965,19 @@ const placeholder = computed(() => {
           </section>
         </div>
       </div>
+      </div>
 
-      <button v-if="isText" type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'skill')">
-        <UIcon name="i-lucide-zap" class="size-3.5" />
-        {{ t('技能') }}
-        <UIcon name="i-lucide-chevron-down" class="size-3" />
-      </button>
+      <span class="canvas-inspector__grow" />
+      <div class="canvas-inspector__bar-tail">
       <button v-if="isText" type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'template')">
         <UIcon name="i-lucide-lightbulb" class="size-3.5" />
-        {{ t('模板') }}
+        <span class="canvas-inspector__icon-label">{{ t('模板') }}</span>
+        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ t('模板') }}</span>
       </button>
       <button type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'prompt')">
         <UIcon name="i-lucide-quote" class="size-3.5" />
-        {{ t('提示词库') }}
+        <span class="canvas-inspector__icon-label">{{ t('提示词库') }}</span>
+        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ t('提示词库') }}</span>
       </button>
       <button
         v-if="(isVideo || isDirector) && !noModels"
@@ -2960,12 +2988,15 @@ const placeholder = computed(() => {
         @click="emit('chip', 'optimize')"
       >
         <UIcon name="i-lucide-sparkles" class="size-3.5" />
-        {{ t('调优') }}
+        <span class="canvas-inspector__icon-label">{{ t('调优') }}</span>
+        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ writeBlockedTitle || t('调优') }}</span>
       </button>
-      <span class="canvas-inspector__grow" />
       <button v-if="!noModels && !readonly" type="button" class="canvas-inspector__icon canvas-inspector__cost" :class="{ 'is-promo': zapPromo }" :aria-label="t('额度')" @click="emit('quota')">
         <UIcon name="i-lucide-zap" class="size-4" />
-        <span class="canvas-inspector__cost-text">{{ typeof zapCost === 'number' ? t('预计扣 {n} 积分', { n: zapCost }) : zapCost }}</span>
+        <span class="canvas-inspector__cost-text">
+          <template v-if="typeof zapCost === 'number'">{{ costPhrase.before }}<span class="canvas-inspector__cost-num" :class="{ 'is-blank': costNumberPending }">{{ costNumberPending ? '' : zapCost }}</span>{{ costPhrase.after }}</template>
+          <template v-else>{{ zapCost }}</template>
+        </span>
         <i v-if="zapPromo" class="canvas-promo__chip">{{ currentModel.promo?.label || t('促销') }}</i>
         <span class="canvas-tip canvas-tip--up">{{ t('额度') }}</span>
       </button>
@@ -2980,6 +3011,7 @@ const placeholder = computed(() => {
         <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-4" :class="{ 'animate-spin': submitting }" />
         <span class="canvas-tip canvas-tip--up" :class="{ 'canvas-tip--wrap': panoramaNoSize }">{{ submitting ? t('生成中…') : panoramaNoSize ? t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') : t('生成') }}</span>
       </button>
+      </div>
     </div>
     <p v-if="modeHint" class="canvas-inspector__note is-warn">{{ modeHint.text }}</p>
   </div>

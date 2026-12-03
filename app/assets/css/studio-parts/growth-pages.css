@@ -208,6 +208,17 @@ html.dark .canvas-promo__chip {
   white-space: nowrap;
 }
 
+.canvas-inspector__cost-num {
+  display: inline-block;
+  min-width: 0.6em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.canvas-inspector__cost-num.is-blank {
+  visibility: hidden;
+}
+
 .canvas-inspector__cost.is-promo {
   color: var(--st-text);
 }

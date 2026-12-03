@@ -1152,6 +1152,23 @@ html.dark .canvas-inspector__chip.is-on:hover {
   overflow: hidden;
 }
 
+/* 内容比窗口高时，头和底栏留在视口里，中间滚动。否则取消会被裁出屏幕，只能点右上角关闭 */
+.publish-modal.publish-modal--fit {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+
+.publish-modal--fit > .asset-picker__head,
+.publish-modal--fit > .publish-modal__foot {
+  flex-shrink: 0;
+}
+
+.publish-modal--fit > .publish-modal__body {
+  min-height: 0;
+  overflow: auto;
+}
+
 .publish-modal .asset-picker__head {
   padding: 20px 22px 14px;
 }

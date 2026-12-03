@@ -10,6 +10,7 @@ import rawAssetApi from '~/api/asset'
 import aiChatApi, { type ChatQuota } from '~/api/ai-chat'
 import { agentModeFor, chatQuotaDisabled, chatQuotaExhausted, chatQuotaLabel, isChatQuotaExceeded, pickedPoints, type AgentPlan, type AssistBridge } from '~/utils/canvas-assist'
 import type { GenerationModel, Skill, Asset } from '~/types/creative'
+import { nextSkillBatch, SKILL_PICK_COUNT } from '~/utils/canvas-chat-skills'
 import { resolveMediaUrl } from '~/utils/media'
 import { videoCoverUrl } from '~/utils/canvas-video-frame'
 import { promptTemplates } from '~/utils/canvas-templates'
@@ -200,10 +201,13 @@ type ChatSkill = { id: number, title: string, slug: string, cover: string, descr
 const skills = ref<ChatSkill[]>([])
 
 async function loadSkills() {
-  const res = await skillApi.list({ page: 1, page_size: 12 })
+  const res = await skillApi.list({ page: 1, page_size: 24 })
   if (!res?.success || !res.data)
     return
   skills.value = res.data.items.map(toChatSkill)
+  const first = skills.value.slice(0, SKILL_PICK_COUNT)
+  skillShownIds.value = first.map(item => item.id)
+  skillSeenIds.value = skillShownIds.value.slice()
 }
 
 function toChatSkill(item: Skill): ChatSkill {
@@ -275,6 +279,17 @@ async function loadSkillPanel(nav: string) {
 function selectSkillNav(nav: string) {
   skillNav.value = nav
   void loadSkillPanel(nav)
+}
+
+/** 没封面、或封面加载失败时改用默认场记板图标 */
+const hiddenSkillCovers = ref<Record<number, true>>({})
+
+function skillHasCover(item: ChatSkill | null | undefined) {
+  return Boolean(item?.cover) && item != null && !hiddenSkillCovers.value[item.id]
+}
+
+function hideSkillCover(id: number) {
+  hiddenSkillCovers.value = { ...hiddenSkillCovers.value, [id]: true }
 }
 
 function skillRowOn(item: ChatSkill) {
@@ -823,7 +838,9 @@ const briefAuto = ref(false)
 const sessions = ref<ChatSession[]>([])
 const openTabIds = ref<string[]>([])
 const sessionId = ref('')
-const batch = ref(0)
+/** 空对话推荐条当前这四条，以及这一轮已经露过面的 id */
+const skillShownIds = ref<number[]>([])
+const skillSeenIds = ref<number[]>([])
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 
 /** 首页输入框按内容增高。空着时不再留出能上下滚的空白。 */
@@ -1514,18 +1531,27 @@ const helloName = computed(() => {
 
 const shownSkills = computed(() => {
   const list = skills.value
-  if (!list.length)
-    return []
-  const start = (batch.value * 4) % list.length
-  return [...list, ...list].slice(start, start + 4)
+  if (!skillShownIds.value.length)
+    return list.slice(0, SKILL_PICK_COUNT)
+  const byId = new Map(list.map(item => [item.id, item]))
+  return skillShownIds.value.flatMap((id) => {
+    const item = byId.get(id)
+    return item ? [item] : []
+  })
 })
+
+const canShuffleSkills = computed(() => skills.value.length > SKILL_PICK_COUNT)
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 
 function shuffleSkills() {
-  batch.value += 1
+  if (!canShuffleSkills.value)
+    return
+  const next = nextSkillBatch(skills.value, skillShownIds.value, skillSeenIds.value)
+  skillShownIds.value = next.items.map(item => item.id)
+  skillSeenIds.value = next.seenIds
 }
 
 function newChat() {
@@ -4193,7 +4219,7 @@ function promoOf(item: GenerationModel) {
         <div v-if="!entry && !messages.length" class="canvas-chat__skills">
         <div class="canvas-chat__skills-head">
           <p>{{ t('canvas.chat.skill.ready') }}<em>{{ t('canvas.chat.skill.readyEm') }}</em></p>
-          <button type="button" @click="shuffleSkills">
+          <button v-if="canShuffleSkills" type="button" @click="shuffleSkills">
             <UIcon name="i-lucide-refresh-cw" class="size-3.5" />
             {{ t('canvas.chat.skill.shuffle') }}
           </button>
@@ -4207,7 +4233,10 @@ function promoOf(item: GenerationModel) {
             :title="item.slug"
             @click="useSkill(item)"
           >
-            <img :src="item.cover" :alt="item.title">
+            <img v-if="skillHasCover(item)" :src="item.cover" alt="" @error="hideSkillCover(item.id)">
+            <i v-else class="canvas-chat__skill-mark" aria-hidden="true">
+              <UIcon name="i-lucide-clapperboard" class="size-4" />
+            </i>
             <span>
               <strong>{{ item.title }}</strong>
               <small>{{ item.description || item.slug }}</small>
@@ -4294,7 +4323,19 @@ function promoOf(item: GenerationModel) {
             <span class="canvas-chat__bar-split" aria-hidden="true" />
             <div class="canvas-chat__pop-wrap">
             <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="agentAutoModel ? (activeSkill?.title || t('技能')) : t('canvas.chat.skill.free')" @click="togglePopover('skill')">
-              <UIcon name="i-lucide-zap" class="size-5" />
+              <template v-if="agentAutoModel && activeSkill">
+                <img
+                  v-if="skillHasCover(activeSkill)"
+                  :src="activeSkill.cover"
+                  alt=""
+                  class="canvas-chat__skill-trigger"
+                  @error="activeSkill && hideSkillCover(activeSkill.id)"
+                >
+                <i v-else class="canvas-chat__skill-trigger is-fallback" aria-hidden="true">
+                  <UIcon name="i-lucide-clapperboard" class="size-3.5" />
+                </i>
+              </template>
+              <UIcon v-else name="i-lucide-zap" class="size-5" />
               <span class="canvas-chat__model-name">{{ agentAutoModel ? (activeSkill?.title || t('技能')) : t('canvas.chat.skill.free') }}</span>
               <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
             </button>
@@ -4362,7 +4403,10 @@ function promoOf(item: GenerationModel) {
                     @click="pickSkillFromPanel(item)"
                     @keydown.enter.prevent="pickSkillFromPanel(item)"
                   >
-                    <img :src="item.cover" :alt="item.title" loading="lazy">
+                    <img v-if="skillHasCover(item)" :src="item.cover" alt="" loading="lazy" @error="hideSkillCover(item.id)">
+                    <i v-else class="canvas-chat__skill-mark" aria-hidden="true">
+                      <UIcon name="i-lucide-clapperboard" class="size-4" />
+                    </i>
                     <span class="canvas-chat__skill-copy">
                       <strong>{{ item.title }}</strong>
                       <small v-if="item.description">{{ item.description }}</small>

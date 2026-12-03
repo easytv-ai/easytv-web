@@ -31,7 +31,6 @@ export const SLASH_ITEMS: SlashItem[] = [
   { key: 'cast', label: '角色素材', hint: '从资产库选角色形象或声音', icon: 'i-lucide-user-round', kinds: ['video', 'director'], alias: ['juese', 'cast', '角色库'] },
   { key: 'set', label: '场景', hint: '引用已有场景图', icon: 'i-lucide-mountain-snow', kinds: ['video', 'director'], alias: ['changjing', 'scene'] },
   { key: 'voice', label: '音色', hint: '选一段音频定音色', icon: 'i-lucide-audio-lines', kinds: ['audio', 'video'], alias: ['yinse', 'voice'] },
-  { key: 'skill', label: '技能', hint: '让对话按这个技能的指令来做', icon: 'i-lucide-wand-sparkles', kinds: [], alias: ['jineng', 'skill'] },
   { key: 'prompt', label: '提示词库', hint: '从提示词库挑一段', icon: 'i-lucide-text-quote', kinds: [], alias: ['tishici', 'prompt'] },
   { key: 'template', label: '模板', hint: '套用现成的提示词模板', icon: 'i-lucide-layout-template', kinds: [], alias: ['muban', 'template'] },
 ]

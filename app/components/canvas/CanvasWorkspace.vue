@@ -2689,12 +2689,6 @@ function onEmptyStartSkill(skill: CanvasStartSkill) {
   emit('skill-start', skill)
 }
 
-/** 节点上的「技能」跟空画布技能卡同一条路：激活对话，不把指令写进节点 */
-function onSkillUsed(skill: CanvasStartSkill) {
-  textPickOpen.value = false
-  onEmptyStartSkill(skill)
-}
-
 /**
  * 通过 vue-flow API 删节点 / 连线（右键删除、连线上的剪刀、批量副本回滚）不会经过 pushHistory，
  * 这里兜底：本轮有 remove 就在变更落地后压一条历史（节点和连线一起删时只压一次）。
@@ -3495,7 +3489,7 @@ const viralSourceSeconds = ref(0)
 const viralRatioPick = ref('')
 const viralResolutionPick = ref('')
 const textPickOpen = ref(false)
-const textPickMode = ref<'skill' | 'template' | 'prompt'>('skill')
+const textPickMode = ref<'template' | 'prompt'>('prompt')
 const helpOpen = ref(false)
 const presetOpen = ref(false)
 /** 宫格与故事板预设：需要参考图的那几条在没有上游图时不列出来 */
@@ -6323,7 +6317,7 @@ async function finishRetakeStitch(nodeId: string, clipUrl?: string) {
   }
 }
 
-function openTextPick(mode: 'skill' | 'template' | 'prompt') {
+function openTextPick(mode: 'template' | 'prompt') {
   textPickMode.value = mode
   textPickOpen.value = true
 }
@@ -7056,7 +7050,7 @@ function onTuneApply(prompt: string) {
 }
 
 function onInspectorChip(key: string) {
-  // chips 与面板按钮（参考 / 标记 / 运镜 / 风格库 / 宫格 / 优化 / 技能模板）都是编辑入口；
+  // chips 与面板按钮（参考 / 标记 / 运镜 / 风格库 / 宫格 / 优化 / 模板）都是编辑入口；
   // 跟练自己写进去的这些字段照常渲染（只读查看），但点不动
   if (selectionWriteBlocked())
     return
@@ -7178,10 +7172,6 @@ function onInspectorChip(key: string) {
       openVideoTune(node)
     else
       void runPromptOptimize()
-    return
-  }
-  if (key === 'skill') {
-    openTextPick('skill')
     return
   }
   if (key === 'template') {
@@ -8667,7 +8657,6 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :mode="textPickMode"
       @close="textPickOpen = false"
       @pick="onTextPicked"
-      @use-skill="onSkillUsed"
     />
 
     <CanvasHelpModal

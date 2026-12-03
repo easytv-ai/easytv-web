@@ -103,15 +103,6 @@ function onCoverPicked(assets: Asset[]) {
   form.cover = asset.url
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.open && !submitting.value && !pickerOpen.value) {
-    event.stopPropagation()
-    emit('close')
-  }
-}
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
-
 async function submit() {
   if (submitting.value || !props.asset)
     return
@@ -184,8 +175,9 @@ async function submit() {
 
 <template>
   <Teleport to="body">
-    <div v-if="open && asset" class="studio-modal-mask" @click.self="!submitting && emit('close')" @pointerdown.stop>
-      <div class="studio-modal publish-modal" role="dialog" aria-modal="true" aria-labelledby="publish-title">
+    <!-- 只允许右上角叉号和「取消」关闭。点遮罩、按 Esc、在里面按下再滑出去松手，都会误关正在填的表单 -->
+    <div v-if="open && asset" class="studio-modal-mask" @pointerdown.stop @click.stop>
+      <div class="studio-modal publish-modal publish-modal--fit" role="dialog" aria-modal="true" aria-labelledby="publish-title">
         <header class="asset-picker__head">
           <div>
             <h2 id="publish-title">{{ t('发布为作品') }}</h2>
