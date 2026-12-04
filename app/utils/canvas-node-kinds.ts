@@ -765,6 +765,35 @@ export function canvasRatioSize(ratio?: string) {
   return canvasFitMediaSize(Number(m[1]), Number(m[2]))
 }
 
+/**
+ * 只读画布的图片 / 视频卡片。编辑器不看空节点的 16:9 占位，按裁切、生成尺寸、画幅来。
+ * 都没有时才用画布上存的宽高；再没有就交给调用方用默认占位。
+ */
+export function canvasPublicMediaSize(
+  data?: { kind?: string, params?: Record<string, unknown>, cropRect?: { width?: number, height?: number } } | null,
+  stored?: { w: number, h: number },
+): { w: number, h: number } | null {
+  const kind = data?.kind
+  if (kind !== 'image' && kind !== 'video' && kind !== 'panorama')
+    return null
+  const crop = data?.cropRect
+  if (kind === 'video' && crop?.width && crop?.height)
+    return canvasFitMediaSize(crop.width, crop.height)
+  if (kind === 'panorama')
+    return canvasRatioSize('2:1')
+  const params = data?.params
+  const size = typeof params?.size === 'string' ? params.size : ''
+  const matched = size.toLowerCase().match(/^(\d+)x(\d+)$/)
+  if (matched)
+    return canvasFitMediaSize(Number(matched[1]), Number(matched[2]))
+  const ratio = typeof params?.ratio === 'string' ? params.ratio : ''
+  if (ratio.trim())
+    return canvasRatioSize(ratio)
+  if (stored && stored.w > 0 && stored.h > 0)
+    return { w: Math.round(stored.w), h: Math.round(stored.h) }
+  return null
+}
+
 export function canvasMediaSizeClose(a: { w: number, h: number }, b: { w: number, h: number }) {
   return Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2
 }

@@ -6853,7 +6853,7 @@ function onPresetPick(id: string) {
   pushHistory()
 }
 
-/** 风格库：再点同一个风格即取消；套用即 POST /style/:id/use 记一次，失败静默。选中后留在弹窗里。 */
+/** 风格库：再点同一个风格即取消，弹窗留着。新选中由风格库自己关掉。套用即 POST /style/:id/use 记一次，失败静默。 */
 function onStyleLibPick(style: Style) {
   if (stylePickFor.value === 'extend') {
     extendStudioRef.value?.applyStyle?.(style)

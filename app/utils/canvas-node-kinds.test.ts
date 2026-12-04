@@ -6,6 +6,7 @@ import {
   CANVAS_STAGE_SIZE,
   canvasCommentNodeHint,
   canvasFitMediaSize,
+  canvasPublicMediaSize,
   canvasRatioSize,
   canvasMediaSizeClose,
   textCardHeight,
@@ -72,6 +73,13 @@ describe('canvasFitMediaSize', () => {
   it('缺尺寸时回落到空图片节点', () => {
     expect(canvasFitMediaSize(0, 100)).toEqual({ w: CANVAS_STAGE_SIZE.image.w, h: CANVAS_STAGE_SIZE.image.h })
     expect(canvasFitMediaSize(100, 0)).toEqual({ w: CANVAS_STAGE_SIZE.image.w, h: CANVAS_STAGE_SIZE.image.h })
+  })
+
+  it('公开画布按 9:16 画成竖卡，不退回空节点的 16:9', () => {
+    expect(canvasPublicMediaSize({ kind: 'image', params: { ratio: '9:16' } }, { w: 320, h: 180 })).toEqual({ w: 180, h: 320 })
+    expect(canvasPublicMediaSize({ kind: 'video', params: { ratio: '9:16' } })).toEqual({ w: 180, h: 320 })
+    expect(canvasPublicMediaSize({ kind: 'image' }, { w: 180, h: 320 })).toEqual({ w: 180, h: 320 })
+    expect(canvasPublicMediaSize({ kind: 'video', cropRect: { width: 1080, height: 1920 } })).toEqual({ w: 180, h: 320 })
   })
 
   it('接近的卡片尺寸视为没变', () => {

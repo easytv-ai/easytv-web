@@ -73,8 +73,8 @@
 
 .projects-card__menu {
   position: absolute;
+  top: 0;
   right: 0;
-  bottom: 40px;
   z-index: 5;
   min-width: 132px;
   padding: 4px;

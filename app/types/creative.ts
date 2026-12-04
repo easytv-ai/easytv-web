@@ -799,7 +799,7 @@ export type WorkComment = {
 export type WorkProcess = {
   work: { id: number, title: string, user_id: number }
   canvas: { id: number, name: string, updated_at: number }
-  nodes: { id: string, kind: string, label: string, prompt: string, content: string, model: string, ref_url: string, x: number, y: number }[]
+  nodes: { id: string, kind: string, label: string, prompt: string, content: string, model: string, ref_url: string, x: number, y: number, w?: number, h?: number, ratio?: string, size?: string, crop_w?: number, crop_h?: number }[]
   edges: { source: string, target: string }[]
 }
 

@@ -23,16 +23,38 @@ const loading = ref(true)
 const error = ref('')
 const data = ref<WorkProcess | null>(null)
 
-/** 接口给的是精简节点，转成只读画布认识的 graph 结构 */
+/** 接口给的是精简节点。组内坐标已换成画布绝对坐标，组框带上宽高，避免打组后叠在一起。 */
 const graph = computed(() => ({
-  nodes: (data.value?.nodes ?? []).map(n => ({
-    id: n.id,
-    type: n.kind === 'group' ? 'group' : 'easytv',
-    position: { x: n.x, y: n.y },
-    data: { kind: n.kind, label: n.label, prompt: n.prompt, content: n.content, model: n.model, refUrl: n.ref_url },
-  })),
+  nodes: (data.value?.nodes ?? []).map((n) => {
+    const group = n.kind === 'group'
+    const width = n.w && n.w > 0 ? n.w : undefined
+    const height = n.h && n.h > 0 ? n.h : undefined
+    return {
+      id: n.id,
+      type: group ? 'group' : 'easytv',
+      position: { x: n.x, y: n.y },
+      width,
+      height,
+      style: width && height ? { width, height } : undefined,
+      zIndex: group ? 0 : 1,
+      data: {
+        kind: n.kind,
+        label: n.label,
+        prompt: n.prompt,
+        content: n.content,
+        model: n.model,
+        refUrl: n.ref_url,
+        params: {
+          ...(n.ratio ? { ratio: n.ratio } : {}),
+          ...(n.size ? { size: n.size } : {}),
+        },
+        cropRect: n.crop_w && n.crop_h ? { x: 0, y: 0, w: 0, h: 0, width: n.crop_w, height: n.crop_h } : undefined,
+      },
+    }
+  }),
   edges: (data.value?.edges ?? []).map(e => ({ source: e.source, target: e.target })),
 }))
+const nodeCount = computed(() => (data.value?.nodes ?? []).filter(n => n.kind !== 'group').length)
 
 useHead({
   title: computed(() => data.value ? `${data.value.work.title} · ${t('制作过程')}` : t('制作过程')),
@@ -77,6 +99,14 @@ onMounted(() => {
 
 <template>
   <div class="share-page">
+    <Transition name="canvas-boot">
+      <div v-if="loading" class="canvas-boot" role="status" :aria-label="t('加载中…')">
+        <div class="canvas-boot__body">
+          <span class="canvas-boot__spin" aria-hidden="true" />
+          <p class="canvas-boot__label">{{ t('加载中…') }}</p>
+        </div>
+      </div>
+    </Transition>
     <header class="share-bar">
       <button type="button" class="share-brand share-bar__back" @click="gotoBack">
         <UIcon name="i-lucide-arrow-left" class="size-4" />
@@ -84,7 +114,7 @@ onMounted(() => {
       </button>
       <div class="share-bar__title">
         <h1>{{ data?.work.title || t('制作过程') }}</h1>
-        <p v-if="data">{{ t('来自画布「{name}」，共 {n} 个节点', { name: data.canvas.name, n: data.nodes.length }) }}</p>
+        <p v-if="data">{{ t('来自画布「{name}」，共 {n} 个节点', { name: data.canvas.name, n: nodeCount }) }}</p>
         <p v-else>{{ t('作者在画布里的节点与提示词') }}</p>
       </div>
       <div class="share-bar__actions">
@@ -96,16 +126,15 @@ onMounted(() => {
     </header>
 
     <div class="share-stage">
-      <div v-if="loading" class="share-state">{{ t('加载中…') }}</div>
-      <div v-else-if="error" class="share-state">
+      <div v-if="!loading && error" class="share-state">
         <UIcon name="i-lucide-eye-off" class="size-8" />
         <p>{{ error }}</p>
       </div>
-      <div v-else-if="!graph.nodes.length" class="share-state">
+      <div v-else-if="!loading && !graph.nodes.length" class="share-state">
         <UIcon name="i-lucide-layout-grid" class="size-8" />
         <p>{{ t('画布里还没有节点') }}</p>
       </div>
-      <ClientOnly v-else>
+      <ClientOnly v-else-if="!loading">
         <ShareCanvasViewer :graph="graph" />
       </ClientOnly>
     </div>

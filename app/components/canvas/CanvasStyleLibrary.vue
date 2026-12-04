@@ -455,10 +455,14 @@ function modelDesc(item: GenerationModel) {
   return item.provider || ''
 }
 
-function onCard(event: MouseEvent, item: Style) {
+function onCard(event: Event, item: Style) {
   if ((event.target as HTMLElement | null)?.closest('button'))
     return
+  const picked = isPicked(item)
   emit('pick', item)
+  // 新选中就关掉；再点已选项或「取消选择」只清掉，弹窗留着
+  if (!picked)
+    emit('close')
 }
 
 function pickModel(id: string) {
@@ -694,7 +698,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               tabindex="0"
               :title="item.prompt"
               @click="onCard($event, item)"
-              @keydown.enter.self="emit('pick', item)"
+              @keydown.enter.self="onCard($event, item)"
             >
               <span class="style-lib__cover">
                 <img

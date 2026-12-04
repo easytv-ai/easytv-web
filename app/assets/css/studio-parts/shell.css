@@ -713,10 +713,16 @@
   font: inherit;
 }
 
+/* 菜单伸出卡片时，后一张卡会盖住右侧。打开时把这张卡抬上来。首页不加载 panels.css，规则要写在这里。 */
+.recent .projects-card:has(.projects-card__menu) {
+  z-index: 6;
+  overflow: visible;
+}
+
 .recent .projects-card__menu {
   position: absolute;
+  top: 0;
   right: 0;
-  bottom: 40px;
   z-index: 5;
   min-width: 148px;
   padding: 4px;

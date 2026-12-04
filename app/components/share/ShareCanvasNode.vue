@@ -1,14 +1,44 @@
 <script setup lang="ts">
-import { Handle, Position } from '@vue-flow/core'
+import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import type { CanvasFlowData } from '~/utils/canvas-group'
 import type { CanvasNodeData, CanvasNodeKind } from '~/utils/canvas-node-kinds'
-import { canvasNodeIcon, videoPlayerCrop } from '~/utils/canvas-node-kinds'
+import { canvasFitMediaSize, canvasMediaSizeClose, canvasNodeIcon, videoPlayerCrop } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasVideoPlayer from '~/components/canvas/CanvasVideoPlayer.vue'
 
 const { t } = useI18n()
+const { findNode, updateNode } = useVueFlow()
+
+/** 成片像素出来后按编辑器同一套长边对齐改卡片，9:16 不再停在 16:9 占位上 */
+function fitToPixels(width: number, height: number) {
+  if (!width || !height || data.value.kind === 'group')
+    return
+  const kind = node.value?.kind
+  if (kind !== 'image' && kind !== 'video' && kind !== 'panorama')
+    return
+  const crop = kind === 'video' ? node.value?.cropRect : null
+  const pixels = crop?.width && crop?.height ? { width: crop.width, height: crop.height } : { width, height }
+  const next = canvasFitMediaSize(pixels.width, pixels.height)
+  const current = findNode(props.id)
+  const box = {
+    w: Number(current?.dimensions?.width) || Number(current?.width) || 0,
+    h: Number(current?.dimensions?.height) || Number(current?.height) || 0,
+  }
+  if (box.w > 0 && box.h > 0 && canvasMediaSizeClose(next, box))
+    return
+  updateNode(props.id, {
+    width: next.w,
+    height: next.h,
+    style: { ...(current?.style as Record<string, string> | undefined), width: `${next.w}px`, height: `${next.h}px` },
+  })
+}
+
+function onImageLoad(event: Event) {
+  const img = event.target as HTMLImageElement
+  fitToPixels(img.naturalWidth, img.naturalHeight)
+}
 
 /** 分享页只读节点：卡片本身不叠文案，图/视频/音频都能直接看、播。 */
 const props = defineProps<NodeProps<CanvasFlowData>>()
@@ -186,6 +216,7 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
           :alt="tagText"
           loading="lazy"
           draggable="false"
+          @load="onImageLoad"
         >
         <img
           v-if="markInkSrc"
@@ -219,7 +250,7 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
         class="share-node__media-wrap nodrag nopan nowheel"
         @pointerdown.stop
       >
-        <CanvasVideoPlayer always-on :src="videoSrc" :crop="videoPlayerCrop(node)" />
+        <CanvasVideoPlayer always-on :src="videoSrc" :crop="videoPlayerCrop(node)" @meta="fitToPixels($event.width, $event.height)" />
       </div>
       <div
         v-else-if="audioSrc"

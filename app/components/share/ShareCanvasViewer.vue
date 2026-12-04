@@ -5,7 +5,7 @@ import type { Edge, Node, NodeMouseEvent } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import ShareCanvasNode from '~/components/share/ShareCanvasNode.vue'
 import CanvasMediaPreview from '~/components/canvas/CanvasMediaPreview.vue'
-import { canvasStageSize, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
+import { canvasPublicMediaSize, canvasStageSize, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 
 /**
@@ -53,8 +53,11 @@ const nodes = computed<Node[]>(() => {
     const kind = String(n.data?.kind || '') as CanvasNodeKind
     const stage = n.type === 'group' ? null : canvasStageSize(kind)
     const style = n.style && typeof n.style === 'object' ? n.style as Record<string, string | number> : {}
-    const w = sizeOf(n.width) || sizeOf(style.width) || stage?.w || 260
-    const h = sizeOf(n.height) || sizeOf(style.height) || stage?.h || 180
+    const storedW = sizeOf(n.width) || sizeOf(style.width)
+    const storedH = sizeOf(n.height) || sizeOf(style.height)
+    const fitted = n.type === 'group' ? null : canvasPublicMediaSize(n.data, { w: storedW, h: storedH })
+    const w = fitted?.w || storedW || stage?.w || 260
+    const h = fitted?.h || storedH || stage?.h || 180
     return {
       id: String(n.id),
       type: n.type === 'group' ? 'group' : 'easytv',
@@ -64,6 +67,7 @@ const nodes = computed<Node[]>(() => {
       extent: n.extent,
       width: w,
       height: h,
+      zIndex: typeof n.zIndex === 'number' ? n.zIndex : (n.type === 'group' ? 0 : 1),
       style: { ...style, width: `${w}px`, height: `${h}px` },
       class: 'nopan nodrag',
       draggable: false,
