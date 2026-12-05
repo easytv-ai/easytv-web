@@ -598,7 +598,7 @@
   "月付": "Monthly",
   "有声": "With audio",
   "自适应": "Adaptive",
-  "智能": "Smart",
+  "智能": "Auto",
   "智能改写": "Rewrite prompt",
   "水印": "Watermark",
   "种子": "Seed",
@@ -3119,7 +3119,6 @@
   "画布几乎空了，已暂停自动保存；确定要清空请手动保存": "The canvas is almost empty; autosave paused. Save manually if you really want to clear it",
   "画布几乎空了，保存会覆盖服务端上的 {n} 个节点，确定要清空吗？": "The canvas is almost empty; saving will overwrite {n} nodes on the server. Clear it?",
   "智能续写": "Smart Extend",
-  "智能": "Auto",
   "选择模型": "Select model",
   "暂无可用的视频模型": "No video models available",
   "视频格式": "Format",
@@ -4563,8 +4562,7 @@
   "精选推荐": "Featured picks",
   "获赞": "Likes",
   "浏览": "Views",
-  "播放进度": "Playback progress"
-,
+  "播放进度": "Playback progress",
   "先放图片节点": "先放图片节点",
   "出图的起点": "出图的起点",
   "接上视频节点": "接上视频节点",
@@ -4664,5 +4662,34 @@
   "跟练已经替你布好，先看画布上这一步。两条视频都在画布上之后，才能选中它们去合成。": "跟练已经替你布好，先看画布上这一步。两条视频都在画布上之后，才能选中它们去合成。",
   "点右下角生成，不扣点。合成前两条都要有成片；跟练里点生成看回放，不真提交合成。": "点右下角生成，不扣点。合成前两条都要有成片；跟练里点生成看回放，不真提交合成。",
   "退出会还原画布。跟练不打开合成。退出后选中两段打开合成，顺序即成片顺序。": "退出会还原画布。跟练不打开合成。退出后选中两段打开合成，顺序即成片顺序。",
-  "点右下角生成": "点右下角生成"
+  "点右下角生成": "点右下角生成",
+  "guides": {
+    "name": "Guides",
+    "title": "EasyTV Guides",
+    "subtitle": "Tutorials, tips and case breakdowns for making AI short dramas. Each one covers a single thing you can apply right away.",
+    "enterStudio": "Open studio",
+    "all": "All",
+    "categoryLabel": "Categories",
+    "empty": "No guides in this category yet.",
+    "hasVideo": "Video",
+    "published": "Published",
+    "updated": "Updated",
+    "toc": "On this page",
+    "newer": "Newer",
+    "older": "Older",
+    "back": "Back to guides",
+    "fallback": "Guides are only available in Simplified Chinese for now. Showing the original.",
+    "footer": {
+      "pricing": "Pricing",
+      "terms": "Terms of Service",
+      "privacy": "Privacy Policy"
+    },
+    "categories": {
+      "start": "Getting started",
+      "tips": "Tips",
+      "models": "Choosing models",
+      "cases": "Case breakdowns",
+      "billing": "Credits & account"
+    }
+  }
 }

@@ -1,3 +1,5 @@
+import { readGuides } from '../utils/guides'
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -7,8 +9,8 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;')
 }
 
-/** 公开页：首页、定价、法律页；作品播放页从 API 动态取（最多 500 条） */
-const PUBLIC_PATHS = ['/agent', '/studio', '/pricing', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
+/** 公开页：首页、一句话成片、定价、创作指南、法律页；指南文章读仓库内正文；作品播放页从 API 动态取（最多 500 条） */
+const PUBLIC_PATHS = ['/agent', '/studio', '/create', '/pricing', '/guides', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -21,6 +23,14 @@ export default defineEventHandler(async (event) => {
     lastmod: now,
     priority: path === '/agent' ? '1.0' : '0.6',
   }))
+
+  for (const guide of await readGuides()) {
+    entries.push({
+      loc: `${siteUrl}/guides/${guide.slug}`,
+      lastmod: new Date(`${guide.updated || guide.date}T00:00:00Z`).toISOString(),
+      priority: '0.7',
+    })
+  }
 
   if (apiBase) {
     try {

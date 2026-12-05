@@ -530,6 +530,7 @@ function pct(used: number, limit: number) {
 
   <section class="profile-sheet profile-foot">
     <p class="profile-links">
+      <NuxtLink :to="localePath('/guides')">{{ t('guides.name') }}</NuxtLink>
       <NuxtLink :to="localePath('/legal/terms')">{{ t('用户服务协议') }}</NuxtLink>
       <NuxtLink :to="localePath('/legal/privacy')">{{ t('隐私政策') }}</NuxtLink>
       <NuxtLink :to="localePath('/legal/ai-guidelines')">{{ t('AI 生成内容规范') }}</NuxtLink>

@@ -27,6 +27,7 @@
     "cf-typegen": "wrangler types",
     "lint": "nuxt prepare && eslint .",
     "typecheck": "nuxt typecheck",
+    "check:content": "node scripts/check-content.mjs",
     "test": "vitest run"
   },
   "dependencies": {
@@ -49,6 +50,7 @@
     "@vue/reactivity": "3.5.34",
     "@vueuse/core": "^14.3.0",
     "highlight.js": "^11.11.1",
+    "marked": "^17.0.6",
     "nuxt": "4.4.5",
     "qrcode": "1.5.4",
     "tailwindcss": "^4.3.0",

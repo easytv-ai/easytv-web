@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineNuxtConfig } from 'nuxt/config'
 
 const defaultLocale = 'zh'
@@ -22,6 +23,10 @@ export default defineNuxtConfig({
     appManifest: true,
   },
   nitro: {
+    // 创作指南正文：sitemap 与 llms.txt 在服务端读它
+    serverAssets: [
+      { baseName: 'guides', dir: fileURLToPath(new URL('./content/guides', import.meta.url)) },
+    ],
     prerender: {
       autoSubfolderIndex: true,
       routes: ['/robots.txt', '/sitemap.xml'],

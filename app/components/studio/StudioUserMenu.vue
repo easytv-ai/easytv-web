@@ -342,6 +342,10 @@ const menuItems = computed(() => [
         </div>
 
         <div class="user-menu__list">
+          <button type="button" class="user-menu__item" @click="go('/guides')">
+            <UIcon name="i-lucide-book-open" class="size-4" />
+            <span class="user-menu__label">{{ t('guides.name') }}</span>
+          </button>
           <button type="button" class="user-menu__item" @click="go('/')">
             <UIcon name="i-lucide-globe" class="size-4" />
             <span class="user-menu__label">{{ t('前往官网') }}</span>
