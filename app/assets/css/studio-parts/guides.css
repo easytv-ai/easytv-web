@@ -176,7 +176,7 @@
   font-size: 12px;
 }
 
-.guide-tag--video { border-color: transparent; background: var(--st-plan-soft); color: var(--st-plan-text); }
+.guide-tag--video { border-color: transparent; background: var(--st-plan-soft); color: var(--ea-brand, #18c1d6); }
 
 .guide-note {
   margin: 16px 0;
@@ -264,7 +264,7 @@
 .guide-prose li { color: color-mix(in srgb, var(--st-text) 86%, var(--st-muted)); }
 
 .guide-prose a {
-  color: var(--st-plan-text);
+  color: var(--ea-brand, #18c1d6);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
@@ -284,7 +284,7 @@
 }
 
 .guide-prose blockquote {
-  border-left: 3px solid var(--st-plan-text);
+  border-left: 3px solid var(--ea-brand, #18c1d6);
   padding: 2px 0 2px 16px;
   color: var(--st-text-soft);
 }

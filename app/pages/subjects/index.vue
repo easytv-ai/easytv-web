@@ -8,6 +8,7 @@ import type { Subject, SubjectKind, TaskStatus } from '~/types/creative'
 
 const { t } = useI18n()
 const { libraryTabs } = useStudioNav()
+const localePath = useLocalePath()
 
 /**
  * 主体库（API.md 10.2）：角色 / 场景 / 道具的可复用参考图与描述。
@@ -325,7 +326,11 @@ onBeforeUnmount(() => {
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
           <h1 class="sr-only">{{ t('主体库') }}</h1>
-          <StudioSectionTabs :items="libraryTabs" :label="t('项目')" />
+          <StudioSectionTabs :items="libraryTabs" :label="t('资产')">
+            <NuxtLink class="section-tabs__item" :to="localePath({ path: '/assets', query: { trash: '1' } })">
+              {{ t('回收站') }}
+            </NuxtLink>
+          </StudioSectionTabs>
         </div>
         <div class="projects-toolbar__right">
           <label class="projects-search">

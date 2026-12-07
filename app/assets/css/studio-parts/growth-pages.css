@@ -3830,12 +3830,6 @@ html.dark .plan-mark {
   --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
 }
 
-.campaign-feature .campaign-tag,
-.campaign-hero .campaign-tag {
-  background: rgba(243, 212, 138, 0.18);
-  color: #f3d48a;
-}
-
 .campaign-feature--skeleton .animate-pulse,
 .campaign-archive__card--skeleton .animate-pulse {
   background-color: var(--ui-bg-elevated);
@@ -3974,8 +3968,8 @@ html.dark .plan-mark {
 }
 
 .campaign-badge.is-active {
-  background: #16a34a;
-  color: #fff;
+  background: var(--ea-brand, #18c1d6);
+  color: #04222a;
 }
 
 .campaign-badge.is-soon {

@@ -3,7 +3,6 @@ import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
 
 const { t } = useI18n()
-const { libraryTabs } = useStudioNav()
 
 definePageMeta({
   layout: 'studio',
@@ -12,7 +11,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('项目') })
+useHead({ title: t('我的项目') })
 
 const toast = useToast()
 const localePath = useLocalePath()
@@ -120,9 +119,27 @@ const renaming = ref(false)
 const renameInput = ref<HTMLInputElement | null>(null)
 const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
 
-const trashOpen = ref(false)
+const tab = ref<'list' | 'trash'>('list')
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
+const purging = ref(false)
+/** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
+const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
+const projectsRev = useState('studio-projects-rev', () => 0)
+
+function patchSide(id: number, next: Project | null) {
+  const snap = sideSnap.value
+  if (!snap)
+    return
+  const items = next
+    ? snap.items.map(item => item.id === id ? { ...item, ...next } : item)
+    : snap.items.filter(item => item.id !== id)
+  sideSnap.value = {
+    ...snap,
+    items,
+    total: next ? snap.total : Math.max(0, snap.total - 1),
+  }
+}
 
 const allTrashSelected = computed(() =>
   trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length,
@@ -169,6 +186,7 @@ async function moveProject(item: Project) {
       notify(res?.message || t('移动失败'), 'error')
       return
     }
+    patchSide(item.id, null)
     await reload()
     notify(toTeam ? t('已移到团队「{team}」，切到团队空间可以看到', { team: target!.name }) : t('已移回个人空间'))
   }
@@ -194,6 +212,12 @@ function daysLeft(deletedAt: string | null) {
   const left = 30 - Math.floor((Date.now() - deleted) / 86400000)
   return Math.max(0, left)
 }
+
+function daysLeftText(deletedAt: string | null) {
+  return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
+}
+
+const selectedTrashText = computed(() => t('已选择 {n} 项', { n: selectedTrash.value.length }))
 
 function toggleMenu(id: number) {
   menuFor.value = menuFor.value === id ? null : id
@@ -235,6 +259,7 @@ async function submitRename() {
       return
     }
     item.name = name
+    patchSide(item.id, { ...item, name })
     renameOpen.value = false
     renameTarget.value = null
   }
@@ -257,12 +282,13 @@ async function removeProject(item: Project) {
     notify(res?.message || t('删除失败'), 'error')
     return
   }
+  patchSide(item.id, null)
   await reload()
   notify(t('已移到回收站'))
 }
 
-async function openTrash() {
-  trashOpen.value = true
+async function showTrash() {
+  tab.value = 'trash'
   selectedTrash.value = []
   await reloadTrash()
 }
@@ -278,13 +304,8 @@ function toggleAllTrash() {
   selectedTrash.value = allTrashSelected.value ? [] : trashItems.value.map(item => item.id)
 }
 
-function closeTrash() {
-  trashOpen.value = false
-  selectedTrash.value = []
-}
-
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value)
+  if (!selectedTrash.value.length || restoring.value || purging.value)
     return
   restoring.value = true
   try {
@@ -294,11 +315,44 @@ async function restoreTrash() {
       notify(t('{n} 个项目恢复失败', { n: failed }), 'error')
     else
       notify(t('已恢复'))
-    closeTrash()
+    selectedTrash.value = []
+    await reloadTrash()
     await reload()
   }
   finally {
     restoring.value = false
+  }
+}
+
+async function purgeTrash() {
+  const ids = selectedTrash.value.slice()
+  if (!ids.length || restoring.value || purging.value)
+    return
+  const picked = trashItems.value.filter(item => ids.includes(item.id))
+  const only = picked.length === 1 ? picked[0] : undefined
+  const message = only
+    ? t('彻底删除「{name}」？删除后无法恢复。', { name: only.name })
+    : t('彻底删除选中的 {n} 个项目？删除后无法恢复。', { n: ids.length })
+  if (!(await confirm({
+    title: t('彻底删除'),
+    message,
+    confirmText: t('彻底删除'),
+    danger: true,
+  })))
+    return
+  purging.value = true
+  try {
+    const results = await Promise.all(ids.map(id => projectApi.purge(id)))
+    const failed = results.filter(r => !r?.success).length
+    if (failed)
+      notify(t('{n} 个项目删除失败', { n: failed }), 'error')
+    else
+      notify(t('已彻底删除'))
+    selectedTrash.value = []
+    await reloadTrash()
+  }
+  finally {
+    purging.value = false
   }
 }
 
@@ -314,14 +368,12 @@ function onRenameKeydown(event: KeyboardEvent) {
     event.preventDefault()
     event.stopPropagation()
     closeRename()
-    return
-  }
-  if (trashOpen.value) {
-    event.preventDefault()
-    event.stopPropagation()
-    closeTrash()
   }
 }
+
+watch(projectsRev, () => {
+  void reload()
+})
 
 /**
  * 站内信「项目收到新批注」跳回来时带 ?id=&comment=1。
@@ -375,8 +427,27 @@ watch(keyword, () => {
       <div class="projects-stick">
       <header class="projects-toolbar">
       <div class="projects-toolbar__left">
-        <h1 class="sr-only">{{ t('项目') }}</h1>
-        <StudioSectionTabs :items="libraryTabs" :label="t('项目')" />
+        <h1 class="sr-only">{{ t('我的项目') }}</h1>
+        <nav class="section-tabs" :aria-label="t('项目')">
+          <button
+            type="button"
+            class="section-tabs__item"
+            :class="{ 'is-on': tab === 'list' }"
+            :aria-current="tab === 'list' ? 'page' : undefined"
+            @click="tab = 'list'"
+          >
+            {{ t('项目') }}
+          </button>
+          <button
+            type="button"
+            class="section-tabs__item"
+            :class="{ 'is-on': tab === 'trash' }"
+            :aria-current="tab === 'trash' ? 'page' : undefined"
+            @click="showTrash"
+          >
+            {{ t('回收站') }}
+          </button>
+        </nav>
         <ClientOnly>
           <span v-if="isTeam" class="projects-space">
             <UIcon name="i-lucide-users" class="size-3.5" />
@@ -384,7 +455,7 @@ watch(keyword, () => {
           </span>
         </ClientOnly>
       </div>
-      <div class="projects-toolbar__right">
+      <div v-if="tab === 'list'" class="projects-toolbar__right">
         <label class="projects-search">
           <UIcon name="i-lucide-search" class="size-4" />
           <input
@@ -394,15 +465,12 @@ watch(keyword, () => {
             :placeholder="t('搜索项目')"
           >
         </label>
-        <button type="button" class="projects-tool-btn" @click="openTrash">
-          <UIcon name="i-lucide-trash-2" class="size-4" />
-          {{ t('回收站') }}
-        </button>
       </div>
     </header>
       </div>
 
     <StudioPaging
+      v-if="tab === 'list'"
       grid-class="projects-grid"
       :loading="busy"
       :error="failed"
@@ -437,7 +505,7 @@ watch(keyword, () => {
               </span>
             </span>
             <span class="projects-card__meta">
-              <span class="projects-card__title">{{ t('创建新的视频项目') }}</span>
+              <span class="projects-card__title">{{ t('新建画布') }}</span>
             </span>
           </button>
         </div>
@@ -460,7 +528,7 @@ watch(keyword, () => {
             </span>
           </span>
           <span class="projects-card__meta">
-            <span class="projects-card__title">{{ t('创建新的视频项目') }}</span>
+            <span class="projects-card__title">{{ t('新建画布') }}</span>
           </span>
         </button>
 
@@ -598,79 +666,81 @@ watch(keyword, () => {
       </div>
     </Teleport>
 
-    <div v-if="trashOpen" class="studio-modal-mask studio-confirm-mask" @click.self="closeTrash">
-      <div class="trash-modal" role="dialog" aria-modal="true" aria-labelledby="trash-title">
-        <header class="trash-modal__head">
-          <div>
-            <h2 id="trash-title">{{ t('回收站') }}</h2>
-            <p>{{ t('仅显示最近 30 天内删除的内容') }}</p>
-          </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="closeTrash">
-            <UIcon name="i-lucide-x" class="size-4" />
-          </button>
-        </header>
-
-        <div class="trash-modal__body">
-          <StudioPaging
-            root=".trash-modal__body"
-            grid-class="trash-grid"
-            compact
-            :loading="trashBusy"
-            :error="trashFailed"
-            :loading-more="trashLoadingMore"
-            :has-more="trashHasMore"
-            :count="trashItems.length"
-            :empty-title="t('回收站是空的')"
-            :empty-description="t('最近 30 天删除的内容会出现在这里。')"
-            :load-more="loadMoreTrash"
-          >
-            <template #skeleton>
-              <article v-for="n in 6" :key="n" class="trash-card trash-card--skeleton" aria-hidden="true">
-                <USkeleton class="trash-card__thumb" />
-                <USkeleton class="mt-2 h-3.5 w-3/5" />
+    <div v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }">
+      <div class="projects-trash__head">
+        <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的内容') }}</p>
+        <button
+          v-if="trashItems.length"
+          type="button"
+          class="projects-trash__all"
+          @click="toggleAllTrash"
+        >
+          {{ allTrashSelected ? t('取消全选') : t('全选') }}
+        </button>
+      </div>
+      <StudioPaging
+        grid-class="projects-grid"
+        hide-end
+        :loading="trashBusy"
+        :error="trashFailed"
+        :loading-more="trashLoadingMore"
+        :has-more="trashHasMore"
+        :count="trashItems.length"
+        :empty-title="t('回收站是空的')"
+        :empty-description="t('最近 30 天删除的内容会出现在这里。')"
+        :load-more="loadMoreTrash"
+      >
+        <template #skeleton>
+          <article v-for="n in 8" :key="n" class="projects-card projects-card--skeleton" aria-hidden="true">
+            <USkeleton class="projects-card__thumb" />
+            <div class="projects-card__meta">
+              <div class="projects-card__text">
+                <USkeleton class="h-3.5 w-3/5" />
                 <USkeleton class="mt-1.5 h-3 w-2/5" />
-              </article>
-            </template>
-            <div class="trash-grid">
-              <article v-for="item in trashItems" :key="item.id" class="trash-card" :class="{ 'is-on': selectedTrash.includes(item.id) }">
-                <button type="button" class="trash-card__thumb" @click="toggleTrashItem(item.id)">
-                  <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
-                  <UIcon v-else name="i-lucide-workflow" class="projects-card__ph" />
-                  <span class="trash-check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
-                </button>
-                <h3>{{ item.name }}</h3>
-                <p>{{ t('剩余 {n} 天', { n: daysLeft(item.deleted_at) }) }}</p>
-              </article>
+              </div>
             </div>
-          </StudioPaging>
-        </div>
-
-        <footer class="trash-modal__foot">
-          <label class="trash-modal__count">
-            <input
-              type="checkbox"
-              :checked="allTrashSelected"
-              :disabled="!trashItems.length"
-              @change="toggleAllTrash"
-            >
-            <span
-              class="trash-check trash-check--plain"
-              :class="{
-                'is-on': allTrashSelected,
-                'is-mix': selectedTrash.length > 0 && !allTrashSelected,
-              }"
-            />
-            {{ t('已选择 {n} 项', { n: selectedTrash.length }) }}
-          </label>
-          <button
-            type="button"
-            class="trash-modal__restore"
-            :disabled="!selectedTrash.length || restoring"
-            @click="restoreTrash"
+          </article>
+        </template>
+        <div class="projects-grid">
+          <article
+            v-for="item in trashItems"
+            :key="item.id"
+            class="projects-card"
+            :class="{ 'is-picked': selectedTrash.includes(item.id) }"
           >
-            {{ t('恢复') }}
+            <button
+              type="button"
+              class="projects-card__thumb"
+              :aria-label="item.name"
+              :aria-pressed="selectedTrash.includes(item.id)"
+              @click="toggleTrashItem(item.id)"
+            >
+              <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
+              <UIcon v-else name="i-lucide-workflow" class="projects-card__ph" />
+              <span class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
+            </button>
+            <div class="projects-card__meta">
+              <div class="projects-card__text">
+                <h2 class="projects-card__title">{{ item.name }}</h2>
+                <p class="projects-card__sub">{{ daysLeftText(item.deleted_at) }}</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </StudioPaging>
+      <div v-if="selectedTrash.length" class="projects-trash__bar">
+        <span>{{ selectedTrashText }}</span>
+        <div class="projects-trash__bar-actions">
+          <button type="button" class="projects-trash__clear" :disabled="restoring || purging" @click="selectedTrash = []">
+            {{ t('取消') }}
           </button>
-        </footer>
+          <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
+            {{ purging ? t('删除中…') : t('彻底删除') }}
+          </button>
+          <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">
+            {{ restoring ? t('恢复中…') : t('恢复') }}
+          </button>
+        </div>
       </div>
     </div>
     </div>

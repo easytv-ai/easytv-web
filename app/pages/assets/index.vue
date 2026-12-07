@@ -8,6 +8,8 @@ import type { Asset, AssetType, SubjectKind, AssetRef } from '~/types/creative'
 const { t } = useI18n()
 const { libraryTabs } = useStudioNav()
 const localePath = useLocalePath()
+const route = useRoute()
+const router = useRouter()
 
 definePageMeta({
   layout: 'studio',
@@ -16,7 +18,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('资产') })
+useHead({ title: t('我的资产') })
 
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -103,10 +105,21 @@ function daysLeft(deletedAt: string) {
   return Math.max(0, 30 - Math.floor((Date.now() - t) / 86400000))
 }
 
-async function openTrash() {
-  trashOpen.value = true
-  selectedTrash.value = []
-  await reloadTrash()
+function daysLeftText(deletedAt: string) {
+  return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
+}
+
+const selectedTrashText = computed(() => t('已选择 {n} 项', { n: selectedTrash.value.length }))
+
+function showTrash() {
+  if (String(route.query.trash ?? '') === '1')
+    return
+  void router.replace({ query: { ...route.query, trash: '1' } })
+}
+
+function onLibraryTab(item: { to: string }) {
+  if (item.to === '/assets')
+    closeTrash()
 }
 
 function toggleTrashItem(id: number) {
@@ -122,7 +135,28 @@ function toggleAllTrash() {
 function closeTrash() {
   trashOpen.value = false
   selectedTrash.value = []
+  if (String(route.query.trash ?? '') === '1') {
+    const query = { ...route.query }
+    delete query.trash
+    void router.replace({ query })
+  }
 }
+
+watch(() => route.query.trash, (value) => {
+  const on = String(value ?? '') === '1'
+  if (on) {
+    if (!trashOpen.value) {
+      trashOpen.value = true
+      selectedTrash.value = []
+      void reloadTrash()
+    }
+    return
+  }
+  if (trashOpen.value) {
+    trashOpen.value = false
+    selectedTrash.value = []
+  }
+}, { immediate: true })
 
 async function restoreTrash() {
   if (!selectedTrash.value.length || restoring.value)
@@ -132,8 +166,8 @@ async function restoreTrash() {
     const results = await Promise.all(selectedTrash.value.map(id => assetApi.restore(id)))
     const failed = results.filter(r => !r?.success).length
     notify(failed ? t('{n} 个恢复失败', { n: failed }) : t('已恢复'), failed ? 'error' : 'neutral')
-    closeTrash()
-    await reload()
+    selectedTrash.value = []
+    await Promise.all([reloadTrash(), reload()])
   }
   finally {
     restoring.value = false
@@ -541,10 +575,20 @@ onBeforeUnmount(() => {
       <div class="projects-stick">
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
-          <h1 class="sr-only">{{ t('全部资产') }}</h1>
-          <StudioSectionTabs :items="libraryTabs" :label="t('项目')" />
+          <h1 class="sr-only">{{ t('我的资产') }}</h1>
+          <StudioSectionTabs :items="libraryTabs" :label="t('资产')" :quiet="trashOpen" @select="onLibraryTab">
+            <button
+              type="button"
+              class="section-tabs__item"
+              :class="{ 'is-on': trashOpen }"
+              :aria-current="trashOpen ? 'page' : undefined"
+              @click="showTrash"
+            >
+              {{ t('回收站') }}
+            </button>
+          </StudioSectionTabs>
         </div>
-        <div class="projects-toolbar__right">
+        <div v-if="!trashOpen" class="projects-toolbar__right">
           <label class="projects-search">
             <UIcon name="i-lucide-search" class="size-4" />
             <input
@@ -554,10 +598,6 @@ onBeforeUnmount(() => {
               :placeholder="t('搜索资产')"
             >
           </label>
-          <button type="button" class="projects-tool-btn" @click="openTrash">
-            <UIcon name="i-lucide-trash-2" class="size-4" />
-            {{ t('回收站') }}
-          </button>
           <button type="button" class="projects-tool-btn" :disabled="uploading" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
             {{ uploading ? `${t('上传中')} ${uploadProgress.done}/${uploadProgress.total}` : t('上传') }}
@@ -573,7 +613,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="projects-toolbar projects-toolbar--filters">
+      <div v-if="!trashOpen" class="projects-toolbar projects-toolbar--filters">
         <div class="projects-toolbar__left">
           <button
             v-for="tab in TYPE_TABS"
@@ -587,7 +627,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
-      <div v-if="picked.length" class="asset-pickbar">
+      <div v-if="!trashOpen && picked.length" class="asset-pickbar">
         <label class="trash-modal__count">
           <input type="checkbox" :checked="allPicked" @change="toggleAllPicked">
           <span
@@ -610,6 +650,7 @@ onBeforeUnmount(() => {
       </div>
 
       <StudioPaging
+        v-if="!trashOpen"
         grid-class="projects-grid"
         :loading="busy"
         :error="failed"
@@ -716,66 +757,51 @@ onBeforeUnmount(() => {
         </div>
       </StudioPaging>
 
-      <div v-if="trashOpen" class="studio-modal-mask studio-confirm-mask" @click.self="closeTrash">
-        <div class="trash-modal" role="dialog" aria-modal="true" aria-labelledby="asset-trash-title">
-          <header class="trash-modal__head">
-            <div>
-              <h2 id="asset-trash-title">{{ t('回收站') }}</h2>
-              <p>{{ t('仅显示最近 30 天内删除的素材') }}</p>
-            </div>
-            <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="closeTrash">
-              <UIcon name="i-lucide-x" class="size-4" />
-            </button>
-          </header>
-          <div class="trash-modal__body">
-            <StudioPaging
-              root=".trash-modal__body"
-              grid-class="trash-grid"
-              compact
-              :loading="trashBusy"
-              :error="trashFailed"
-              :loading-more="trashLoadingMore"
-              :has-more="trashHasMore"
-              :count="trashItems.length"
-              :empty-title="t('回收站是空的')"
-              :empty-description="t('最近 30 天删除的素材会出现在这里。')"
-              :load-more="loadMoreTrash"
-            >
-              <template #skeleton>
-                <article v-for="n in 6" :key="n" class="trash-card trash-card--skeleton" aria-hidden="true">
-                  <USkeleton class="trash-card__thumb" />
-                  <USkeleton class="mt-2 h-3.5 w-3/5" />
-                  <USkeleton class="mt-1.5 h-3 w-2/5" />
-                </article>
-              </template>
-              <div class="trash-grid">
-                <article v-for="item in trashItems" :key="item.id" class="trash-card" :class="{ 'is-on': selectedTrash.includes(item.id) }">
-                  <button type="button" class="trash-card__thumb" @click="toggleTrashItem(item.id)">
-                    <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name">
-                    <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="metadata" />
-                    <UIcon v-else name="i-lucide-file" class="projects-card__ph" />
-                    <span class="trash-check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
-                  </button>
-                  <h3>{{ item.name }}</h3>
-                  <p>{{ t('剩余 {n} 天', { n: daysLeft(item.deleted_at) }) }}</p>
-                </article>
-              </div>
-            </StudioPaging>
+      <div v-if="trashOpen" class="projects-trash">
+        <div class="projects-trash__head">
+          <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
+          <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
+            {{ allTrashSelected ? t('取消全选') : t('全选') }}
+          </button>
+        </div>
+        <StudioPaging
+          grid-class="trash-grid"
+          hide-end
+          :loading="trashBusy"
+          :error="trashFailed"
+          :loading-more="trashLoadingMore"
+          :has-more="trashHasMore"
+          :count="trashItems.length"
+          :empty-title="t('回收站是空的')"
+          :empty-description="t('最近 30 天删除的素材会出现在这里。')"
+          :load-more="loadMoreTrash"
+        >
+          <template #skeleton>
+            <article v-for="n in 6" :key="n" class="trash-card trash-card--skeleton" aria-hidden="true">
+              <USkeleton class="trash-card__thumb" />
+              <USkeleton class="mt-2 h-3.5 w-3/5" />
+              <USkeleton class="mt-1.5 h-3 w-2/5" />
+            </article>
+          </template>
+          <div class="trash-grid">
+            <article v-for="item in trashItems" :key="item.id" class="trash-card" :class="{ 'is-on': selectedTrash.includes(item.id) }">
+              <button type="button" class="trash-card__thumb" @click="toggleTrashItem(item.id)">
+                <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name">
+                <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="metadata" />
+                <UIcon v-else name="i-lucide-file" class="projects-card__ph" />
+                <span class="trash-check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
+              </button>
+              <h3>{{ item.name }}</h3>
+              <p>{{ daysLeftText(item.deleted_at) }}</p>
+            </article>
           </div>
-          <footer class="trash-modal__foot">
-            <label class="trash-modal__count">
-              <input type="checkbox" :checked="allTrashSelected" :disabled="!trashItems.length" @change="toggleAllTrash">
-              <span
-                class="trash-check trash-check--plain"
-                :class="{
-                  'is-on': allTrashSelected,
-                  'is-mix': selectedTrash.length > 0 && !allTrashSelected,
-                }"
-              />
-              {{ t('已选择 {n} 项', { n: selectedTrash.length }) }}
-            </label>
-            <button type="button" class="trash-modal__restore" :disabled="!selectedTrash.length || restoring" @click="restoreTrash">{{ t('恢复') }}</button>
-          </footer>
+        </StudioPaging>
+        <div v-if="selectedTrash.length" class="projects-trash__bar">
+          <span>{{ selectedTrashText }}</span>
+          <div class="projects-trash__bar-actions">
+            <button type="button" class="projects-trash__clear" @click="selectedTrash = []">{{ t('取消') }}</button>
+            <button type="button" class="projects-trash__restore" :disabled="restoring" @click="restoreTrash">{{ t('恢复') }}</button>
+          </div>
         </div>
       </div>
 

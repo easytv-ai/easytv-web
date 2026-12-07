@@ -37,6 +37,11 @@ export const projectApi = {
     return http.post(`/user/project/${id}/restore`)
   },
 
+  /** 彻底删除回收站中的项目，不可恢复 */
+  purge(id: number): Promise<ApiResponse<null>> {
+    return http.delete(`/user/project/${id}/purge`)
+  },
+
   /**
    * 项目评论批注（API.md 10.10）：未解决的排在前面。
    * canvas_id / node_id 都不传就是项目级留言 + 节点批注全量。

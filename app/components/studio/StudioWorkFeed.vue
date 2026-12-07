@@ -44,7 +44,7 @@ const activeLang = ref(viewSnap.value.lang)
 
 function langLabel(value: string) {
   if (!value)
-    return t('全部')
+    return t('不限')
   return value === 'zh' ? t('中文') : 'English'
 }
 
@@ -208,29 +208,11 @@ onBeforeUnmount(() => {
   </section>
 
   <header class="show-toolbar">
-    <div class="show-page__inner show-toolbar__row">
+    <div class="show-page__inner show-feed-bar">
       <div v-if="!hideTitle" class="show-toolbar__title">
         <h2>{{ heading }}</h2>
-        <NuxtLink v-if="featured" :to="localePath('/explore')" class="studio-hot__more">
-          {{ t('查看全部') }}<UIcon name="i-lucide-chevron-right" class="size-3.5" />
-        </NuxtLink>
       </div>
-      <div class="show-toolbar__right">
-        <div class="show-lang-tags" role="group" :aria-label="t('作品语言')">
-          <UIcon name="i-lucide-languages" class="size-4 show-lang-tags__icon" />
-          <div class="show-lang-tags__pills">
-            <button
-              v-for="lg in LANG_FILTERS"
-              :key="lg || 'all'"
-              type="button"
-              :class="{ 'is-on': activeLang === lg }"
-              @click="activeLang = lg"
-            >
-              {{ langLabel(lg) }}
-            </button>
-          </div>
-        </div>
-        <i class="show-toolbar__split" aria-hidden="true" />
+      <div class="show-feed-bar__filters">
         <div class="show-tags" role="group" :aria-label="t('分类')">
           <button
             v-for="tag in tags"
@@ -242,15 +224,30 @@ onBeforeUnmount(() => {
             {{ t(tag) }}
           </button>
         </div>
-        <label class="projects-search">
-          <UIcon name="i-lucide-search" class="size-4" />
-          <input
-            v-model="keyword"
-            type="search"
-            autocomplete="off"
-            :placeholder="t('搜索成片')"
-          >
-        </label>
+        <div class="show-feed-bar__tools">
+          <div class="show-lang-tags" role="group" :aria-label="t('作品语言')">
+            <div class="show-lang-tags__pills">
+              <button
+                v-for="lg in LANG_FILTERS"
+                :key="lg || 'all'"
+                type="button"
+                :class="{ 'is-on': activeLang === lg }"
+                @click="activeLang = lg"
+              >
+                {{ langLabel(lg) }}
+              </button>
+            </div>
+          </div>
+          <label class="projects-search">
+            <UIcon name="i-lucide-search" class="size-4" />
+            <input
+              v-model="keyword"
+              type="search"
+              autocomplete="off"
+              :placeholder="t('搜索成片')"
+            >
+          </label>
+        </div>
       </div>
     </div>
   </header>

@@ -179,7 +179,11 @@ onUnmounted(() => {
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
           <h1 class="sr-only">{{ t('提示词库') }}</h1>
-          <StudioSectionTabs :items="libraryTabs" :label="t('项目')" />
+          <StudioSectionTabs :items="libraryTabs" :label="t('资产')">
+            <NuxtLink class="section-tabs__item" :to="localePath({ path: '/assets', query: { trash: '1' } })">
+              {{ t('回收站') }}
+            </NuxtLink>
+          </StudioSectionTabs>
         </div>
         <div class="projects-toolbar__right">
           <label class="projects-search">
@@ -271,7 +275,7 @@ onUnmounted(() => {
             @keydown.enter="openDetail(item)"
           >
             <div class="prompt-card__thumb">
-              <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.title" loading="lazy">
+              <img v-if="item.result_url || item.cover_url" :src="resolveMediaUrl(item.result_url || item.cover_url)" :alt="item.title" loading="lazy">
               <UIcon v-else name="i-lucide-quote" class="size-5" />
             </div>
             <div class="prompt-card__body">

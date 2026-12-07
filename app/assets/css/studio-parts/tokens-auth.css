@@ -26,9 +26,9 @@
   --st-float-border: rgba(24, 24, 27, 0.1);
   --st-dot: rgba(24, 24, 27, 0.28);
   --st-node: #ffffff;
-  --st-plan: #2563eb;
-  --st-plan-text: #ffffff;
-  --st-plan-soft: rgba(37, 99, 235, 0.1);
+  --st-plan: var(--ea-brand, #18c1d6);
+  --st-plan-text: #04222a;
+  --st-plan-soft: var(--ea-brand-soft, rgba(24, 193, 214, 0.12));
 }
 
 html.dark {
@@ -57,9 +57,9 @@ html.dark {
   --st-float-border: rgba(255, 255, 255, 0.08);
   --st-dot: rgba(255, 255, 255, 0.14);
   --st-node: #1c1c20;
-  --st-plan: #3b82f6;
-  --st-plan-text: #ffffff;
-  --st-plan-soft: rgba(59, 130, 246, 0.16);
+  --st-plan: var(--ea-brand, #18c1d6);
+  --st-plan-text: #04222a;
+  --st-plan-soft: var(--ea-brand-soft, rgba(24, 193, 214, 0.16));
 }
 
 /* 骨架占位：Nuxt UI 默认亮色接近白、暗色接近底，都看不清。统一成文字色 22% 混底。 */
