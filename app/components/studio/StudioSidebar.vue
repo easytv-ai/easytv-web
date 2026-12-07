@@ -1,0 +1,303 @@
+<script setup lang="ts">
+import { AUTH_SESSION_COOKIE } from '~/utils/auth-session-cookie'
+
+const { t } = useI18n()
+const localePath = useLocalePath()
+const route = useRoute()
+const { resourceLinks } = useStudioNav()
+const { requireLogin } = useRequireLogin()
+const { openLogin } = useLoginModal()
+const { isLoggedIn, user } = useAuth()
+const { openSettings } = useSettingsModal()
+const { teams, teamsFailed, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
+const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
+const showUser = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
+const switcherOpen = ref(false)
+const nickname = computed(() => String(user.value?.nickname || user.value?.username || t('创作者')))
+const avatar = computed(() => String(user.value?.avatar || ''))
+const initial = computed(() => nickname.value.trim().slice(0, 1).toUpperCase() || 'E')
+const spaceName = computed(() => isTeam.value ? (currentTeam.value?.name || t('团队空间')) : t('个人空间'))
+
+const PERMISSION_LABEL: Record<string, string> = {
+  admin: t('管理员'),
+  editor: t('编辑者'),
+  viewer: t('查看者'),
+}
+
+function teamRoleText(item: { role: string, permission: string }) {
+  return item.role === 'owner' ? t('负责人') : (PERMISSION_LABEL[item.permission] || '')
+}
+
+function onSwitch(id: number) {
+  switcherOpen.value = false
+  switchTo(id)
+}
+
+function onInvite() {
+  if (!requireLogin())
+    return
+  openSettings('invite')
+}
+
+function onSpaceGuest() {
+  openLogin({ tab: 'login' })
+}
+
+const collapsed = useState('studio-sidebar-collapsed', () => false)
+const mobileNavOpen = useState('studio-mobile-nav', () => false)
+const isNarrow = ref(false)
+const navRef = ref<HTMLElement | null>(null)
+const indicatorOn = ref(false)
+const indicatorInstant = ref(true)
+const indicatorStyle = ref({
+  width: '0px',
+  height: '0px',
+  transform: 'translate3d(0, 0, 0)',
+})
+
+let indicatorTimer = 0
+let navObserver: ResizeObserver | null = null
+
+function matchesPath(path: string) {
+  const resolved = localePath(path)
+  return route.path === resolved || route.path.startsWith(`${resolved}/`)
+}
+
+function isActive(item: { to: string, match: readonly string[] }) {
+  if (item.match.some(matchesPath))
+    return true
+  if (item.to === '/studio')
+    return route.path === localePath('/studio')
+  return matchesPath(item.to)
+}
+
+const activeKey = computed(() => resourceLinks.find(item => isActive(item))?.to ?? '')
+
+/** 选中底跟着当前项平移；收起侧栏或尺寸变化时直接对齐，避免从角落滑出来 */
+function syncIndicator(animate: boolean) {
+  const active = navRef.value?.querySelector<HTMLElement>('a.is-active')
+  if (!active) {
+    indicatorOn.value = false
+    return
+  }
+  const canSlide = animate && indicatorOn.value
+  indicatorInstant.value = !canSlide
+  indicatorOn.value = true
+  indicatorStyle.value = {
+    width: `${active.offsetWidth}px`,
+    height: `${active.offsetHeight}px`,
+    transform: `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`,
+  }
+  if (canSlide)
+    return
+  window.clearTimeout(indicatorTimer)
+  indicatorTimer = window.setTimeout(() => {
+    indicatorInstant.value = false
+  }, 60)
+}
+
+/** 需登录的入口：未登录时拦下跳转并弹登录框，登录成功后回到目标页 */
+function gotoNav(event: MouseEvent, item: typeof resourceLinks[number], navigate: (event?: MouseEvent) => unknown) {
+  if (item.auth && !requireLogin(localePath(item.to))) {
+    event.preventDefault()
+    return
+  }
+  void navigate(event)
+}
+
+function toggleCollapsed() {
+  if (isNarrow.value) {
+    mobileNavOpen.value = false
+    return
+  }
+  collapsed.value = !collapsed.value
+}
+
+watch(activeKey, (_key, previous) => {
+  syncIndicator(previous != null)
+}, { flush: 'post' })
+
+watch(collapsed, () => {
+  syncIndicator(false)
+}, { flush: 'post' })
+
+watch(isNarrow, () => {
+  syncIndicator(false)
+}, { flush: 'post' })
+
+watch(() => route.fullPath, () => {
+  mobileNavOpen.value = false
+})
+
+watch(isLoggedIn, (on) => {
+  if (on)
+    void loadTeams()
+})
+
+function syncNarrow(matches: boolean) {
+  isNarrow.value = matches
+  if (!matches)
+    mobileNavOpen.value = false
+}
+
+let narrowQuery: MediaQueryList | null = null
+function onNarrowChange(event: MediaQueryListEvent) {
+  syncNarrow(event.matches)
+}
+
+onMounted(() => {
+  if (isLoggedIn.value)
+    void loadTeams()
+  narrowQuery = window.matchMedia('(max-width: 860px)')
+  syncNarrow(narrowQuery.matches)
+  narrowQuery.addEventListener('change', onNarrowChange)
+  syncIndicator(false)
+  if (typeof ResizeObserver === 'undefined' || !navRef.value)
+    return
+  navObserver = new ResizeObserver(() => syncIndicator(false))
+  navObserver.observe(navRef.value)
+  navRef.value.querySelectorAll('a').forEach(link => navObserver?.observe(link))
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(indicatorTimer)
+  navObserver?.disconnect()
+  narrowQuery?.removeEventListener('change', onNarrowChange)
+  narrowQuery = null
+})
+</script>
+
+<template>
+  <aside
+    class="studio-sidebar"
+    :class="{ 'is-collapsed': collapsed && !isNarrow, 'is-mobile-open': mobileNavOpen }"
+    :aria-hidden="isNarrow && !mobileNavOpen ? 'true' : undefined"
+  >
+    <div class="studio-sidebar__top">
+      <NuxtLink
+        v-if="!collapsed"
+        :to="localePath('/agent')"
+        class="studio-sidebar__brand"
+      >
+        <img src="/images/logo.svg" alt="EasyTV" width="28" height="28">
+        <span>EasyTV</span>
+      </NuxtLink>
+
+      <button
+        v-if="collapsed"
+        type="button"
+        class="studio-sidebar__logo-btn"
+        :aria-label="t('展开侧边栏')"
+        @click="toggleCollapsed"
+      >
+        <img src="/images/logo.svg" alt="EasyTV" width="28" height="28" class="studio-sidebar__logo-icon">
+        <UIcon name="i-lucide-panel-left" class="studio-sidebar__expand-icon size-4" />
+        <span class="studio-sidebar__tip">{{ t('展开侧边栏') }}</span>
+      </button>
+
+      <button
+        v-else
+        type="button"
+        class="studio-sidebar__toggle"
+        :aria-label="t('收起菜单')"
+        @click="toggleCollapsed"
+      >
+        <UIcon name="i-lucide-panel-left" class="size-4" />
+        <span class="canvas-tip">{{ t('收起菜单') }}</span>
+      </button>
+    </div>
+
+    <ClientOnly>
+      <UPopover
+        v-if="showUser"
+        v-model:open="switcherOpen"
+        :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
+        :ui="{ content: 'user-menu-pop space-switcher-pop' }"
+      >
+        <button type="button" class="studio-space" :aria-expanded="switcherOpen" :aria-label="t('切换空间')">
+          <img v-if="isTeam ? false : avatar" :src="avatar" alt="" class="studio-space__mark">
+          <span v-else class="studio-space__mark" :class="{ 'is-team': isTeam }">{{ isTeam ? spaceName.slice(0, 1) : initial }}</span>
+          <span class="studio-space__meta">
+            <b>{{ spaceName }}</b>
+          </span>
+          <UIcon name="i-lucide-chevrons-up-down" class="studio-space__swap size-3.5" />
+          <span class="studio-sidebar__tip">{{ spaceName }}</span>
+        </button>
+        <template #content>
+          <div class="space-switcher">
+            <p class="space-switcher__group">{{ t('个人空间') }}</p>
+            <button type="button" class="space-switcher__item" :class="{ 'is-on': !isTeam }" @click="onSwitch(0)">
+              <img v-if="avatar" :src="avatar" alt="" class="user-menu__avatar">
+              <span v-else class="user-menu__avatar user-menu__avatar--letter">{{ initial }}</span>
+              <span class="space-switcher__text">
+                <b>{{ nickname }}</b>
+              </span>
+              <UIcon v-if="!isTeam" name="i-lucide-check" class="size-4" />
+            </button>
+            <p class="space-switcher__group">{{ t('团队空间') }}</p>
+            <button
+              v-for="item in teams"
+              :key="item.id"
+              type="button"
+              class="space-switcher__item"
+              :class="{ 'is-on': isTeam && currentTeam?.id === item.id }"
+              @click="onSwitch(item.id)"
+            >
+              <span class="user-menu__avatar user-menu__avatar--letter user-menu__avatar--team">{{ item.name.slice(0, 1) }}</span>
+              <span class="space-switcher__text">
+                <b>{{ item.name }} <em>{{ teamRoleText(item) }}</em></b>
+                <small>{{ t('{n} 位成员', { n: item.member_count }) }}</small>
+              </span>
+              <UIcon v-if="isTeam && currentTeam?.id === item.id" name="i-lucide-check" class="size-4" />
+            </button>
+            <p v-if="teamsFailed && !teams.length" class="space-switcher__empty">{{ t('加载失败，请稍后重试') }}</p>
+            <p v-else-if="!teams.length" class="space-switcher__empty">{{ t('还没有加入团队') }}</p>
+            <button type="button" class="space-switcher__item space-switcher__create" @click="switcherOpen = false; openSettings('team')">
+              <UIcon :name="teams.length ? 'i-lucide-settings-2' : 'i-lucide-plus'" class="size-4" />
+              <span class="space-switcher__text"><b>{{ teams.length ? t('团队管理') : t('创建或加入团队') }}</b></span>
+            </button>
+          </div>
+        </template>
+      </UPopover>
+      <button v-else type="button" class="studio-space" @click="onSpaceGuest">
+        <span class="studio-space__mark">E</span>
+        <span class="studio-space__meta"><b>{{ t('个人空间') }}</b></span>
+      </button>
+    </ClientOnly>
+
+    <nav ref="navRef" class="studio-nav">
+      <span
+        class="studio-nav__indicator"
+        :class="{ 'is-on': indicatorOn, 'is-instant': indicatorInstant }"
+        :style="indicatorStyle"
+        aria-hidden="true"
+      />
+      <NuxtLink
+        v-for="item in resourceLinks"
+        :key="item.to"
+        v-slot="{ href, navigate }"
+        :to="localePath(item.to)"
+        custom
+      >
+        <a
+          :href="href"
+          :class="{ 'is-active': isActive(item) }"
+          @click="gotoNav($event, item, navigate)"
+        >
+          <UIcon :name="item.icon" class="size-4" />
+          <span class="studio-nav__label-text">{{ t(item.label) }}</span>
+          <span class="studio-sidebar__tip">{{ t(item.label) }}</span>
+        </a>
+      </NuxtLink>
+    </nav>
+
+    <StudioSidebarRecents />
+
+    <div class="studio-side-foot">
+      <button type="button" @click="onInvite">
+        <UIcon name="i-lucide-gift" class="size-4" />
+        <span>{{ t('邀请有礼') }}</span>
+      </button>
+    </div>
+  </aside>
+</template>
