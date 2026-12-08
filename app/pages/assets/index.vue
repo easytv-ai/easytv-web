@@ -18,7 +18,6 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('我的资产') })
 
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -28,7 +27,12 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 }
 
 const keyword = ref('')
-const sourceFilter = ref<'generated' | 'upload'>('generated')
+const typeFilter = ref<AssetType | ''>('')
+const sourceFilter = computed<'generated' | 'upload'>(() => {
+  return String(route.query.source ?? '') === 'upload' ? 'upload' : 'generated'
+})
+
+useHead({ title: computed(() => t(sourceFilter.value === 'upload' ? '我上传的' : '生成历史')) })
 const menuFor = ref<number | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -60,7 +64,8 @@ const {
       page,
       page_size: pageSize,
       keyword: q || undefined,
-      source: sourceFilter.value,
+      ...(typeFilter.value ? { type: typeFilter.value } : {}),
+      ...(sourceFilter.value ? { source: sourceFilter.value } : {}),
     })
     if (!res?.success || !res.data) {
       notify(res?.message || t('资产列表加载失败'), 'error')
@@ -356,9 +361,11 @@ async function removePicked() {
   }
 }
 
-const SOURCE_TABS: { value: 'generated' | 'upload', label: string }[] = [
-  { value: 'generated', label: t('生成历史') },
-  { value: 'upload', label: t('上传') },
+const TYPE_TABS: { value: AssetType | '', label: string }[] = [
+  { value: '', label: t('全部') },
+  { value: 'image', label: t('图片') },
+  { value: 'video', label: t('视频') },
+  { value: 'audio', label: t('音频') },
 ]
 
 const TYPE_LABEL: Record<AssetType, string> = {
@@ -389,7 +396,11 @@ function assetUrl(item: Asset) {
   return resolveMediaUrl(item.url)
 }
 
+watch(typeFilter, () => void reload())
+
 watch(sourceFilter, () => {
+  if (!route.path.endsWith('/assets'))
+    return
   picked.value = []
   void reload()
 })
@@ -425,8 +436,8 @@ async function onFilesChosen(event: Event) {
   uploading.value = false
   if (failed < files.length) {
     notify(t('已上传 {n} 个文件', { n: files.length - failed }))
-    if (sourceFilter.value !== 'upload')
-      sourceFilter.value = 'upload'
+    if (sourceFilter.value === 'generated')
+      void router.replace({ query: { ...route.query, source: 'upload' } })
     else
       await reload()
   }
@@ -580,7 +591,7 @@ onBeforeUnmount(() => {
       <div class="projects-stick">
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
-          <h1 class="sr-only">{{ t('我的资产') }}</h1>
+          <h1 class="sr-only">{{ sourceFilter === 'upload' ? t('我上传的') : t('生成历史') }}</h1>
           <StudioSectionTabs :items="libraryTabs" :label="t('资产')" :quiet="trashOpen" @select="onLibraryTab">
             <button
               type="button"
@@ -621,12 +632,12 @@ onBeforeUnmount(() => {
       <div v-if="!trashOpen" class="projects-toolbar projects-toolbar--filters">
         <div class="projects-toolbar__left">
           <button
-            v-for="tab in SOURCE_TABS"
-            :key="tab.value"
+            v-for="tab in TYPE_TABS"
+            :key="tab.value || 'all'"
             type="button"
             class="projects-tool-btn"
-            :class="{ 'is-on': sourceFilter === tab.value }"
-            @click="sourceFilter = tab.value"
+            :class="{ 'is-on': typeFilter === tab.value }"
+            @click="typeFilter = tab.value"
           >
             {{ tab.label }}
           </button>

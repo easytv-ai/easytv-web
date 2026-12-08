@@ -9,7 +9,7 @@ const localePath = useLocalePath()
 const { confirm, state: confirmState } = useConfirm()
 
 /**
- * 资产选择器：只列生成结果，另可上传。上传的文件交给当前入口使用，不进入资产库。
+ * 资产选择器：生成历史和上传分开列，和资产页同一套分法。
  * - accept 限定可选类型
  * - 点卡片多选，确定后提交；删除需二次确认；放大看原图/视频/音频
  */
@@ -39,6 +39,7 @@ const toast = useToast()
 const uploading = ref(false)
 watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
+const sourceFilter = ref<'generated' | 'upload'>('generated')
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const PAGE_SIZE_OPTIONS = [15, 20, 30] as const
@@ -116,7 +117,7 @@ async function load() {
       page: page.value,
       page_size: pageSize.value,
       keyword: q || undefined,
-      source: 'generated',
+      source: sourceFilter.value,
       ...(type ? { type } : {}),
     })
     if (current !== seq)
@@ -262,7 +263,10 @@ async function onFilesChosen(event: Event) {
       selected.value = [...selected.value, uploaded]
     page.value = 1
     jumpPage.value = '1'
-    await load()
+    if (sourceFilter.value !== 'upload')
+      sourceFilter.value = 'upload'
+    else
+      await load()
   }
   finally {
     uploading.value = false
@@ -335,6 +339,7 @@ watch(() => props.open, (open) => {
     return
   }
   keyword.value = ''
+  sourceFilter.value = 'generated'
   typeFilter.value = ''
   page.value = 1
   pageSize.value = 15
@@ -344,7 +349,7 @@ watch(() => props.open, (open) => {
   void load()
 }, { immediate: true })
 
-watch(typeFilter, () => {
+watch([typeFilter, sourceFilter], () => {
   if (props.open && !props.autoUpload) {
     page.value = 1
     jumpPage.value = '1'
@@ -378,7 +383,7 @@ onUnmounted(() => {
         <header class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ t('只显示生成结果。上传的文件放进画布，不进入资产库。') }}</p>
+            <p>{{ sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成的图片、视频和音频会集中出现在这里。') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -386,6 +391,10 @@ onUnmounted(() => {
         </header>
 
         <div class="asset-picker__bar">
+          <div class="asset-picker__tabs">
+            <button type="button" :class="{ 'is-on': sourceFilter === 'generated' }" @click="sourceFilter = 'generated'">{{ t('生成历史') }}</button>
+            <button type="button" :class="{ 'is-on': sourceFilter === 'upload' }" @click="sourceFilter = 'upload'">{{ t('我上传的') }}</button>
+          </div>
           <div v-if="tabs.length" class="asset-picker__tabs">
             <button
               v-for="tab in tabs"
@@ -401,7 +410,7 @@ onUnmounted(() => {
             <UIcon name="i-lucide-search" class="size-4" />
             <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')">
           </label>
-          <NuxtLink :to="localePath('/assets')" target="_blank" class="asset-picker__manage">
+          <NuxtLink :to="localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage">
             <UIcon name="i-lucide-library" class="size-4" />
             {{ t('管理资产') }}
           </NuxtLink>
@@ -430,7 +439,7 @@ onUnmounted(() => {
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
             <strong>{{ keyword.trim() ? t('没有匹配的结果') : t('还没有可用资产') }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : t('只显示生成结果。上传的文件放进画布，不进入资产库。') }}</p>
+            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成的图片、视频和音频会集中出现在这里。')) }}</p>
             <button v-if="!keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}
