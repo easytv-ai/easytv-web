@@ -7,16 +7,18 @@ export const assetApi = {
     return http.get('/user/asset', query)
   },
 
-  /** multipart 上传，字段 file；可选 project_id */
+  /** multipart 上传，字段 file；可选 project_id。source=media 是裁切、抽帧、蒙版，不进资产列表 */
   get(id: number): Promise<ApiResponse<Asset>> {
     return http.get(`/user/asset/${id}`)
   },
 
-  upload(file: File, projectId?: number): Promise<ApiResponse<Asset>> {
+  upload(file: File, projectId?: number, source?: 'media'): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)
     if (projectId)
       form.append('project_id', String(projectId))
+    if (source)
+      form.append('source', source)
     return http.post('/user/asset/upload', form)
   },
 
@@ -34,7 +36,7 @@ export const assetApi = {
     return http.get(`/user/asset/${id}/refs`)
   },
 
-  trash(query: PageQuery = {}): Promise<ApiResponse<Paged<Asset & { deleted_at: string }>>> {
+  trash(query: PageQuery & { source?: string } = {}): Promise<ApiResponse<Paged<Asset & { deleted_at: string }>>> {
     return http.get('/user/asset/trash', query)
   },
 

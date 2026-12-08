@@ -615,7 +615,7 @@ async function uploadTailFrame(): Promise<number | null> {
     const at = end.value * duration.value
     const frame = await captureVideoFrame(props.src, Math.max(0, at - 0.04))
     const file = new File([frame.blob], 'extend-first-frame.jpg', { type: 'image/jpeg' })
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'media')
     if (!uploaded?.success || !uploaded.data?.id) {
       return null
     }

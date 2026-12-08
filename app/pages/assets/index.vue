@@ -28,7 +28,7 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 }
 
 const keyword = ref('')
-const typeFilter = ref<AssetType | ''>('')
+const sourceFilter = ref<'generated' | 'upload'>('generated')
 const menuFor = ref<number | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -60,7 +60,7 @@ const {
       page,
       page_size: pageSize,
       keyword: q || undefined,
-      ...(typeFilter.value ? { type: typeFilter.value } : {}),
+      source: sourceFilter.value,
     })
     if (!res?.success || !res.data) {
       notify(res?.message || t('资产列表加载失败'), 'error')
@@ -356,11 +356,9 @@ async function removePicked() {
   }
 }
 
-const TYPE_TABS: { value: AssetType | '', label: string }[] = [
-  { value: '', label: t('全部') },
-  { value: 'video', label: t('视频') },
-  { value: 'image', label: t('图片') },
-  { value: 'audio', label: t('音频') },
+const SOURCE_TABS: { value: 'generated' | 'upload', label: string }[] = [
+  { value: 'generated', label: t('生成历史') },
+  { value: 'upload', label: t('上传') },
 ]
 
 const TYPE_LABEL: Record<AssetType, string> = {
@@ -391,7 +389,10 @@ function assetUrl(item: Asset) {
   return resolveMediaUrl(item.url)
 }
 
-watch(typeFilter, () => void reload())
+watch(sourceFilter, () => {
+  picked.value = []
+  void reload()
+})
 
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
@@ -422,9 +423,13 @@ async function onFilesChosen(event: Event) {
     uploadProgress.value.done += 1
   }
   uploading.value = false
-  if (failed < files.length)
+  if (failed < files.length) {
     notify(t('已上传 {n} 个文件', { n: files.length - failed }))
-  await reload()
+    if (sourceFilter.value !== 'upload')
+      sourceFilter.value = 'upload'
+    else
+      await reload()
+  }
 }
 
 function toggleMenu(id: number) {
@@ -616,12 +621,12 @@ onBeforeUnmount(() => {
       <div v-if="!trashOpen" class="projects-toolbar projects-toolbar--filters">
         <div class="projects-toolbar__left">
           <button
-            v-for="tab in TYPE_TABS"
+            v-for="tab in SOURCE_TABS"
             :key="tab.value"
             type="button"
             class="projects-tool-btn"
-            :class="{ 'is-on': typeFilter === tab.value }"
-            @click="typeFilter = tab.value"
+            :class="{ 'is-on': sourceFilter === tab.value }"
+            @click="sourceFilter = tab.value"
           >
             {{ tab.label }}
           </button>
@@ -660,7 +665,9 @@ onBeforeUnmount(() => {
         :empty-title="keyword.trim() ? t('没有匹配的结果') : t('暂无资产')"
         :empty-description="keyword.trim()
           ? t('换个关键词试试')
-          : t('上传图片、视频或音频素材，生成的作品也会集中出现在这里。')"
+          : sourceFilter === 'upload'
+            ? t('你上传的图片、视频和音频会集中出现在这里。')
+            : t('在画布里生成的图片、视频和音频会集中出现在这里。')"
         :load-more="loadMore"
       >
         <template #skeleton>

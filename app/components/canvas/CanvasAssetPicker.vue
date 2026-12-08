@@ -9,7 +9,7 @@ const localePath = useLocalePath()
 const { confirm, state: confirmState } = useConfirm()
 
 /**
- * 资产选择器：资产库列表 + 上传，供画布「上传 / 从资产库选择 / 资产 / 参考」入口复用。
+ * 资产选择器：只列生成结果，另可上传。上传的文件交给当前入口使用，不进入资产库。
  * - accept 限定可选类型
  * - 点卡片多选，确定后提交；删除需二次确认；放大看原图/视频/音频
  */
@@ -116,6 +116,7 @@ async function load() {
       page: page.value,
       page_size: pageSize.value,
       keyword: q || undefined,
+      source: 'generated',
       ...(type ? { type } : {}),
     })
     if (current !== seq)
@@ -377,7 +378,7 @@ onUnmounted(() => {
         <header class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ t('从资产库选择，或上传新的资产') }}</p>
+            <p>{{ t('只显示生成结果。上传的文件放进画布，不进入资产库。') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -429,7 +430,7 @@ onUnmounted(() => {
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
             <strong>{{ keyword.trim() ? t('没有匹配的结果') : t('还没有可用资产') }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : t('从资产库选择，或上传新的资产') }}</p>
+            <p>{{ keyword.trim() ? t('换个关键词试试') : t('只显示生成结果。上传的文件放进画布，不进入资产库。') }}</p>
             <button v-if="!keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}

@@ -290,7 +290,7 @@ async function collectVideoReverseInputs(src: string, assetId = 0): Promise<Vide
       width ||= snapped.width
       height ||= snapped.height
       const file = new File([snapped.blob], `reverse-frame-${frame.index}.jpg`, { type: 'image/jpeg' })
-      const uploaded = await assetApi.upload(file)
+      const uploaded = await assetApi.upload(file, undefined, 'media')
       if (!uploaded?.success || !uploaded.data?.id) {
         notify(uploaded?.message || t('关键帧上传失败'), 'error')
         return null
@@ -845,7 +845,7 @@ async function onSmartEditSubmit(payload: { prompt: string, mask: Blob | null, m
     // 蒙版只有 edits 会收。Seedream / Qwen 的选区已经写在提示词的 <bbox> 里，再传蒙版任务会直接失败。
     if (payload.mask && picked?.image_input === 'edits') {
       const file = new File([payload.mask], 'smart-edit-mask.png', { type: 'image/png' })
-      const res = await assetApi.upload(file)
+      const res = await assetApi.upload(file, undefined, 'media')
       if (!res?.success || !res.data) {
         notify(res?.message || t('标记上传失败'), 'error')
         return
@@ -1688,7 +1688,7 @@ function browserEditData(content: string, prompt: string, operation: string): Pa
 async function uploadBrowserMedia(nodeId: string, blob: Blob, filename: string, mime: string) {
   try {
     const file = new File([blob], filename, { type: mime })
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'media')
     if (!uploaded?.success || !uploaded.data?.url)
       throw new Error(uploaded?.message || '')
     updateNodeData(nodeId, { content: uploaded.data.url, assetId: uploaded.data.id })
@@ -1849,7 +1849,7 @@ async function onTranscribeConfirm(opts: { language: string, diarize: boolean, m
   if (!blob)
     return
   const file = new File([blob], 'speech.m4a', { type: 'audio/mp4' })
-  const uploaded = await assetApi.upload(file)
+  const uploaded = await assetApi.upload(file, undefined, 'media')
   if (!uploaded?.success || !uploaded.data?.id) {
     notify(uploaded?.message || t('提交失败'), 'error')
     return
@@ -1925,7 +1925,7 @@ async function onCaptureVideoFrame(kind: 'current' | 'first' | 'last') {
   try {
     const frame = await captureVideoFrame(src, time)
     const file = new File([frame.blob], `frame-${kind}.jpg`, { type: 'image/jpeg' })
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, 'media')
     if (!res?.success || !res.data) {
       notify(res?.message || t('截取失败'), 'error')
       return
@@ -2078,7 +2078,7 @@ async function applyLocalImage(blob: Blob, name: string) {
   if (!node || !isContentNode(node))
     return
   const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
-  const res = await assetApi.upload(file)
+  const res = await assetApi.upload(file, undefined, 'media')
   if (!res?.success || !res.data) {
     notify(res?.message || t('处理失败'), 'error')
     return
@@ -2576,7 +2576,7 @@ async function captureStripBrowser(src: string, count: number, assetId = 0): Pro
     publishMergeProgress({ phase: 'encoding', progress: 12 + Math.round(((i + 1) / times.length) * 70), job: 'frames' })
     const frame = await captureVideoFrame(src, times[i]!)
     const file = new File([frame.blob], `frame-${i + 1}.jpg`, { type: 'image/jpeg' })
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'media')
     if (!uploaded?.success || !uploaded.data?.url)
       return null
     out.push({
@@ -2751,7 +2751,7 @@ async function ensureNodeImageAsset(node: CanvasFlowNode & { data: import('~/uti
   try {
     const blob = await fetch(src).then(r => r.blob())
     const file = new File([blob], 'source.jpg', { type: blob.type || 'image/jpeg' })
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, 'media')
     if (res?.success && res.data) {
       updateNodeData(node.id, { assetId: res.data.id })
       return res.data.id

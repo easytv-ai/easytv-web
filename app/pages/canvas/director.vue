@@ -320,7 +320,7 @@ async function onCaptures(items: { dataUrl: string, fileName: string }[]) {
   let done = 0
   for (const item of items) {
     const file = new File([dataUrlToBlob(item.dataUrl)], item.fileName, { type: 'image/png' })
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, 'media')
     if (!res?.success || !res.data) {
       notify(res?.message || t('截图上传失败'), 'error')
       break
@@ -380,7 +380,7 @@ async function onExportVideo(item: { blob: Blob, fileName: string, duration?: nu
   const file = new File([item.blob], item.fileName, { type: mime })
   let res
   try {
-    res = await assetApi.upload(file)
+    res = await assetApi.upload(file, undefined, 'media')
   }
   catch (error) {
     downloadExportedVideo(item.blob, item.fileName)
@@ -460,7 +460,7 @@ async function onExportPreview(item: {
       return
     }
     const file = new File([dataUrlToBlob(frame.dataUrl)], frame.fileName, { type: 'image/png' })
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, 'media')
     if (!res?.success || !res.data) {
       notify(res?.message || t('截图上传失败'), 'error')
       return
