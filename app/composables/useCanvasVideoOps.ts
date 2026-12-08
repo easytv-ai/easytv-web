@@ -308,7 +308,7 @@ export function useCanvasVideoOps(opts: {
       const { trimVideoBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
       const blob = await trimVideoBlob(src, start, end)
       const file = new File([blob], 'extend-source.mp4', { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file)
+      const uploaded = await assetApi.upload(file, undefined, 'media')
       if (!uploaded?.success || !uploaded.data?.id) {
         opts.notify(uploaded?.message || opts.t('提交失败'), 'error')
         return null

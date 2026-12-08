@@ -18,7 +18,6 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('我的资产') })
 
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -29,6 +28,11 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 
 const keyword = ref('')
 const typeFilter = ref<AssetType | ''>('')
+const sourceFilter = computed<'generated' | 'upload'>(() => {
+  return String(route.query.source ?? '') === 'upload' ? 'upload' : 'generated'
+})
+
+useHead({ title: computed(() => t(sourceFilter.value === 'upload' ? '我上传的' : '生成历史')) })
 const menuFor = ref<number | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -61,6 +65,7 @@ const {
       page_size: pageSize,
       keyword: q || undefined,
       ...(typeFilter.value ? { type: typeFilter.value } : {}),
+      ...(sourceFilter.value ? { source: sourceFilter.value } : {}),
     })
     if (!res?.success || !res.data) {
       notify(res?.message || t('资产列表加载失败'), 'error')
@@ -358,8 +363,8 @@ async function removePicked() {
 
 const TYPE_TABS: { value: AssetType | '', label: string }[] = [
   { value: '', label: t('全部') },
-  { value: 'video', label: t('视频') },
   { value: 'image', label: t('图片') },
+  { value: 'video', label: t('视频') },
   { value: 'audio', label: t('音频') },
 ]
 
@@ -393,6 +398,13 @@ function assetUrl(item: Asset) {
 
 watch(typeFilter, () => void reload())
 
+watch(sourceFilter, () => {
+  if (!route.path.endsWith('/assets'))
+    return
+  picked.value = []
+  void reload()
+})
+
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
@@ -422,9 +434,13 @@ async function onFilesChosen(event: Event) {
     uploadProgress.value.done += 1
   }
   uploading.value = false
-  if (failed < files.length)
+  if (failed < files.length) {
     notify(t('已上传 {n} 个文件', { n: files.length - failed }))
-  await reload()
+    if (sourceFilter.value === 'generated')
+      void router.replace({ query: { ...route.query, source: 'upload' } })
+    else
+      await reload()
+  }
 }
 
 function toggleMenu(id: number) {
@@ -575,7 +591,7 @@ onBeforeUnmount(() => {
       <div class="projects-stick">
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
-          <h1 class="sr-only">{{ t('我的资产') }}</h1>
+          <h1 class="sr-only">{{ sourceFilter === 'upload' ? t('我上传的') : t('生成历史') }}</h1>
           <StudioSectionTabs :items="libraryTabs" :label="t('资产')" :quiet="trashOpen" @select="onLibraryTab">
             <button
               type="button"
@@ -617,7 +633,7 @@ onBeforeUnmount(() => {
         <div class="projects-toolbar__left">
           <button
             v-for="tab in TYPE_TABS"
-            :key="tab.value"
+            :key="tab.value || 'all'"
             type="button"
             class="projects-tool-btn"
             :class="{ 'is-on': typeFilter === tab.value }"
@@ -660,7 +676,9 @@ onBeforeUnmount(() => {
         :empty-title="keyword.trim() ? t('没有匹配的结果') : t('暂无资产')"
         :empty-description="keyword.trim()
           ? t('换个关键词试试')
-          : t('上传图片、视频或音频素材，生成的作品也会集中出现在这里。')"
+          : sourceFilter === 'upload'
+            ? t('你上传的图片、视频和音频会集中出现在这里。')
+            : t('在画布里生成的图片、视频和音频会集中出现在这里。')"
         :load-more="loadMore"
       >
         <template #skeleton>

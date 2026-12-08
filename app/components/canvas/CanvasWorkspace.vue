@@ -2772,7 +2772,7 @@ async function replaceBlobMedia() {
         throw new Error('blob')
       const blob = await res.blob()
       const file = new File([blob], `${node.id}.${ext}`, { type: blob.type || mime })
-      const uploadedAsset = await assetApi.upload(file)
+      const uploadedAsset = await assetApi.upload(file, undefined, 'media')
       if (!uploadedAsset?.success || !uploadedAsset.data?.url)
         throw new Error(uploadedAsset?.message || 'upload')
       updateNodeData(node.id, { content: uploadedAsset.data.url, assetId: uploadedAsset.data.id })
@@ -5548,7 +5548,7 @@ async function finishBgmMix(audioId: string, audioAssetId?: number) {
     notify(t('canvas.videoTool.mixOk'))
     publishMergeProgress(null)
     const file = new File([blob], 'mix-bgm.mp4', { type: 'video/mp4' })
-    const task = assetApi.upload(file).then((uploaded) => {
+    const task = assetApi.upload(file, undefined, 'media').then((uploaded) => {
       if (!uploaded?.success || !uploaded.data?.url)
         throw new Error(uploaded?.message || '')
       updateNodeData(mixed.id, { content: uploaded.data.url, assetId: uploaded.data.id })
@@ -6283,7 +6283,7 @@ async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData
       const { trimVideoBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
       const blob = await trimVideoBlob(src, seconds.start, seconds.end)
       const file = new File([blob], 'retake-source.mp4', { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file)
+      const uploaded = await assetApi.upload(file, undefined, 'media')
       if (!uploaded?.success || !uploaded.data?.id) {
         clearRetakePending()
         notify(uploaded?.message || t('提交失败'), 'error')
@@ -6383,7 +6383,7 @@ async function finishRetakeStitch(nodeId: string, clipUrl?: string) {
       retakeStitch: undefined,
     })
     const file = new File([blob], 'retake.mp4', { type: 'video/mp4' })
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'media')
     if (uploaded?.success && uploaded.data?.url) {
       URL.revokeObjectURL(localUrl)
       updateNodeData(nodeId, { content: uploaded.data.url, assetId: uploaded.data.id })
@@ -6649,7 +6649,7 @@ async function placeMark(nodeId: string, x: number, y: number, drawn?: CanvasMar
     const blob = await cropImageFraction(src, box)
     if (!alive())
       return
-    const uploaded = await assetApi.upload(new File([blob], 'mark.jpg', { type: 'image/jpeg' }))
+    const uploaded = await assetApi.upload(new File([blob], 'mark.jpg', { type: 'image/jpeg' }), undefined, 'media')
     if (!alive())
       return
     if (!uploaded?.success || !uploaded.data?.id || !uploaded.data.url)
@@ -6711,7 +6711,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
   inpaintBusy.value = true
   try {
     const flat = await compositeMarkImage(src, ink)
-    const uploaded = await assetApi.upload(new File([flat], 'mark.jpg', { type: 'image/jpeg' }))
+    const uploaded = await assetApi.upload(new File([flat], 'mark.jpg', { type: 'image/jpeg' }), undefined, 'media')
     if (!uploaded?.success || !uploaded.data?.url) {
       notify(uploaded?.message || t('标记上传失败'), 'error')
       return
@@ -6800,7 +6800,7 @@ async function runInpaint(blob: Blob, preferredModel?: string) {
       return
     }
     const file = new File([blob], 'inpaint-mask.png', { type: 'image/png' })
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'media')
     if (!uploaded?.success || !uploaded.data) {
       notify(uploaded?.message || t('标记上传失败'), 'error')
       return

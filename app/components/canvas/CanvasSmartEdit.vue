@@ -761,7 +761,7 @@ async function uploadRegionCrop(item: SmartRegion, gen: number): Promise<{ id: n
   if (gen !== recognizeGen || !props.open)
     return null
   const file = new File([blob], `smart-region-${item.id}.jpg`, { type: 'image/jpeg' })
-  const uploaded = await assetApi.upload(file)
+  const uploaded = await assetApi.upload(file, undefined, 'media')
   if (gen !== recognizeGen || !props.open)
     return null
   if (!uploaded?.success || !uploaded.data)

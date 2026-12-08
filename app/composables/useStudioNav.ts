@@ -23,11 +23,15 @@ export function useStudioNav() {
     { to: '/rank', label: '榜单' },
   ] as const
 
-  /** 资产顶部标签：创作素材集中管理（画布里的选择器也能直接用）。回收站是资产页里的最后一项，不走独立路由。 */
+  /**
+   * 资产顶部标签，顺序对齐 LibTV 选择器：生成历史、我保存的（这里是主体库）、我上传的。
+   * 生成历史和我上传的都在资产页，用 source 区分。回收站是最后一项，不走独立路由。
+   */
   const libraryTabs = [
-    { to: '/assets', label: '我的资产' },
-    { to: '/subjects', label: '主体' },
-    { to: '/prompts', label: '提示词' },
+    { to: '/assets', label: '生成历史', source: 'generated' },
+    { to: '/subjects', label: '主体库' },
+    { to: '/assets', label: '我上传的', source: 'upload' },
+    { to: '/prompts', label: '提示词库' },
   ] as const
 
   /** 新建项目：直接进空白画布，首次保存时生成项目 */
