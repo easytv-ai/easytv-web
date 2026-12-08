@@ -414,7 +414,7 @@ onUnmounted(() => {
             <UIcon name="i-lucide-library" class="size-4" />
             {{ t('管理资产') }}
           </NuxtLink>
-          <button type="button" class="asset-picker__upload" :disabled="uploading" @click="pickFiles">
+          <button v-if="sourceFilter === 'upload'" type="button" class="asset-picker__upload" :disabled="uploading" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
             {{ uploading ? t('上传中…') : t('上传') }}
           </button>
@@ -438,9 +438,9 @@ onUnmounted(() => {
             <span class="asset-picker__empty-mark">
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
-            <strong>{{ keyword.trim() ? t('没有匹配的结果') : t('还没有可用资产') }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成的图片、视频和音频会集中出现在这里。')) }}</p>
-            <button v-if="!keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
+            <strong>{{ keyword.trim() ? t('没有匹配的结果') : (sourceFilter === 'upload' ? t('还没有可用资产') : t('还没有生成内容')) }}</strong>
+            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成图片、视频或音频后，会出现在这里。')) }}</p>
+            <button v-if="sourceFilter === 'upload' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}
             </button>

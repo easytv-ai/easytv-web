@@ -8,6 +8,8 @@ export function useWorkspace() {
   const teamId = useState('workspace-team-id', () => readWorkspaceTeamId())
   const teams = useState<TeamSpace[]>('workspace-teams', () => [])
   const loaded = useState('workspace-teams-loaded', () => false)
+  /** 第一次拉取结束（成功或失败）。侧边栏据此决定团队空间要不要继续留骨架。 */
+  const teamsSettled = useState('workspace-teams-settled', () => false)
   const teamsFailed = useState('workspace-teams-failed', () => false)
   const localePath = useLocalePath()
 
@@ -24,8 +26,10 @@ export function useWorkspace() {
     const stored = readWorkspaceTeamId()
     if (teamId.value !== stored)
       teamId.value = stored
-    if (loaded.value && !force)
+    if (loaded.value && !force) {
+      teamsSettled.value = true
       return
+    }
     try {
       const res = await teamApi.spaces()
       if (!res?.success || !res.data) {
@@ -40,6 +44,9 @@ export function useWorkspace() {
       teamsFailed.value = teams.value.length === 0
       return
     }
+    finally {
+      teamsSettled.value = true
+    }
     // 已被移出团队 / 团队解散：自动回到个人空间
     if (teamId.value > 0 && !teams.value.some(item => item.id === teamId.value))
       switchTo(0)
@@ -53,5 +60,5 @@ export function useWorkspace() {
     window.location.assign(localePath(path))
   }
 
-  return { teamId, teams, teamsFailed, isTeam, currentTeam, canGenerate, isTeamAdmin, loadTeams, switchTo }
+  return { teamId, teams, teamsFailed, teamsSettled, isTeam, currentTeam, canGenerate, isTeamAdmin, loadTeams, switchTo }
 }

@@ -2391,6 +2391,285 @@ html.dark .canvas-inspector__chip.is-on:hover {
   overflow-y: hidden;
 }
 
+/* 技能浏览器：左分类、中列表、右预览 */
+.canvas-chat__pop--skill {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  width: min(760px, calc(100vw - 24px));
+  height: min(448px, calc(100vh - 120px));
+  max-height: min(448px, calc(100vh - 120px));
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.canvas-chat__skill-side {
+  display: flex;
+  width: 156px;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--st-border);
+}
+
+.canvas-chat__skill-nav {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  overflow: auto;
+}
+
+.canvas-chat__skill-nav button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-chat__skill-nav-mark {
+  display: flex;
+  width: 14px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-chat__skill-nav button:hover {
+  color: var(--st-text);
+}
+
+.canvas-chat__skill-nav button.is-on {
+  color: var(--st-plan);
+  font-weight: 600;
+}
+
+.canvas-chat__skill-nav button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat__skill-nav-rule {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--st-border);
+}
+
+.canvas-chat__skill-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-chat__skill-create:hover {
+  color: var(--st-text);
+  background: var(--st-hover);
+}
+
+.canvas-chat__skill-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  overflow: auto;
+}
+
+.canvas-chat__skill-main > .canvas-chat__pop-empty {
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+}
+
+.canvas-chat__skill-pick {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--st-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-chat__skill-pick:hover,
+.canvas-chat__skill-pick.is-on {
+  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+}
+
+.canvas-chat__skill-pick strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat__skill-pick small {
+  overflow: hidden;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat__skill-preview {
+  display: flex;
+  width: 248px;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 12px 14px 12px;
+  border-left: 1px solid var(--st-border);
+}
+
+.canvas-chat__skill-preview.is-empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-chat__skill-preview.is-empty p {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.canvas-chat__skill-preview-cover {
+  display: flex;
+  aspect-ratio: 16 / 10;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--st-elevated);
+  color: var(--st-muted);
+}
+
+.canvas-chat__skill-preview-cover.is-skel {
+  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+  animation: canvas-chat-skel 1.4s ease-in-out infinite;
+}
+
+.canvas-chat__skill-preview-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.canvas-chat__skill-preview > strong {
+  margin-top: 12px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat__skill-preview > p {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.canvas-chat__skill-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.canvas-chat__skill-tags span {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+  color: var(--st-text-soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.canvas-chat__skill-preview-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.canvas-chat__skill-preview-foot button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.canvas-chat__skill-preview-foot button:hover,
+.canvas-chat__skill-preview-foot a:hover {
+  color: var(--st-text);
+}
+
+.canvas-chat__skill-preview-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+@media (max-width: 720px) {
+  .canvas-chat__pop--skill {
+    width: min(420px, calc(100vw - 16px));
+  }
+
+  .canvas-chat__skill-preview {
+    display: none;
+  }
+
+  .canvas-chat__skill-side {
+    width: 124px;
+  }
+}
+
 .canvas-chat__params {
   right: 8px;
   left: auto;

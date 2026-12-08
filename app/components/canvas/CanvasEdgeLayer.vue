@@ -9,6 +9,13 @@ import {
 } from '~/utils/canvas-edge-camera'
 import {
   CANVAS_EDGE_THICKNESS,
+  CANVAS_EDGE_FLOW_CELLS,
+  CANVAS_EDGE_FLOW_CELL_ALPHAS,
+  CANVAS_EDGE_FLOW_CELL_SCALE,
+  CANVAS_EDGE_FLOW_COLOR,
+  CANVAS_EDGE_FLOW_COLOR_DARK,
+  CANVAS_EDGE_FLOW_COUNT,
+  CANVAS_EDGE_FLOW_LAYERS,
   CANVAS_EDGE_FLOW_PERIOD,
   canvasEdgeFlowDash,
 } from '~/utils/canvas-edge-flow'
@@ -104,8 +111,8 @@ const model = computed(() => {
 function palette() {
   const dark = document.documentElement.classList.contains('dark')
   return dark
-    ? { base: '#6e6e76', live: '#8a8a92', flow: '#a78bfa' }
-    : { base: '#c4c4c8', live: '#a1a1aa', flow: '#8b5cf6' }
+    ? { base: '#6e6e76', live: '#8a8a92', flow: CANVAS_EDGE_FLOW_COLOR_DARK }
+    : { base: '#c4c4c8', live: '#a1a1aa', flow: CANVAS_EDGE_FLOW_COLOR }
 }
 
 function viewOf(camera: CanvasEdgeCamera, host: HTMLElement): CanvasEdgeView {
@@ -251,24 +258,31 @@ function paintFlow(now: number) {
     return
   }
   const phase = ((now / 1000) % CANVAS_EDGE_FLOW_PERIOD) / CANVAS_EDGE_FLOW_PERIOD
-  const color = palette().flow
-  const layers = [
-    { width: CANVAS_EDGE_THICKNESS * 5, alpha: 0.04 },
-    { width: CANVAS_EDGE_THICKNESS * 2.8, alpha: 0.07 },
-    { width: CANVAS_EDGE_THICKNESS, alpha: 0.92 },
-  ]
+  const colors = palette()
   for (const geom of drawnGeoms(frame.view)) {
     if (!geom.flow || geom.length <= 0)
       continue
     ctx.beginPath()
     ctx.moveTo(geom.x0, geom.y0)
     ctx.bezierCurveTo(geom.c1x, geom.c1y, geom.c2x, geom.c2y, geom.x1, geom.y1)
+    ctx.lineCap = 'round'
     ctx.setLineDash([dashSlug * geom.length, dashGap * geom.length])
     ctx.lineDashOffset = -phase * geom.length
-    ctx.strokeStyle = color
-    for (const layer of layers) {
+    ctx.strokeStyle = colors.flow
+    for (const layer of CANVAS_EDGE_FLOW_LAYERS) {
       ctx.globalAlpha = layer.alpha
-      ctx.lineWidth = layer.width
+      ctx.lineWidth = CANVAS_EDGE_THICKNESS * layer.scale
+      ctx.stroke()
+    }
+    const cellLen = (dashSlug * geom.length) / CANVAS_EDGE_FLOW_CELLS
+    const period = geom.length / CANVAS_EDGE_FLOW_COUNT
+    ctx.lineCap = 'butt'
+    ctx.strokeStyle = colors.flow
+    ctx.lineWidth = CANVAS_EDGE_THICKNESS * CANVAS_EDGE_FLOW_CELL_SCALE
+    ctx.setLineDash([cellLen, Math.max(period - cellLen, 0.001)])
+    for (let index = 0; index < CANVAS_EDGE_FLOW_CELLS; index++) {
+      ctx.lineDashOffset = -phase * geom.length - index * cellLen
+      ctx.globalAlpha = CANVAS_EDGE_FLOW_CELL_ALPHAS[index] ?? 0.92
       ctx.stroke()
     }
   }

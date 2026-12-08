@@ -195,7 +195,17 @@ type ChatSession = {
   messageCount?: number
 }
 
-type ChatSkill = { id: number, title: string, slug: string, cover: string, description: string, hasGuide: boolean, /** 提示词模板（{{prompt}} 为灵感占位）：空画布技能卡用它预填输入框 */ prompt?: string }
+type ChatSkill = {
+  id: number
+  title: string
+  slug: string
+  cover: string
+  description: string
+  category: string
+  hasGuide: boolean
+  /** 提示词模板（{{prompt}} 为灵感占位）：空画布技能卡用它预填输入框 */
+  prompt?: string
+}
 
 // ---- Skill 推荐 ----
 const skills = ref<ChatSkill[]>([])
@@ -204,7 +214,7 @@ async function loadSkills() {
   const res = await skillApi.list({ page: 1, page_size: 24 })
   if (!res?.success || !res.data)
     return
-  skills.value = res.data.items.map(toChatSkill)
+  skills.value = (res.data.items ?? []).map(toChatSkill)
   const first = skills.value.slice(0, SKILL_PICK_COUNT)
   skillShownIds.value = first.map(item => item.id)
   skillSeenIds.value = skillShownIds.value.slice()
@@ -217,26 +227,60 @@ function toChatSkill(item: Skill): ChatSkill {
     slug: item.slug || `/skill/${item.id}`,
     cover: resolveMediaUrl(item.cover_url),
     description: item.description || '',
+    category: item.category || '',
     prompt: item.prompt || '',
     // 填了执行契约的 Skill 会真正改变 AI 的工作方式，chip 上标出来（API.md 1.6）
     hasGuide: Boolean(item.guide?.trim() || item.output_format?.trim()),
   }
 }
 
-// ---- 技能面板：分类导航 + 懒加载缓存（全部 / 我的 / 分类）----
+// ---- 技能面板：左分类、中列表、右预览；全部 / 我的收藏 / 我的 / 分类懒加载 ----
 const { names: skillCats, load: loadSkillCats } = useContentCategories('skill')
+const { requireLogin } = useRequireLogin()
 const MINE_NAV = '__mine'
+const FAV_NAV = '__fav'
 const skillNav = ref('')
 const skillPanel = ref<ChatSkill[]>([])
 const skillPanelLoading = ref(false)
 const skillPanelFailed = ref(false)
+const skillPreviewId = ref(0)
 const skillPanelCache = new Map<string, ChatSkill[]>()
 
-const skillTabs = computed(() => [
-  { key: '', label: t('canvas.chat.skill.all') },
-  ...(user.value ? [{ key: MINE_NAV, label: t('我的') }] : []),
-  ...skillCats.value.filter(name => name && name !== '发现').map(name => ({ key: name, label: t(name) })),
+const skillPrimaryNav = computed(() => [
+  { key: '', label: t('全部') },
+  { key: FAV_NAV, label: t('我的收藏') },
+  { key: MINE_NAV, label: t('我的') },
 ])
+const skillCategoryNav = computed(() =>
+  skillCats.value.filter(name => name && name !== '发现').map(name => ({ key: name, label: t(name) })),
+)
+const skillPreview = computed(() => skillPanel.value.find(item => item.id === skillPreviewId.value) || null)
+const skillPanelEmpty = computed(() => {
+  if (skillNav.value === FAV_NAV)
+    return t('还没有收藏的技能')
+  if (skillNav.value === MINE_NAV)
+    return t('你还没有自己的 Skill')
+  if (skillNav.value)
+    return t('canvas.chat.skill.emptyCategory')
+  return t('还没有可用的 Skill')
+})
+
+function skillTags(item: ChatSkill) {
+  return item.category.split(/[、,，/]/).map(part => part.trim()).filter(Boolean)
+}
+
+function skillDetailPath(item: ChatSkill) {
+  return localePath({ path: '/skills', query: { skill: String(item.id) } })
+}
+
+function focusSkillPreview(items: ChatSkill[]) {
+  if (items.some(item => item.id === skillPreviewId.value))
+    return
+  const active = items.find(item => skillRowOn(item))
+  skillPreviewId.value = (active || items[0])?.id || 0
+}
+
+watch(skillPanel, items => focusSkillPreview(items))
 
 async function loadSkillPanel(nav: string) {
   const cached = skillPanelCache.get(nav)
@@ -249,8 +293,10 @@ async function loadSkillPanel(nav: string) {
   skillPanelFailed.value = false
   try {
     const res = nav === MINE_NAV
-      ? await skillApi.mine({ page: 1, page_size: 20 })
-      : await skillApi.list({ page: 1, page_size: 20, category: nav || undefined })
+      ? await skillApi.mine({ page: 1, page_size: 30 })
+      : nav === FAV_NAV
+        ? await skillApi.favorites({ page: 1, page_size: 30 })
+        : await skillApi.list({ page: 1, page_size: 30, category: nav || undefined })
     if (skillNav.value !== nav)
       return
     if (!res?.success || !res.data) {
@@ -259,7 +305,8 @@ async function loadSkillPanel(nav: string) {
       notify(res?.message || t('Skill 加载失败'), 'error')
       return
     }
-    const items = res.data.items.map(toChatSkill)
+    // 没有收藏时后端会给 items: null，不能当成请求失败
+    const items = (res.data.items ?? []).map(toChatSkill)
     skillPanelCache.set(nav, items)
     skillPanel.value = items
     skillPanelFailed.value = false
@@ -277,7 +324,12 @@ async function loadSkillPanel(nav: string) {
 }
 
 function selectSkillNav(nav: string) {
+  if ((nav === FAV_NAV || nav === MINE_NAV) && !requireLogin())
+    return
+  if (skillNav.value === nav)
+    return
   skillNav.value = nav
+  skillPreviewId.value = 0
   void loadSkillPanel(nav)
 }
 
@@ -296,23 +348,13 @@ function skillRowOn(item: ChatSkill) {
   return agentAutoModel.value && activeSkill.value?.id === item.id
 }
 
-/** 从面板选中技能：交给 Agent 自动选模型。已选中的不在这里取消，取消走行尾按钮 */
+/** 从面板选中技能：交给 Agent 自动选模型。已选中的再点不重复选，取消在预览里 */
 function pickSkillFromPanel(item: ChatSkill) {
   if (skillRowOn(item))
     return
   pickSkill(item)
   agentAutoModel.value = true
   writeStorage(AGENT_AUTO_MODEL_KEY, true)
-  popover.value = null
-}
-
-/** 技能列表里的「自由创作」：关掉自动，自己选模型。取消走行尾按钮，并打开 Agent 自动 */
-function pickFreeCreate() {
-  if (!agentAutoModel.value)
-    return
-  pickSkill(null)
-  agentAutoModel.value = false
-  writeStorage(AGENT_AUTO_MODEL_KEY, false)
   popover.value = null
 }
 
@@ -1438,10 +1480,13 @@ const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 
 function placeChatPop() {
-  if (props.entry)
-    return
   const wrap = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-wrap:has(.canvas-chat__pop)') as HTMLElement | null
   const pop = wrap?.querySelector(':scope > .canvas-chat__pop') as HTMLElement | null
+  const skill = pop?.classList.contains('canvas-chat__pop--skill')
+  if (props.entry && !skill) {
+    wrap?.style.removeProperty('--chat-pop-x')
+    return
+  }
   const box = wrap?.closest('.canvas-chat__input') as HTMLElement | null
   if (!wrap || !pop || !box) {
     wrap?.style.removeProperty('--chat-pop-x')
@@ -1451,11 +1496,14 @@ function placeChatPop() {
   const popRect = pop.getBoundingClientRect()
   const boxRect = box.getBoundingClientRect()
   const pad = 8
+  // 技能浏览器比输入框宽，按视口收边；其它弹层仍收在输入框里
+  const limitRight = skill ? window.innerWidth - pad : boxRect.right - pad
+  const limitLeft = skill ? pad : boxRect.left + pad
   let left = 0
-  if (popRect.right > boxRect.right - pad)
-    left -= popRect.right - (boxRect.right - pad)
-  if (popRect.left + left < boxRect.left + pad)
-    left += (boxRect.left + pad) - (popRect.left + left)
+  if (popRect.right > limitRight)
+    left -= popRect.right - limitRight
+  if (popRect.left + left < limitLeft)
+    left += limitLeft - (popRect.left + left)
   wrap.style.setProperty('--chat-pop-x', `${Math.round(left)}px`)
 }
 
@@ -1498,7 +1546,9 @@ function onSettingsKeydown(event: KeyboardEvent) {
 }
 
 watch(popover, async (name) => {
-  if (props.entry || !name || name === 'history')
+  if (!name || name === 'history')
+    return
+  if (props.entry && name !== 'skill')
     return
   await nextTick()
   requestAnimationFrame(placeChatPop)
@@ -4339,50 +4389,43 @@ function promoOf(item: GenerationModel) {
               <span class="canvas-chat__model-name">{{ agentAutoModel ? (activeSkill?.title || t('技能')) : t('canvas.chat.skill.free') }}</span>
               <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
             </button>
-            <div v-if="popover === 'skill'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide">
-              <div class="canvas-chat__chips">
-                <button
-                  v-for="tab in skillTabs"
-                  :key="tab.key || 'all'"
-                  type="button"
-                  :class="{ 'is-on': skillNav === tab.key }"
-                  @click="selectSkillNav(tab.key)"
-                >
-                  {{ tab.label }}
+            <div v-if="popover === 'skill'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--skill">
+              <div class="canvas-chat__skill-side">
+                <nav class="canvas-chat__skill-nav" :aria-label="t('技能分类')">
+                  <button
+                    v-for="item in skillPrimaryNav"
+                    :key="item.key || 'all'"
+                    type="button"
+                    :class="{ 'is-on': skillNav === item.key }"
+                    @click="selectSkillNav(item.key)"
+                  >
+                    <span class="canvas-chat__skill-nav-mark" aria-hidden="true">
+                      <UIcon v-if="skillNav === item.key" name="i-lucide-check" class="size-3.5" />
+                    </span>
+                    <span>{{ item.label }}</span>
+                  </button>
+                  <span v-if="skillCategoryNav.length" class="canvas-chat__skill-nav-rule" />
+                  <button
+                    v-for="item in skillCategoryNav"
+                    :key="item.key"
+                    type="button"
+                    :class="{ 'is-on': skillNav === item.key }"
+                    @click="selectSkillNav(item.key)"
+                  >
+                    <span class="canvas-chat__skill-nav-mark" aria-hidden="true">
+                      <UIcon v-if="skillNav === item.key" name="i-lucide-check" class="size-3.5" />
+                    </span>
+                    <span>{{ item.label }}</span>
+                  </button>
+                </nav>
+                <button type="button" class="canvas-chat__skill-create" @click="createSkill">
+                  <UIcon name="i-lucide-plus" class="size-3.5" />
+                  {{ t('创建 Skill') }}
                 </button>
               </div>
-              <div class="canvas-chat__skill-list">
-                <div
-                  v-if="!skillNav && !agentAutoModel"
-                  class="canvas-chat__skill-row"
-                  :class="{ 'is-on': !agentAutoModel }"
-                  role="button"
-                  tabindex="0"
-                  @click="pickFreeCreate"
-                  @keydown.enter.prevent="pickFreeCreate"
-                >
-                  <i class="canvas-chat__skill-mark" aria-hidden="true">
-                    <UIcon name="i-lucide-zap" class="size-4" />
-                  </i>
-                  <span class="canvas-chat__skill-copy">
-                    <strong>{{ t('canvas.chat.skill.free') }}</strong>
-                    <small>{{ t('canvas.chat.skill.freeLead') }}</small>
-                  </span>
-                  <i v-if="!agentAutoModel" class="canvas-chat__skill-check" aria-hidden="true">
-                    <UIcon name="i-lucide-check" class="size-4" />
-                  </i>
-                  <button
-                    type="button"
-                    class="canvas-chat__skill-act"
-                    :class="{ 'is-cancel': !agentAutoModel }"
-                    @click.stop="!agentAutoModel ? enableAgentAuto() : pickFreeCreate()"
-                  >
-                    {{ !agentAutoModel ? t('canvas.chat.skill.clear') : t('使用') }}
-                  </button>
-                </div>
+              <div class="canvas-chat__skill-main">
                 <div v-if="skillPanelLoading" class="canvas-chat__skill-skel" aria-busy="true" :aria-label="t('加载中…')">
-                  <div v-for="n in 4" :key="n" class="canvas-chat__skill-skel-row">
-                    <i />
+                  <div v-for="n in 6" :key="n" class="canvas-chat__skill-skel-row">
                     <span>
                       <b />
                       <em />
@@ -4390,47 +4433,49 @@ function promoOf(item: GenerationModel) {
                   </div>
                 </div>
                 <p v-else-if="skillPanelFailed" class="canvas-chat__pop-empty">{{ t('Skill 加载失败') }}</p>
-                <p v-else-if="!skillPanel.length && skillNav" class="canvas-chat__pop-empty">{{ t('canvas.chat.skill.emptyCategory') }}</p>
+                <p v-else-if="!skillPanel.length" class="canvas-chat__pop-empty">{{ skillPanelEmpty }}</p>
                 <template v-else>
-                  <div
+                  <button
                     v-for="item in skillPanel"
                     :key="item.id"
-                    class="canvas-chat__skill-row"
-                    :class="{ 'is-on': skillRowOn(item) }"
-                    role="button"
-                    tabindex="0"
-                    :title="item.title"
+                    type="button"
+                    class="canvas-chat__skill-pick"
+                    :class="{ 'is-on': skillPreviewId === item.id }"
+                    @mouseenter="skillPreviewId = item.id"
+                    @focus="skillPreviewId = item.id"
                     @click="pickSkillFromPanel(item)"
-                    @keydown.enter.prevent="pickSkillFromPanel(item)"
                   >
-                    <img v-if="skillHasCover(item)" :src="item.cover" alt="" loading="lazy" @error="hideSkillCover(item.id)">
-                    <i v-else class="canvas-chat__skill-mark" aria-hidden="true">
-                      <UIcon name="i-lucide-clapperboard" class="size-4" />
-                    </i>
-                    <span class="canvas-chat__skill-copy">
-                      <strong>{{ item.title }}</strong>
-                      <small v-if="item.description">{{ item.description }}</small>
-                    </span>
-                    <i v-if="skillRowOn(item)" class="canvas-chat__skill-check" aria-hidden="true">
-                      <UIcon name="i-lucide-check" class="size-4" />
-                    </i>
-                    <button
-                      type="button"
-                      class="canvas-chat__skill-act"
-                      :class="{ 'is-cancel': skillRowOn(item) }"
-                      @click.stop="skillRowOn(item) ? enableAgentAuto() : pickSkillFromPanel(item)"
-                    >
-                      {{ skillRowOn(item) ? t('canvas.chat.skill.clear') : t('使用') }}
-                    </button>
-                  </div>
+                    <strong>{{ item.title }}</strong>
+                    <small>{{ item.description }}</small>
+                  </button>
                 </template>
               </div>
-              <div class="canvas-chat__pop-foot">
-                <button type="button" @click="createSkill">
-                  <UIcon name="i-lucide-plus" class="size-3.5" />
-                  {{ t('创建 Skill') }}
-                </button>
-              </div>
+              <aside v-if="skillPanelLoading" class="canvas-chat__skill-preview" aria-hidden="true">
+                <div class="canvas-chat__skill-preview-cover is-skel" />
+              </aside>
+              <aside v-else-if="skillPreview" class="canvas-chat__skill-preview">
+                <div class="canvas-chat__skill-preview-cover">
+                  <img v-if="skillHasCover(skillPreview)" :src="skillPreview.cover" alt="" @error="hideSkillCover(skillPreview.id)">
+                  <UIcon v-else name="i-lucide-clapperboard" class="size-8" />
+                </div>
+                <strong>{{ skillPreview.title }}</strong>
+                <p v-if="skillPreview.description">{{ skillPreview.description }}</p>
+                <div v-if="skillTags(skillPreview).length" class="canvas-chat__skill-tags">
+                  <span v-for="tag in skillTags(skillPreview)" :key="tag">{{ t(tag) }}</span>
+                </div>
+                <div class="canvas-chat__skill-preview-foot">
+                  <button v-if="skillRowOn(skillPreview)" type="button" @click="enableAgentAuto">
+                    {{ t('canvas.chat.skill.clear') }}
+                  </button>
+                  <NuxtLink :to="skillDetailPath(skillPreview)" :target="entry ? undefined : '_blank'">
+                    {{ t('详情') }}
+                    <UIcon name="i-lucide-chevron-right" class="size-3.5" />
+                  </NuxtLink>
+                </div>
+              </aside>
+              <aside v-else class="canvas-chat__skill-preview is-empty">
+                <p>{{ skillPanelEmpty }}</p>
+              </aside>
             </div>
             </div>
             <div class="canvas-chat__pop-wrap">

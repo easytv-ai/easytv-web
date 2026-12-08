@@ -44,6 +44,11 @@ export const assetApi = {
     return http.post(`/user/asset/${id}/restore`)
   },
 
+  /** 彻底删除回收站中的资产，文件一并清掉，不可恢复 */
+  purge(id: number): Promise<ApiResponse<null>> {
+    return http.delete(`/user/asset/${id}/purge`)
+  },
+
   /** 跨画布粘贴时把别的空间的素材引入当前空间（API.md 36.1）：same 原样可用、copied 改指 to、missing 去掉 id 只留地址 */
   importAssets(ids: number[]): Promise<ApiResponse<AssetImportResult>> {
     return http.post('/user/asset/import', { asset_ids: ids })

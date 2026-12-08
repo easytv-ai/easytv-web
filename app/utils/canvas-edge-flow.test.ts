@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CANVAS_EDGE_FLOW_CELLS, CANVAS_EDGE_THICKNESS, canvasEdgeFlowCellDelay, canvasEdgeFlowDash, canvasEdgeFlowLayout, canvasEdgeFlowSpeed } from './canvas-edge-flow'
+import { CANVAS_EDGE_FLOW_CELLS, CANVAS_EDGE_FLOW_CELL_ALPHAS, CANVAS_EDGE_THICKNESS, canvasEdgeFlowCellDash, canvasEdgeFlowCellDelay, canvasEdgeFlowDash, canvasEdgeFlowLayout, canvasEdgeFlowSpeed } from './canvas-edge-flow'
 
 describe('canvasEdgeFlowLayout', () => {
   it('空线没有光斑', () => {
@@ -37,6 +37,13 @@ describe('canvasEdgeFlowLayout', () => {
     expect(canvasEdgeFlowCellDelay(0)).toBe(0)
     expect(canvasEdgeFlowCellDelay(1)).toBeCloseTo(-5 / 49, 8)
     expect(canvasEdgeFlowCellDelay(6)).toBeCloseTo(-30 / 49, 8)
+  })
+
+  it('每一段里的 7 格首尾相接，各占 1/49', () => {
+    const cell = 1 / 49
+    expect(CANVAS_EDGE_FLOW_CELL_ALPHAS).toHaveLength(CANVAS_EDGE_FLOW_CELLS)
+    expect(CANVAS_EDGE_FLOW_CELL_ALPHAS[0]).toBeLessThan(CANVAS_EDGE_FLOW_CELL_ALPHAS[6]!)
+    expect(canvasEdgeFlowCellDash()).toBe(`${cell} ${Math.max(1 / 3 - cell, 0.001)}`)
   })
 
   it('选中流动用单位路径 dash，不按像素测长', () => {

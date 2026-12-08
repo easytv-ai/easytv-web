@@ -101,6 +101,7 @@ const {
 const trashOpen = ref(false)
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
+const purging = ref(false)
 const allTrashSelected = computed(() => trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length)
 
 function daysLeft(deletedAt: string) {
@@ -163,8 +164,37 @@ watch(() => route.query.trash, (value) => {
   }
 }, { immediate: true })
 
+async function purgeTrash() {
+  const ids = selectedTrash.value.slice()
+  if (!ids.length || restoring.value || purging.value)
+    return
+  const picked = trashItems.value.filter(item => ids.includes(item.id))
+  const only = picked.length === 1 ? picked[0] : undefined
+  const message = only
+    ? t('彻底删除「{name}」？删除后无法恢复。', { name: only.name })
+    : t('彻底删除选中的 {n} 项？删除后无法恢复。', { n: ids.length })
+  if (!(await confirm({
+    title: t('彻底删除'),
+    message,
+    confirmText: t('彻底删除'),
+    danger: true,
+  })))
+    return
+  purging.value = true
+  try {
+    const results = await Promise.all(ids.map(id => assetApi.purge(id)))
+    const failed = results.filter(r => !r?.success).length
+    notify(failed ? t('{n} 个删除失败', { n: failed }) : t('已彻底删除'), failed ? 'error' : 'neutral')
+    selectedTrash.value = []
+    await reloadTrash()
+  }
+  finally {
+    purging.value = false
+  }
+}
+
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value)
+  if (!selectedTrash.value.length || restoring.value || purging.value)
     return
   restoring.value = true
   try {
@@ -614,7 +644,7 @@ onBeforeUnmount(() => {
               :placeholder="t('搜索资产')"
             >
           </label>
-          <button type="button" class="projects-tool-btn" :disabled="uploading" @click="pickFiles">
+          <button v-if="sourceFilter === 'upload'" type="button" class="projects-tool-btn" :disabled="uploading" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
             {{ uploading ? `${t('上传中')} ${uploadProgress.done}/${uploadProgress.total}` : t('上传') }}
           </button>
@@ -673,12 +703,12 @@ onBeforeUnmount(() => {
         :loading-more="loadingMore"
         :has-more="hasMore"
         :count="assets.length"
-        :empty-title="keyword.trim() ? t('没有匹配的结果') : t('暂无资产')"
+        :empty-title="keyword.trim() ? t('没有匹配的结果') : (sourceFilter === 'upload' ? t('暂无资产') : t('还没有生成内容'))"
         :empty-description="keyword.trim()
           ? t('换个关键词试试')
           : sourceFilter === 'upload'
             ? t('你上传的图片、视频和音频会集中出现在这里。')
-            : t('在画布里生成的图片、视频和音频会集中出现在这里。')"
+            : t('在画布里生成图片、视频或音频后，会出现在这里。')"
         :load-more="loadMore"
       >
         <template #skeleton>
@@ -693,7 +723,7 @@ onBeforeUnmount(() => {
           </article>
         </template>
         <template #empty>
-          <div v-if="!keyword.trim()" class="projects-grid">
+          <div v-if="sourceFilter === 'upload' && !keyword.trim()" class="projects-grid">
             <button type="button" class="projects-card projects-card--create" :disabled="uploading" @click="pickFiles">
               <span class="projects-card__thumb">
                 <span class="projects-card__plus">
@@ -708,12 +738,16 @@ onBeforeUnmount(() => {
           <StudioEmpty
             v-else
             compact
-            :title="t('没有匹配的结果')"
-            :description="t('换个关键词试试')"
-          />
+            :title="keyword.trim() ? t('没有匹配的结果') : t('还没有生成内容')"
+            :description="keyword.trim()
+              ? t('换个关键词试试')
+              : t('在画布里生成图片、视频或音频后，会出现在这里。')"
+          >
+            <NuxtLink v-if="!keyword.trim()" :to="localePath('/canvas')" class="plan-btn">{{ t('去画布生成') }}</NuxtLink>
+          </StudioEmpty>
         </template>
-        <div class="projects-grid">
-          <button type="button" class="projects-card projects-card--create" :disabled="uploading" @click="pickFiles">
+        <div class="projects-grid" :class="{ 'has-pick': picked.length }">
+          <button v-if="sourceFilter === 'upload'" type="button" class="projects-card projects-card--create" :disabled="uploading" @click="pickFiles">
             <span class="projects-card__thumb">
               <span class="projects-card__plus">
                 <UIcon name="i-lucide-upload" class="size-7" />
@@ -734,12 +768,11 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="projects-card__check"
+              :class="{ 'is-on': picked.includes(item.id) }"
               :aria-pressed="picked.includes(item.id)"
               :aria-label="t('account.asset.select')"
               @click="togglePicked(item.id)"
-            >
-              <span class="trash-check trash-check--plain" :class="{ 'is-on': picked.includes(item.id) }" />
-            </button>
+            />
             <div class="projects-card__meta">
               <div class="projects-card__text">
                 <h2 class="projects-card__title" :title="item.name">{{ item.name }}</h2>
@@ -775,7 +808,7 @@ onBeforeUnmount(() => {
         </div>
       </StudioPaging>
 
-      <div v-if="trashOpen" class="projects-trash">
+      <div v-if="trashOpen" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }">
         <div class="projects-trash__head">
           <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
           <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
@@ -783,7 +816,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <StudioPaging
-          grid-class="trash-grid"
+          grid-class="projects-grid"
           hide-end
           :loading="trashBusy"
           :error="trashFailed"
@@ -795,30 +828,52 @@ onBeforeUnmount(() => {
           :load-more="loadMoreTrash"
         >
           <template #skeleton>
-            <article v-for="n in 6" :key="n" class="trash-card trash-card--skeleton" aria-hidden="true">
-              <USkeleton class="trash-card__thumb" />
-              <USkeleton class="mt-2 h-3.5 w-3/5" />
-              <USkeleton class="mt-1.5 h-3 w-2/5" />
+            <article v-for="n in 8" :key="n" class="projects-card projects-card--skeleton" aria-hidden="true">
+              <USkeleton class="projects-card__thumb" />
+              <div class="projects-card__meta">
+                <div class="projects-card__text">
+                  <USkeleton class="h-3.5 w-3/5" />
+                  <USkeleton class="mt-1.5 h-3 w-2/5" />
+                </div>
+              </div>
             </article>
           </template>
-          <div class="trash-grid">
-            <article v-for="item in trashItems" :key="item.id" class="trash-card" :class="{ 'is-on': selectedTrash.includes(item.id) }">
-              <button type="button" class="trash-card__thumb" @click="toggleTrashItem(item.id)">
+          <div class="projects-grid">
+            <article
+              v-for="item in trashItems"
+              :key="item.id"
+              class="projects-card"
+              :class="{ 'is-picked': selectedTrash.includes(item.id) }"
+            >
+              <button
+                type="button"
+                class="projects-card__thumb"
+                :aria-label="item.name"
+                :aria-pressed="selectedTrash.includes(item.id)"
+                @click="toggleTrashItem(item.id)"
+              >
                 <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name">
                 <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="metadata" />
-                <UIcon v-else name="i-lucide-file" class="projects-card__ph" />
-                <span class="trash-check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
+                <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="projects-card__ph" />
+                <span class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
               </button>
-              <h3>{{ item.name }}</h3>
-              <p>{{ daysLeftText(item.deleted_at) }}</p>
+              <div class="projects-card__meta">
+                <div class="projects-card__text">
+                  <h2 class="projects-card__title" :title="item.name">{{ item.name }}</h2>
+                  <p class="projects-card__sub">{{ daysLeftText(item.deleted_at) }}</p>
+                </div>
+              </div>
             </article>
           </div>
         </StudioPaging>
         <div v-if="selectedTrash.length" class="projects-trash__bar">
           <span>{{ selectedTrashText }}</span>
           <div class="projects-trash__bar-actions">
-            <button type="button" class="projects-trash__clear" @click="selectedTrash = []">{{ t('取消') }}</button>
-            <button type="button" class="projects-trash__restore" :disabled="restoring" @click="restoreTrash">{{ t('恢复') }}</button>
+            <button type="button" class="projects-trash__clear" :disabled="restoring || purging" @click="selectedTrash = []">{{ t('取消') }}</button>
+            <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
+              {{ purging ? t('删除中…') : t('彻底删除') }}
+            </button>
+            <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">{{ restoring ? t('恢复中…') : t('恢复') }}</button>
           </div>
         </div>
       </div>

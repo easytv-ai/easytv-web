@@ -139,7 +139,7 @@ async function onSave() {
     starsCount.value = res.data.stars
     emit('favorite', props.skill.id, res.data.favorited, res.data.stars)
     notify(
-      res.data.favorited ? t('已加入技能库，可在「我的技能」中查看') : t('已移出技能库'),
+      res.data.favorited ? t('已加入技能库，可在「我的收藏」中查看') : t('已移出技能库'),
       'success',
     )
   }

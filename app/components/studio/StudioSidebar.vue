@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AUTH_SESSION_COOKIE } from '~/utils/auth-session-cookie'
+import { WORKSPACE_STORAGE_KEY } from '~/utils/workspace'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
@@ -9,7 +10,7 @@ const { requireLogin } = useRequireLogin()
 const { openLogin } = useLoginModal()
 const { isLoggedIn, user } = useAuth()
 const { openSettings } = useSettingsModal()
-const { teams, teamsFailed, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
+const { teams, teamsFailed, teamsSettled, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
 const showUser = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
 const switcherOpen = ref(false)
@@ -139,6 +140,15 @@ function onNarrowChange(event: MediaQueryListEvent) {
   syncNarrow(event.matches)
 }
 
+/** 刷新时首屏在服务端画。团队 id 只在 localStorage，脚本在绘制前打上标记，骨架才能出现；个人空间不加这个标记。 */
+useHead({
+  script: [{
+    key: 'team-space-boot',
+    innerHTML: `(function(){try{var r=localStorage.getItem(${JSON.stringify(WORKSPACE_STORAGE_KEY)})||'';if(/^team:\\d+$/.test(r))document.documentElement.classList.add('has-team-space')}catch(e){}})()`,
+    tagPosition: 'head',
+  }],
+})
+
 onMounted(() => {
   if (isLoggedIn.value)
     void loadTeams()
@@ -201,7 +211,12 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
+    <div v-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
+      <USkeleton class="studio-space__skel-mark" />
+      <USkeleton class="studio-space__skel-name" />
+    </div>
     <ClientOnly>
+      <div v-show="!showUser || teamsSettled" class="studio-space-live">
       <UPopover
         v-if="showUser"
         v-model:open="switcherOpen"
@@ -257,6 +272,7 @@ onBeforeUnmount(() => {
         <span class="studio-space__mark">E</span>
         <span class="studio-space__meta"><b>{{ t('个人空间') }}</b></span>
       </button>
+      </div>
     </ClientOnly>
 
     <nav ref="navRef" class="studio-nav">

@@ -44,7 +44,7 @@ const activeLang = ref(viewSnap.value.lang)
 
 function langLabel(value: string) {
   if (!value)
-    return t('不限')
+    return t('全部')
   return value === 'zh' ? t('中文') : 'English'
 }
 

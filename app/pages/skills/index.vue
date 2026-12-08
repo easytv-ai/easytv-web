@@ -7,7 +7,7 @@ import { formatCount, resolveMediaUrl } from '~/utils/media'
 const { t, locale } = useI18n()
 
 /**
- * 技能库：技能广场（GET /skill，匿名可看）/ 我的技能（加入技能库 = 收藏，GET /user/skill/favorites）/
+ * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（加入技能库，GET /user/skill/favorites）/
  * 我创建的（GET /user/skill）。后两个需要登录；加入、新建、编辑、删除也要登录。
  */
 definePageMeta({
@@ -28,7 +28,7 @@ type Tab = 'plaza' | 'fav' | 'mine'
 
 const TABS: { id: Tab, label: string, icon: string }[] = [
   { id: 'plaza', label: '技能广场', icon: 'i-lucide-sparkles' },
-  { id: 'fav', label: '我的技能', icon: 'i-lucide-library' },
+  { id: 'fav', label: '我的收藏', icon: 'i-lucide-library' },
   { id: 'mine', label: '我创建的', icon: 'i-lucide-user-round' },
 ]
 
@@ -151,7 +151,7 @@ function listQuery(tab: Tab, page: number) {
   }
 }
 
-/** 我的技能 / 我创建的：匿名不打接口（需要 UserAuth），由 selectTab 引导登录 */
+/** 我的收藏 / 我创建的：匿名不打接口（需要 UserAuth），由 selectTab 引导登录 */
 function needsAuth(tab: Tab) {
   return tab !== 'plaza'
 }

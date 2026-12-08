@@ -648,9 +648,7 @@ html.dark .canvas-edge.is-live .canvas-edge__line {
   animation: none;
 }
 
-.canvas-edge__flow-g.is-run .canvas-edge__flow.is-outer,
-.canvas-edge__flow-g.is-run .canvas-edge__flow.is-inner,
-.canvas-edge__flow-g.is-run .canvas-edge__flow.is-cell {
+.canvas-edge__flow-g.is-run .canvas-edge__flow {
   animation: canvas-edge-flow var(--edge-period, 5s) linear infinite;
 }
 
@@ -726,32 +724,17 @@ html.canvas-is-interacting .canvas-edge__flow-g.is-run .canvas-edge__flow {
 
 .canvas-edge__flow {
   stroke: #8b5cf6;
+  stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.canvas-edge__flow.is-outer,
-.canvas-edge__flow.is-inner {
-  stroke-linecap: round;
-}
-
-.canvas-edge__flow.is-outer {
-  stroke-width: calc(var(--edge-cell, 3.6px) * 5);
-  stroke-opacity: 0.04;
-}
-
-.canvas-edge__flow.is-inner {
-  stroke-width: calc(var(--edge-cell, 3.6px) * 2.8);
-  stroke-opacity: 0.07;
-}
-
-.canvas-edge__flow.is-cell {
-  stroke-width: var(--edge-cell, 3.6px);
-  stroke-linecap: round;
-  stroke-opacity: 0.92;
 }
 
 html.dark .canvas-edge__flow {
   stroke: #a78bfa;
+}
+
+/* 内部 7 格平头相接，颜色跟外层同一紫，只靠透明度分深浅。 */
+.canvas-edge__flow.is-cell {
+  stroke-linecap: butt;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5941,6 +5924,12 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   max-width: min(360px, calc(100vw - 32px));
 }
 
+.canvas-chat__pop-wrap > .canvas-chat__pop--skill {
+  width: min(760px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+}
+
 .canvas-chat__pop-wrap > .canvas-chat__pop--tpl {
   width: 220px;
   min-width: 200px;
@@ -5991,9 +5980,25 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   width: 280px;
 }
 
+.canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
+  width: min(760px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 720px) {
+  .canvas-chat__pop-wrap > .canvas-chat__pop--skill,
+  .canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
+    width: min(420px, calc(100vw - 16px));
+  }
+}
+
 .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--bottom {
   top: calc(100% + 8px);
   bottom: auto;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
+  left: var(--chat-pop-x, 0px);
 }
 
 .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--tpl,

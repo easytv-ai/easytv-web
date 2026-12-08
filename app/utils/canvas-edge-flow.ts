@@ -4,8 +4,22 @@ export const CANVAS_EDGE_FLOW_CELLS = 7
 export const CANVAS_EDGE_FLOW_COUNT = 3
 export const CANVAS_EDGE_FLOW_PARTS = 7
 export const CANVAS_EDGE_CELL_GAP = 0
-/** 底线约 1.25px，光斑粗细只大一圈 */
+/** 底线约 1.25px。光斑本体略粗于底线，外层按倍数铺开 */
 export const CANVAS_EDGE_THICKNESS = 3.6
+/** 外层光晕仍用原来的紫，不跟着内部色阶变 */
+export const CANVAS_EDGE_FLOW_COLOR = '#8b5cf6'
+export const CANVAS_EDGE_FLOW_COLOR_DARK = '#a78bfa'
+/**
+ * 外层两圈淡紫光晕，圆头。宽度是原来的一半。
+ * 最里面那条不在这里，它拆成 7 格，同一紫色只改透明度。
+ */
+export const CANVAS_EDGE_FLOW_LAYERS = [
+  { scale: 2.5, alpha: 0.04 },
+  { scale: 1.7, alpha: 0.07 },
+] as const
+/** 内部紫芯粗细。颜色跟外层同一紫，7 格只改透明度，沿行进方向由浅到深 */
+export const CANVAS_EDGE_FLOW_CELL_SCALE = 1
+export const CANVAS_EDGE_FLOW_CELL_ALPHAS = [0.28, 0.39, 0.5, 0.6, 0.71, 0.82, 0.92] as const
 /** 走完一整圈的秒数；像素速度随线长同比，短线不会飙太快 */
 export const CANVAS_EDGE_FLOW_PERIOD = 5
 
@@ -20,6 +34,13 @@ export function canvasEdgeFlowCellDelay(index: number) {
   if (!index)
     return 0
   return -(index * CANVAS_EDGE_FLOW_PERIOD) / (CANVAS_EDGE_FLOW_PARTS * CANVAS_EDGE_FLOW_CELLS)
+}
+
+/** 一格在单位路径上的虚线：亮一段，后面空到下一个光斑的同一格。 */
+export function canvasEdgeFlowCellDash() {
+  const cell = 1 / (CANVAS_EDGE_FLOW_PARTS * CANVAS_EDGE_FLOW_CELLS)
+  const period = 1 / CANVAS_EDGE_FLOW_COUNT
+  return `${cell} ${Math.max(period - cell, 0.001)}`
 }
 
 /** 选中节点后所有相关连线共用这一套 dash，不按像素测长。 */

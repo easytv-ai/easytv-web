@@ -412,6 +412,37 @@ html.dark .studio-sidebar {
   color: var(--st-muted);
 }
 
+.studio-space--skeleton {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* 默认藏着。head 里的脚本在绘制前发现本地是团队空间，才把骨架露出来。个人空间一直不显示。 */
+.studio-space-boot {
+  display: none;
+}
+
+html.has-team-space .studio-space-boot {
+  display: flex;
+}
+
+.studio-space--skeleton:hover {
+  background: var(--st-chip-bg);
+}
+
+.studio-space__skel-mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+}
+
+.studio-space__skel-name {
+  width: 72px;
+  height: 12px;
+  border-radius: 4px;
+}
+
 .studio-sidebar.is-collapsed .studio-space {
   width: 40px;
   justify-content: center;
@@ -420,7 +451,8 @@ html.dark .studio-sidebar {
 }
 
 .studio-sidebar.is-collapsed .studio-space__meta,
-.studio-sidebar.is-collapsed .studio-space__swap {
+.studio-sidebar.is-collapsed .studio-space__swap,
+.studio-sidebar.is-collapsed .studio-space__skel-name {
   display: none;
 }
 
@@ -1217,7 +1249,7 @@ html.dark .studio-chip--gold.is-on {
 .studio-content {
   --studio-content-pad-x: 28px;
   /* 侧栏主入口页（首页 / 探索 / 创作 / 项目 / 技能 / 活动）统一的内容最大宽度 */
-  --st-page-max: 1760px;
+  --st-page-max: 1536px;
   position: relative;
   min-height: 0;
   flex: 1;
@@ -1239,7 +1271,9 @@ html.dark .studio-chip--gold.is-on {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.studio-page-leave-active {
+/* 选择器要比页面根（.agent-page { position: relative }）更具体。
+   否则 absolute 会被盖掉，left 仍生效，相对定位把整页往右推一个内边距。 */
+.studio-content > .studio-page-leave-active {
   position: absolute;
   top: 0;
   right: var(--studio-content-pad-x);
@@ -1676,7 +1710,7 @@ html.dark .studio-chip--gold.is-on {
   left: 0;
   height: 2px;
   border-radius: 2px;
-  background: currentColor;
+  background: var(--st-plan);
   content: '';
 }
 
@@ -2468,6 +2502,7 @@ html.dark .agent-modes .is-on {
   gap: 14px;
   max-width: var(--st-page-max);
   margin: 24px auto 0;
+  container-type: inline-size;
 }
 
 .agent-entry {
@@ -2476,7 +2511,9 @@ html.dark .agent-modes .is-on {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  min-height: 176px;
+  min-height: 160px;
+  /* 高度跟较窄的两张走，保持 16:9。行宽跟精选成片同一档，不再单独收窄。 */
+  height: max(160px, calc((100cqi - 28px) * 1 / 3.2 * 9 / 16));
   padding: 18px 18px 16px;
   overflow: hidden;
   isolation: isolate;
@@ -2579,6 +2616,12 @@ html.dark .agent-modes .is-on {
   .agent-entries {
     grid-template-columns: 1fr;
     margin-top: 20px;
+  }
+
+  .agent-entry {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
   }
 
   .agent-skills {
@@ -2839,7 +2882,7 @@ html.dark .agent-modes .is-on {
 
 .agent-tabs,
 .agent-filters {
-  max-width: 1760px;
+  max-width: var(--st-page-max);
   margin-left: auto;
   margin-right: auto;
 }
@@ -2925,7 +2968,7 @@ html.dark .agent-modes .is-on {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 24px 18px;
-  max-width: 1760px;
+  max-width: var(--st-page-max);
   margin: 18px auto 0;
 }
 
@@ -2933,7 +2976,7 @@ html.dark .agent-modes .is-on {
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: 1760px;
+  max-width: var(--st-page-max);
   min-height: 40px;
   margin: 8px auto 0;
   color: var(--st-muted);
@@ -3473,19 +3516,48 @@ html.dark .show-page .projects-search {
 
 .projects-card__check {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
   z-index: 2;
-  display: inline-flex;
+  width: 20px;
+  height: 20px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.38);
+  opacity: 0;
   cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.projects-card:hover .projects-card__check,
+.projects-card.is-picked .projects-card__check,
+.projects-grid.has-pick .projects-card__check,
+.projects-card__check:focus-visible {
+  opacity: 1;
+}
+
+.projects-card__check.is-on {
+  border-color: var(--st-on);
+  background: var(--st-on);
+}
+
+.projects-card__check.is-on::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 8px;
+  height: 5px;
+  border: 2px solid var(--st-on-text);
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg);
 }
 
 .projects-card.is-picked .projects-card__thumb {
-  border-color: var(--st-on);
-  box-shadow: 0 0 0 2px var(--st-on);
+  border-color: var(--st-border);
+  box-shadow: none;
 }
 
 .asset-pickbar {
@@ -3799,69 +3871,6 @@ html.dark .projects-card:not(.projects-card--skeleton):hover .projects-card__thu
   margin: 0;
   color: #71717a;
   font-size: 14px;
-}
-
-.trash-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 18px 16px;
-}
-
-.trash-card h3 {
-  margin: 8px 0 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.trash-card p {
-  margin: 4px 0 0;
-  color: var(--st-muted);
-  font-size: 12px;
-}
-
-.trash-card--skeleton {
-  pointer-events: none;
-}
-
-.trash-card--skeleton .animate-pulse {
-  background-color: var(--ui-bg-elevated);
-}
-
-.trash-card__thumb {
-  position: relative;
-  display: flex;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border: 0;
-  border-radius: 10px;
-  background: var(--st-bg-deep);
-  box-shadow: inset 0 0 0 1px var(--st-border);
-  cursor: pointer;
-}
-
-.trash-card.is-on .trash-card__thumb {
-  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--st-on);
-}
-
-.trash-card.is-on .trash-card__thumb::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--st-on) 10%, transparent);
-  pointer-events: none;
-}
-
-.trash-card__thumb img,
-.trash-card__thumb video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .trash-check {
