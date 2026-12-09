@@ -7,7 +7,6 @@
 ## 待写
 
 ### 入门教程（start）
-- 发布一条成片到社区要怎么做？能公开制作过程吗？
 - 别人的作品怎么“做同款”？复制过来的画布要改哪些地方？
 - 技能是什么？怎么用别人的技能快速搭一套流程？
 - 剧集圣经是做什么的？多集短剧怎么管人物和世界观？
@@ -45,6 +44,7 @@
 - 用 EasyTV 把一句话做成短片要几步？ → one-sentence-to-film-steps
 - 第一次用自由画布，怎么把一张图变成一段视频？ → first-canvas-walkthrough
 - 3D 导演台是做什么的？第一个镜头怎么摆？ → director-stage-first-shot
+- 发布一条成片到社区要怎么做？能公开制作过程吗？ → publish-work-to-community
 
 ### 小技巧（tips）
 - 同一个角色换个镜头就变脸，怎么办？ → keep-character-consistent
