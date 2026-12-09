@@ -14,7 +14,7 @@ const localePath = useLocalePath()
 const route = useRoute()
 const { confirm } = useConfirm()
 const { isLoggedIn } = useAuth()
-const { openProject } = useStudioNav()
+const { openProject, openNewProject } = useStudioNav()
 const { isTeam, teams, loadTeams } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
 const snap = useState<Snap | null>('studio-my-projects', () => null)
@@ -334,6 +334,15 @@ watch(isLoggedIn, (on) => {
       </div>
     </template>
     <template v-else>
+      <button
+        v-if="!projects.length"
+        type="button"
+        class="studio-side-recents__create"
+        @click="openNewProject"
+      >
+        <UIcon name="i-lucide-plus" class="size-4" />
+        {{ t('新建项目') }}
+      </button>
       <div
         v-for="item in projects"
         :key="item.id"

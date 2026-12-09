@@ -527,6 +527,28 @@ html.has-team-space .studio-space-boot {
   color: var(--ea-brand, #18c1d6);
 }
 
+.studio-side-recents__create {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--st-elevated);
+  color: var(--st-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studio-side-recents__create:hover {
+  background: color-mix(in srgb, var(--st-text) 6%, var(--st-elevated));
+}
+
 .studio-side-recents__row {
   position: relative;
 }
