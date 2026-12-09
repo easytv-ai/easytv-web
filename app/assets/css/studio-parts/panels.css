@@ -2646,6 +2646,18 @@ html.dark .canvas-inspector__chip.is-on:hover {
   color: var(--st-text);
 }
 
+.canvas-chat__skill-preview-foot button:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.canvas-chat__skill-preview-foot button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .canvas-chat__skill-preview-foot a {
   display: inline-flex;
   align-items: center;
@@ -2657,15 +2669,15 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 @media (max-width: 720px) {
-  .canvas-chat__pop--skill {
+  .canvas-chat.is-entry .canvas-chat__pop--skill {
     width: min(420px, calc(100vw - 16px));
   }
 
-  .canvas-chat__skill-preview {
+  .canvas-chat.is-entry .canvas-chat__skill-preview {
     display: none;
   }
 
-  .canvas-chat__skill-side {
+  .canvas-chat.is-entry .canvas-chat__skill-side {
     width: 124px;
   }
 }

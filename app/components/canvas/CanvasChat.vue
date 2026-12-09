@@ -9,9 +9,10 @@ import { adoptOrphanChatMediaRuns, beginChatMediaRun, chatMediaCardAwaiting, cha
 import rawAssetApi from '~/api/asset'
 import aiChatApi, { type ChatQuota } from '~/api/ai-chat'
 import { agentModeFor, chatQuotaDisabled, chatQuotaExhausted, chatQuotaLabel, isChatQuotaExceeded, pickedPoints, type AgentPlan, type AssistBridge } from '~/utils/canvas-assist'
+import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { GenerationModel, Skill, Asset } from '~/types/creative'
 import { nextSkillBatch, SKILL_PICK_COUNT } from '~/utils/canvas-chat-skills'
-import { resolveMediaUrl } from '~/utils/media'
+import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { videoCoverUrl } from '~/utils/canvas-video-frame'
 import { promptTemplates } from '~/utils/canvas-templates'
 import { writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
@@ -269,8 +270,84 @@ function skillTags(item: ChatSkill) {
   return item.category.split(/[、,，/]/).map(part => part.trim()).filter(Boolean)
 }
 
-function skillDetailPath(item: ChatSkill) {
-  return localePath({ path: '/skills', query: { skill: String(item.id) } })
+const skillDetail = ref<AgentSkill | null>(null)
+const skillDetailRaw = ref<Skill | null>(null)
+const skillDetailEditor = ref(false)
+const skillDetailLoading = ref(false)
+
+function toAgentSkill(item: Skill): AgentSkill {
+  return {
+    id: item.id,
+    title: item.title,
+    desc: item.description,
+    author: item.author_name || item.author_nickname || 'EasyTV',
+    uses: formatCount(item.uses),
+    stars: formatCount(item.stars),
+    tag: item.category,
+    cover: resolveMediaUrl(item.cover_url) || '/images/work-cover.svg',
+    guide: item.guide || '',
+    prompt: item.prompt,
+    videoUrl: item.video_url || '',
+    favorited: item.favorited,
+    mine: item.user_id > 0,
+    reviewStatus: item.review_status ?? 0,
+    reviewRemark: item.review_remark || '',
+    teamShared: item.team_shared === true,
+    sharedAuthor: item.author_nickname || '',
+  }
+}
+
+/** 登录后走我的详情，私有和官方都能读，也不会把每次点开都记成一次使用 */
+async function loadSkillForModal(id: number) {
+  if (user.value) {
+    const mine = await skillApi.mineDetail(id).catch(() => null)
+    if (mine?.success && mine.data)
+      return mine.data
+  }
+  const pub = await skillApi.get(id).catch(() => null)
+  return pub?.success && pub.data ? pub.data : null
+}
+
+function dropSkillPanelCache(nav: string) {
+  skillPanelCache.delete(nav)
+  if (popover.value === 'skill' && skillNav.value === nav)
+    void loadSkillPanel(nav)
+}
+
+/** 详情直接打开技能库同一个弹窗，不离开当前页 */
+async function openSkillDetail(item: ChatSkill) {
+  if (skillDetailLoading.value)
+    return
+  skillDetailLoading.value = true
+  popover.value = null
+  try {
+    const data = await loadSkillForModal(item.id)
+    if (!data) {
+      notify(t('Skill 加载失败'), 'error')
+      return
+    }
+    skillDetailRaw.value = data
+    skillDetail.value = toAgentSkill(data)
+  }
+  finally {
+    skillDetailLoading.value = false
+  }
+}
+
+function closeSkillDetail() {
+  skillDetail.value = null
+}
+
+function onSkillDetailEdit() {
+  if (!skillDetailRaw.value || skillDetailRaw.value.team_shared)
+    return
+  skillDetail.value = null
+  skillDetailEditor.value = true
+}
+
+function onSkillDetailSaved() {
+  skillDetailEditor.value = false
+  dropSkillPanelCache(MINE_NAV)
 }
 
 function focusSkillPreview(items: ChatSkill[]) {
@@ -1483,6 +1560,10 @@ function placeChatPop() {
   const wrap = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-wrap:has(.canvas-chat__pop)') as HTMLElement | null
   const pop = wrap?.querySelector(':scope > .canvas-chat__pop') as HTMLElement | null
   const skill = pop?.classList.contains('canvas-chat__pop--skill')
+  if (!skill || props.entry) {
+    wrap?.style.removeProperty('--chat-pop-w')
+    wrap?.style.removeProperty('--chat-pop-h')
+  }
   if (props.entry && !skill) {
     wrap?.style.removeProperty('--chat-pop-x')
     return
@@ -1490,13 +1571,31 @@ function placeChatPop() {
   const box = wrap?.closest('.canvas-chat__input') as HTMLElement | null
   if (!wrap || !pop || !box) {
     wrap?.style.removeProperty('--chat-pop-x')
+    wrap?.style.removeProperty('--chat-pop-w')
+    wrap?.style.removeProperty('--chat-pop-h')
     return
   }
+  // 画布侧栏放不下三列：菜单保持完整宽度，右缘对齐输入框，往左挪出侧栏
+  if (skill && !props.entry) {
+    const boxRect = box.getBoundingClientRect()
+    const wrapRect = wrap.getBoundingClientRect()
+    const space = Math.max(220, Math.round(boxRect.top - 16))
+    const width = Math.min(760, window.innerWidth - 24)
+    let left = Math.round(boxRect.right - width - wrapRect.left)
+    const minLeft = Math.round(12 - wrapRect.left)
+    if (left < minLeft)
+      left = minLeft
+    wrap.style.removeProperty('--chat-pop-w')
+    wrap.style.setProperty('--chat-pop-h', `${Math.min(448, space)}px`)
+    wrap.style.setProperty('--chat-pop-x', `${left}px`)
+    return
+  }
+  wrap.style.removeProperty('--chat-pop-w')
   wrap.style.setProperty('--chat-pop-x', '0px')
   const popRect = pop.getBoundingClientRect()
   const boxRect = box.getBoundingClientRect()
   const pad = 8
-  // 技能浏览器比输入框宽，按视口收边；其它弹层仍收在输入框里
+  // 首页技能浏览器比输入框宽，按视口收边；其它弹层仍收在输入框里
   const limitRight = skill ? window.innerWidth - pad : boxRect.right - pad
   const limitLeft = skill ? pad : boxRect.left + pad
   let left = 0
@@ -4467,10 +4566,10 @@ function promoOf(item: GenerationModel) {
                   <button v-if="skillRowOn(skillPreview)" type="button" @click="enableAgentAuto">
                     {{ t('canvas.chat.skill.clear') }}
                   </button>
-                  <NuxtLink :to="skillDetailPath(skillPreview)" :target="entry ? undefined : '_blank'">
+                  <button type="button" :disabled="skillDetailLoading" @click.stop="openSkillDetail(skillPreview)">
                     {{ t('详情') }}
                     <UIcon name="i-lucide-chevron-right" class="size-3.5" />
-                  </NuxtLink>
+                  </button>
                 </div>
               </aside>
               <aside v-else class="canvas-chat__skill-preview is-empty">
@@ -4786,5 +4885,18 @@ function promoOf(item: GenerationModel) {
     :kind="attachPreview?.kind || 'image'"
     :caption="attachPreview?.caption || ''"
     @close="attachPreview = null"
+  />
+  <StudioSkillModal
+    :skill="skillDetail"
+    @close="closeSkillDetail"
+    @favorite="dropSkillPanelCache(FAV_NAV)"
+    @edit="onSkillDetailEdit"
+    @review="dropSkillPanelCache(MINE_NAV)"
+  />
+  <StudioSkillEditor
+    :open="skillDetailEditor"
+    :skill="skillDetailRaw"
+    @close="skillDetailEditor = false"
+    @saved="onSkillDetailSaved"
   />
 </template>

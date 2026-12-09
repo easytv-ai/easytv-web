@@ -5827,6 +5827,11 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   overflow: visible;
 }
 
+/* 技能菜单会伸到画布上。分割线是兄弟层且 z-index 更高，不抬这里就会划过菜单 */
+.canvas-editor__chat-panel:has(.canvas-chat__pop) {
+  z-index: 8;
+}
+
 /* 对话栏展开 / 收回：宽度平滑过渡，画布跟着伸缩不跳变 */
 .chat-panel-enter-active,
 .chat-panel-leave-active {
@@ -5972,7 +5977,7 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   min-width: 0;
 }
 
-.canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--bottom:not(.canvas-chat__pop--wide) {
+.canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--bottom:not(.canvas-chat__pop--wide):not(.canvas-chat__pop--skill) {
   width: 260px;
 }
 
@@ -5982,12 +5987,17 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
 
 .canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
   width: min(760px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
+  max-width: min(760px, calc(100vw - 24px));
+  height: var(--chat-pop-h, min(448px, calc(100vh - 120px)));
+  max-height: var(--chat-pop-h, min(448px, calc(100vh - 120px)));
+}
+
+.canvas-chat:not(.is-entry) .canvas-chat__skill-preview {
+  display: flex;
 }
 
 @media (max-width: 720px) {
-  .canvas-chat__pop-wrap > .canvas-chat__pop--skill,
-  .canvas-chat:not(.is-entry) .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
+  .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
     width: min(420px, calc(100vw - 16px));
   }
 }
