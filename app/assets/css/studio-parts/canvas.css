@@ -3458,6 +3458,18 @@ html.dark .canvas-inspector__chip:hover {
   color: var(--st-text);
 }
 
+.canvas-inspector__add:disabled,
+.canvas-inspector__add.is-full {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.canvas-inspector__add:disabled:hover,
+.canvas-inspector__add.is-full:hover {
+  border-color: rgba(113, 113, 122, 0.55);
+  color: var(--st-muted);
+}
+
 .canvas-inspector__add-wrap {
   position: relative;
   flex: 0 0 auto;
@@ -7539,7 +7551,8 @@ html.dark .canvas-brief {
 
 .canvas-chat__input-bar .canvas-chat__pop-trigger,
 .canvas-chat__tools > button,
-.canvas-chat__input-end > button {
+.canvas-chat__input-end > button,
+.canvas-chat__input-end .canvas-chat__auto {
   position: relative;
   display: inline-flex;
   width: 36px;
@@ -7560,6 +7573,142 @@ html.dark .canvas-brief {
   z-index: 2;
   background: var(--st-hover);
   color: var(--st-text);
+}
+
+/* 和首页窄屏一样：按钮保持原宽，装不下就横向滑动，不挤成一堆 */
+.canvas-chat:not(.is-entry) .canvas-chat__tools {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: clip;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.canvas-chat:not(.is-entry) .canvas-chat__tools > *,
+.canvas-chat:not(.is-entry) .canvas-chat__bar-split {
+  flex-shrink: 0;
+}
+
+.canvas-chat:not(.is-entry) .canvas-chat__tools::-webkit-scrollbar {
+  display: none;
+}
+
+/* 菜单挂到 body，避免为了露出菜单而放开工具栏的横向裁切 */
+.canvas-chat__pop.canvas-chat__pop--float {
+  position: fixed;
+  z-index: 80;
+  top: var(--chat-pop-top, -9999px);
+  left: var(--chat-pop-left, 0px);
+  bottom: auto;
+  right: auto;
+}
+
+.canvas-chat__pop.canvas-chat__pop--float:not(.canvas-chat__pop--wide):not(.canvas-chat__pop--skill):not(.canvas-chat__pop--tpl) {
+  width: 260px;
+}
+
+.canvas-chat__pop.canvas-chat__pop--float.canvas-chat__pop--wide {
+  width: 280px;
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.canvas-chat__pop.canvas-chat__pop--float.canvas-chat__pop--skill {
+  width: min(760px, calc(100vw - 24px));
+  max-width: min(760px, calc(100vw - 24px));
+  height: min(448px, calc(100vh - 120px));
+  max-height: min(448px, calc(100vh - 120px));
+}
+
+.canvas-chat__input-bar .canvas-chat__auto {
+  width: auto;
+  gap: 2px;
+  padding: 0 8px;
+  color: var(--st-text);
+  font-size: 13px;
+}
+
+.canvas-chat__compose {
+  display: flex;
+  max-height: 240px;
+  flex-direction: column;
+  overflow: auto;
+  margin-bottom: 8px;
+  padding: 4px;
+  border: 1px solid var(--st-border);
+  border-radius: 12px;
+  background: var(--st-float);
+}
+
+.canvas-chat__compose button,
+.canvas-chat__compose-pick {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-chat__compose button small,
+.canvas-chat__compose-pick small {
+  flex: 0 0 auto;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.canvas-chat__compose button strong,
+.canvas-chat__compose-pick strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat__compose button.is-on,
+.canvas-chat__compose-pick.is-on,
+.canvas-chat__compose button:hover,
+.canvas-chat__compose-pick:hover {
+  background: var(--st-hover);
+}
+
+.canvas-chat__compose-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--st-muted);
+  font-size: 13px;
+}
+
+.canvas-chat__pace-ratios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 4px;
+}
+
+.canvas-chat__pace-ratios button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--st-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.canvas-chat__pace-ratios button.is-on {
+  border-color: transparent;
+  background: var(--st-text);
+  color: var(--st-bg);
 }
 
 /* 工具栏带文字的按钮：自由创作 / 模型 / 技能 / 风格 / 资产 / 模版 / 参数 */

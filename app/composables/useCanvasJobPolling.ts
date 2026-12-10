@@ -169,11 +169,21 @@ export function useCanvasJobPolling(opts: {
     }
   }
 
-  async function waitTask(nodeId: string, taskId: number, timeoutMs = 180_000) {
+  async function waitTask(nodeId: string, taskId: number, timeoutMs = 180_000, shouldStop?: () => boolean) {
     stopPolling(nodeId)
     const startedAt = Date.now()
     while (Date.now() - startedAt < timeoutMs) {
+      if (shouldStop?.()) {
+        if (opts.findNode(nodeId))
+          pollTask(nodeId, taskId)
+        return null
+      }
       await new Promise(resolve => setTimeout(resolve, CANVAS_TASK_POLL_MS))
+      if (shouldStop?.()) {
+        if (opts.findNode(nodeId))
+          pollTask(nodeId, taskId)
+        return null
+      }
       if (!opts.findNode(nodeId))
         return null
       const res = await taskApi.get(taskId)

@@ -1178,13 +1178,13 @@ function onChatTrackMedia(nodeId: string, taskId: number, done: (report: ChatMed
   workspace.value?.trackChatMedia(nodeId, taskId, done)
 }
 
-async function onChatGenerateBrief(groups: string[], opts?: { models?: { image?: string, audio?: string, video?: string }, limit?: number, onProgress?: (row: { index: number, total: number, label: string, status: 'start' | 'ok' | 'fail' }) => void, onDone?: (report: { ok: number, failed: number, total: number }) => void }) {
+async function onChatGenerateBrief(groups: string[], opts?: { models?: { image?: string, audio?: string, video?: string }, limit?: number, shouldStop?: () => boolean, onProgress?: (row: { index: number, total: number, label: string, status: 'start' | 'ok' | 'fail' }) => void, onDone?: (report: { ok: number, failed: number, total: number, stopped?: boolean }) => void }) {
   if (blockedByPractice()) {
     opts?.onDone?.({ ok: 0, failed: 0, total: 0 })
     return
   }
   try {
-    const result = await workspace.value?.generateBriefPlaced(groups, { onProgress: opts?.onProgress, models: opts?.models, limit: opts?.limit })
+    const result = await workspace.value?.generateBriefPlaced(groups, { onProgress: opts?.onProgress, models: opts?.models, limit: opts?.limit, shouldStop: opts?.shouldStop })
     opts?.onDone?.(result || { ok: 0, failed: 0, total: 0 })
   }
   catch {
@@ -1262,6 +1262,27 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
     event.preventDefault()
     event.returnValue = ''
   }
+}
+
+/** 对话栏在新画布上选了技能：先把画布存下来，规划任务和拉片任务才挂得上这张画布 */
+async function onChatEnsureSaved(done: (id: number) => void) {
+  if (!canvasId.value) {
+    const waitUntil = Date.now() + 4000
+    while (!workspace.value && Date.now() < waitUntil)
+      await new Promise(resolve => window.setTimeout(resolve, 40))
+    await save(true)
+  }
+  done(canvasId.value)
+}
+
+/** 爆款拉片复刻：参考视频放到画布上，走和视频节点同一条拉片 */
+async function onChatStartViral(
+  req: { nodeId?: string, assetId?: number, url?: string, name?: string, note?: string, generate?: boolean },
+  done: (result: import('~/utils/canvas-chat-compose').ViralChatOutcome) => void,
+) {
+  await nextTick()
+  const result = workspace.value ? await workspace.value.startViralFromChat(req) : { status: 'failed' as const }
+  done(result)
 }
 
 /** Agent 页发来的草稿：打开对话栏，把原文、技能、风格、附件对上，再按这里的发送走一遍 */
@@ -1534,6 +1555,8 @@ function onResizeStart(event: PointerEvent) {
             @pick-asset="onChatPickAsset"
             @open-style="workspace?.openStyleLibrary('chat')"
             @task-started="workspace?.refreshRunQueue()"
+            @ensure-saved="onChatEnsureSaved"
+            @start-viral="onChatStartViral"
           />
         </div>
       </div>

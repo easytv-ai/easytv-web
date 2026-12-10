@@ -1245,7 +1245,7 @@ function onViralPick(entityId: string) {
  * 2. 已有拉片结果时，每个镜头一条视频。多镜交给批量编排：后一镜等前一镜成片，用它的末帧当首帧。
  * 拉片失败就不进入出片。
  */
-async function onViralSubmit() {
+async function onViralSubmit(extra?: string) {
   const from = currentViralNode()
   if (!from || nodeFrozen(from) || viralBusy.value)
     return
@@ -1253,10 +1253,10 @@ async function onViralSubmit() {
     await generateViralShots(from)
     return
   }
-  await analyzeViral(from)
+  await analyzeViral(from, typeof extra === 'string' ? extra : '')
 }
 
-async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }) {
+async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, direction = '') {
   const sourceAssetId = Number(from.data.assetId)
   if (!(sourceAssetId > 0)) {
     notify(t('请先把视频保存到资产库'), 'error')
@@ -1282,7 +1282,7 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }) {
     const task = await submitDerivedTask(textNode, '拉片', {
       type: 'text',
       model: vision,
-      prompt: viralAnalysisInstruction(locale.value, material.ranges, material.duration),
+      prompt: viralAnalysisInstruction(locale.value, material.ranges, material.duration, direction),
       params: { reverse: 'timestamped', frames: material.ranges.length },
       inputs: material.inputs,
     })
@@ -1316,7 +1316,7 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }) {
       height,
       shots: parsed.shots,
       entities: parsed.entities,
-      extra: '',
+      extra: direction.trim().slice(0, 300),
     }, true, from.id)
     notify(t('拉片完成。替换角色、场景或元素后再生成，每个镜头会单独出一条视频'))
   }

@@ -117,6 +117,7 @@ import { isMergeResult, MergeVideoError, mergeShotIndex, mergeVideoOrder } from 
 import { canvasMergeRunning, flushMergeUploads, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
 import { hasVideoReference } from '~/utils/canvas-viral'
+import { viralOutcomeFromPlan, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
 import { canvasViewportSettled } from '~/utils/canvas-viewport-tween'
 import { subtitleSourceNodes } from '~/utils/timeline'
 import { parseStyleExtract, styleExtractInstruction } from '~/utils/canvas-style-extract'
@@ -136,6 +137,7 @@ import {
 } from '~/utils/canvas-wheel-zoom'
 import { runQueueBadge } from '~/utils/canvas-run-queue'
 import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
+import { canvasRefSupport, canvasThumbIssue } from '~/utils/canvas-reference-support'
 import { canvasFlowPaneRect, canvasFlowToClient, canvasPanelBelowNode } from '~/utils/canvas-panel-layout'
 import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
@@ -263,6 +265,7 @@ const toast = useToast()
 const { refresh: refreshWallet, isMember, balance: walletBalance } = useWallet()
 const { gotoPricing } = usePricingModal()
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
+const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetail()
 /** 模型清单是否已拉过（与 Inspector / 各弹窗同一份 useState 键）：一稿多版面板打开时会补拉一次 */
 const generationModelsLoaded = useState('generation-models-loaded', () => false)
 let skipSpendConfirm = 0
@@ -2360,6 +2363,16 @@ function emptyBriefReport(): BriefGenerateReport {
   return { ok: 0, failed: 0, total: 0 }
 }
 
+/** 这条已经交给模型：记入已提交，停止时不要把它算进「不再提交」 */
+function noteBriefSubmitted(report: BriefGenerateReport, taskId: number, status: string) {
+  if (status === 'succeeded')
+    report.ok++
+  else if (taskId > 0 && (status === 'pending' || status === 'running' || !status))
+    report.waiting = (report.waiting || 0) + 1
+  else
+    report.failed++
+}
+
 async function generateBriefPlaced(groups?: string[], opts?: BriefGenerateOpts) {
   const run = () => generateBriefPlacedNow(groups, opts)
   const next = briefGenerateTail.then(run, run)
@@ -2386,13 +2399,25 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
     report.failed = targets.length
     return report
   }
+  if (opts?.shouldStop?.()) {
+    report.stopped = true
+    return report
+  }
   if (!await gateSpend(quote.points))
     return report
   skipSpendConfirm++
   try {
+    if (opts?.shouldStop?.()) {
+      report.stopped = true
+      return report
+    }
     notify(tx('开始按顺序生成 {n} 条，同时只跑一条', { n: targets.length }))
     let index = 0
     for (const node of targets) {
+      if (opts?.shouldStop?.()) {
+        report.stopped = true
+        break
+      }
       index++
       const label = isContentNode(node) ? String(node.data.label || node.data.tag || node.id) : node.id
       opts?.onProgress?.({ index, total: targets.length, label, status: 'start' })
@@ -2410,9 +2435,19 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
       }, node)
       let status = String(node.data.taskStatus || '')
       const taskId = Number(node.data.taskId) || 0
+      if (opts?.shouldStop?.()) {
+        report.stopped = true
+        noteBriefSubmitted(report, taskId, status)
+        break
+      }
       if (taskId > 0 && (status === 'pending' || status === 'running')) {
         const timeout = node.data.kind === 'video' ? 600_000 : node.data.kind === 'audio' ? 360_000 : 180_000
-        const task = await waitTask(node.id, taskId, timeout)
+        const task = await waitTask(node.id, taskId, timeout, opts?.shouldStop)
+        if (opts?.shouldStop?.()) {
+          report.stopped = true
+          noteBriefSubmitted(report, taskId, String(task?.status || node.data.taskStatus || status))
+          break
+        }
         status = String(task?.status || node.data.taskStatus || '')
       }
       if (status === 'pending' || status === 'running') {
@@ -2427,7 +2462,7 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
         report.failed++
       opts?.onProgress?.({ index, total: targets.length, label, status: ok ? 'ok' : 'fail' })
     }
-    if (report.ok)
+    if (report.ok && !report.stopped)
       notify(tx('已完成 {n} 条生成', { n: report.ok }))
   }
   finally {
@@ -3744,17 +3779,114 @@ const boardPickItems = computed(() => {
     const raw = nodeMediaUrl(node)
     if (!raw)
       continue
+    const kind = node.data.kind === 'audio' ? 'audio' as const : node.data.kind === 'video' ? 'video' as const : 'image' as const
+    if (refAddIssue(current, kind))
+      continue
     items.push({
       id: node.id,
       label: node.data.label || t('节点'),
       url: resolveMediaUrl(raw),
-      kind: node.data.kind === 'audio' ? 'audio' : node.data.kind === 'video' ? 'video' : 'image',
+      kind,
     })
   }
   return items
 })
 
-function onBoardNodePick(id: string) {
+type RefMediaKind = 'image' | 'video' | 'audio'
+
+function refModeFor(node: CanvasFlowNode & { data: CanvasNodeData }) {
+  return node.data.kind === 'image' ? 'imageRef' : String(node.data.videoMode || 'reference')
+}
+
+function refSupportFor(node: CanvasFlowNode & { data: CanvasNodeData }) {
+  const name = String(node.data.model || '').trim()
+  const detail = peekModelDetail(name)
+  const listed = generationModels.value.find(item => item.model === name)
+  return canvasRefSupport({
+    kind: node.data.kind,
+    detail: detail?.params ? detail : null,
+    imageInput: detail?.image_input || listed?.image_input,
+  })
+}
+
+async function ensureRefDetail(node: CanvasFlowNode & { data: CanvasNodeData }) {
+  const name = String(node.data.model || '').trim()
+  if (!name)
+    return
+  if (!peekModelDetail(name)?.params)
+    await loadModelDetail(name)
+}
+
+/** 已经挂上的同类参考：连线（含还没地址的占位）和 refItems，尾帧也占一张图 */
+function refKindCount(node: CanvasFlowNode & { data: CanvasNodeData }, kind: RefMediaKind) {
+  const urls = new Set<string>()
+  let count = 0
+  for (const edge of edges.value) {
+    if (edge.target !== node.id)
+      continue
+    const src = findNode(edge.source) as CanvasFlowNode | undefined
+    if (!src || !isContentNode(src) || src.data.kind !== kind)
+      continue
+    const url = nodeMediaUrl(src)
+    if (url) {
+      if (urls.has(url))
+        continue
+      urls.add(url)
+    }
+    count += 1
+  }
+  for (const item of uploadedRefList(node.data)) {
+    if (mediaKindOfUrl(item.url) !== kind || urls.has(item.url))
+      continue
+    urls.add(item.url)
+    count += 1
+  }
+  if (kind === 'image') {
+    const last = String(node.data.lastUrl || '').trim()
+    if (last && !urls.has(last))
+      count += 1
+  }
+  return count
+}
+
+function refAddIssue(node: CanvasFlowNode & { data: CanvasNodeData }, kind: RefMediaKind, extra = 0) {
+  return canvasThumbIssue({
+    mode: refModeFor(node),
+    kind,
+    index: refKindCount(node, kind) + extra,
+    support: refSupportFor(node),
+  })
+}
+
+/** 图片、视频、音频都满了或都不支持时，加号不再打开。还有一种能加就留着。 */
+function refAddBlocked(node: CanvasFlowNode & { data: CanvasNodeData }) {
+  const issues = refAcceptFor(node.data.kind).map(kind => refAddIssue(node, kind))
+  if (issues.some(item => !item))
+    return ''
+  return issues.find(Boolean) || ''
+}
+
+function refAcceptOpen(node: CanvasFlowNode & { data: CanvasNodeData }) {
+  return refAcceptFor(node.data.kind).filter(kind => !refAddIssue(node, kind))
+}
+
+function keepWithinRefLimit<T extends { kind: RefMediaKind }>(node: CanvasFlowNode & { data: CanvasNodeData }, list: T[]) {
+  const extra: Record<RefMediaKind, number> = { image: 0, video: 0, audio: 0 }
+  const kept: T[] = []
+  let dropped = ''
+  for (const item of list) {
+    const issue = refAddIssue(node, item.kind, extra[item.kind])
+    if (issue) {
+      dropped = dropped || issue
+      continue
+    }
+    extra[item.kind] += 1
+    kept.push(item)
+  }
+  return { kept, dropped }
+}
+
+async function onBoardNodePick(id: string) {
   boardPickOpen.value = false
   const target = selected.value
   const source = findNode(id) as CanvasFlowNode | undefined
@@ -3762,6 +3894,16 @@ function onBoardNodePick(id: string) {
     return
   if (source.data.kind !== 'image' && !refAcceptFor(target.data.kind).includes(source.data.kind as 'video' | 'audio')) {
     notify(t('这个节点只能用图片作参考'), 'error')
+    return
+  }
+  await ensureRefDetail(target)
+  const live = findNode(target.id) as CanvasFlowNode | undefined
+  if (!live || !isContentNode(live))
+    return
+  const mediaKind: RefMediaKind = source.data.kind === 'video' ? 'video' : source.data.kind === 'audio' ? 'audio' : 'image'
+  const issue = refAddIssue(live, mediaKind)
+  if (issue) {
+    notify(t(issue), 'error')
     return
   }
   if (source.data.kind === 'image') {
@@ -4157,6 +4299,11 @@ function beginAttachedRefUpload(file: File) {
   const kind = fileRefKind(file)
   if (!kind || !refAcceptFor(target.data.kind).includes(kind))
     return
+  const issue = refAddIssue(target, kind)
+  if (issue) {
+    notify(t(issue), 'error')
+    return
+  }
   const slot = refUploadSlots(target, [refNodeSize(kind, {})])[0]
   if (!slot)
     return
@@ -4229,6 +4376,42 @@ function attachUploadedRefs(node: CanvasFlowNode & { data: CanvasNodeData }, pic
   if (pendingId)
     picker.pendingNodeId = ''
   const pending = pendingId ? findNode(pendingId) as CanvasFlowNode | undefined : undefined
+  const pendingReady = Boolean(pending && isContentNode(pending))
+  const fresh = (pendingReady ? linked.slice(1) : linked).flatMap((asset) => {
+    const kind = assetNodeKind(asset)
+    if (kind !== 'image' && kind !== 'video' && kind !== 'audio')
+      return []
+    return [{ asset, kind }]
+  })
+  const { kept, dropped } = keepWithinRefLimit(node, fresh)
+  const keptAssets = kept.map(item => item.asset)
+  if (pendingReady && linked[0])
+    linked.splice(0, linked.length, linked[0], ...keptAssets)
+  else
+    linked.splice(0, linked.length, ...keptAssets)
+  const extra: Record<RefMediaKind, number> = { image: 0, video: 0, audio: 0 }
+  for (const asset of (pendingReady ? linked.slice(1) : linked)) {
+    const kind = assetNodeKind(asset)
+    if (kind === 'image' || kind === 'video' || kind === 'audio')
+      extra[kind] += 1
+  }
+  let limitNote = dropped
+  const looseKept: Asset[] = []
+  for (const asset of loose) {
+    const kind = assetNodeKind(asset)
+    if (kind !== 'image' && kind !== 'video' && kind !== 'audio') {
+      looseKept.push(asset)
+      continue
+    }
+    const over = refAddIssue(node, kind, extra[kind])
+    if (over) {
+      limitNote = limitNote || over
+      continue
+    }
+    extra[kind] += 1
+    looseKept.push(asset)
+  }
+  loose.splice(0, loose.length, ...looseKept)
   const created: string[] = []
   const attachedNames: string[] = []
   if (pending && isContentNode(pending)) {
@@ -4250,7 +4433,7 @@ function attachUploadedRefs(node: CanvasFlowNode & { data: CanvasNodeData }, pic
     }
   }
   if (!linked.length && !loose.length && !attachedNames.length) {
-    notify(t('该参考素材已添加'))
+    notify(limitNote ? t(limitNote) : t('该参考素材已添加'), limitNote ? 'error' : 'neutral')
     return
   }
   const sizes = linked.map((asset) => {
@@ -4297,7 +4480,7 @@ function attachUploadedRefs(node: CanvasFlowNode & { data: CanvasNodeData }, pic
     gate.lock = false
   }
   if (!attachedNames.length) {
-    notify(t('该参考素材已添加'))
+    notify(limitNote ? t(limitNote) : t('该参考素材已添加'), limitNote ? 'error' : 'neutral')
     return
   }
   pushHistory()
@@ -4315,9 +4498,13 @@ function attachUploadedRefs(node: CanvasFlowNode & { data: CanvasNodeData }, pic
         target.selected = true
     })
   })
-  notify(attachedNames.length === 1
-    ? t('已设置参考素材：{name}', { name: attachedNames[0] })
-    : t('已添加 {n} 个参考素材', { n: attachedNames.length }))
+  if (limitNote)
+    notify(t(limitNote), 'error')
+  else {
+    notify(attachedNames.length === 1
+      ? t('已设置参考素材：{name}', { name: attachedNames[0] })
+      : t('已添加 {n} 个参考素材', { n: attachedNames.length }))
+  }
 }
 
 async function onAssetPicked(list: Asset[]) {
@@ -4361,9 +4548,21 @@ async function onAssetPicked(list: Asset[]) {
     if (!node || !isContentNode(node))
       return
     const field = CANVAS_ATTACH_FIELD[picker.attach]
+    await ensureRefDetail(node)
+    const live = findNode(node.id) as CanvasFlowNode | undefined
+    if (!live || !isContentNode(live))
+      return
+    if (picker.attach === 'first' || picker.attach === 'last') {
+      const support = refSupportFor(live)
+      const role = picker.attach === 'last' ? 'last_frame' : 'first_frame'
+      if (support.known && !support.roles.has(role)) {
+        notify(t(picker.attach === 'last' ? '当前模型不支持尾帧' : '当前模型不支持首帧'), 'error')
+        return
+      }
+    }
     if (picker.attach === 'first') {
       const asset = picked[picked.length - 1]!
-      updateNodeData(node.id, syncRefFields([{ assetId: asset.id, url: asset.url }]))
+      updateNodeData(live.id, syncRefFields([{ assetId: asset.id, url: asset.url }]))
       pushHistory()
       notify(t('已设置首帧：{name}', { name: asset.name }))
       return
@@ -4371,12 +4570,21 @@ async function onAssetPicked(list: Asset[]) {
     if (picker.attach === 'ref') {
       // 本地上传：落成上游节点再连进来。参考关系只认连线，和从画布选图是同一条路
       if (picker.autoUpload) {
-        attachUploadedRefs(node, picked)
+        attachUploadedRefs(live, picked)
         return
       }
-      const items = uploadedRefList(node.data)
+      const candidates = picked.flatMap((asset) => {
+        const kind = assetNodeKind(asset)
+        if (kind !== 'image' && kind !== 'video' && kind !== 'audio')
+          return []
+        if (!refAcceptFor(live.data.kind).includes(kind))
+          return []
+        return [{ asset, kind }]
+      })
+      const { kept, dropped } = keepWithinRefLimit(live, candidates)
+      const items = uploadedRefList(live.data)
       const names: string[] = []
-      for (const asset of picked) {
+      for (const { asset } of kept) {
         if (items.some(item => item.url === asset.url || item.assetId === asset.id))
           continue
         // 名字一起记：智能引用的标签用它，比从 OSS 地址里抠出来的一串 key 好认
@@ -4384,14 +4592,18 @@ async function onAssetPicked(list: Asset[]) {
         names.push(asset.name)
       }
       if (!names.length) {
-        notify(t('该参考素材已添加'))
+        notify(dropped ? t(dropped) : t('该参考素材已添加'), dropped ? 'error' : 'neutral')
         return
       }
-      updateNodeData(node.id, syncRefFields(items))
+      updateNodeData(live.id, syncRefFields(items))
       pushHistory()
-      notify(names.length === 1
-        ? t('已设置参考素材：{name}', { name: names[0] })
-        : t('已添加 {n} 个参考素材', { n: names.length }))
+      if (dropped)
+        notify(t(dropped), 'error')
+      else {
+        notify(names.length === 1
+          ? t('已设置参考素材：{name}', { name: names[0] })
+          : t('已添加 {n} 个参考素材', { n: names.length }))
+      }
       return
     }
     const asset = picked[picked.length - 1]!
@@ -5164,7 +5376,7 @@ onUnmounted(() => {
   $destroy()
 })
 
-function onConnect(connection: Connection) {
+async function onConnect(connection: Connection) {
   if (!connection.source || !connection.target || connection.source === connection.target)
     return
   if (connection.sourceHandle !== 'out' || connection.targetHandle !== 'in')
@@ -5174,6 +5386,26 @@ function onConnect(connection: Connection) {
   didConnect = true
   if (edges.value.some(edge => edge.source === connection.source && edge.target === connection.target))
     return
+  const sourceNode = findNode(connection.source) as CanvasFlowNode | undefined
+  const targetNode = findNode(connection.target) as CanvasFlowNode | undefined
+  if (sourceNode && targetNode && isContentNode(sourceNode) && isContentNode(targetNode)) {
+    const mediaKind = sourceNode.data.kind
+    const targetKind = targetNode.data.kind
+    if (
+      (mediaKind === 'image' || mediaKind === 'video' || mediaKind === 'audio')
+      && (targetKind === 'image' || targetKind === 'video' || targetKind === 'audio' || targetKind === 'director')
+    ) {
+      await ensureRefDetail(targetNode)
+      const live = findNode(connection.target) as CanvasFlowNode | undefined
+      if (!live || !isContentNode(live))
+        return
+      const issue = refAddIssue(live, mediaKind)
+      if (issue) {
+        notify(t(issue), 'error')
+        return
+      }
+    }
+  }
   // 手拖连线走追加模式：用户写过的提示词不盖，上游文本追到末尾（按段去重）；
   // linkNodes 会在下一拍再同步一次（vue-flow 的边不是同步落地的），追加成功才提示可撤销
   linkNodes(connection, {
@@ -6908,7 +7140,71 @@ function openStyleLibrary(target: '' | 'extend' | 'chat' = '') {
   styleLibOpen.value = true
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, applyAssistChanges, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint })
+/**
+ * 对话栏的爆款拉片复刻：新视频先落成节点再拉片；已有分镜时记下替换说明，用户说开始生成才出片。
+ * 和视频节点上的爆款复刻是同一条：先看画面拆镜头，再替换，再逐镜出视频。
+ */
+async function startViralFromChat(req: {
+  nodeId?: string
+  assetId?: number
+  url?: string
+  name?: string
+  note?: string
+  generate?: boolean
+}): Promise<ViralChatOutcome> {
+  if (props.readonly || canvasLocked.value)
+    return { status: 'failed' }
+  let node: CanvasFlowNode | undefined
+  if (req.assetId && req.url) {
+    const id = addAssetNodeAtCenter({
+      id: req.assetId,
+      type: 'video',
+      url: req.url,
+      name: req.name || t('参考视频'),
+    } as Asset)
+    node = id ? findNode(id) as CanvasFlowNode | undefined : undefined
+  }
+  else if (req.nodeId) {
+    const found = findNode(req.nodeId) as CanvasFlowNode | undefined
+    if (found && isContentNode(found) && found.data.kind === 'video')
+      node = found
+  }
+  if (!node) {
+    const selectedVideo = selectedNodes.value.find(item => isContentNode(item) && item.data.kind === 'video' && item.data.content?.trim())
+    const planned = nodes.value.filter((item): item is CanvasFlowNode => isContentNode(item) && item.data.kind === 'video' && Boolean(item.data.viralPlan?.shots?.length))
+    node = (selectedVideo as CanvasFlowNode | undefined) || (planned.length === 1 ? planned[0] : undefined)
+  }
+  if (!node || !isContentNode(node) || node.data.kind !== 'video')
+    return { status: 'need-video' }
+  for (const item of nodes.value)
+    item.selected = false
+  node.selected = true
+  await nextTick()
+  if (!(viralOpen.value && viralNodeId.value === node.id))
+    openViralBar()
+  const note = (req.note || '').trim().slice(0, 300)
+  const hadPlan = Boolean(node.data.viralPlan?.shots?.length)
+  if (!hadPlan) {
+    await onViralSubmit(note)
+    const after = findNode(node.id) as CanvasFlowNode | undefined
+    if (!after || !isContentNode(after) || !after.data.viralPlan?.shots?.length)
+      return { status: 'failed' }
+    const planned = findNode(node.id) as CanvasFlowNode | undefined
+    const data = planned && isContentNode(planned) ? planned.data : after.data
+    return { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', data.viralPlan, data.label, note), nodeId: node.id }
+  }
+  if (note)
+    onViralExtra(note)
+  if (req.generate) {
+    await onViralSubmit()
+    return { status: 'submitted', nodeId: node.id }
+  }
+  const latest = findNode(node.id) as CanvasFlowNode | undefined
+  const data = latest && isContentNode(latest) ? latest.data : node.data
+  return { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', data.viralPlan, data.label, note), nodeId: node.id }
+}
+
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, applyAssistChanges, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -7134,7 +7430,7 @@ function onTuneApply(prompt: string) {
   notify(t('已采用调优后的提示词'))
 }
 
-function onInspectorChip(key: string) {
+async function onInspectorChip(key: string) {
   // chips 与面板按钮（参考 / 标记 / 运镜 / 风格库 / 宫格 / 优化 / 模板）都是编辑入口；
   // 跟练自己写进去的这些字段照常渲染（只读查看），但点不动
   if (selectionWriteBlocked())
@@ -7143,39 +7439,53 @@ function onInspectorChip(key: string) {
   if (!node || !isContentNode(node))
     return
   const kind = node.data.kind
-  if (key === 'first') {
+  if (key === 'first' || key === 'last') {
+    await ensureRefDetail(node)
+    const live = findNode(node.id) as CanvasFlowNode | undefined
+    if (!live || !isContentNode(live))
+      return
+    const support = refSupportFor(live)
+    const role = key === 'last' ? 'last_frame' : 'first_frame'
+    if (support.known && !support.roles.has(role)) {
+      notify(t(key === 'last' ? '当前模型不支持尾帧' : '当前模型不支持首帧'), 'error')
+      return
+    }
     openAssetPicker({
       mode: 'attach',
-      attach: 'first',
-      nodeId: node.id,
-      title: t('选择首帧'),
+      attach: key,
+      nodeId: live.id,
+      title: t(key === 'last' ? '选择尾帧' : '选择首帧'),
       accept: ['image'],
     })
     return
   }
-  if (key === 'ref' || key === 'ref-asset') {
+  if (key === 'ref' || key === 'ref-asset' || key === 'ref-local' || key === 'ref-canvas') {
+    await ensureRefDetail(node)
+    const live = findNode(node.id) as CanvasFlowNode | undefined
+    if (!live || !isContentNode(live))
+      return
+    const blocked = refAddBlocked(live)
+    if (blocked) {
+      notify(t(blocked), 'error')
+      return
+    }
+    if (key === 'ref-canvas') {
+      boardPickOpen.value = true
+      return
+    }
+    const accept = refAcceptOpen(live)
+    if (!accept.length) {
+      notify(t('当前模型不支持参考图'), 'error')
+      return
+    }
     openAssetPicker({
       mode: 'attach',
       attach: 'ref',
-      nodeId: node.id,
-      title: kind === 'audio' ? t('选择参考音频') : t('选择参考素材'),
-      accept: refAcceptFor(kind),
+      nodeId: live.id,
+      autoUpload: key === 'ref-local',
+      title: key === 'ref-local' ? t('上传参考') : (kind === 'audio' ? t('选择参考音频') : t('选择参考素材')),
+      accept,
     })
-    return
-  }
-  if (key === 'ref-local') {
-    openAssetPicker({
-      mode: 'attach',
-      attach: 'ref',
-      nodeId: node.id,
-      autoUpload: true,
-      title: t('上传参考'),
-      accept: refAcceptFor(kind),
-    })
-    return
-  }
-  if (key === 'ref-canvas') {
-    boardPickOpen.value = true
     return
   }
   if (key === 'style') {
@@ -7214,16 +7524,6 @@ function onInspectorChip(key: string) {
       attach: 'set',
       nodeId: node.id,
       title: t('选择场景'),
-      accept: ['image'],
-    })
-    return
-  }
-  if (key === 'last') {
-    openAssetPicker({
-      mode: 'attach',
-      attach: 'last',
-      nodeId: node.id,
-      title: t('选择尾帧'),
       accept: ['image'],
     })
     return

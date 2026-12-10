@@ -18,6 +18,7 @@ const route = useRoute()
 const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
 
+const homeMode = ref<'canvas' | 'dialogue'>('canvas')
 const quickSkills = ref<Skill[]>([])
 
 async function loadQuickSkills() {
@@ -119,12 +120,13 @@ watch(() => route.query.skill, gotoSkillFromQuery)
     <div class="agent-hero">
       <h1>{{ t('你好，今天想让') }}<em>{{ t('哪个想法') }}</em>{{ t('成片？') }}</h1>
       <div class="agent-modes" role="tablist">
-        <span class="is-on" role="tab" aria-selected="true">{{ t('Agent 创作') }}</span>
-        <button type="button" role="tab" @click="goAuth('/canvas')">{{ t('无限画布') }}</button>
+        <button type="button" role="tab" :aria-selected="homeMode === 'canvas'" :class="{ 'is-on': homeMode === 'canvas' }" @click="homeMode = 'canvas'">{{ t('画布创作') }}</button>
+        <button type="button" role="tab" :aria-selected="homeMode === 'dialogue'" :class="{ 'is-on': homeMode === 'dialogue' }" @click="homeMode = 'dialogue'">{{ t('对话创作') }}</button>
       </div>
       <CanvasChat
         ref="entryChat"
         entry
+        :home-mode="homeMode"
         :canvas-id="0"
         @open-style="styleOpen = true"
         @pick-asset="openAssets"

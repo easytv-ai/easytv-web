@@ -746,13 +746,17 @@ function refMissing(role: CanvasRefRole) {
   const support = refSupport.value
   return support.known && !support.roles.has(role)
 }
+/** 图片节点按参考图能力算，不走视频节点的全能参考 */
+function refCheckMode() {
+  return isImage.value ? 'imageRef' : activeMode.value
+}
 function thumbBan(item: { key: string, kind: 'image' | 'video' | 'audio' }) {
   if (isFrameMode.value && item.kind === 'image' && item.key !== 'first' && item.key !== 'last')
     return t(activeMode.value === 'i2v' ? '图生视频只吃一张图' : '首尾帧最多 2 张图')
   const pool = props.attachThumbs.filter(thumb => thumb.kind === item.kind && !EXTRA_THUMB_KEYS.has(thumb.key))
   const index = pool.findIndex(thumb => thumb.key === item.key)
   const issue = canvasThumbIssue({
-    mode: activeMode.value,
+    mode: refCheckMode(),
     kind: item.kind,
     key: item.key,
     index: Math.max(0, index),
@@ -760,6 +764,27 @@ function thumbBan(item: { key: string, kind: 'image' | 'video' | 'audio' }) {
   })
   return issue ? t(issue) : ''
 }
+/** 再加一张会超上限，或这个模型根本不收这种素材。还有别的类型能加时加号仍可用。 */
+const refAddBlocked = computed(() => {
+  const kinds: Array<'image' | 'video' | 'audio'> = isAudio.value
+    ? ['audio']
+    : (isVideo.value || isDirector.value)
+        ? ['image', 'video', 'audio']
+        : ['image']
+  const issues = kinds.map((kind) => {
+    const count = props.attachThumbs.filter(thumb => thumb.kind === kind && !EXTRA_THUMB_KEYS.has(thumb.key)).length
+    return canvasThumbIssue({
+      mode: refCheckMode(),
+      kind,
+      index: count,
+      support: refSupport.value,
+    })
+  })
+  if (issues.some(item => !item))
+    return ''
+  const issue = issues.find(Boolean) || ''
+  return issue ? t(issue) : ''
+})
 const firstFrameBan = computed(() => isFrameMode.value && refMissing('first_frame') ? t('当前模型不支持首帧') : '')
 const lastFrameBan = computed(() => isFl2vMode.value && refMissing('last_frame') ? t('当前模型不支持尾帧') : '')
 const imageRefLimit = computed(() => {
@@ -2338,7 +2363,7 @@ const placeholder = computed(() => {
       <div v-if="isMedia" class="canvas-inspector__attach">
         <span v-if="isFrameMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(firstFrameBan) }">
           <span v-if="firstThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :title="firstFrameBan || t('首帧')">
-            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="firstFrameBan || t('首帧')" @click="emit('chip', 'first')">
+            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="firstFrameBan || t('首帧')" @click="firstFrameBan ? undefined : emit('chip', 'first')">
               <img :src="thumbSrc(firstThumb.url)" alt="" draggable="false" @error="onThumbError($event, firstThumb.url)">
             </button>
             <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
@@ -2346,7 +2371,7 @@ const placeholder = computed(() => {
               <UIcon name="i-lucide-x" class="size-3" />
             </button>
           </span>
-          <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :aria-label="firstFrameBan || t('选择首帧')" :title="firstFrameBan || t('选择首帧')" @click="emit('chip', 'first')">
+          <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :disabled="Boolean(firstFrameBan)" :aria-label="firstFrameBan || t('选择首帧')" :title="firstFrameBan || t('选择首帧')" @click="emit('chip', 'first')">
             <UIcon name="i-lucide-plus" class="size-5" />
             <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
@@ -2354,7 +2379,7 @@ const placeholder = computed(() => {
         </span>
         <span v-if="isFl2vMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(lastFrameBan) }">
           <span v-if="lastThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :title="lastFrameBan || t('尾帧')">
-            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="lastFrameBan || t('尾帧')" @click="emit('chip', 'last')">
+            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="lastFrameBan || t('尾帧')" @click="lastFrameBan ? undefined : emit('chip', 'last')">
               <img :src="thumbSrc(lastThumb.url)" alt="" draggable="false" @error="onThumbError($event, lastThumb.url)">
             </button>
             <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
@@ -2362,7 +2387,7 @@ const placeholder = computed(() => {
               <UIcon name="i-lucide-x" class="size-3" />
             </button>
           </span>
-          <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :aria-label="lastFrameBan || t('选择尾帧')" :title="lastFrameBan || t('选择尾帧')" @click="emit('chip', 'last')">
+          <button v-else type="button" class="canvas-inspector__add" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :disabled="Boolean(lastFrameBan)" :aria-label="lastFrameBan || t('选择尾帧')" :title="lastFrameBan || t('选择尾帧')" @click="emit('chip', 'last')">
             <UIcon name="i-lucide-plus" class="size-5" />
             <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
@@ -2419,16 +2444,20 @@ const placeholder = computed(() => {
         <span
           v-if="!isFrameMode"
           class="canvas-inspector__add-wrap"
+          :class="{ 'is-full': Boolean(refAddBlocked) }"
         >
           <button
             type="button"
             class="canvas-inspector__add"
-            :aria-label="t('添加参考')"
+            :class="{ 'is-full': Boolean(refAddBlocked) }"
+            :disabled="Boolean(refAddBlocked)"
+            :aria-label="refAddBlocked || t('添加参考')"
+            :title="refAddBlocked || t('添加参考')"
             @click="emit('chip', 'ref-local')"
           >
             <UIcon name="i-lucide-plus" class="size-5" />
           </button>
-          <div class="canvas-inspector__add-menu nowheel" @pointerdown.stop>
+          <div v-if="!refAddBlocked" class="canvas-inspector__add-menu nowheel" @pointerdown.stop>
             <button type="button" @click.stop="emit('chip', 'ref-local')">
               <UIcon name="i-lucide-upload" class="size-3.5" />
               {{ t('从本地上传') }}
@@ -2443,7 +2472,8 @@ const placeholder = computed(() => {
             </button>
           </div>
         </span>
-        <p v-if="imageRefLimit && !refBanNote" class="canvas-inspector__note">{{ imageRefLimit }}</p>
+        <p v-if="refAddBlocked && !refBanNote" class="canvas-inspector__note">{{ refAddBlocked }}</p>
+        <p v-else-if="imageRefLimit && !refBanNote" class="canvas-inspector__note">{{ imageRefLimit }}</p>
         <p v-if="refBanNote" class="canvas-inspector__note is-warn">{{ refBanNote }}</p>
       </div>
       <div v-if="showTagRow" class="canvas-inspector__subjects">

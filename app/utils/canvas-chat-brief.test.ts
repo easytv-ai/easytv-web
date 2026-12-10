@@ -35,6 +35,7 @@ import {
   shotImagePrompt,
   shotVideoPrompt,
   briefNamesInText,
+  briefUnsubmitted,
   briefPickShotRefs,
   SHOT_REF_HINT,
   shouldOpenBrief,
@@ -386,6 +387,14 @@ describe('briefPickShotRefs', () => {
       scenes: ['黑屏字幕'],
       props: ['火把'],
     }).scenes).toEqual(['黑屏字幕'])
+  })
+})
+
+describe('briefUnsubmitted', () => {
+  it('只把还没提交的算进剩下', () => {
+    expect(briefUnsubmitted({ ok: 0, failed: 0, waiting: 1, total: 18 })).toBe(17)
+    expect(briefUnsubmitted({ ok: 2, failed: 1, waiting: 0, total: 3 })).toBe(0)
+    expect(briefUnsubmitted({ ok: 0, failed: 0, total: 18 })).toBe(18)
   })
 })
 
