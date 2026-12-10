@@ -1772,6 +1772,9 @@ type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' |
 const popover = ref<Popover | null>(null)
 const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
+const toolsEl = ref<HTMLElement | null>(null)
+const toolsOverflow = reactive({ start: false, end: false })
+let toolsObserver: ResizeObserver | null = null
 
 function placeChatPop() {
   const floated = document.querySelector('.canvas-chat__pop--float') as HTMLElement | null
@@ -1901,17 +1904,117 @@ watch(popover, async (name) => {
   requestAnimationFrame(placeChatPop)
 })
 
+function placeToolTip(event: Event) {
+  const tools = rootEl.value?.querySelector('.canvas-chat__tools')
+  const host = event.target instanceof Element
+    ? event.target.closest('button')
+    : tools?.querySelector('button:hover')
+  if (!tools || !host || !tools.contains(host))
+    return
+  const tip = host.querySelector(':scope > .canvas-tip') as HTMLElement | null
+  if (!tip)
+    return
+  const r = host.getBoundingClientRect()
+  const pad = 8
+  const tw = Math.max(tip.offsetWidth, 48)
+  let x = r.left + r.width / 2
+  x = Math.min(Math.max(x, pad + tw / 2), window.innerWidth - pad - tw / 2)
+  const down = tip.classList.contains('canvas-tip--down')
+  tip.style.setProperty('--tip-x', `${Math.round(x)}px`)
+  tip.style.setProperty('--tip-y', `${Math.round(down ? r.bottom : r.top)}px`)
+}
+
+function toolsNode() {
+  return toolsEl.value || rootEl.value?.querySelector('.canvas-chat__tools') as HTMLElement | null
+}
+
+function syncToolsOverflow() {
+  const el = toolsNode()
+  if (!el) {
+    toolsOverflow.start = false
+    toolsOverflow.end = false
+    return
+  }
+  const ox = getComputedStyle(el).overflowX
+  const max = el.scrollWidth - el.clientWidth
+  if ((ox !== 'auto' && ox !== 'scroll') || max <= 2) {
+    toolsOverflow.start = false
+    toolsOverflow.end = false
+    return
+  }
+  toolsOverflow.start = el.scrollLeft > 2
+  toolsOverflow.end = max - el.scrollLeft > 2
+}
+
+function nudgeTools(dir: -1 | 1) {
+  const el = toolsNode()
+  if (!el)
+    return
+  el.scrollBy({ left: dir * Math.max(96, Math.round(el.clientWidth * 0.7)), behavior: 'smooth' })
+}
+
+function onToolsWheel(event: WheelEvent) {
+  const el = toolsNode()
+  if (!el || el.scrollWidth <= el.clientWidth + 1)
+    return
+  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+  if (!delta)
+    return
+  const max = el.scrollWidth - el.clientWidth
+  if ((delta < 0 && el.scrollLeft <= 0) || (delta > 0 && el.scrollLeft >= max - 1))
+    return
+  event.preventDefault()
+  el.scrollLeft = Math.min(Math.max(el.scrollLeft + delta, 0), max)
+}
+
+function onToolsScroll() {
+  placeChatPop()
+  syncToolsOverflow()
+  const hovered = toolsNode()?.querySelector('button:hover')
+  if (hovered)
+    placeToolTip({ target: hovered } as unknown as Event)
+}
+
+function onToolsResize() {
+  placeChatPop()
+  syncToolsOverflow()
+}
+
+function bindTools() {
+  const el = toolsNode()
+  if (!el)
+    return
+  el.addEventListener('pointerenter', placeToolTip, true)
+  el.addEventListener('scroll', onToolsScroll, { passive: true })
+  el.addEventListener('wheel', onToolsWheel, { passive: false })
+  toolsObserver?.disconnect()
+  toolsObserver = new ResizeObserver(syncToolsOverflow)
+  toolsObserver.observe(el)
+  if (el.parentElement)
+    toolsObserver.observe(el.parentElement)
+  syncToolsOverflow()
+}
+
+function unbindTools() {
+  const el = toolsNode()
+  el?.removeEventListener('pointerenter', placeToolTip, true)
+  el?.removeEventListener('scroll', onToolsScroll)
+  el?.removeEventListener('wheel', onToolsWheel)
+  toolsObserver?.disconnect()
+  toolsObserver = null
+}
+
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onSettingsKeydown, true)
-  window.addEventListener('resize', placeChatPop)
-  rootEl.value?.querySelector('.canvas-chat__tools')?.addEventListener('scroll', placeChatPop, { passive: true })
+  window.addEventListener('resize', onToolsResize)
+  bindTools()
 })
 onUnmounted(() => {
   document.removeEventListener('click', onDocumentClick)
   window.removeEventListener('keydown', onSettingsKeydown, true)
-  window.removeEventListener('resize', placeChatPop)
-  rootEl.value?.querySelector('.canvas-chat__tools')?.removeEventListener('scroll', placeChatPop)
+  window.removeEventListener('resize', onToolsResize)
+  unbindTools()
 })
 
 // 打招呼语要等挂载后才用昵称：服务端渲染时拿不到登录态，会先出「创作者」再被客户端换掉，
@@ -5582,7 +5685,17 @@ function promoOf(item: GenerationModel) {
           @click="onPromptInput"
         />
         <div class="canvas-chat__input-bar">
-          <div class="canvas-chat__tools">
+          <div class="canvas-chat__tools-wrap" :class="{ 'has-start': toolsOverflow.start, 'has-end': toolsOverflow.end }">
+          <button
+            v-show="toolsOverflow.start"
+            type="button"
+            class="canvas-chat__tools-nudge is-start"
+            :aria-label="t('更多')"
+            @click.stop="nudgeTools(-1)"
+          >
+            <UIcon name="i-lucide-chevron-left" class="size-3.5" />
+          </button>
+          <div ref="toolsEl" class="canvas-chat__tools">
             <div class="canvas-chat__pop-wrap">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
               <UIcon name="i-lucide-plus" class="size-5" />
@@ -5952,6 +6065,16 @@ function promoOf(item: GenerationModel) {
                 </button>
               </div>
             </div>
+          </div>
+          <button
+            v-show="toolsOverflow.end"
+            type="button"
+            class="canvas-chat__tools-nudge is-end"
+            :aria-label="t('更多')"
+            @click.stop="nudgeTools(1)"
+          >
+            <UIcon name="i-lucide-chevron-right" class="size-3.5" />
+          </button>
           </div>
           <div class="canvas-chat__input-end">
             <button

@@ -61,11 +61,11 @@ html:has(.lp-root)::-webkit-scrollbar-thumb:hover {
 
 .lp-header.is-solid .lp-nav a:hover,
 .lp-header.is-solid .lp-nav a.is-on {
-  color: var(--st-text);
+  color: var(--st-plan);
 }
 
 .lp-header.is-solid .lp-nav a.is-on::after {
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .lp-header.is-solid .lp-ghost:hover {

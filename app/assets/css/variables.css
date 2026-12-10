@@ -14,11 +14,11 @@
  */
 
 /**
- * 设计令牌：中性色用 Slate 灰阶，主色用品牌青。
+ * 设计令牌：中性色用 Slate 灰阶，主色只在本文件定义。
  * - 中性色：Slate 灰阶，避免纯黑 (#000)
- * - 主色：品牌青 #18c1d6（favicon 品牌色）
+ * - 主色：锌黑 #18181b（暗色反白）。改色只改 @theme 主色阶 + --ea-brand / --ea-brand-rgb / --ea-on-text
  * - 字体：Geist Variable / Inter / 系统 sans
- * - 原则：白底、细边框、轻阴影、品牌色点缀 CTA / 链接
+ * - 原则：白底、细边框、轻阴影，主色只做 CTA / 选中态
  */
 @theme {
   /* —— 中性色：Slate 灰阶（偏亮） —— */
@@ -69,30 +69,30 @@
   --color-gray-900: #0f172a;
   --color-gray-950: #020617;
 
-  /* —— 主色：品牌青（全程 cyan，避免混入 teal 绿） —— */
-  --color-primary-50: #ecfeff;
-  --color-primary-100: #cffafe;
-  --color-primary-200: #a5f3fc;
-  --color-primary-300: #67e8f9;
-  --color-primary-400: #3dd5e8;
-  --color-primary-500: #18c1d6;
-  --color-primary-600: #0eaeb8;
-  --color-primary-700: #0e7490;
-  --color-primary-800: #155e75;
-  --color-primary-900: #164e63;
-  --color-primary-950: #083344;
+  /* —— 主色：锌黑（与 --ea-brand 对齐） —— */
+  --color-primary-50: #fafafa;
+  --color-primary-100: #f4f4f5;
+  --color-primary-200: #e4e4e7;
+  --color-primary-300: #d4d4d8;
+  --color-primary-400: #71717a;
+  --color-primary-500: #18181b;
+  --color-primary-600: #09090b;
+  --color-primary-700: #09090b;
+  --color-primary-800: #000000;
+  --color-primary-900: #000000;
+  --color-primary-950: #000000;
 
-  --ui-color-primary-50: #ecfeff;
-  --ui-color-primary-100: #cffafe;
-  --ui-color-primary-200: #a5f3fc;
-  --ui-color-primary-300: #67e8f9;
-  --ui-color-primary-400: #3dd5e8;
-  --ui-color-primary-500: #18c1d6;
-  --ui-color-primary-600: #0eaeb8;
-  --ui-color-primary-700: #0e7490;
-  --ui-color-primary-800: #155e75;
-  --ui-color-primary-900: #164e63;
-  --ui-color-primary-950: #083344;
+  --ui-color-primary-50: #fafafa;
+  --ui-color-primary-100: #f4f4f5;
+  --ui-color-primary-200: #e4e4e7;
+  --ui-color-primary-300: #d4d4d8;
+  --ui-color-primary-400: #71717a;
+  --ui-color-primary-500: #18181b;
+  --ui-color-primary-600: #09090b;
+  --ui-color-primary-700: #09090b;
+  --ui-color-primary-800: #000000;
+  --ui-color-primary-900: #000000;
+  --ui-color-primary-950: #000000;
 
   /* —— 语义：success（绿）—— */
   --color-green-50: #e8ffea;
@@ -233,17 +233,17 @@
   --ea-text-stone: #94a3b8;
   --ea-text-dimmed: #94a3b8;
 
-  /* 品牌主色（favicon #18c1d6） */
-  --ea-brand: #18c1d6;
-  --ea-primary: #18c1d6;
-  --ea-brand-hover: #0eaeb8;
-  --ea-brand-strong: #0e7490;
-  --ea-brand-soft: rgba(24, 193, 214, 0.12);
-  --ea-brand-muted: rgba(24, 193, 214, 0.08);
+  /* 品牌主色：业务 CSS 只写 var(--ea-brand)，不要再带 hex 兜底 */
+  --ea-brand: #18181b;
+  --ea-brand-rgb: 24, 24, 27;
+  --ea-primary: var(--ea-brand);
+  --ea-brand-hover: #27272a;
+  --ea-brand-strong: #09090b;
+  --ea-brand-soft: rgba(var(--ea-brand-rgb), 0.12);
+  --ea-brand-muted: rgba(var(--ea-brand-rgb), 0.08);
+  --ea-on-text: #ffffff;
 
-  /* 扩展品牌色 */
-  --ea-coral: #ff5530;
-  --ea-magenta: #ea5ec1;
+  /* 扩展色（Logo 渐变 / 少量点缀，不作主题） */
   --ea-brand-blue: #18c1d6;
   --ea-brand-blue-deep: #0eaeb8;
   --ea-brand-purple: #a855f7;
@@ -265,29 +265,29 @@
 
 html.dark {
   color-scheme: dark;
-  --color-primary-50: #083344;
-  --color-primary-100: #164e63;
-  --color-primary-200: #155e75;
-  --color-primary-300: #0e7490;
-  --color-primary-400: #0eaeb8;
-  --color-primary-500: #18c1d6;
-  --color-primary-600: #3dd5e8;
-  --color-primary-700: #67e8f9;
-  --color-primary-800: #a5f3fc;
-  --color-primary-900: #cffafe;
-  --color-primary-950: #ecfeff;
+  --color-primary-50: #09090b;
+  --color-primary-100: #18181b;
+  --color-primary-200: #27272a;
+  --color-primary-300: #3f3f46;
+  --color-primary-400: #e4e4e7;
+  --color-primary-500: #ffffff;
+  --color-primary-600: #f4f4f5;
+  --color-primary-700: #fafafa;
+  --color-primary-800: #ffffff;
+  --color-primary-900: #ffffff;
+  --color-primary-950: #ffffff;
 
-  --ui-color-primary-50: #083344;
-  --ui-color-primary-100: #164e63;
-  --ui-color-primary-200: #155e75;
-  --ui-color-primary-300: #0e7490;
-  --ui-color-primary-400: #0eaeb8;
-  --ui-color-primary-500: #18c1d6;
-  --ui-color-primary-600: #3dd5e8;
-  --ui-color-primary-700: #67e8f9;
-  --ui-color-primary-800: #a5f3fc;
-  --ui-color-primary-900: #cffafe;
-  --ui-color-primary-950: #ecfeff;
+  --ui-color-primary-50: #09090b;
+  --ui-color-primary-100: #18181b;
+  --ui-color-primary-200: #27272a;
+  --ui-color-primary-300: #3f3f46;
+  --ui-color-primary-400: #e4e4e7;
+  --ui-color-primary-500: #ffffff;
+  --ui-color-primary-600: #f4f4f5;
+  --ui-color-primary-700: #fafafa;
+  --ui-color-primary-800: #ffffff;
+  --ui-color-primary-900: #ffffff;
+  --ui-color-primary-950: #ffffff;
 
   --ea-bg: #0f172a;
   --ea-bg-elevated: #1e293b;
@@ -303,12 +303,14 @@ html.dark {
   --ea-text-stone: #64748b;
   --ea-text-dimmed: #64748b;
 
-  --ea-brand: #18c1d6;
-  --ea-primary: #18c1d6;
-  --ea-brand-hover: #3dd5e8;
-  --ea-brand-strong: #67e8f9;
-  --ea-brand-soft: rgba(24, 193, 214, 0.16);
-  --ea-brand-muted: rgba(24, 193, 214, 0.1);
+  --ea-brand: #ffffff;
+  --ea-brand-rgb: 255, 255, 255;
+  --ea-primary: var(--ea-brand);
+  --ea-brand-hover: #e4e4e7;
+  --ea-brand-strong: #f4f4f5;
+  --ea-brand-soft: rgba(var(--ea-brand-rgb), 0.16);
+  --ea-brand-muted: rgba(var(--ea-brand-rgb), 0.1);
+  --ea-on-text: #111111;
 
   --ea-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   --ea-shadow-card: 0 4px 12px rgba(0, 0, 0, 0.3);
@@ -319,19 +321,18 @@ html.dark {
 .models-filter-drawer__panel,
 .model-detail-drawer__panel,
 .ea-tool-studio {
-  --models-brand: var(--ea-brand, #18c1d6);
-  /* 品牌色 RGB 分量：rgba(var(--models-brand-rgb), α) 统一透明度写法 */
-  --models-brand-rgb: 24, 193, 214;
-  --models-brand-hover: var(--ea-brand-hover, #0eaeb8);
-  --models-brand-emphasis: var(--ea-brand, #18c1d6);
-  --models-brand-strong: var(--ea-brand-hover, #0eaeb8);
-  --models-brand-dark: #3dd5e8;
-  --models-brand-soft: var(--ea-brand-soft, rgba(24, 193, 214, 0.12));
-  --models-brand-border: rgba(24, 193, 214, 0.35);
-  --models-focus-ring: rgba(24, 193, 214, 0.12);
-  --models-accent-text: #0eaeb8;
-  --models-accent-bg: rgba(24, 193, 214, 0.1);
-  --models-accent-bg-hover: rgba(24, 193, 214, 0.16);
+  --models-brand: var(--ea-brand);
+  --models-brand-rgb: var(--ea-brand-rgb);
+  --models-brand-hover: var(--ea-brand-hover);
+  --models-brand-emphasis: var(--ea-brand);
+  --models-brand-strong: var(--ea-brand-hover);
+  --models-brand-dark: var(--color-primary-400);
+  --models-brand-soft: var(--ea-brand-soft);
+  --models-brand-border: rgba(var(--ea-brand-rgb), 0.35);
+  --models-focus-ring: rgba(var(--ea-brand-rgb), 0.12);
+  --models-accent-text: var(--ea-brand-hover);
+  --models-accent-bg: rgba(var(--ea-brand-rgb), 0.1);
+  --models-accent-bg-hover: rgba(var(--ea-brand-rgb), 0.16);
   --models-border: #e2e8f0;
   --models-divider: #eef2f6;
   --models-bg: #f8fafc;
@@ -397,13 +398,13 @@ html.dark {
   --models-text-h2: rgb(203 213 225);
   --models-text-body: rgb(203 213 225);
   --models-text-muted: rgb(100 116 139);
-  --models-brand-soft: rgba(24, 193, 214, 0.1);
-  --models-brand-border: rgba(61, 213, 232, 0.35);
-  --models-focus-ring: rgba(24, 193, 214, 0.12);
-  --models-brand-dark: #67e8f9;
-  --models-accent-text: #3dd5e8;
-  --models-accent-bg: rgba(24, 193, 214, 0.12);
-  --models-accent-bg-hover: rgba(24, 193, 214, 0.18);
+  --models-brand-soft: rgba(var(--ea-brand-rgb), 0.1);
+  --models-brand-border: rgba(var(--ea-brand-rgb), 0.35);
+  --models-focus-ring: rgba(var(--ea-brand-rgb), 0.12);
+  --models-brand-dark: var(--ea-brand-strong);
+  --models-accent-text: var(--ea-brand-hover);
+  --models-accent-bg: rgba(var(--ea-brand-rgb), 0.12);
+  --models-accent-bg-hover: rgba(var(--ea-brand-rgb), 0.18);
   --models-capability-tag-color-dark: var(--models-accent-text);
   --models-capability-tag-bg-dark: var(--models-accent-bg);
   --models-capability-tag-bg-hover-dark: var(--models-accent-bg-hover);

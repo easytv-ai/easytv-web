@@ -614,12 +614,20 @@
   line-height: 1.6;
 }
 
-.plan-settle__legal a {
+.plan-settle__legal a,
+.plan-settle__legal button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--st-text);
+  font: inherit;
+  text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
-.plan-settle__legal a:hover {
+.plan-settle__legal a:hover,
+.plan-settle__legal button:hover {
   color: var(--st-on);
 }
 
@@ -793,7 +801,7 @@
 }
 
 .plan-editions__item.is-on {
-  color: var(--st-text);
+  color: var(--st-plan);
 }
 
 .plan-editions__item.is-on::after {
@@ -803,7 +811,7 @@
   bottom: -1px;
   left: 0;
   height: 2px;
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .plan-toolbar {

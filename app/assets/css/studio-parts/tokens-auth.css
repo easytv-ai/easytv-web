@@ -14,8 +14,9 @@
   --st-chip-bg: #ffffff;
   --st-chip-border: rgba(24, 24, 27, 0.08);
   --st-pop: #ffffff;
-  --st-on: #18181b;
-  --st-on-text: #ffffff;
+  --st-on: var(--ea-brand);
+  --st-on-text: var(--ea-on-text);
+  --st-accent: var(--ea-brand);
   --st-switch: #d4d4d8;
   --st-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
   --st-shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.04);
@@ -26,9 +27,10 @@
   --st-float-border: rgba(24, 24, 27, 0.1);
   --st-dot: rgba(24, 24, 27, 0.28);
   --st-node: #ffffff;
-  --st-plan: var(--ea-brand, #18c1d6);
-  --st-plan-text: #04222a;
-  --st-plan-soft: var(--ea-brand-soft, rgba(24, 193, 214, 0.12));
+  --st-plan: var(--ea-brand);
+  --st-plan-text: var(--ea-on-text);
+  --st-plan-soft: var(--ea-brand-soft);
+  --st-nav-active: var(--st-elevated);
 }
 
 html.dark {
@@ -45,8 +47,9 @@ html.dark {
   --st-chip-bg: rgba(255, 255, 255, 0.04);
   --st-chip-border: rgba(255, 255, 255, 0.16);
   --st-pop: #1a1a1d;
-  --st-on: #ffffff;
-  --st-on-text: #111111;
+  --st-on: var(--ea-brand);
+  --st-on-text: var(--ea-on-text);
+  --st-accent: var(--ea-brand);
   --st-switch: #2f2f35;
   --st-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   --st-shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.28);
@@ -57,9 +60,10 @@ html.dark {
   --st-float-border: rgba(255, 255, 255, 0.08);
   --st-dot: rgba(255, 255, 255, 0.14);
   --st-node: #1c1c20;
-  --st-plan: var(--ea-brand, #18c1d6);
-  --st-plan-text: #04222a;
-  --st-plan-soft: var(--ea-brand-soft, rgba(24, 193, 214, 0.16));
+  --st-plan: var(--ea-brand);
+  --st-plan-text: var(--ea-on-text);
+  --st-plan-soft: var(--ea-brand-soft);
+  --st-nav-active: color-mix(in srgb, var(--ea-brand) 16%, var(--st-sidebar));
 }
 
 /* 骨架占位：Nuxt UI 默认亮色接近白、暗色接近底，都看不清。统一成文字色 22% 混底。 */
@@ -457,7 +461,7 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-login-tabs button.is-on {
-  color: var(--st-text);
+  color: var(--st-plan);
   font-weight: 700;
 }
 
@@ -468,7 +472,7 @@ html.dark .xyq-auth-dialog {
   left: 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--st-text);
+  background: var(--st-plan);
   content: '';
 }
 
@@ -804,14 +808,34 @@ html.dark .xyq-auth-dialog {
   margin-top: 20px;
 }
 
-.xyq-agree a {
+.xyq-agree a,
+.xyq-agree button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--st-text-soft);
+  font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
-.xyq-agree a:hover {
+.xyq-agree a:hover,
+.xyq-agree button:hover {
   color: var(--st-text);
+}
+
+.legal-doc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 520;
+}
+
+.legal-doc-overlay__logo {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .xyq-agree-mask {

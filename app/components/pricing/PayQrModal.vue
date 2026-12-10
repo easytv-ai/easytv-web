@@ -14,9 +14,10 @@ import {
 } from '~/utils/pricing-plans'
 import { isPagePay as isPayUrlOnly, openPayPage, payMethodLabel, payQrContent } from '~/utils/recharge-pay'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
+import LegalDocModal from '~/components/legal/LegalDocModal.vue'
 
 const { t } = useI18n()
-const localePath = useLocalePath()
+const legalKind = ref<'terms' | 'privacy' | 'ai-guidelines' | null>(null)
 
 const props = defineProps<{
   open: boolean
@@ -334,9 +335,9 @@ onUnmounted(stop)
 
             <p class="plan-settle__legal">
               {{ t('开通即代表同意') }}
-              <NuxtLink :to="localePath('/legal/terms')" target="_blank" rel="noopener noreferrer">
+              <button type="button" @click="legalKind = 'terms'">
                 {{ t('《用户服务协议》') }}
-              </NuxtLink>
+              </button>
             </p>
             <p v-if="tradeNo" class="pay-qr__no">{{ t('订单号') }} {{ tradeNo }}</p>
             <div v-if="isPagePay && status === 'waiting'" class="plan-settle__actions">
@@ -348,5 +349,6 @@ onUnmounted(stop)
         </div>
       </div>
     </div>
+    <LegalDocModal v-model="legalKind" />
   </Teleport>
 </template>
