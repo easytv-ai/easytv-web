@@ -21,6 +21,7 @@ import bonusCodeApi, {
   isBonusCodeAlreadyClaimedMessage,
 } from '~/api/bonus-code'
 import BonusCodeClaimModal from '~/components/console/BonusCodeClaimModal.vue'
+import LegalDocModal from '~/components/legal/LegalDocModal.vue'
 import { formatBonusPreviewText } from '~/utils/bonus-code'
 import { buildRegisterAttr, readAttribution } from '~/utils/attribution'
 import inviteApi from '~/api/invite'
@@ -56,8 +57,8 @@ const props = withDefaults(
 )
 
 const route = useRoute()
-const localePath = useLocalePath()
 const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
+const legalKind = ref<'terms' | 'privacy' | 'ai-guidelines' | null>(null)
 const toast = useToast()
 const { tryLogin, tryPhoneLogin, tryRegister, hydrate, setUser } = useAuth()
 const { persistRedirectFromRoute } = useAuthLoginRedirect()
@@ -1058,10 +1059,10 @@ async function onForgotSubmit() {
 
         <p v-if="activeTab !== 'forgot'" class="xyq-agree">
           {{ t('继续即表示您同意') }}
-          <NuxtLink :to="localePath('/legal/terms')" target="_blank">{{ t('《用户服务协议》') }}</NuxtLink>{{ t('、') }}
-          <NuxtLink :to="localePath('/legal/privacy')" target="_blank">{{ t('《隐私政策》') }}</NuxtLink>
+          <button type="button" @click="legalKind = 'terms'">{{ t('《用户服务协议》') }}</button>{{ t('、') }}
+          <button type="button" @click="legalKind = 'privacy'">{{ t('《隐私政策》') }}</button>
           {{ t('和') }}
-          <NuxtLink :to="localePath('/legal/ai-guidelines')" target="_blank">{{ t('《AI功能使用规范》') }}</NuxtLink>
+          <button type="button" @click="legalKind = 'ai-guidelines'">{{ t('《AI功能使用规范》') }}</button>
         </p>
 
         <!-- <p v-if="activeTab === 'login'" class="xyq-switch">
@@ -1083,5 +1084,6 @@ async function onForgotSubmit() {
       v-model:open="bonusClaimOpen"
       :initial-result="bonusClaimResult"
     />
+    <LegalDocModal v-model="legalKind" />
   </div>
 </template>

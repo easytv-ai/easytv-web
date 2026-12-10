@@ -614,12 +614,20 @@
   line-height: 1.6;
 }
 
-.plan-settle__legal a {
+.plan-settle__legal a,
+.plan-settle__legal button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--st-text);
+  font: inherit;
+  text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
-.plan-settle__legal a:hover {
+.plan-settle__legal a:hover,
+.plan-settle__legal button:hover {
   color: var(--st-on);
 }
 

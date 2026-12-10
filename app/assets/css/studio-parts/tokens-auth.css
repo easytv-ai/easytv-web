@@ -808,14 +808,34 @@ html.dark .xyq-auth-dialog {
   margin-top: 20px;
 }
 
-.xyq-agree a {
+.xyq-agree a,
+.xyq-agree button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--st-text-soft);
+  font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
-.xyq-agree a:hover {
+.xyq-agree a:hover,
+.xyq-agree button:hover {
   color: var(--st-text);
+}
+
+.legal-doc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 520;
+}
+
+.legal-doc-overlay__logo {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .xyq-agree-mask {
