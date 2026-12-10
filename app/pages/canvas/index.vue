@@ -153,6 +153,15 @@ const projectIdHint = Number(route.query.project_id) || 0
 const boundProjectId = ref(projectIdHint)
 /** 第一次保存时挂到这个项目。「创建新项目」后清掉，避免新画布还写回刚才的项目 */
 let attachProjectId = projectIdHint
+/** 侧栏「我的项目」只在进站时拉一次。新建项目后通知它重拉 */
+const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
+/** 本页新建出来的项目名。之后在画布里改名，再通知一次侧栏 */
+let sidebarProjectName = ''
+
+function noteSidebarProjects(name: string) {
+  sidebarProjectName = name
+  sidebarProjectsRev.value += 1
+}
 const spineOpen = ref(false)
 let spineDismissedFor = 0
 
@@ -670,8 +679,10 @@ async function runSave(manual: boolean) {
   keepHistoryPinOnce = false
   const name = draftName.value.trim() || t('未命名草稿')
   let outcome: SaveOutcome = 'ok'
+  let createdNewProject = false
   try {
     if (!canvasId.value) {
+      const creatingProject = !attachProjectId
       const res = await canvasApi.create({
         name,
         graph,
@@ -679,6 +690,8 @@ async function runSave(manual: boolean) {
       })
       if (!res?.success || !res.data)
         throw new Error(res?.message || t('创建画布失败'))
+      if (creatingProject)
+        createdNewProject = true
       canvasId.value = res.data.id
       version.value = res.data.version
       historyVersionId.value = 0
@@ -716,6 +729,8 @@ async function runSave(manual: boolean) {
   }
   if (outcome === 'ok')
     await syncProjectName(name)
+  if ((createdNewProject && canvasId.value) || (outcome === 'ok' && sidebarProjectName && name !== sidebarProjectName))
+    noteSidebarProjects(name)
   // 保存途中又有改动、而对应的定时器已经在途中触发过（被合并掉了）时，补排一次
   if (needsFollowUp(saveMachine.value) && !autosaveTimer)
     scheduleAutosave()
@@ -1019,6 +1034,7 @@ function onRestored(detail: CanvasDetail, from?: { id: number }) {
 function resetToNewProject() {
   clearAutosave()
   attachProjectId = 0
+  sidebarProjectName = ''
   canvasId.value = 0
   boundProjectId.value = 0
   version.value = 1

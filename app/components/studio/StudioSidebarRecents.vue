@@ -19,6 +19,8 @@ const { isTeam, teams, loadTeams } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
 const snap = useState<Snap | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)
+/** 画布首次保存新建了项目时加一。侧栏一直挂着，不能只靠进站那一次请求 */
+const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
 const projects = computed(() => snap.value?.items ?? [])
 const hasMore = computed(() => {
   const data = snap.value
@@ -44,6 +46,26 @@ const renameInput = ref<HTMLInputElement | null>(null)
 const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
 const skelWidths = ['62%', '78%', '48%', '70%', '56%', '84%']
 let started = false
+let fetchGen = 0
+
+function isCanvasPath(path: string) {
+  return /\/canvas(?:\/|$)/.test(path)
+}
+
+function applyFirstPage(data: { items: Project[], total: number }) {
+  const current = snap.value
+  if (!current || current.items.length <= data.items.length) {
+    snap.value = { items: data.items.slice(), total: data.total, page: 1 }
+    return
+  }
+  const freshIds = new Set(data.items.map(item => item.id))
+  const rest = current.items.filter(item => !freshIds.has(item.id))
+  snap.value = {
+    items: data.items.concat(rest),
+    total: data.total,
+    page: current.page,
+  }
+}
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -123,9 +145,10 @@ async function load() {
     return
   started = true
   loading.value = true
+  const gen = ++fetchGen
   try {
     const data = await fetchPage(1)
-    if (data)
+    if (data && gen === fetchGen)
       snap.value = { items: data.items.slice(), total: data.total, page: 1 }
   }
   catch {
@@ -134,6 +157,22 @@ async function load() {
   finally {
     loading.value = false
     started = false
+  }
+}
+
+/** 已有缓存时补拉第一页。新建的项目排在最前；已经点过「更多」的旧条目留在后面 */
+async function refreshList() {
+  if (!isLoggedIn.value)
+    return
+  const gen = ++fetchGen
+  try {
+    const data = await fetchPage(1)
+    if (!data || gen !== fetchGen)
+      return
+    applyFirstPage(data)
+  }
+  catch {
+    // 侧栏只是快捷入口，失败时留着上一份列表
   }
 }
 
@@ -147,11 +186,14 @@ async function showMore() {
     const next = await fetchPage(nextPage)
     if (!next)
       return
-    const seen = new Set(data.items.map(item => item.id))
-    const items = data.items.concat(next.items.filter(item => !seen.has(item.id)))
+    const latest = snap.value
+    if (!latest)
+      return
+    const seen = new Set(latest.items.map(item => item.id))
+    const items = latest.items.concat(next.items.filter(item => !seen.has(item.id)))
     snap.value = {
       items,
-      total: items.length === data.items.length ? items.length : next.total,
+      total: items.length === latest.items.length ? items.length : next.total,
       page: nextPage,
     }
   }
@@ -305,6 +347,16 @@ onBeforeUnmount(() => {
 watch(isLoggedIn, (on) => {
   if (on)
     void load()
+})
+
+watch(sidebarProjectsRev, () => {
+  void refreshList()
+})
+
+watch(() => route.path, (path, prev) => {
+  if (!prev || !isCanvasPath(prev) || isCanvasPath(path))
+    return
+  void refreshList()
 })
 </script>
 
