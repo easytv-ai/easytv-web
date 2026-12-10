@@ -21,7 +21,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (el && from.fullPath)
       positions.set(from.fullPath, el.scrollTop)
     // 进画布时列表往往还在。这里把 scrollTop 打成 0，就会先弹回顶部再进去。
+    // 资产回收站只改 query，按新地址滚回顶部会把吸顶栏带着跳一下。
     skipRestore = Boolean(to.meta.immersive)
+      || (to.path === from.path && String(to.query.trash ?? '') !== String(from.query.trash ?? ''))
     restoreTo = positions.get(to.fullPath) ?? 0
   })
 

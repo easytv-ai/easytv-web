@@ -1715,6 +1715,7 @@ html.dark .studio-chip--gold.is-on {
   white-space: nowrap;
   cursor: pointer;
   transition: color 0.15s ease;
+  overflow-anchor: none;
 }
 
 .section-tabs__item:hover {
@@ -3356,9 +3357,15 @@ html.dark .projects-trash__purge:hover:not(:disabled) {
   margin: 0 -28px 16px;
   padding: 16px 28px 12px;
   background: var(--st-bg);
+  overflow-anchor: none;
 }
 
 .projects-stick .projects-toolbar {
+  margin-bottom: 0;
+  min-height: 36px;
+}
+
+.projects-stick .projects-trash__head {
   margin-bottom: 0;
 }
 

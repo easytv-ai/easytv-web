@@ -659,7 +659,13 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div v-if="!trashOpen" class="projects-toolbar projects-toolbar--filters">
+      <div v-if="trashOpen" class="projects-toolbar projects-toolbar--filters projects-trash__head">
+        <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
+        <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
+          {{ allTrashSelected ? t('取消全选') : t('全选') }}
+        </button>
+      </div>
+      <div v-else class="projects-toolbar projects-toolbar--filters">
         <div class="projects-toolbar__left">
           <button
             v-for="tab in TYPE_TABS"
@@ -809,12 +815,6 @@ onBeforeUnmount(() => {
       </StudioPaging>
 
       <div v-if="trashOpen" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }">
-        <div class="projects-trash__head">
-          <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
-          <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
-            {{ allTrashSelected ? t('取消全选') : t('全选') }}
-          </button>
-        </div>
         <StudioPaging
           grid-class="projects-grid"
           hide-end
