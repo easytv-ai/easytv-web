@@ -31,6 +31,11 @@ export type ChatEntryDraft = {
   stylePrompt: string
   styleCover?: string
   attachments: ChatEntryAttachment[]
+  /** 首页「对话创作」：Agent / 只出视频 / 只出图片 */
+  createMode?: 'agent' | 'video' | 'image'
+  /** 快速取更省的模型，质量取画质更好的，手动沿用用户选的模型 */
+  createPace?: 'fast' | 'quality' | 'manual'
+  createRatio?: 'auto' | '16:9' | '4:3' | '1:1' | '3:4' | '9:16' | '21:9'
 }
 
 export function writeChatEntry(draft: ChatEntryDraft) {

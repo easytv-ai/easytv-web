@@ -3,7 +3,7 @@
  * 口径和模型广场 Playground 的素材槽一致：role / type 都声明时取交集。
  * 详情没给素材表时不下结论（known=false），避免把还没加载完的模型全部打叉。
  * 图片模型没有素材表时，用 image_input：none 不收参考图，url / edits 只收参考图。
- * 图片参数里的 images / image 数组若写了 maxItems，或描述里写了张数（1-3 images、up to 14 images），参考图按这个数封顶。
+ * 图片参数里的 images / image 数组若写了 maxItems / max_length，或描述里写了张数（1-3 images、1-3张、up to 14 images、最多 14 张），参考图按这个数封顶。
  */
 
 export type CanvasRefRole = 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video' | 'reference_audio'
@@ -40,6 +40,8 @@ type ParamProp = {
   description?: string
   maxItems?: unknown
   max?: unknown
+  /** 网关图片数组用 max_length，不写 maxItems。例如 Qwen Image 2.0 的 14 */
+  max_length?: unknown
   enum?: unknown[]
   items?: { properties?: Record<string, ParamProp> }
   media_constraints?: Record<string, { max_count?: unknown, excludes?: unknown }>
@@ -180,21 +182,24 @@ function positiveInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 }
 
-/** 网关把张数写在数组说明里，没有 maxItems。例如 "1-3 images"、"up to 14 images"。 */
+/**
+ * 网关把张数写在数组说明里，没有 maxItems。
+ * 英文如 "1-3 images"、"up to 14 images"；中文如 "1-3张"、"最多 14 张"。
+ */
 function imageArrayMax(prop: ParamProp | undefined): number | undefined {
   if (!prop || String(prop.type || '').toLowerCase() !== 'array')
     return undefined
-  const direct = positiveInt(prop.maxItems) ?? positiveInt(prop.max)
+  const direct = positiveInt(prop.maxItems) ?? positiveInt(prop.max) ?? positiveInt(prop.max_length)
   if (direct)
     return direct
   const desc = String(prop.description ?? '')
-  const range = desc.match(/(\d+)\s*[-~～–—]\s*(\d+)\s+images?\b/i)
+  const range = desc.match(/(\d+)\s*[-~～–—到至]\s*(\d+)\s*(?:images?\b|张)/i)
   if (range)
     return Number(range[2])
   const upTo = desc.match(/\b(?:up to|at most|maximum of|max)\s+(\d+)\s+images?\b/i)
   if (upTo)
     return Number(upTo[1])
-  const zh = desc.match(/最多\s*(\d+)\s*张/)
+  const zh = desc.match(/(?:最多|不超过|至多)\s*(\d+)\s*张/)
   if (zh)
     return Number(zh[1])
   return undefined

@@ -318,6 +318,22 @@ export function viralRatio(width: number, height: number): string {
   return best
 }
 
+/** 清晰度用短边就近标成 720p / 1080p。尺寸读不到就留空 */
+export function viralClarity(width: number, height: number): string {
+  const short = Math.min(Number(width) || 0, Number(height) || 0)
+  if (short >= 2160)
+    return '4K'
+  if (short >= 1440)
+    return '2K'
+  if (short >= 1080)
+    return '1080p'
+  if (short >= 720)
+    return '720p'
+  if (short >= 480)
+    return '480p'
+  return short > 0 ? `${Math.round(short)}p` : ''
+}
+
 /**
  * 复刻用的分辨率：模型声明了档位就优先 720P → 1080P → 清单第一个；没声明返回空串（不传，由网关取默认）。
  */
@@ -521,7 +537,7 @@ export type ViralFrameHint = {
  * 拉片指令：看图模型按关键帧拆镜头，并标出可替换的角色、场景、元素。
  * 只要 JSON，解析失败时再退回时间轴列表。
  */
-export function viralAnalysisInstruction(locale: string | undefined, frames: ViralFrameHint[], durationSec: number) {
+export function viralAnalysisInstruction(locale: string | undefined, frames: ViralFrameHint[], durationSec: number, direction = '') {
   const lines = frames.map(frame => `图${frame.index}：约 ${frame.timeSec.toFixed(1)}s（建议覆盖 ${frame.startSec}-${frame.endSec}s）`)
   const seconds = Math.max(0, Math.round(durationSec * 10) / 10)
   const zh = (locale || 'zh').toLowerCase().startsWith('zh')
@@ -533,9 +549,14 @@ export function viralAnalysisInstruction(locale: string | undefined, frames: Vir
     `把整段拆成不超过 ${VIRAL_SHOT_MAX} 个连续镜头，并标出可以换成用户自己素材的角色、场景和元素。`,
     '只输出一个 JSON 对象，不要 Markdown、不要前言。格式：',
     '{"shots":[{"start":0,"end":3,"text":"这一镜的主体、动作、运镜、景别、场景和光线"}],"roles":[{"name":"角色名","note":"外观"}],"scenes":[{"name":"场景名","note":"环境"}],"elements":[{"name":"道具名","note":"外观"}]}',
-    'shots 的 start/end 是秒，首尾相接并覆盖整段。text 要具体，能直接拿去生成这一镜。',
+    'shots 的 start/end 是秒，首尾相接并覆盖整段。text 要具体，写清主体、动作、景别、运镜、场景和光线，能直接拿去生成这一镜。',
     'roles / scenes / elements 只写画面里真正出现、适合替换的对象，没有就给空数组。名字短，不要重复。',
   ]
+  const brief = direction.trim()
+  if (brief) {
+    body.push(`用户已经确认：${brief}`)
+    body.push('shots.text 按这个替换改写画面。运镜、景别、光线、时长和声音仍对齐原片，不要先反问。')
+  }
   if (!zh)
     body.push('Write name and text values in English. Keep the JSON keys unchanged.')
   else if ((locale || '').toLowerCase() === 'zh-tw')

@@ -145,10 +145,42 @@ describe('canvasRefSupport', () => {
       },
     })
     expect(explicit.maxCount.reference_image).toBe(3)
+    const byLength = canvasRefSupport({
+      kind: 'image',
+      imageInput: 'url',
+      detail: {
+        params: {
+          image: {
+            properties: {
+              images: { type: 'array', max_length: 14 },
+            },
+          },
+        },
+      },
+    })
+    expect(byLength.maxCount.reference_image).toBe(14)
     const inputs = Array.from({ length: 5 }, (_, i) => ({ asset_id: i + 1, role: 'image' }))
     expect(filterCanvasModeInputs(inputs, 'reference', qwen)).toHaveLength(3)
     expect(canvasThumbIssue({ mode: 'imageRef', kind: 'image', index: 2, support: qwen })).toBe('')
     expect(canvasThumbIssue({ mode: 'imageRef', kind: 'image', index: 3, support: qwen })).toBe('参考图最多 3 个')
+    const qwenZh = canvasRefSupport({
+      kind: 'image',
+      imageInput: 'url',
+      detail: {
+        params: {
+          image: {
+            properties: {
+              images: {
+                type: 'array',
+                description: '输入图像URL或Base64（data:{MIME};base64,前缀），1-3张，不传为文生图',
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(qwenZh.maxCount.reference_image).toBe(3)
+    expect(canvasThumbIssue({ mode: 'imageRef', kind: 'image', index: 3, support: qwenZh })).toBe('参考图最多 3 个')
   })
 })
 

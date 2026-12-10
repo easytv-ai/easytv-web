@@ -102,6 +102,10 @@ export const canvasApi = {
       nodes?: AssistNodeSummary[]
       history?: { role: 'user' | 'assistant', content: string }[]
       max_rounds?: number
+      /** 对话栏选中的技能。服务端把手册写进规划提示词 */
+      skill_id?: number
+      /** 本轮附带的图片，第一轮规划会看画面 */
+      image_ids?: number[]
     },
   ): Promise<ApiResponse<GenerationTask>> {
     return http.post(`/user/canvas/${id}/agent`, body)

@@ -145,12 +145,21 @@ export type BriefGenerateReport = {
   total: number
   /** 等到界面超时仍在排队或生成，没有标失败，也不能当失败去重试 */
   waiting?: number
+  /** 用户点了停止：已经提交的继续跑，还没提交的不再创建任务 */
+  stopped?: boolean
 }
 
 export type BriefGenerateOpts = {
   onProgress?: (row: BriefGenerateProgress) => void
   models?: BriefMediaModels
   limit?: number
+  /** 为真时不要再提交下一条。正在跑的那条不取消 */
+  shouldStop?: () => boolean
+}
+
+/** 还没提交的条数。已成功、失败、仍在跑的都算已经提交 */
+export function briefUnsubmitted(report: Pick<BriefGenerateReport, 'ok' | 'failed' | 'total' | 'waiting'>) {
+  return Math.max(0, report.total - report.ok - report.failed - (report.waiting || 0))
 }
 
 export type BriefComposeReport = {
