@@ -12,8 +12,7 @@ import {
   CANVAS_EDGE_FLOW_CELLS,
   CANVAS_EDGE_FLOW_CELL_ALPHAS,
   CANVAS_EDGE_FLOW_CELL_SCALE,
-  CANVAS_EDGE_FLOW_COLOR,
-  CANVAS_EDGE_FLOW_COLOR_DARK,
+  canvasEdgeFlowColor,
   CANVAS_EDGE_FLOW_COUNT,
   CANVAS_EDGE_FLOW_LAYERS,
   CANVAS_EDGE_FLOW_PERIOD,
@@ -110,9 +109,10 @@ const model = computed(() => {
 
 function palette() {
   const dark = document.documentElement.classList.contains('dark')
+  const flow = canvasEdgeFlowColor()
   return dark
-    ? { base: '#6e6e76', live: '#8a8a92', flow: CANVAS_EDGE_FLOW_COLOR_DARK }
-    : { base: '#c4c4c8', live: '#a1a1aa', flow: CANVAS_EDGE_FLOW_COLOR }
+    ? { base: '#6e6e76', live: '#8a8a92', flow }
+    : { base: '#c4c4c8', live: '#a1a1aa', flow }
 }
 
 function viewOf(camera: CanvasEdgeCamera, host: HTMLElement): CanvasEdgeView {

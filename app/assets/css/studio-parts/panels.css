@@ -1067,8 +1067,8 @@ html.dark .asset-picker__pager-nav > button:hover:not(:disabled) {
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--st-text);
-  color: var(--st-pop);
+  background: var(--st-on);
+  color: var(--st-on-text);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -2750,7 +2750,7 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__ratios button.is-on i {
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .canvas-chat__param-row {
@@ -3302,8 +3302,8 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__style-grid button.is-on {
-  border-color: var(--st-text);
-  background: var(--st-hover);
+  border-color: var(--st-plan);
+  background: var(--st-plan-soft);
   font-weight: 600;
 }
 
@@ -3624,7 +3624,6 @@ html.dark .canvas-inspector__chip.is-on:hover {
 
 .canvas-chat__send:disabled {
   cursor: default;
-  opacity: 0.6;
 }
 
 /* ===== 画布版本历史 ===== */
@@ -3745,7 +3744,7 @@ html.dark .canvas-history__list li.is-current:hover {
 }
 
 .canvas-history__list li.is-current .canvas-history__dot {
-  background: var(--st-text);
+  background: var(--st-plan);
   box-shadow: none;
 }
 
@@ -3754,7 +3753,7 @@ html.dark .canvas-history__dot {
 }
 
 html.dark .canvas-history__list li.is-current .canvas-history__dot {
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .canvas-history__main {
@@ -4160,8 +4159,8 @@ html.dark .canvas-history__tag.is-now {
 }
 
 .agent-pop__tabs button.is-on {
-  border-bottom-color: var(--st-text);
-  color: var(--st-text);
+  border-bottom-color: var(--st-plan);
+  color: var(--st-plan);
 }
 
 .agent-pop__search {
@@ -4437,9 +4436,9 @@ html.dark .canvas-history__tag.is-now {
 
 .canvas-chat__input-bar .agent-pop__tabs button.is-on,
 .canvas-chat__input-bar .agent-pop__tabs button:hover {
-  border-bottom-color: var(--st-text);
+  border-bottom-color: var(--st-plan);
   background: transparent;
-  color: var(--st-text);
+  color: var(--st-plan);
 }
 
 .agent-pop__skills img {
@@ -5449,8 +5448,8 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: var(--st-text);
-  color: var(--st-pop);
+  background: var(--st-on);
+  color: var(--st-on-text);
   font: inherit;
   font-size: 12px;
   font-weight: 650;
@@ -6069,8 +6068,8 @@ html.dark .canvas-agent__choice.is-on {
 }
 
 .canvas-agent__choice.is-on .canvas-agent__radio {
-  border-color: var(--st-text);
-  box-shadow: inset 0 0 0 4px var(--st-text);
+  border-color: var(--st-plan);
+  box-shadow: inset 0 0 0 4px var(--st-plan);
 }
 
 .canvas-agent__choice-head span {
@@ -6553,7 +6552,7 @@ html.dark .canvas-agent__choice.is-on {
 }
 
 .pref-switch input:checked + i {
-  background: #16a34a;
+  background: var(--st-plan);
 }
 
 .pref-switch input:checked + i::after {
@@ -7834,7 +7833,7 @@ html.dark .canvas-mark__tip[data-tip]::after {
   margin-top: -4px;
   border: 0;
   border-radius: 50%;
-  background: var(--st-text);
+  background: var(--st-plan);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-float) 80%, transparent);
   cursor: pointer;
 }
@@ -7850,7 +7849,7 @@ html.dark .canvas-mark__tip[data-tip]::after {
   height: 12px;
   border: 0;
   border-radius: 50%;
-  background: var(--st-text);
+  background: var(--st-plan);
   cursor: pointer;
 }
 
@@ -8439,8 +8438,8 @@ html.dark .canvas-mark__tip[data-tip]::after {
 }
 
 .canvas-smart__go {
-  background: var(--st-text);
-  color: var(--st-bg);
+  background: var(--st-on);
+  color: var(--st-on-text);
   font-weight: 600;
 }
 

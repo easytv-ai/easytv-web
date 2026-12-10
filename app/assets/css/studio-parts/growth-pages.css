@@ -982,7 +982,7 @@ html.dark .canvas-promo__chip {
 }
 
 .create-stepper li.is-on button {
-  color: var(--st-text);
+  color: var(--st-plan);
   font-weight: 600;
 }
 
@@ -1956,8 +1956,8 @@ html.dark .canvas-promo__chip {
 }
 
 .plan-tabs [role="tab"].is-on {
-  border-bottom-color: var(--st-text);
-  color: var(--st-text);
+  border-bottom-color: var(--st-plan);
+  color: var(--st-plan);
   font-weight: 600;
 }
 
@@ -3968,8 +3968,8 @@ html.dark .plan-mark {
 }
 
 .campaign-badge.is-active {
-  background: var(--ea-brand, #18c1d6);
-  color: #04222a;
+  background: var(--ea-brand);
+  color: #ffffff;
 }
 
 .campaign-badge.is-soon {
@@ -6316,7 +6316,7 @@ html.dark .prompt-card:focus-visible {
 }
 
 html.dark .skill-lib__tabs {
-  background: #232326;
+  background: color-mix(in srgb, var(--ea-brand) 8%, var(--st-sidebar));
 }
 
 .skill-lib__tabs button {
@@ -6345,14 +6345,14 @@ html.dark .skill-lib__tabs button {
 }
 
 .skill-lib__tabs button.is-on {
-  background: var(--st-plan);
-  color: #06262c;
+  background: var(--st-nav-active);
+  color: var(--st-text);
   box-shadow: none;
 }
 
 html.dark .skill-lib__tabs button.is-on {
-  background: var(--st-plan);
-  color: #06262c;
+  background: var(--st-nav-active);
+  color: var(--st-text);
   box-shadow: none;
 }
 
@@ -6367,7 +6367,7 @@ html.dark .skill-lib__tabs button.is-on {
   bottom: 5px;
   left: 0;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--st-nav-active);
   box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 6%);
   opacity: 0;
   pointer-events: none;
@@ -6377,7 +6377,7 @@ html.dark .skill-lib__tabs button.is-on {
 }
 
 html.dark .skill-lib__tabs-indicator {
-  background: #131315;
+  background: var(--st-nav-active);
   box-shadow: none;
 }
 
@@ -6469,6 +6469,10 @@ html.dark .skill-lib__tabs.is-ready button.is-on {
   background: var(--st-hover);
   color: var(--st-text);
   font-weight: 600;
+}
+
+html.dark .skill-lib__side button.is-on {
+  background: var(--st-nav-active);
 }
 
 .skill-lib__section {

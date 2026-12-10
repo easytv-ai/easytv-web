@@ -1062,10 +1062,14 @@
   cursor: pointer;
 }
 
-.canvas-presets__picks button:hover,
-.canvas-presets__picks button.is-on {
-  border-color: var(--st-text);
+.canvas-presets__picks button:hover {
+  border-color: var(--st-text-soft);
   background: var(--st-hover);
+}
+
+.canvas-presets__picks button.is-on {
+  border-color: var(--st-plan);
+  background: var(--st-plan-soft);
 }
 
 .canvas-presets__picks button strong {
@@ -1525,7 +1529,7 @@ html.dark .camera-lib__search {
 }
 
 .canvas-camera__toggle input:checked + i {
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .canvas-camera__toggle input:checked + i::after {
@@ -1597,9 +1601,9 @@ html.dark .camera-lib__search {
 }
 
 .canvas-camera__cards button.is-on {
-  border-color: var(--st-text);
-  background: var(--st-text);
-  color: var(--st-pop);
+  border-color: var(--st-plan);
+  background: var(--st-on);
+  color: var(--st-on-text);
   box-shadow: none;
 }
 
@@ -1625,7 +1629,7 @@ html.dark .camera-lib__search {
 
 .canvas-camera__cards button.is-on em,
 .canvas-camera__cards button.is-on small {
-  color: color-mix(in srgb, var(--st-pop) 72%, transparent);
+  color: color-mix(in srgb, var(--st-on-text) 78%, transparent);
 }
 
 .canvas-camera__cards small {
@@ -1665,9 +1669,9 @@ html.dark .camera-lib__search {
 }
 
 .canvas-camera__pills button.is-on {
-  border-color: var(--st-text);
-  background: var(--st-text);
-  color: var(--st-pop);
+  border-color: var(--st-plan);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .canvas-camera__pills b {
@@ -2506,7 +2510,7 @@ html.dark .camera-lib__search {
 }
 
 .canvas-text-pick__nav button.is-on {
-  color: var(--st-text);
+  color: var(--st-plan);
   font-weight: 650;
 }
 
@@ -2518,7 +2522,7 @@ html.dark .camera-lib__search {
   left: 0;
   height: 2px;
   border-radius: 1px;
-  background: var(--st-text);
+  background: var(--st-plan);
 }
 
 .canvas-text-pick__chips-wrap {

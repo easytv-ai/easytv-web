@@ -2485,8 +2485,8 @@
 
 .canvas-plan__actions button.is-primary {
   border-color: transparent;
-  background: var(--st-text);
-  color: var(--st-bg, #fff);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .canvas-plan__actions button:disabled {
@@ -4958,8 +4958,8 @@ html.dark .canvas-wf__tabs button.is-on {
 
 .canvas-matrix__primary {
   border: 0;
-  background: var(--st-text);
-  color: var(--st-float);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .canvas-matrix__primary:disabled {

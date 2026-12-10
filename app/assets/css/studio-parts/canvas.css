@@ -514,7 +514,7 @@ html:has(.canvas-editor.is-spine) body > .canvas-inspector-mask {
 .canvas-editor.is-resizing .canvas-splitter::after {
   left: 2px;
   width: 2px;
-  background: #7c3aed;
+  background: var(--ea-brand);
 }
 
 .canvas-flow {
@@ -723,16 +723,16 @@ html.canvas-is-interacting .canvas-edge__flow-g.is-run .canvas-edge__flow {
 }
 
 .canvas-edge__flow {
-  stroke: #8b5cf6;
+  stroke: var(--ea-brand);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 html.dark .canvas-edge__flow {
-  stroke: #a78bfa;
+  stroke: var(--ea-brand-hover);
 }
 
-/* 内部 7 格平头相接，颜色跟外层同一紫，只靠透明度分深浅。 */
+/* 内部 7 格平头相接，颜色跟外层同一品牌色，只靠透明度分深浅。 */
 .canvas-edge__flow.is-cell {
   stroke-linecap: butt;
 }
@@ -855,9 +855,9 @@ html.dark .canvas-edge__flow {
 .canvas-flow .vue-flow__handle:hover .cnode__port,
 .canvas-flow .vue-flow__handle-connecting .cnode__port,
 .canvas-flow .vue-flow__handle-valid .cnode__port {
-  background: var(--st-text);
-  border-color: var(--st-text);
-  color: var(--st-elevated);
+  background: var(--st-plan);
+  border-color: var(--st-plan);
+  color: var(--st-on-text);
 }
 
 .canvas-empty {
@@ -1550,9 +1550,13 @@ html.dark .canvas-empty__icon {
   cursor: pointer;
 }
 
-.canvas-tool-pop button.is-on,
 .canvas-tool-pop button:hover {
   background: var(--st-hover);
+}
+
+.canvas-tool-pop button.is-on {
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-tool-pop kbd {
@@ -2147,9 +2151,13 @@ html.dark .canvas-sel-layer__box {
   cursor: pointer;
 }
 
-.canvas-selbar__pop--list button.is-on,
 .canvas-selbar__pop--list button:hover {
   background: var(--st-hover);
+}
+
+.canvas-selbar__pop--list button.is-on {
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-selbar__pop.canvas-selbar__pop--menu {
@@ -2278,7 +2286,7 @@ html.dark .canvas-sel-layer__box {
 }
 
 .canvas-selbar__chip.is-on {
-  box-shadow: 0 0 0 2px var(--st-text);
+  box-shadow: 0 0 0 2px var(--st-plan);
 }
 
 .canvas-selbar__picker {
@@ -2360,11 +2368,15 @@ html.dark .canvas-sel-layer__box {
 }
 
 .text-editor__tools > button:hover,
-.text-editor__popwrap > button:hover,
-.text-editor__tools > button.is-on,
-.text-editor__popwrap > button.is-on {
+.text-editor__popwrap > button:hover {
   background: var(--st-hover);
   color: var(--st-text);
+}
+
+.text-editor__tools > button.is-on,
+.text-editor__popwrap > button.is-on {
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .text-editor__tools b {
@@ -2659,9 +2671,13 @@ html.dark .canvas-sel-layer__box {
   cursor: pointer;
 }
 
-.canvas-find__list button:hover,
-.canvas-find__list button.is-on {
+.canvas-find__list button:hover {
   background: var(--st-hover);
+}
+
+.canvas-find__list button.is-on {
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-find__list strong {
@@ -2756,8 +2772,8 @@ html.dark .canvas-sel-layer__box {
 }
 
 .canvas-shortcuts__nav button.is-on {
-  background: var(--st-hover);
-  color: var(--st-text);
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-shortcuts__nav,
@@ -3967,7 +3983,7 @@ html.dark .canvas-inspector__meta.is-on {
 }
 
 .canvas-inspector__switch.is-on {
-  background: #14b8a6;
+  background: var(--st-plan);
   box-shadow: none;
 }
 
@@ -4028,8 +4044,8 @@ html.dark .canvas-inspector__meta.is-on {
 
 .canvas-inspector__picks button.is-on,
 .canvas-inspector__ratios button.is-on {
-  border-color: var(--st-text);
-  background: var(--st-hover);
+  border-color: var(--st-plan);
+  background: var(--st-plan-soft);
 }
 
 .canvas-inspector__picks button:hover,
@@ -4052,7 +4068,7 @@ html.dark .canvas-inspector__meta.is-on {
 }
 
 .canvas-inspector__ratios button.is-on {
-  color: var(--st-text);
+  color: var(--st-plan);
 }
 
 .canvas-inspector__ratios i {
@@ -4218,9 +4234,12 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
   cursor: pointer;
 }
 
-.canvas-inspector__models button.is-on,
 .canvas-inspector__models button:hover {
   background: var(--st-hover);
+}
+
+.canvas-inspector__models button.is-on {
+  background: var(--st-plan-soft);
 }
 
 .canvas-inspector__models span {
@@ -4436,8 +4455,8 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
   margin-left: auto;
   align-items: center;
   gap: 6px;
-  background: #5b4dff !important;
-  color: #fff !important;
+  background: var(--st-on) !important;
+  color: var(--st-on-text) !important;
   font-weight: 600;
 }
 
@@ -4621,7 +4640,7 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
 }
 
 .cnode.is-on {
-  border-color: var(--st-text);
+  border-color: var(--st-plan);
   box-shadow: none;
 }
 
@@ -4914,8 +4933,8 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
 }
 
 .cnode__shot-actions button.is-primary {
-  background: var(--st-text);
-  color: var(--st-bg, #111);
+  background: var(--st-on);
+  color: var(--st-on-text);
   border-color: transparent;
 }
 
@@ -6128,10 +6147,14 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
 .canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__pop-trigger:hover,
 .canvas-chat.is-entry .canvas-chat__tools > button:hover,
 .canvas-chat.is-entry .canvas-chat__input-end > button:hover,
-.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool:hover,
-.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool.is-on {
+.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool:hover {
   background: var(--st-hover);
   color: var(--st-text);
+}
+
+.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool.is-on {
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool.is-picked {
@@ -6267,9 +6290,9 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 .canvas-chat__tab.is-on {
-  background: var(--st-elevated);
-  box-shadow: inset 0 0 0 1px var(--st-border);
-  color: var(--st-text);
+  background: var(--st-plan-soft);
+  box-shadow: none;
+  color: var(--st-plan);
 }
 
 .canvas-chat__tab span {
@@ -6572,9 +6595,9 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 .canvas-crew__picks button.is-on {
-  border-color: #fff;
-  background: color-mix(in srgb, #fff 8%, var(--st-elevated));
-  box-shadow: inset 0 0 0 1px #fff;
+  border-color: var(--st-plan);
+  background: var(--st-plan-soft);
+  box-shadow: inset 0 0 0 1px var(--st-plan);
 }
 
 .canvas-crew__picks button:disabled {
@@ -7232,8 +7255,8 @@ html.dark .canvas-brief {
 }
 
 .canvas-crew__schemes button.is-on {
-  border-color: #fff;
-  box-shadow: inset 0 0 0 1px #fff;
+  border-color: var(--st-plan);
+  box-shadow: inset 0 0 0 1px var(--st-plan);
 }
 
 .canvas-crew__schemes button:disabled {
@@ -7416,13 +7439,13 @@ html.dark .canvas-brief {
   cursor: pointer;
 }
 
-.canvas-chat__skill-grid button:hover,
-.canvas-chat__skill-grid button.is-on {
+.canvas-chat__skill-grid button:hover {
   background: var(--st-elevated);
 }
 
 .canvas-chat__skill-grid button.is-on {
-  box-shadow: inset 0 0 0 1px var(--st-border);
+  background: var(--st-plan-soft);
+  box-shadow: inset 0 0 0 1px var(--st-plan);
 }
 
 .canvas-chat__skill-grid img,
@@ -7535,6 +7558,71 @@ html.dark .canvas-brief {
   gap: 6px;
 }
 
+.canvas-chat__tools-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.canvas-chat__tools {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.canvas-chat__tools-wrap.has-start::before,
+.canvas-chat__tools-wrap.has-end::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 36px;
+  pointer-events: none;
+}
+
+.canvas-chat__tools-wrap.has-start::before {
+  left: 0;
+  background: linear-gradient(to right, var(--st-card) 40%, transparent);
+}
+
+.canvas-chat__tools-wrap.has-end::after {
+  right: 0;
+  background: linear-gradient(to left, var(--st-card) 40%, transparent);
+}
+
+.canvas-chat__tools-nudge {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--st-chip-border);
+  border-radius: 999px;
+  background: var(--st-elevated);
+  color: var(--st-text);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.canvas-chat__tools-nudge.is-start {
+  left: 2px;
+}
+
+.canvas-chat__tools-nudge.is-end {
+  right: 2px;
+}
+
+.canvas-chat__tools-nudge:hover {
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
 .canvas-chat__bar-split {
   width: 1px;
   height: 18px;
@@ -7575,22 +7663,39 @@ html.dark .canvas-brief {
   color: var(--st-text);
 }
 
-/* 和首页窄屏一样：按钮保持原宽，装不下就横向滑动，不挤成一堆 */
+/* 单行横滑，不折行。多出来的用左右箭头滚出来。 */
 .canvas-chat:not(.is-entry) .canvas-chat__tools {
-  min-width: 0;
   overflow-x: auto;
-  overflow-y: clip;
+  overflow-y: hidden;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
 
-.canvas-chat:not(.is-entry) .canvas-chat__tools > *,
-.canvas-chat:not(.is-entry) .canvas-chat__bar-split {
+.canvas-chat__tools > *,
+.canvas-chat__bar-split {
   flex-shrink: 0;
 }
 
 .canvas-chat:not(.is-entry) .canvas-chat__tools::-webkit-scrollbar {
   display: none;
+}
+
+/* 工具栏有横向裁切，悬停提示提到视口，避免「风格 / 模型名」被切掉 */
+.canvas-chat__tools .canvas-tip--up,
+.canvas-chat__tools .canvas-tip--down {
+  position: fixed;
+  z-index: 90;
+  left: var(--tip-x, 0);
+  top: var(--tip-y, 0);
+  bottom: auto;
+}
+
+.canvas-chat__tools .canvas-tip--up {
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.canvas-chat__tools .canvas-tip--down {
+  transform: translate(-50%, 10px);
 }
 
 /* 菜单挂到 body，避免为了露出菜单而放开工具栏的横向裁切 */
@@ -7672,11 +7777,15 @@ html.dark .canvas-brief {
   white-space: nowrap;
 }
 
-.canvas-chat__compose button.is-on,
-.canvas-chat__compose-pick.is-on,
 .canvas-chat__compose button:hover,
 .canvas-chat__compose-pick:hover {
   background: var(--st-hover);
+}
+
+.canvas-chat__compose button.is-on,
+.canvas-chat__compose-pick.is-on {
+  background: var(--st-plan-soft);
+  box-shadow: inset 0 0 0 1px var(--st-plan);
 }
 
 .canvas-chat__compose-empty {
@@ -7707,8 +7816,8 @@ html.dark .canvas-brief {
 
 .canvas-chat__pace-ratios button.is-on {
   border-color: transparent;
-  background: var(--st-text);
-  color: var(--st-bg);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 /* 工具栏带文字的按钮：自由创作 / 模型 / 技能 / 风格 / 资产 / 模版 / 参数 */
@@ -7727,8 +7836,8 @@ html.dark .canvas-brief {
 }
 
 .canvas-chat__input-bar .canvas-chat__tool.is-on {
-  background: var(--st-hover);
-  color: var(--st-text);
+  background: var(--st-plan-soft);
+  color: var(--st-plan);
 }
 
 .canvas-chat__input-bar .canvas-chat__tool.is-on > .canvas-tip {
@@ -7742,7 +7851,18 @@ html.dark .canvas-brief {
 }
 
 .canvas-chat__send:not(.is-on) {
-  opacity: 0.4;
+  background: color-mix(in srgb, var(--st-text) 14%, var(--st-card)) !important;
+  color: var(--st-muted) !important;
+  opacity: 1;
+}
+
+.canvas-chat__send:not(.is-on):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-text) 22%, var(--st-card)) !important;
+  color: var(--st-text-soft) !important;
+}
+
+.canvas-chat__send.is-on:hover:not(:disabled) {
+  background: var(--ea-brand-hover) !important;
 }
 
 .canvas-chat__stop-mark {
@@ -7815,8 +7935,8 @@ html.dark .canvas-brief {
 }
 
 .watch-auth-link.is-solid {
-  background: var(--st-text);
-  color: var(--st-bg);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .watch-auth-link.is-solid:hover {
@@ -8177,8 +8297,8 @@ html.dark .canvas-brief {
 
 .watch-btn--primary {
   border-color: transparent;
-  background: var(--st-text);
-  color: var(--st-bg);
+  background: var(--st-on);
+  color: var(--st-on-text);
   font-weight: 600;
 }
 
