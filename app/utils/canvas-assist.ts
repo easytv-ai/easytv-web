@@ -102,6 +102,31 @@ export type AgentValidateReport = {
  * GET /user/canvas/:id/agent/:task_id 的响应（契约 2.4）。
  * 与 AssistPlan 同构，所以方案卡的勾选 / 应用 / 撤销全都能复用；多出来的是多轮过程与校验报告。
  */
+/** 导演这一轮要用户点选的问题。界面自己补上「其它，请直接输入」 */
+export type AgentAsk = {
+  question: string
+  options: string[]
+}
+
+export function normalizeAgentAsk(raw: { question?: string, options?: unknown } | null | undefined): AgentAsk | null {
+  const question = String(raw?.question || '').trim().slice(0, 80)
+  const seen = new Set<string>()
+  const options: string[] = []
+  const list = Array.isArray(raw?.options) ? raw.options : []
+  for (const item of list) {
+    const text = String(item || '').trim().slice(0, 80)
+    if (!text || text.startsWith('其它') || text.startsWith('其他') || seen.has(text))
+      continue
+    seen.add(text)
+    options.push(text)
+    if (options.length === 4)
+      break
+  }
+  if (!question || options.length < 2)
+    return null
+  return { question, options }
+}
+
 export type AgentPlan = AssistPlan & {
   mode?: string
   round?: number
@@ -109,10 +134,13 @@ export type AgentPlan = AssistPlan & {
   steps?: AgentStepView[]
   validate?: AgentValidateReport
   estimate?: AgentEstimate
+  ask?: AgentAsk
+  /** 还在生成时已经写出的思考；完成后也留在这里 */
+  thinking?: string
 }
 
 /** locked：因节点锁定被跳过的改动数（不计入 skipped） */
-export type AssistApplyResult = { undoToken: number, applied: number, skipped: number, generated: number, locked?: number }
+export type AssistApplyResult = { undoToken: number, applied: number, skipped: number, generated: number, locked?: number, placedMediaIds?: string[] }
 
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
 export type AssistBridge = {

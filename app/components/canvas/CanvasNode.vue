@@ -891,6 +891,7 @@ onMounted(() => {
 <template>
   <div
     class="cnode"
+    :data-cite-name="isStage ? tagText : (data.title?.trim() || data.label)"
     :class="{
       'is-on': selected,
       'is-stage': isStage,

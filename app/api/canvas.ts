@@ -102,10 +102,15 @@ export const canvasApi = {
       nodes?: AssistNodeSummary[]
       history?: { role: 'user' | 'assistant', content: string }[]
       max_rounds?: number
-      /** 对话栏选中的技能。服务端把手册写进规划提示词 */
+      /** 对话栏选中的技能，可多个。服务端把手册按顺序写进规划提示词 */
       skill_id?: number
+      skill_ids?: number[]
       /** 本轮附带的图片，第一轮规划会看画面 */
       image_ids?: number[]
+      /** 指定出图模型。空着则用后台向导默认图片模型 */
+      image_model?: string
+      /** 指定出视频模型。空着则用后台向导默认视频模型 */
+      video_model?: string
     },
   ): Promise<ApiResponse<GenerationTask>> {
     return http.post(`/user/canvas/${id}/agent`, body)

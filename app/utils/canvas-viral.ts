@@ -502,7 +502,16 @@ export type ViralEntityKind = 'role' | 'scene' | 'element'
 export type ViralShot = {
   start: number
   end: number
+  /** 拿去生成的这一镜。有替换时是改写后的画面 */
   text: string
+  /** 原片这一镜。没有替换，或模型没分开写时为空 */
+  source?: string
+  style?: string
+  size?: string
+  angle?: string
+  move?: string
+  light?: string
+  sound?: string
 }
 
 export type ViralEntity = {
@@ -548,14 +557,18 @@ export function viralAnalysisInstruction(locale: string | undefined, frames: Vir
     ...lines,
     `把整段拆成不超过 ${VIRAL_SHOT_MAX} 个连续镜头，并标出可以换成用户自己素材的角色、场景和元素。`,
     '只输出一个 JSON 对象，不要 Markdown、不要前言。格式：',
-    '{"shots":[{"start":0,"end":3,"text":"这一镜的主体、动作、运镜、景别、场景和光线"}],"roles":[{"name":"角色名","note":"外观"}],"scenes":[{"name":"场景名","note":"环境"}],"elements":[{"name":"道具名","note":"外观"}]}',
-    'shots 的 start/end 是秒，首尾相接并覆盖整段。text 要具体，写清主体、动作、景别、运镜、场景和光线，能直接拿去生成这一镜。',
+    '{"shots":[{"start":0,"end":3,"text":"原片这一镜的主体、动作、景别、运镜、场景和光线","rewrite":"","style":"","size":"","angle":"","move":"","light":"","sound":""}],"roles":[{"name":"角色名","note":"外观"}],"scenes":[{"name":"场景名","note":"环境"}],"elements":[{"name":"道具名","note":"外观"}]}',
+    'shots 的 start/end 是秒，首尾相接并覆盖整段。text 写原片这一镜，要具体，写清主体、动作、景别、运镜、场景和光线。',
+    'style 画面风格，size 景别，angle 机位，move 运镜，light 光线，sound 人声或环境音。只填这一帧里看得到的，看不清就留空字符串。不要编焦距、帧率，也不要补没出现的镜头。',
     'roles / scenes / elements 只写画面里真正出现、适合替换的对象，没有就给空数组。名字短，不要重复。',
   ]
   const brief = direction.trim()
   if (brief) {
     body.push(`用户已经确认：${brief}`)
-    body.push('shots.text 按这个替换改写画面。运镜、景别、光线、时长和声音仍对齐原片，不要先反问。')
+    body.push('text 保持原片。rewrite 写成替换之后的这一镜，运镜、景别、光线、时长和声音仍对齐原片，不要先反问。')
+  }
+  else {
+    body.push('没有替换要求时 rewrite 留空。')
   }
   if (!zh)
     body.push('Write name and text values in English. Keep the JSON keys unchanged.')
@@ -592,22 +605,45 @@ function readEntity(item: unknown): { name: string, note: string } | null {
   return { name: name.slice(0, 40), note: note.slice(0, 80) }
 }
 
+function clipField(value: unknown, max: number) {
+  const text = String(value ?? '').trim()
+  return text ? text.slice(0, max) : ''
+}
+
 function readShot(item: unknown, fallbackDuration: number): ViralShot | null {
   if (!item || typeof item !== 'object')
     return null
   const row = item as Record<string, unknown>
   const start = Number(row.start ?? row['开始'])
   let end = Number(row.end ?? row['结束'])
-  const text = String(row.text ?? row.prompt ?? row.description ?? row['内容'] ?? '').trim()
+  const original = clipField(row.text ?? row.prompt ?? row.description ?? row['内容'], 400)
+  const rewrite = clipField(row.rewrite ?? row['改写'], 400)
+  const text = rewrite || original
   if (!Number.isFinite(start) || start < 0 || !text)
     return null
   if (!Number.isFinite(end) || end <= start)
     end = start + (fallbackDuration > 0 ? Math.min(4, Math.max(1, fallbackDuration - start)) : 3)
-  return {
+  const shot: ViralShot = {
     start: Math.round(start * 10) / 10,
     end: Math.round(end * 10) / 10,
-    text: text.slice(0, 400),
+    text,
   }
+  if (rewrite && original && original !== rewrite)
+    shot.source = original
+  const fields: Array<[keyof ViralShot, unknown]> = [
+    ['style', row.style ?? row['画面风格']],
+    ['size', row.size ?? row.shotSize ?? row['景别']],
+    ['angle', row.angle ?? row['机位']],
+    ['move', row.move ?? row['运镜']],
+    ['light', row.light ?? row['光线']],
+    ['sound', row.sound ?? row['声音']],
+  ]
+  for (const [key, value] of fields) {
+    const field = clipField(value, 80)
+    if (field)
+      shot[key] = field as never
+  }
+  return shot
 }
 
 function parseTimestampedShots(text: string): ViralShot[] {
@@ -653,7 +689,7 @@ function clampShots(shots: ViralShot[], durationSec: number) {
       }
       if (!(end > start) || !shot.text.trim())
         return null
-      return { start, end, text: shot.text.trim() }
+      return { ...shot, start, end, text: shot.text.trim() }
     })
     .filter((shot): shot is ViralShot => Boolean(shot))
     .sort((a, b) => a.start - b.start)
@@ -761,4 +797,22 @@ export function buildViralShotPrompt(opts: {
     lines.push('Continue from the last frame of the previous shot. Keep the action and the setting continuous.')
   lines.push(`Shot: ${shot.text}`, 'Do not reproduce any text, watermark or brand mark from the original.')
   return lines.join('\n')
+}
+
+/** 对话里展示、也写进片段节点的那条生成提示词。只拼拉片已经给出的句子，不补画面 */
+export function viralGenerationPrompt(opts: {
+  shots: ViralShot[]
+  extra?: string
+  duration?: number
+  ratio?: string
+  clarity?: string
+}) {
+  const body = opts.shots.map(shot => shot.text.trim()).filter(Boolean).join(' ')
+  const extra = String(opts.extra || '').trim()
+  const spec = [
+    opts.duration ? `时长：${opts.duration}s` : '',
+    opts.ratio ? `画幅 ${opts.ratio}` : '',
+    opts.clarity ? `清晰度 ${opts.clarity}` : '',
+  ].filter(Boolean).join('，')
+  return [body, extra && !body.includes(extra) ? extra : '', spec].filter(Boolean).join('，').slice(0, 2000)
 }

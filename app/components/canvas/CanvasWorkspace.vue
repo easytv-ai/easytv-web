@@ -66,6 +66,7 @@ import {
   isRetakeInProgress,
   settledRetakePatch,
   canvasFitMediaSize,
+  canvasNodeShownName,
   canvasStageSize,
   isPanoramaRatio,
   stripCameraTokens,
@@ -258,7 +259,8 @@ const CanvasPaneMenu = lazyOverlay(() => import('~/components/canvas/CanvasPaneM
 const { t, locale } = useI18n()
 const { ensureModels, resolveVisionTextModel } = useCanvasCatalog()
 const { confirm } = useConfirm()
-const { confirmSpend } = useCanvasAgentSettings()
+const { confirmSpend, settings: agentSettings } = useCanvasAgentSettings()
+const { growth: growthConfig } = useStudioAppConfig()
 const { track } = useTrack()
 
 const toast = useToast()
@@ -2935,12 +2937,24 @@ function pickAssetFromChat(autoUpload = false) {
 }
 
 // ---- 画布助手（API.md 16）----
-/** 选中节点的名字，对话栏据此提示「围绕哪些节点提问」 */
-const selectionLabels = computed(() => selectedNodes.value.map(node => node.data?.label || node.id))
+/** 和节点角标同一个字：改过名用 title，否则「视频2」这种，不用内部 label */
+function shownNodeName(node: CanvasFlowNode) {
+  if (!isContentNode(node))
+    return node.id
+  const name = canvasNodeShownName(node.data, canvasNodeView.value.kindNo[node.id] || 0, t)
+  return name || node.id
+}
 
-/** 发给助手的节点摘要：选中节点及上下游，没选中时整张画布 */
+/** 选中节点的名字，对话栏据此提示「围绕哪些节点提问」 */
+const selectionLabels = computed(() => selectedNodes.value.map(node => shownNodeName(node)))
+
+/** 发给助手的节点摘要：选中节点及上下游，没选中时整张画布。名字和角标一致 */
 function assistContext(): AssistNodeSummary[] {
-  return buildAssistNodes(nodes.value as Parameters<typeof buildAssistNodes>[0], edges.value, node => nodePlainText(node as CanvasFlowNode))
+  const rows = buildAssistNodes(nodes.value as Parameters<typeof buildAssistNodes>[0], edges.value, node => nodePlainText(node as CanvasFlowNode))
+  return rows.map((row) => {
+    const node = findNode(row.id) as CanvasFlowNode | undefined
+    return node ? { ...row, label: shownNodeName(node) } : row
+  })
 }
 
 /** 每次应用前后的历史快照，撤销时按对象找回位置（历史满 40 条会从头挤掉，下标不可靠） */
@@ -2952,7 +2966,8 @@ let assistSeq = 0
  * 返回撤销凭据（0 表示没有可撤销的改动）与各项计数。
  */
 async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
-  const result = { undoToken: 0, applied: 0, skipped: 0, generated: 0, locked: 0 }
+  const result = { undoToken: 0, applied: 0, skipped: 0, generated: 0, locked: 0, placedMediaIds: [] as string[] }
+  const mediaKind = new Set(['image', 'video', 'audio', 'panorama', 'director'])
   if (props.readonly || canvasLocked.value) {
     notify(props.readonly ? t('只读画布不能修改') : t('画布已锁定，解锁后再应用'), 'error')
     return result
@@ -2974,6 +2989,11 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
         const placed = applyWorkflowGraph(change.graph, graphOriginPoint(), kind => nextId(kind))
         addNodes(placed.nodes as any)
         addEdges(placed.edges.map(edge => ({ ...edge, ...defaultEdgeOptions })) as any)
+        for (const node of placed.nodes) {
+          const kind = String(node.data?.kind || '')
+          if (mediaKind.has(kind))
+            result.placedMediaIds.push(node.id)
+        }
         result.applied++
       }
       else if (change.action === 'connect') {
@@ -3003,6 +3023,8 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
           linkNodes({ source: from.id, target: id, sourceHandle: 'out', targetHandle: 'in' })
         // model / params / content 也一并写进新节点（契约 3.2），Inspector 初始化时读它们
         updateNodeData(id, addNodeDataPatch(change))
+        if (mediaKind.has(String(change.kind || '')))
+          result.placedMediaIds.push(id)
         result.applied++
       }
       else if (change.action === 'update_prompt') {
@@ -3035,6 +3057,19 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
     skipSpendConfirm++
     try {
       await nextTick()
+      for (const id of result.placedMediaIds) {
+        const node = findNode(id) as CanvasFlowNode | undefined
+        if (!node || !isContentNode(node) || !node.data.model) {
+          result.skipped++
+          continue
+        }
+        if (node.data.taskStatus === 'pending' || node.data.taskStatus === 'running') {
+          result.skipped++
+          continue
+        }
+        await onGenerate({ model: node.data.model, params: { ...(node.data.params || {}) } }, node)
+        result.generated++
+      }
       for (const change of regenerate) {
         const node = change.node_id ? findNode(change.node_id) as CanvasFlowNode | undefined : undefined
         if (!node || !isContentNode(node) || !change.model) {
@@ -3059,6 +3094,34 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
     }
   }
   return result
+}
+
+/** 手动确认之后，提交刚才挂上、还没跑的媒体节点。积分确认由对话栏先做 */
+async function generatePlacedMedia(ids: string[]) {
+  const changes: AssistChange[] = []
+  for (const id of ids) {
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (!node || !isContentNode(node))
+      continue
+    const kind = node.data.kind
+    const picked = kind === 'image' ? agentSettings.value.imageModel : kind === 'video' ? agentSettings.value.videoModel : ''
+    const pickedOk = picked && generationModels.value.some(item => item.model === picked && item.type === kind && item.priced)
+    const configured = kind === 'image'
+      ? growthConfig.value?.compose_image_model
+      : kind === 'video' ? growthConfig.value?.compose_video_model : ''
+    const pinned = String((pickedOk ? picked : configured) || '').trim()
+    const model = pinned || node.data.model
+    if (!model)
+      continue
+    if (pinned && pinned !== node.data.model)
+      updateNodeData(id, { model: pinned })
+    if (node.data.taskId || node.data.taskStatus === 'pending' || node.data.taskStatus === 'running' || node.data.taskStatus === 'succeeded')
+      continue
+    changes.push({ action: 'regenerate', node_id: id, model, params: node.data.params, reason: '开始生成' })
+  }
+  if (!changes.length)
+    return { undoToken: 0, applied: 0, skipped: ids.length, generated: 0, placedMediaIds: [] as string[] }
+  return applyAssistChanges(changes, true)
 }
 
 /** 撤销一次助手修改；之后画布又有别的改动时不直接跳回去，免得把那些改动一起丢掉 */
@@ -7151,6 +7214,11 @@ async function startViralFromChat(req: {
   name?: string
   note?: string
   generate?: boolean
+  place?: boolean
+  revise?: boolean
+  hold?: boolean
+  outputRatio?: string
+  outputClarity?: string
 }): Promise<ViralChatOutcome> {
   if (props.readonly || canvasLocked.value)
     return { status: 'failed' }
@@ -7182,7 +7250,7 @@ async function startViralFromChat(req: {
   await nextTick()
   if (!(viralOpen.value && viralNodeId.value === node.id))
     openViralBar()
-  const note = (req.note || '').trim().slice(0, 300)
+  const note = (req.note || '').trim().slice(0, 500)
   const hadPlan = Boolean(node.data.viralPlan?.shots?.length)
   if (!hadPlan) {
     await onViralSubmit(note)
@@ -7195,16 +7263,46 @@ async function startViralFromChat(req: {
   }
   if (note)
     onViralExtra(note)
-  if (req.generate) {
-    await onViralSubmit()
-    return { status: 'submitted', nodeId: node.id }
-  }
   const latest = findNode(node.id) as CanvasFlowNode | undefined
   const data = latest && isContentNode(latest) ? latest.data : node.data
-  return { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', data.viralPlan, data.label, note), nodeId: node.id }
+  const plan = data.viralPlan
+  const base = { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', plan, data.label, note), nodeId: node.id }
+  if (!plan || !plan.shots.length)
+    return { status: 'failed', nodeId: node.id }
+  const ratio = req.outputRatio || ''
+  const clarity = req.outputClarity || ''
+  const merge = plan.shots.length <= 1 || (plan.duration > 0 && plan.duration <= 15)
+  if (req.generate) {
+    if (!merge) {
+      await onViralSubmit()
+      return { status: 'submitted', nodeId: node.id }
+    }
+    const clip = await ensureMergedViralClip(node, plan, ratio, clarity)
+    if (!clip)
+      return { status: 'failed', nodeId: node.id }
+    const submitted = await submitMergedViralClip(node, clip, plan)
+    return submitted
+      ? { status: 'submitted', nodeId: node.id, nodeLabel: clip.data.label }
+      : { ...base, status: 'placed', nodeLabel: clip.data.label }
+  }
+  if (req.place) {
+    if (!merge)
+      return { ...base, status: 'ready' }
+    const clip = await ensureMergedViralClip(node, plan, ratio, clarity)
+    if (!clip)
+      return { status: 'failed', nodeId: node.id }
+    return { ...base, status: 'placed', nodeLabel: clip.data.label }
+  }
+  if (req.revise) {
+    const clip = refreshMergedViralClip(plan, ratio, clarity)
+    return { ...base, status: 'revised', nodeLabel: clip?.data.label }
+  }
+  if (req.hold)
+    return { ...base, status: 'held', nodeLabel: refreshMergedViralClip(plan, ratio, clarity)?.data.label }
+  return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, applyAssistChanges, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -8256,6 +8354,9 @@ const {
   viralResolutionOptions,
   openViralBar,
   onViralSubmit,
+  ensureMergedViralClip,
+  refreshMergedViralClip,
+  submitMergedViralClip,
   onViralReset,
   onViralPick,
   onViralClear,

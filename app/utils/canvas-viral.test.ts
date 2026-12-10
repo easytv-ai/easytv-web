@@ -196,6 +196,12 @@ describe('parseViralBreakdown', () => {
   it('没有分镜就返回空', () => {
     expect(parseViralBreakdown('看不清', 5)).toBeNull()
   })
+
+  it('rewrite 变成生成用的 text，空的镜头字段不占位', () => {
+    const parsed = parseViralBreakdown('{"shots":[{"start":0,"end":5,"text":"女子站着","rewrite":"金毛坐着","style":"暖色","size":"","move":"推镜"}],"roles":[]}', 5)
+    expect(parsed?.shots[0]).toMatchObject({ text: '金毛坐着', source: '女子站着', style: '暖色', move: '推镜' })
+    expect(parsed?.shots[0]).not.toHaveProperty('size')
+  })
 })
 
 describe('buildViralShotPrompt', () => {

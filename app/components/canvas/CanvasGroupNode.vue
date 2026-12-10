@@ -133,6 +133,7 @@ function onResize(event: PointerEvent, corner: Corner) {
 <template>
   <div
     class="cgroup"
+    :data-cite-name="data.label"
     :class="{ 'is-on': selected, 'is-collapsed': data.collapsed }"
     :style="{ background: data.color }"
   >

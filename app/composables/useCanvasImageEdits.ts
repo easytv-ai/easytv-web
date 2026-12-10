@@ -7,7 +7,7 @@ import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralShotBatchItems, viralShotSeconds, VIRAL_BATCH_LAYER, type ViralPlan } from '~/utils/canvas-viral'
+import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralEffectiveRatio, viralEffectiveResolution, viralGenerationPrompt, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralShotBatchItems, viralShotSeconds, VIRAL_BATCH_LAYER, type ViralPlan } from '~/utils/canvas-viral'
 import { effectiveUnitPrice } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
@@ -1464,6 +1464,110 @@ async function viralNodesPersisted(ids: string[]) {
   return false
 }
 
+function mergedViralClip(sourceAssetId: number) {
+  if (!(sourceAssetId > 0))
+    return undefined
+  return nodes.value.find((node) => {
+    if (!isContentNode(node) || node.data.kind !== 'video' || !node.data.viralClip)
+      return false
+    return Number(node.data.viralSourceAssetId) === sourceAssetId && !node.data.taskId
+  })
+}
+
+function mergedClipPrompt(plan: ViralPlan, ratio: string, clarity: string) {
+  return viralGenerationPrompt({
+    shots: plan.shots,
+    extra: plan.extra,
+    duration: plan.duration > 0 ? Math.round(plan.duration * 10) / 10 : undefined,
+    ratio,
+    clarity,
+  })
+}
+
+/** 15 秒以内合并成一条挂在画布上，不提交。已经挂过就只改提示词 */
+async function ensureMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, plan: ViralPlan, ratio: string, clarity: string) {
+  const sourceAssetId = Number(plan.sourceAssetId) || Number(from.data.assetId)
+  if (!(sourceAssetId > 0))
+    return null
+  const prompt = mergedClipPrompt(plan, ratio, clarity)
+  const existing = mergedViralClip(sourceAssetId)
+  if (existing) {
+    updateNodeData(existing.id, { prompt })
+    return existing
+  }
+  ensureViralModel()
+  await loadViralDetail()
+  const model = viralActiveModel()
+  if (!model) {
+    notify(t('暂无支持参考视频的模型，请联系运营开通'), 'error')
+    return null
+  }
+  rememberViralModel(model.model)
+  const seconds = viralActiveShotSeconds(Math.max(plan.duration, plan.shots[plan.shots.length - 1]?.end || 0))
+  const activeRatio = ratio || viralActiveRatio(plan)
+  const resolution = viralActiveResolution()
+  const size = nodeSize(from)
+  const label = `${(from.data.label || t('视频')).slice(0, 18)}-片段A`
+  const sibling = spawnMediaNode(from, 'video', '爆款复刻', label, {
+    at: { x: from.position.x + size.w + 420, y: from.position.y },
+    data: {
+      prompt,
+      model: model.model,
+      videoMode: 'reference',
+      params: {
+        mode: 'reference',
+        ratio: activeRatio,
+        duration: seconds,
+        audio: hasNativeAudio(model),
+        ...(resolution ? { resolution } : {}),
+      },
+      viralSourceAssetId: sourceAssetId,
+      viralClip: true,
+    },
+  })
+  pushHistory()
+  return sibling
+}
+
+function refreshMergedViralClip(plan: ViralPlan, ratio: string, clarity: string) {
+  const existing = mergedViralClip(Number(plan.sourceAssetId))
+  if (!existing)
+    return undefined
+  updateNodeData(existing.id, { prompt: mergedClipPrompt(plan, ratio, clarity) })
+  return existing
+}
+
+/** 提交已经挂上的那一条。积分确认取消时节点留着，不删 */
+async function submitMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, clip: CanvasFlowNode, plan: ViralPlan) {
+  const sourceAssetId = Number(plan.sourceAssetId) || Number(from.data.assetId)
+  const modelName = String(clip.data.model || '')
+  if (!(sourceAssetId > 0) || !modelName)
+    return false
+  const inputs: TaskInput[] = [
+    { asset_id: sourceAssetId, role: 'reference_video' },
+    ...viralMappedEntities(plan.entities).map(item => ({ asset_id: Number(item.assetId), role: 'reference' as const })),
+  ]
+  const params = { ...(clip.data.params || {}) }
+  const seconds = Number(params.duration) || viralActiveShotSeconds(plan.duration)
+  const resolution = typeof params.resolution === 'string' ? params.resolution : viralActiveResolution()
+  const model = viralModels(generationModelList.value).find(item => item.model === modelName)
+  const total = estimateSpend(modelName, {
+    duration: seconds,
+    resolution,
+    audio: model ? hasNativeAudio(model) : Boolean(params.audio),
+  }, 1, inputs.map(ref => ref.role === 'reference_video' ? { ...ref, duration: viralSourceSeconds.value } : ref))
+  if (!await gateSpend(total))
+    return false
+  const task = await submitDerivedTask(clip, '爆款复刻', {
+    type: 'video',
+    model: modelName,
+    prompt: String(clip.data.prompt || ''),
+    params,
+    inputs,
+  }, { confirm: false })
+  return Boolean(task)
+}
+
 async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
   const plan = from.data.viralPlan
   if (!plan?.shots.length)
@@ -2870,6 +2974,9 @@ async function runImageEdit(
     viralResolutionOptions,
     openViralBar,
     onViralSubmit,
+    ensureMergedViralClip,
+    refreshMergedViralClip,
+    submitMergedViralClip,
     onViralReset,
     onViralPick,
     onViralClear,

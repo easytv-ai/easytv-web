@@ -5,6 +5,7 @@ import {
   fxPresetPrompt,
   CANVAS_STAGE_SIZE,
   canvasCommentNodeHint,
+  canvasNodeShownName,
   canvasFitMediaSize,
   canvasPublicMediaSize,
   canvasRatioSize,
@@ -323,6 +324,17 @@ describe('上传素材', () => {
       taskStatus: 'succeeded',
     })).toBe(true)
     expect(isQuietImageResult({ kind: 'image', tag: '高清', content: 'https://cdn.example/hd.png' })).toBe(false)
+  })
+})
+
+describe('canvasNodeShownName', () => {
+  it('改过名用角标上的字，不用内部 label', () => {
+    expect(canvasNodeShownName({ kind: 'video', title: '跟随拍摄', label: '盘旋抬升' }, 2)).toBe('跟随拍摄')
+  })
+
+  it('没改名时和画布角标一样，是类型加序号', () => {
+    expect(canvasNodeShownName({ kind: 'video', label: '盘旋抬升' }, 2)).toBe('视频2')
+    expect(canvasNodeShownName({ kind: 'text', label: '讲稿' }, 1)).toBe('文本1')
   })
 })
 

@@ -10,6 +10,10 @@ export type CanvasAgentSettings = {
   buildFromScratch: boolean
   pointsRemind: PointsRemindMode
   pointsThreshold: number
+  /** 出图模型。空字符串表示 Auto，用后台向导默认图片模型 */
+  imageModel: string
+  /** 出视频模型。空字符串表示 Auto，用后台向导默认视频模型 */
+  videoModel: string
 }
 
 export const CANVAS_AGENT_SETTINGS_KEY = 'easytv-chat-settings'
@@ -52,6 +56,8 @@ export function useCanvasAgentSettings() {
     buildFromScratch: false,
     pointsRemind: 'threshold',
     pointsThreshold: DEFAULT_POINTS_THRESHOLD,
+    imageModel: '',
+    videoModel: '',
   }))
   const loaded = useState('canvas-agent-settings-loaded', () => false)
 
@@ -68,6 +74,8 @@ export function useCanvasAgentSettings() {
         buildFromScratch: settings.value.buildFromScratch,
         pointsRemind: settings.value.pointsRemind,
         pointsThreshold: settings.value.pointsThreshold,
+        imageModel: settings.value.imageModel,
+        videoModel: settings.value.videoModel,
       }))
     }
     catch {
@@ -87,6 +95,8 @@ export function useCanvasAgentSettings() {
       buildFromScratch: Boolean(saved.buildFromScratch),
       pointsRemind: saved.pointsRemind === 'never' ? 'never' : 'threshold',
       pointsThreshold: clampThreshold(saved.pointsThreshold ?? DEFAULT_POINTS_THRESHOLD),
+      imageModel: typeof saved.imageModel === 'string' ? saved.imageModel : '',
+      videoModel: typeof saved.videoModel === 'string' ? saved.videoModel : '',
     }
   }
 

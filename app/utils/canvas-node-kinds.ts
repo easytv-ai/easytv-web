@@ -94,6 +94,8 @@ export type CanvasNodeData = {
   videoMode?: 't2v' | 'i2v' | 'fl2v' | 'imageRef' | 'reference' | 'extend' | 'talking'
   /** 爆款复刻节点的原片资产。再生成时从参考素材计数里排除它 */
   viralSourceAssetId?: number
+  /** 对话里挂上、还没提交的合并片段。说开始生成才交任务 */
+  viralClip?: boolean
   /** 爆款复刻拉片结果：分镜和可替换的角色 / 场景 / 元素。有它时悬浮条进入替换再生成，不再直接出片 */
   viralPlan?: import('~/utils/canvas-viral').ViralPlan | null
   /** 配乐节点生成完成后要混进的视频。混音作业提交成功后清掉 */
@@ -633,6 +635,30 @@ export const CANVAS_NODE_ITEMS = [
   { kind: 'director', label: '3D 导演台', icon: 'i-lucide-clapperboard', badge: 'New' },
   { kind: 'panorama', label: '全景图', icon: 'i-lucide-globe', badge: 'New' },
 ] as const
+
+/**
+ * 画布上这个节点让人看见的名字。改过名用 title；没改名的图片/视频等用「视频1」这种角标。
+ * 不用 data.label：那是内部名，可能被运镜文案写成「盘旋抬升」，和角标不是同一个字。
+ */
+export function canvasNodeShownName(
+  data: { kind?: string, title?: string, label?: string } | null | undefined,
+  kindNo = 0,
+  translate?: (key: string) => string,
+) {
+  const title = String(data?.title || '').trim()
+  if (title)
+    return title
+  const kind = String(data?.kind || '')
+  if (canvasStageSize(kind as CanvasNodeKind)) {
+    const label = CANVAS_NODE_ITEMS.find(item => item.kind === kind)?.label || ''
+    if (label) {
+      const word = translate ? translate(label) : label
+      return kindNo > 0 ? `${word}${kindNo}` : word
+    }
+  }
+  const label = String(data?.label || '').trim()
+  return label
+}
 
 export const CANVAS_ASSET_ITEMS = [
   { kind: 'upload', label: '上传', icon: 'i-lucide-upload' },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, viralAskKind, viralDirection, viralOutcomeFromPlan } from './canvas-chat-compose'
+import { composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, viralAskKind, viralDirection, viralNote, viralOutcomeFromPlan, wantsViralGenerate, wantsViralGo, wantsViralHold } from './canvas-chat-compose'
 import type { ViralPlan } from './canvas-viral'
 
 const t = (key: string, vars?: Record<string, string | number>) => {
@@ -33,7 +33,10 @@ describe('formatViralChatReply', () => {
       duration: 12,
       width: 1280,
       height: 720,
-      shots: [{ start: 0, end: 6, text: 'a' }, { start: 6, end: 12, text: 'b' }],
+      shots: [
+        { start: 0, end: 6, text: '金毛站在路牌旁', source: '女子站在路牌旁', size: '中全景', move: '推镜' },
+        { start: 6, end: 12, text: 'b' },
+      ],
       entities: [
         { id: 'r1', kind: 'role', name: '路牌旁的女子', note: '' },
         { id: 's1', kind: 'scene', name: '街边', note: '' },
@@ -45,11 +48,33 @@ describe('formatViralChatReply', () => {
       outputRatio: '16:9',
       outputClarity: '720p',
     }, t)
-    expect(text).toContain('原片「金毛复刻-片段A」已经拉完（原片 16:9 / 720p），2 个镜头。')
-    expect(text).toContain('成片按 16:9、720p。')
-    expect(text).toContain('镜头 1｜0–6s')
+    expect(text).toContain('原片拉片完成（12s / 16:9 / 720p，2 个镜头）')
+    expect(text).toContain('【Step 2 拉片结果】')
+    expect(text).toContain('Shot-01')
+    expect(text).toContain('女子站在路牌旁')
+    expect(text).toContain('景别：中全景')
+    expect(text).toContain('【Step 3 改写后脚本】')
+    expect(text).toContain('金毛站在路牌旁')
+    expect(text).toContain('画幅 16:9')
+    expect(text).toContain('清晰度 720p')
     expect(text).toContain('路牌旁的女子')
+    expect(text).toContain('合并为一条')
     expect(text).toContain('开始生成')
+    expect(text).not.toContain('焦距')
+  })
+
+  it('改提示词但先不出片时，只回当前参数', () => {
+    const text = formatViralChatReply({
+      status: 'revised',
+      duration: 5,
+      outputRatio: '16:9',
+      outputClarity: '720p',
+      adjust: '金毛改成坐着歪头看镜头',
+    }, t)
+    expect(text).toContain('已改好，没有出片')
+    expect(text).toContain('坐着歪头')
+    expect(text).toContain('不产生消耗')
+    expect(text).not.toContain('【Step 2')
   })
 })
 
@@ -78,6 +103,17 @@ describe('viral intake', () => {
     expect(intake.replace).toContain('金毛')
     expect(viralDirection(intake)).toContain('成片画幅 16:9')
     expect(viralDirection(intake)).toContain('成片清晰度 720p')
+    turns.push(
+      { role: 'assistant', text: '原片拉片完成' },
+      { role: 'user', text: '金毛改成坐着歪头看镜头，路牌不要动，先别出片' },
+    )
+    const after = foldViralIntake(turns)
+    expect(after.replace).toContain('女主角')
+    expect(after.adjust).toContain('坐着歪头')
+    expect(viralNote(after)).toContain('补充：')
+    expect(wantsViralHold(turns[turns.length - 1]!.text)).toBe(true)
+    expect(wantsViralGenerate('直接弄吧')).toBe(false)
+    expect(wantsViralGo('直接弄吧')).toBe(true)
   })
 
   it('一句话里三项都有就不用再问', () => {

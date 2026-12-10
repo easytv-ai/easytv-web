@@ -1215,6 +1215,9 @@ const assistBridge: AssistBridge = {
     ? await workspace.value.applyAssistChanges(changes, generate)
     : { undoToken: 0, applied: 0, skipped: 0, generated: 0 },
   undo: token => workspace.value?.undoAssistChanges(token) ?? 'missing',
+  generatePlaced: async ids => workspace.value
+    ? await workspace.value.generatePlacedMedia(ids)
+    : { undoToken: 0, applied: 0, skipped: ids.length, generated: 0 },
 }
 
 function onWorkspaceAssist() {
