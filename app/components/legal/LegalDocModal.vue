@@ -2,19 +2,13 @@
 /**
  * 登录 / 支付等弹窗里看协议。铺满全屏，样式跟独立协议页一样，关掉还停在原来的弹窗。
  */
-import { buildLegalDocuments } from '~/content/legal/zh'
 import LegalArticle from '~/components/legal/LegalArticle.vue'
 
 type LegalDocKind = 'terms' | 'privacy' | 'ai-guidelines'
 
 const kind = defineModel<LegalDocKind | null>({ default: null })
 const { t } = useI18n()
-const config = useRuntimeConfig()
-
-const docs = computed(() => buildLegalDocuments(
-  String(config.public.contactEmail || ''),
-  String(config.public.siteName || 'EasyTV'),
-))
+const docs = useLegalDocuments()
 
 const document = computed(() => {
   if (kind.value === 'privacy')

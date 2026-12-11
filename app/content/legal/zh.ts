@@ -1,13 +1,4 @@
-interface LegalSection {
-  title: string
-  paragraphs?: string[]
-  items?: string[]
-  subsections?: {
-    title: string
-    paragraphs?: string[]
-    items?: string[]
-  }[]
-}
+import type { LegalBuilder, LegalSection } from './types'
 
 const LEGAL_UPDATED_AT = '2026年9月7日'
 
@@ -16,7 +7,7 @@ const LEGAL_UPDATED_AT = '2026年9月7日'
  * （环境变量 NUXT_PUBLIC_CONTACT_EMAIL），自部署者无需改代码；留空时不展示邮箱。
  * 条款主体以部署方为准，这里只是示例文本，部署前请按自身业务与所在地法律审阅。
  */
-export function buildLegalDocuments(contactEmail: string, siteName = 'EasyTV') {
+export const buildZhLegalDocuments: LegalBuilder = (contactEmail, siteName = 'EasyTV') => {
   const SITE_NAME = siteName
   const CONTACT = contactEmail ? `邮箱 ${contactEmail}` : '本平台公布的联系方式'
 

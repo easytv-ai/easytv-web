@@ -1,16 +1,7 @@
 <script setup lang="ts">
-const { t } = useI18n()
+import type { LegalSection } from '~/content/legal/types'
 
-export interface LegalSection {
-  title: string
-  paragraphs?: string[]
-  items?: string[]
-  subsections?: {
-    title: string
-    paragraphs?: string[]
-    items?: string[]
-  }[]
-}
+const { t } = useI18n()
 
 defineProps<{
   title: string

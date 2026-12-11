@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { buildLegalDocuments } from '~/content/legal/zh'
-
 definePageMeta({
   layout: 'simple',
 })
 
-const { aiGuidelinesDocument } = buildLegalDocuments(String(useRuntimeConfig().public.contactEmail || ''))
+const docs = useLegalDocuments()
+const aiGuidelinesDocument = computed(() => docs.value.aiGuidelinesDocument)
 
-useHead({ title: aiGuidelinesDocument.title })
+useHead({
+  title: () => aiGuidelinesDocument.value.title,
+})
 </script>
 
 <template>

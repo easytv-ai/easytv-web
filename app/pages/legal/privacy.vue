@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { buildLegalDocuments } from '~/content/legal/zh'
-
 definePageMeta({
   layout: 'simple',
 })
 
-const { privacyDocument } = buildLegalDocuments(String(useRuntimeConfig().public.contactEmail || ''))
+const docs = useLegalDocuments()
+const privacyDocument = computed(() => docs.value.privacyDocument)
 
-useHead({ title: privacyDocument.title })
+useHead({
+  title: () => privacyDocument.value.title,
+})
 </script>
 
 <template>
