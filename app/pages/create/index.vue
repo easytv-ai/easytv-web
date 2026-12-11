@@ -952,12 +952,8 @@ function onPrimary() {
 
 <template>
   <section class="projects-page create-page" :class="{ 'is-dock': docked }">
-    <header class="create-head is-hero">
+    <header class="create-head">
       <div>
-        <span class="create-head__eyebrow">
-          <UIcon name="i-lucide-wand-sparkles" class="size-3.5" />
-          {{ t('create.input.eyebrow') }}
-        </span>
         <h1>{{ t('一句话成片') }}</h1>
         <p>{{ t('输入一句话或剧本，自动生成策划案、分镜、镜头视频与配音，一键合成短片。') }}</p>
       </div>
