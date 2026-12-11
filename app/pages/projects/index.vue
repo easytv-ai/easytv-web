@@ -139,6 +139,7 @@ function patchSide(id: number, next: Project | null) {
     items,
     total: next ? snap.total : Math.max(0, snap.total - 1),
   }
+  projectsRev.value += 1
 }
 
 const allTrashSelected = computed(() =>
@@ -317,7 +318,7 @@ async function restoreTrash() {
       notify(t('已恢复'))
     selectedTrash.value = []
     await reloadTrash()
-    await reload()
+    projectsRev.value += 1
   }
   finally {
     restoring.value = false
@@ -371,7 +372,17 @@ function onRenameKeydown(event: KeyboardEvent) {
   }
 }
 
+const seenProjectsRev = ref(projectsRev.value)
+
 watch(projectsRev, () => {
+  seenProjectsRev.value = projectsRev.value
+  void reload()
+})
+
+onActivated(() => {
+  if (projectsRev.value === seenProjectsRev.value)
+    return
+  seenProjectsRev.value = projectsRev.value
   void reload()
 })
 

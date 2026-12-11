@@ -337,11 +337,13 @@ onMounted(() => {
     void loadTeams()
   }
   window.addEventListener('keydown', onRenameKeydown, true)
+  document.addEventListener('visibilitychange', onPageVisible)
 })
 
 onBeforeUnmount(() => {
   window.clearTimeout(hideTimer)
   window.removeEventListener('keydown', onRenameKeydown, true)
+  document.removeEventListener('visibilitychange', onPageVisible)
 })
 
 watch(isLoggedIn, (on) => {
@@ -349,7 +351,7 @@ watch(isLoggedIn, (on) => {
     void load()
 })
 
-watch(sidebarProjectsRev, () => {
+watch([sidebarProjectsRev, projectsRev], () => {
   void refreshList()
 })
 
@@ -358,6 +360,11 @@ watch(() => route.path, (path, prev) => {
     return
   void refreshList()
 })
+
+function onPageVisible() {
+  if (document.visibilityState === 'visible')
+    void refreshList()
+}
 </script>
 
 <template>

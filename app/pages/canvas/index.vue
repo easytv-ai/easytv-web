@@ -155,12 +155,15 @@ const boundProjectId = ref(projectIdHint)
 let attachProjectId = projectIdHint
 /** 侧栏「我的项目」只在进站时拉一次。新建项目后通知它重拉 */
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
+/** 首页画布卡片和项目页也听这一下 */
+const projectsRev = useState('studio-projects-rev', () => 0)
 /** 本页新建出来的项目名。之后在画布里改名，再通知一次侧栏 */
 let sidebarProjectName = ''
 
 function noteSidebarProjects(name: string) {
   sidebarProjectName = name
   sidebarProjectsRev.value += 1
+  projectsRev.value += 1
 }
 const spineOpen = ref(false)
 let spineDismissedFor = 0
@@ -1293,7 +1296,7 @@ async function onChatStartViral(
   done(result)
 }
 
-/** Agent 页发来的草稿：打开对话栏，把原文、技能、风格、附件对上，再按这里的发送走一遍 */
+/** 首页发来的草稿：打开对话栏，把原文、技能、风格、附件放进输入框，不自动发送 */
 function consumeChatEntry() {
   if (String(route.query.from || '') !== 'agent')
     return

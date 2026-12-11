@@ -4330,7 +4330,7 @@ function entryDraft(raw: string): ChatEntryDraft {
   }
 }
 
-/** 首页画布创作：新窗口打开一张新画布，原文交给那边的 Agent，这边清空。 */
+/** 首页画布创作：新窗口打开一张新画布，原文放进那边的输入框，这边清空。 */
 function openCanvasWindow(draft: ChatEntryDraft) {
   const id = stashChatEntry(draft)
   const href = localePath({ path: '/canvas', query: { from: 'agent', entry: id } })
@@ -4616,7 +4616,7 @@ function applyEntryDraft(draft: ChatEntryDraft) {
   })
 }
 
-/** Agent 页带过来的草稿：技能、模型、风格、附件和原文先对上，再按画布自己的发送走 */
+/** 首页带过来的草稿：技能、模型、风格、附件和原文填进输入框，等用户自己发送 */
 async function acceptEntry(draft: ChatEntryDraft) {
   holdingEntry.value = true
   applyEntryDraft(draft)
@@ -4624,9 +4624,10 @@ async function acceptEntry(draft: ChatEntryDraft) {
     const waitUntil = Date.now() + 4000
     while (modelsLoading.value && Date.now() < waitUntil)
       await new Promise(resolve => window.setTimeout(resolve, 40))
-    // 等模型时画布可能刚存上 id 并重载会话，发出去之前再写回一次
+    // 等模型时画布可能刚存上 id 并重载会话，填回去之前再写一次
     applyEntryDraft(draft)
-    send(draft.prompt || '')
+    await nextTick()
+    inputRef.value?.focus()
   }
   finally {
     holdingEntry.value = false

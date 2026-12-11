@@ -45,12 +45,13 @@ function useQuickSkill(skill: Skill) {
   })
 }
 
-function goAuth(path: string) {
-  const to = localePath(path)
-  if (!requireLogin(to))
-    return
-  void navigateTo(to)
-}
+// 首页三张入口卡先收起，恢复时再打开
+// function goAuth(path: string) {
+//   const to = localePath(path)
+//   if (!requireLogin(to))
+//     return
+//   void navigateTo(to)
+// }
 
 /** Skill 详情搬到了技能库，旧链接 /?skill=:id（以及 /agent?skill=:id）转过去 */
 function gotoSkillFromQuery() {
@@ -148,6 +149,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       </div>
     </div>
 
+    <!-- 首页三张入口卡先收起：一句话成片 / 无限画布 / 技能广场
     <div class="agent-entries">
       <button type="button" class="agent-entry agent-entry--film" @click="goAuth('/create')">
         <span>
@@ -171,6 +173,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
         <UIcon name="i-lucide-sparkles" class="size-7" />
       </NuxtLink>
     </div>
+    -->
 
     <div class="agent-feed">
       <StudioWorkFeed featured :hot="false" />

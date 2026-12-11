@@ -2608,15 +2608,72 @@ html:not(.dark) .home-board--item {
   transform: scale(1.04);
 }
 
+.home-board__open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.home-board__ph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.28);
+}
+
 .home-board__cap {
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
-  padding: 36px 14px 12px;
+  padding: 36px 46px 12px 14px;
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.72));
   color: #fff;
   text-align: left;
+}
+
+.home-board__menu {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.home-board--item:hover .home-board__menu,
+.home-board--item:focus-within .home-board__menu,
+.home-board__menu:has(.is-on) {
+  pointer-events: auto;
+}
+
+.home-board__more {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.home-board--item:hover .home-board__more,
+.home-board--item:focus-within .home-board__more,
+.home-board__more.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.home-board__more:hover,
+.home-board__more.is-on {
+  background: rgba(0, 0, 0, 0.68);
 }
 
 .home-board__cap b,
