@@ -10,6 +10,8 @@ import creatorApi from '~/api/creator'
 import type { CreatorSummary, CreatorWithdraw, SkillReviewStatus } from '~/types/creative'
 
 const { t } = useI18n()
+const { isLoggedIn } = useAuth()
+const { openLogin } = useLoginModal()
 const toast = useToast()
 const localePath = useLocalePath()
 const { openSettings } = useSettingsModal()
@@ -264,14 +266,32 @@ async function submitWithdraw() {
   }
 }
 
-onMounted(() => {
+function loadCreatorSurfaces() {
   void loadCreator()
   void loadWithdraws(true)
+}
+
+onMounted(() => {
+  if (isLoggedIn.value)
+    loadCreatorSurfaces()
+})
+
+watch(isLoggedIn, (on) => {
+  if (on)
+    loadCreatorSurfaces()
 })
 </script>
 
 <template>
-  <SettingsSkel v-if="creatorLoading && !creator" />
+  <section v-if="!isLoggedIn" class="wallet-card">
+    <h3>
+      {{ t('创作者中心') }}
+      <small>{{ t('技能上架后，他人调用按比例给你分成') }}</small>
+    </h3>
+    <p v-if="creatorSharePct" class="settings-lead">{{ t('分成比例') }} {{ creatorSharePct }}%</p>
+    <button type="button" class="plan-btn plan-btn--solid settings-guest-login" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
+  </section>
+  <SettingsSkel v-else-if="creatorLoading && !creator" />
   <section v-else-if="!creator" class="wallet-card">
     <p class="settings-lead">{{ creatorError || t('加载失败，请稍后重试') }}</p>
     <button type="button" class="plan-btn plan-btn--ghost invite-retry" @click="loadCreator">{{ t('重试') }}</button>

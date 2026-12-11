@@ -120,11 +120,6 @@ watch(isLoggedIn, (on) => {
       {{ wallet?.is_member ? t('{plan}会员', { plan: wallet.membership?.plan_name }) : t('开通会员') }}
     </button>
     <div class="studio-header__tools">
-      <!-- 未登录没有头像菜单，语言与主题留在顶栏 -->
-      <template v-if="!showUser">
-        <SiteLocaleSwitcher />
-        <ThemeToggle />
-      </template>
       <button
         v-if="showUser"
         type="button"
@@ -136,8 +131,9 @@ watch(isLoggedIn, (on) => {
         <b v-if="unreadCount" class="studio-bell__dot">{{ unreadCount > 99 ? '99+' : unreadCount }}</b>
         <span class="canvas-tip canvas-tip--down">{{ t('消息中心') }}</span>
       </button>
-      <!-- 头像菜单依赖客户端会话（localStorage），只在客户端渲染，服务端先占位避免水合不一致 -->
-      <ClientOnly v-if="showUser">
+      <!-- 头像菜单依赖客户端会话（localStorage），只在客户端渲染，服务端先占位避免水合不一致。
+           未登录也要能打开：会员、跟练目录、推广和伙伴计划说明不需要账号。 -->
+      <ClientOnly>
         <StudioUserMenu />
         <template #fallback>
           <span class="user-menu__trigger"><span class="user-menu__avatar user-menu__avatar--letter" /></span>

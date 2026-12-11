@@ -2,6 +2,9 @@ export type SettingsTab = 'profile' | 'works' | 'team' | 'invite' | 'creator' | 
 
 export const SETTINGS_TABS: SettingsTab[] = ['profile', 'works', 'team', 'invite', 'creator', 'partner', 'partner-program', 'orders', 'invoice', 'notify']
 
+/** 规则和招募说明不依赖账号，没登录也能打开。 */
+export const GUEST_SETTINGS_TABS: SettingsTab[] = ['invite', 'creator', 'partner', 'partner-program']
+
 /** 外链 / 旧书签里的 ?tab= 归一到合法标签；affiliate 是推广返利的旧名 */
 export function resolveSettingsTab(raw: unknown): SettingsTab {
   if (raw === 'affiliate')
@@ -18,7 +21,7 @@ export function useSettingsModal() {
 
   function openSettings(tab: SettingsTab = 'profile') {
     const { isLoggedIn } = useAuth()
-    if (!isLoggedIn.value) {
+    if (!isLoggedIn.value && !GUEST_SETTINGS_TABS.includes(tab)) {
       // 登录后回到 /settings 兼容页，再由它打开对应标签
       useLoginModal().openLogin({ tab: 'login', redirect: `/settings?tab=${tab}` })
       return

@@ -13,6 +13,8 @@ import { rewritePublicLandingUrl } from '~/utils/public-landing-url'
 import type { PartnerApplyBody, PartnerDashboard, PartnerKind } from '~/types/creative'
 
 const { t } = useI18n()
+const { isLoggedIn } = useAuth()
+const { requireLogin } = useRequireLogin()
 const toast = useToast()
 const { openSettings } = useSettingsModal()
 const { track } = useTrack()
@@ -103,6 +105,8 @@ async function loadPartnerProgram() {
 }
 
 async function submitPartnerApply() {
+  if (!requireLogin())
+    return
   if (partnerApplying.value)
     return
   const name = partnerForm.name.trim()
@@ -284,11 +288,21 @@ async function submitWithdraw() {
   }
 }
 
-onMounted(() => {
+function loadPartnerProgramSurface() {
   void loadPartnerProgram().then(() => {
     if (partnerStatus.value === 1)
       void loadWithdraws(true)
   })
+}
+
+onMounted(() => {
+  if (isLoggedIn.value)
+    loadPartnerProgramSurface()
+})
+
+watch(isLoggedIn, (on) => {
+  if (on && !partnerProgramLoaded.value)
+    loadPartnerProgramSurface()
 })
 </script>
 

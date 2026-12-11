@@ -13,6 +13,8 @@ import type { UgcList, UgcPlatform, UgcStatus, Work } from '~/types/creative'
 import { fillI18n } from '~/utils/i18n-fill'
 
 const { t } = useI18n()
+const { isLoggedIn } = useAuth()
+const { openLogin } = useLoginModal()
 const toast = useToast()
 const { growth } = useStudioAppConfig()
 
@@ -181,9 +183,19 @@ async function submitUgc() {
   }
 }
 
-onMounted(() => {
+function loadPartnerSurfaces() {
   void loadUgc()
   void loadUgcWorks()
+}
+
+onMounted(() => {
+  if (isLoggedIn.value)
+    loadPartnerSurfaces()
+})
+
+watch(isLoggedIn, (on) => {
+  if (on)
+    loadPartnerSurfaces()
 })
 </script>
 
@@ -199,7 +211,8 @@ onMounted(() => {
       <li v-if="ugcCapLine">{{ ugcCapLine }}</li>
       <li>{{ t('同一链接只能提交一次，审核通过后积分自动到账') }}</li>
     </ul>
-    <div class="partner-progress">
+    <button v-if="!isLoggedIn" type="button" class="plan-btn plan-btn--solid settings-guest-login" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
+    <div v-else class="partner-progress">
       <div class="partner-progress__text">
         <span>{{ ugcMonthLine }}</span>
         <span v-if="ugcEntriesLine">{{ ugcEntriesLine }}</span>
@@ -208,7 +221,7 @@ onMounted(() => {
     </div>
   </section>
 
-  <section class="wallet-card">
+  <section v-if="isLoggedIn" class="wallet-card">
     <h3>{{ t('提交投稿') }}</h3>
     <form class="partner-form" @submit.prevent="submitUgc">
       <div class="settings-row">
@@ -247,7 +260,7 @@ onMounted(() => {
     </form>
   </section>
 
-  <section class="wallet-card" :class="{ 'settings-empty-card': !ugcLoading && !ugc?.items.length }">
+  <section v-if="isLoggedIn" class="wallet-card" :class="{ 'settings-empty-card': !ugcLoading && !ugc?.items.length }">
     <h3>{{ t('投稿记录') }}</h3>
     <SettingsSkel v-if="ugcLoading && !ugc" variant="list" :rows="4" />
     <p v-else-if="!ugc" class="settings-lead">

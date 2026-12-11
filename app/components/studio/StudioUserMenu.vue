@@ -9,7 +9,8 @@ import type { SettingsTab } from '~/composables/useSettingsModal'
 const { t } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
-const { user, logout } = useAuth()
+const { user, isLoggedIn, logout } = useAuth()
+const { openLogin } = useLoginModal()
 const { wallet, balance, isMember, membership, openWallet } = useWallet()
 const { gotoPricing } = usePricingModal()
 const { openSettings } = useSettingsModal()
@@ -61,7 +62,8 @@ async function loadUsage() {
 const mounted = ref(false)
 onMounted(() => {
   mounted.value = true
-  void loadUsage()
+  if (isLoggedIn.value)
+    void loadUsage()
 })
 
 const userId = computed(() => Number(user.value?.id ?? 0))
@@ -70,7 +72,7 @@ const avatar = computed(() => String(user.value?.avatar || ''))
 const initial = computed(() => nickname.value.trim().slice(0, 1).toUpperCase() || 'E')
 
 watch(open, (on) => {
-  if (!on)
+  if (!on || !isLoggedIn.value)
     return
   void loadTeams(true)
   void loadUsage()
@@ -129,9 +131,19 @@ function onCanvasPath() {
   return /\/canvas\/?$/.test(route.path)
 }
 
+function onLogin() {
+  open.value = false
+  openLogin({ tab: 'login' })
+}
+
 function startGuide() {
   open.value = false
+  // 目录本身不用账号。真正开跟练会进画布，画布要登录。
   if (onCanvasPath()) {
+    if (!isLoggedIn.value) {
+      openLogin({ tab: 'login' })
+      return
+    }
     practiceScript.value = ''
     practiceOpen.value = true
     return
@@ -141,6 +153,10 @@ function startGuide() {
 
 function pickPractice(scriptId: string) {
   practicePickOpen.value = false
+  if (!isLoggedIn.value) {
+    openLogin({ tab: 'login' })
+    return
+  }
   practiceScript.value = scriptId
   practiceOpen.value = true
   void navigateTo(localePath({ path: '/canvas', query: { practice: scriptId } }))
@@ -173,18 +189,21 @@ async function onLogout() {
   await navigateTo(localePath('/'))
 }
 
-const menuItems = computed(() => [
-  { key: 'guide', label: t('新手跟练'), icon: 'i-lucide-list', action: startGuide },
-  { key: 'profile', label: t('个人中心'), icon: 'i-lucide-user-round', action: () => onSettings('profile') },
-  { key: 'home', label: t('我的主页'), icon: 'i-lucide-clapperboard', action: () => go(`/author/${userId.value}`) },
-  { key: 'invite', label: t('settings.invite.title'), icon: 'i-lucide-gift', action: () => onSettings('invite') },
-  { key: 'creator', label: t('创作者中心'), icon: 'i-lucide-badge-dollar-sign', action: () => onSettings('creator') },
-  { key: 'partner', label: t('创作伙伴计划'), icon: 'i-lucide-megaphone', action: () => onSettings('partner') },
-  { key: 'partner-program', label: t('渠道伙伴'), icon: 'i-lucide-handshake', action: () => onSettings('partner-program') },
-  // 发票功能开启后（API.md 21）订单页有「开发票」入口，先落到订单
-  { key: 'orders', label: invoiceEnabled.value ? t('订单与发票') : t('订单'), icon: 'i-lucide-receipt', action: () => onSettings('orders') },
-  { key: 'team', label: isTeam.value ? t('团队管理') : t('团队'), icon: 'i-lucide-users', action: () => onSettings('team') },
-])
+const menuItems = computed(() => {
+  const items = [
+    { key: 'guide', guest: true, label: t('新手跟练'), icon: 'i-lucide-list', action: startGuide },
+    { key: 'profile', guest: false, label: t('个人中心'), icon: 'i-lucide-user-round', action: () => onSettings('profile') },
+    { key: 'home', guest: false, label: t('我的主页'), icon: 'i-lucide-clapperboard', action: () => go(`/author/${userId.value}`) },
+    { key: 'invite', guest: true, label: t('settings.invite.title'), icon: 'i-lucide-gift', action: () => onSettings('invite') },
+    { key: 'creator', guest: true, label: t('创作者中心'), icon: 'i-lucide-badge-dollar-sign', action: () => onSettings('creator') },
+    { key: 'partner', guest: true, label: t('创作伙伴计划'), icon: 'i-lucide-megaphone', action: () => onSettings('partner') },
+    { key: 'partner-program', guest: true, label: t('渠道伙伴'), icon: 'i-lucide-handshake', action: () => onSettings('partner-program') },
+    // 发票功能开启后（API.md 21）订单页有「开发票」入口，先落到订单
+    { key: 'orders', guest: false, label: invoiceEnabled.value ? t('订单与发票') : t('订单'), icon: 'i-lucide-receipt', action: () => onSettings('orders') },
+    { key: 'team', guest: false, label: isTeam.value ? t('团队管理') : t('团队'), icon: 'i-lucide-users', action: () => onSettings('team') },
+  ]
+  return isLoggedIn.value ? items : items.filter(item => item.guest)
+})
 </script>
 
 <template>
@@ -194,14 +213,26 @@ const menuItems = computed(() => [
     :ui="{ content: 'user-menu-pop' }"
   >
     <button type="button" class="user-menu__trigger" :aria-label="t('账号菜单')" :aria-expanded="open">
-      <img v-if="mounted && avatar" :src="avatar" alt="" class="user-menu__avatar">
-      <span v-else class="user-menu__avatar user-menu__avatar--letter">{{ mounted ? initial : '' }}</span>
+      <img v-if="mounted && isLoggedIn && avatar" :src="avatar" alt="" class="user-menu__avatar">
+      <span v-else class="user-menu__avatar user-menu__avatar--letter">
+        <UIcon v-if="mounted && !isLoggedIn" name="i-lucide-user" class="size-4" />
+        <template v-else>{{ mounted && isLoggedIn ? initial : '' }}</template>
+      </span>
       <span class="canvas-tip canvas-tip--down">{{ t('账号菜单') }}</span>
     </button>
 
     <template #content>
       <div class="user-menu">
-        <section class="user-menu__account">
+        <section v-if="!isLoggedIn" class="user-menu__account">
+          <span class="user-menu__avatar user-menu__avatar--lg user-menu__avatar--letter">
+            <UIcon name="i-lucide-user" class="size-5" />
+          </span>
+          <div class="user-menu__who">
+            <strong>{{ t('未登录') }}</strong>
+          </div>
+          <button type="button" class="user-menu__pill" @click="onLogin">{{ t('登录') }}</button>
+        </section>
+        <section v-else class="user-menu__account">
           <img v-if="avatar" :src="avatar" alt="" class="user-menu__avatar user-menu__avatar--lg">
           <span v-else class="user-menu__avatar user-menu__avatar--lg user-menu__avatar--letter">{{ initial }}</span>
           <div class="user-menu__who">
@@ -279,7 +310,7 @@ const menuItems = computed(() => [
           </button>
         </section>
 
-        <section class="user-menu__card">
+        <section v-if="isLoggedIn" class="user-menu__card">
           <div class="user-menu__row">
             <button type="button" class="user-menu__link user-menu__balance" @click="onWallet('overview')">
               {{ isTeam ? t('团队积分') : t('积分余额') }} <b>{{ balance.toLocaleString() }}</b>
@@ -299,7 +330,7 @@ const menuItems = computed(() => [
           </button>
         </section>
 
-        <section class="user-menu__card" :aria-busy="usageLoading && !usage?.storage">
+        <section v-if="isLoggedIn" class="user-menu__card" :aria-busy="usageLoading && !usage?.storage">
           <div class="user-menu__row">
             <span>{{ t('存储空间') }}</span>
             <button type="button" class="user-menu__link" @click="go('/assets')">{{ t('管理资产') }}</button>
@@ -350,7 +381,7 @@ const menuItems = computed(() => [
             <UIcon name="i-lucide-globe" class="size-4" />
             <span class="user-menu__label">{{ t('前往官网') }}</span>
           </button>
-          <button type="button" class="user-menu__item" @click="onLogout">
+          <button v-if="isLoggedIn" type="button" class="user-menu__item" @click="onLogout">
             <UIcon name="i-lucide-log-out" class="size-4" />
             <span class="user-menu__label">{{ t('退出登录') }}</span>
           </button>

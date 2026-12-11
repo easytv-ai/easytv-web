@@ -16,6 +16,8 @@ import { rewritePublicLandingUrl } from '~/utils/public-landing-url'
 import type { InviteBill, InviteRecord, InviteRecordStatus, InviteSummary } from '~/types/creative'
 
 const { t } = useI18n()
+const { isLoggedIn } = useAuth()
+const { openLogin } = useLoginModal()
 const toast = useToast()
 const { openSettings } = useSettingsModal()
 const { track } = useTrack()
@@ -171,7 +173,7 @@ const inviteUrl = computed(() => rewritePublicLandingUrl(invite.value?.invite_ur
 const inviteShareText = computed(() => invite.value
   ? t('我在用 EasyTV 做 AI 视频，用我的链接注册送 {n} 积分：{url}', { n: inviteePoints.value, url: inviteUrl.value })
   : '')
-const inviteRebatePct = computed(() => Math.round((invite.value?.rebate_rate ?? 0) * 100))
+const inviteRebatePct = computed(() => Math.round((invite.value?.rebate_rate ?? growth.value?.invite_recharge_rate ?? 0) * 100))
 
 const INVITE_STATUS_LABEL: Record<InviteRecordStatus, string> = {
   registered: t('已注册'),
@@ -270,10 +272,20 @@ function downloadQr() {
   }
 }
 
-onMounted(() => {
+function loadInviteSurfaces() {
   void loadInvite()
   void loadRecords(1)
   void loadPartnerCash()
+}
+
+onMounted(() => {
+  if (isLoggedIn.value)
+    loadInviteSurfaces()
+})
+
+watch(isLoggedIn, (on) => {
+  if (on)
+    loadInviteSurfaces()
 })
 
 onUnmounted(() => {
@@ -283,7 +295,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <SettingsSkel v-if="inviteLoading && !invite" />
+  <section v-if="!isLoggedIn" class="wallet-card">
+    <h3>
+      {{ t('settings.invite.title') }}
+      <small>{{ t('settings.invite.lead') }}</small>
+    </h3>
+    <ul class="wallet-card__meta invite-rules">
+      <li>{{ t('好友注册并完成首条视频，你得 {n} 积分', { n: growth?.invite_inviter_points || 0 }) }}</li>
+      <li>{{ t('好友完成首条视频得 {n} 积分', { n: inviteePoints }) }}</li>
+      <li v-if="inviteRebatePct > 0">{{ t('好友首充按 {pct}% 返积分，累计上限 {n} 积分', { pct: inviteRebatePct, n: growth?.invite_recharge_cap || 0 }) }}</li>
+    </ul>
+    <button type="button" class="plan-btn plan-btn--solid settings-guest-login" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
+  </section>
+  <SettingsSkel v-else-if="inviteLoading && !invite" />
   <section v-else-if="!invite" class="wallet-card">
     <p class="settings-lead">{{ inviteError || t('加载失败，请稍后重试') }}</p>
     <button type="button" class="plan-btn plan-btn--ghost invite-retry" @click="loadInvite">{{ t('重试') }}</button>

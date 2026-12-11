@@ -8,11 +8,11 @@
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
 import usageApi, { type UsageView } from '~/api/usage'
-import type { SettingsTab } from '~/composables/useSettingsModal'
+import { GUEST_SETTINGS_TABS, type SettingsTab } from '~/composables/useSettingsModal'
 
 const { t } = useI18n()
 const route = useRoute()
-const { user } = useAuth()
+const { user, isLoggedIn } = useAuth()
 const { refresh: refreshWallet } = useWallet()
 const { gotoPricing, pricingOpen } = usePricingModal()
 const { settingsOpen, settingsTab, closeSettings } = useSettingsModal()
@@ -53,8 +53,16 @@ const NAV_GROUPS = computed<{ key: string, label: string, items: NavItem[] }[]>(
   },
 ])
 
+const visibleGroups = computed(() => {
+  if (isLoggedIn.value)
+    return NAV_GROUPS.value
+  return NAV_GROUPS.value
+    .filter(group => group.key === 'earn')
+    .map(group => ({ ...group, items: group.items.filter(item => GUEST_SETTINGS_TABS.includes(item.id)) }))
+})
+
 const activeLabel = computed(() => {
-  for (const group of NAV_GROUPS.value) {
+  for (const group of visibleGroups.value) {
     const hit = group.items.find(item => item.id === settingsTab.value)
     if (hit)
       return hit.label
@@ -177,8 +185,12 @@ watch(settingsOpen, (open) => {
   document.body.style.overflow = open ? 'hidden' : ''
   if (!open)
     return
-  void loadUsage()
-  void refreshWallet()
+  if (!isLoggedIn.value && !GUEST_SETTINGS_TABS.includes(settingsTab.value))
+    settingsTab.value = 'invite'
+  if (isLoggedIn.value) {
+    void loadUsage()
+    void refreshWallet()
+  }
   void revealActiveTab()
 }, { immediate: true })
 
@@ -215,15 +227,23 @@ onUnmounted(() => {
         <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
           <aside class="settings-modal__side">
             <div class="settings-modal__who">
-              <img v-if="avatar" :src="avatar" alt="" class="settings-modal__avatar">
-              <span v-else class="settings-modal__avatar">{{ nickname.slice(0, 1).toUpperCase() }}</span>
-              <span class="settings-modal__name">
-                <strong :title="nickname">{{ nickname }}</strong>
-                <small>ID {{ userId }}</small>
-              </span>
+              <template v-if="isLoggedIn">
+                <img v-if="avatar" :src="avatar" alt="" class="settings-modal__avatar">
+                <span v-else class="settings-modal__avatar">{{ nickname.slice(0, 1).toUpperCase() }}</span>
+                <span class="settings-modal__name">
+                  <strong :title="nickname">{{ nickname }}</strong>
+                  <small>ID {{ userId }}</small>
+                </span>
+              </template>
+              <template v-else>
+                <span class="settings-modal__avatar"><UIcon name="i-lucide-user" class="size-5" /></span>
+                <span class="settings-modal__name">
+                  <strong>{{ t('未登录') }}</strong>
+                </span>
+              </template>
             </div>
             <nav ref="navRef" class="settings-modal__nav" :aria-label="t('设置')">
-              <div v-for="group in NAV_GROUPS" :key="group.key" class="settings-modal__group">
+              <div v-for="group in visibleGroups" :key="group.key" class="settings-modal__group">
                 <p>{{ group.label }}</p>
                 <button
                   v-for="item in group.items"

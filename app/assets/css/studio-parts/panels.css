@@ -2227,6 +2227,10 @@ html.dark .canvas-inspector__chip.is-on:hover {
   list-style: none;
 }
 
+.settings-modal .settings-guest-login {
+  margin-top: 16px;
+}
+
 .settings-modal .settings-row {
   grid-template-columns: 108px minmax(0, 1fr);
   gap: 12px;
