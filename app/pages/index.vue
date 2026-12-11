@@ -120,10 +120,12 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   <section class="agent-page">
     <div class="agent-hero" :class="{ 'is-canvas': homeMode === 'canvas' }">
       <h1 v-if="homeMode !== 'canvas'">{{ t('你好，今天想让') }}<em>{{ t('哪个想法') }}</em>{{ t('成片？') }}</h1>
+      <!-- 对话创作还没定，先只留画布创作
       <div class="agent-modes" role="tablist">
         <button type="button" role="tab" :aria-selected="homeMode === 'canvas'" :class="{ 'is-on': homeMode === 'canvas' }" @click="homeMode = 'canvas'">{{ t('画布创作') }}</button>
         <button type="button" role="tab" :aria-selected="homeMode === 'dialogue'" :class="{ 'is-on': homeMode === 'dialogue' }" @click="homeMode = 'dialogue'">{{ t('对话创作') }}</button>
       </div>
+      -->
       <StudioHomeCanvas v-if="homeMode === 'canvas'" />
       <CanvasChat
         ref="entryChat"
