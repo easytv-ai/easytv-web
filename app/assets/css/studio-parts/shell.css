@@ -56,7 +56,10 @@
 
 .user-menu-pop {
   width: min(340px, calc(100vw - 24px));
-  max-height: min(78vh, 720px);
+  /* 高度跟内容走。顶栏 64px + 弹出间距，底部再留一点。
+     视口装得下就整份摊开；装不下才在菜单里滚动。 */
+  max-height: calc(100dvh - 88px);
+  height: auto;
   padding: 10px 6px 10px 10px !important;
   overflow-x: hidden;
   overflow-y: auto;
