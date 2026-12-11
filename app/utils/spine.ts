@@ -86,7 +86,7 @@ export function buildSpine(sources: SpineSource[], threads: BibleThread[] = []):
         seen.add(name)
         const lane = byName.get(name)
         if (lane)
-          lane.weights[index] += 1
+          lane.weights[index] = (lane.weights[index] ?? 0) + 1
       }
     }
   })

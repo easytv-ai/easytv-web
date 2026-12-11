@@ -39,9 +39,9 @@ async function fetch(
 ): Promise<any> {
   // await 之后会丢掉 Nuxt 上下文，先记下，清登录态和打开登录框才能改到当前页面。
   const nuxtApp = tryUseNuxtApp()
-  const finish = <T>(data: T): T => {
+  const finish = async <T>(data: T): Promise<T> => {
     const apply = () => wrapIfUnauthorized(data as Record<string, unknown>) as T
-    return nuxtApp ? nuxtApp.runWithContext(apply) : apply()
+    return nuxtApp ? await nuxtApp.runWithContext(apply) : apply()
   }
   try {
     const data = await $fetch<any>(resolveUrl(url), {

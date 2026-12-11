@@ -84,7 +84,7 @@ function snapAxis(moving: AlignBox, others: AlignBox[], axis: 'x' | 'y', thresho
       }
     }
   }
-  const dir = axis === 'x' ? 'v' : 'h'
+  const dir: 'v' | 'h' = axis === 'x' ? 'v' : 'h'
   return {
     delta: best ? delta : 0,
     guides: best ? [{ dir, at: best.at, from: best.from, to: best.to }] : [],

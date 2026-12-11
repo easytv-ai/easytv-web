@@ -192,7 +192,8 @@ export function applyCanvasCullDom(
   elements?: CanvasCullElements,
 ): 'miss' | 'partial' | 'done' {
   const nodeEls = elements?.nodes ?? root.querySelectorAll<HTMLElement>('.vue-flow__node')
-  if (!nodeEls.length && plan.hiddenNodes.size)
+  const nodeCount = 'length' in nodeEls ? Number(nodeEls.length) : [...nodeEls].length
+  if (!nodeCount && plan.hiddenNodes.size)
     return 'miss'
   let left = budget
   let pending = false

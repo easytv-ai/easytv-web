@@ -134,7 +134,7 @@ async function submit() {
     }
     const res = props.skill
       ? await skillApi.update(props.skill.id, payload)
-      : await skillApi.create({ ...payload, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
+      : await skillApi.create({ ...payload, title, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
     if (!res?.success) {
       error.value = res?.message || t('保存失败')
       return

@@ -116,7 +116,7 @@ function sizePresetOptions(prop: ParamProp) {
   const options = SIZE_PRESETS.filter((item) => {
     if (!cap)
       return item !== '2048x2048'
-    const [w, h] = item.split('x').map(Number)
+    const [w = 0, h = 0] = item.split('x').map(Number)
     return w <= cap && h <= cap
   })
   const fallback = normalizeSize(String(prop.default ?? ''))
@@ -140,7 +140,7 @@ function sizeBounds(description?: string) {
 }
 
 function isPanoramaSizeText(size: string) {
-  const [w, h] = normalizeSize(size).split('x').map(Number)
+  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
   return isPanoramaRatio(w, h)
 }
 
@@ -151,7 +151,7 @@ function panoramaSizeFits(size: string, prop: ParamProp) {
   const bounds = sizeBounds(prop.description)
   if (!bounds)
     return false
-  const [w, h] = normalizeSize(size).split('x').map(Number)
+  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
   const area = w * h
   return w <= bounds.maxEdge && h <= bounds.maxEdge && area >= bounds.minArea && area <= bounds.maxArea
 }
@@ -183,14 +183,14 @@ function sizePresetDefault(options: string[], prop: ParamProp) {
   if (hit)
     return hit
   const squares = options.filter((item) => {
-    const [w, h] = item.split('x').map(Number)
+    const [w = 0, h = 0] = item.split('x').map(Number)
     return w > 0 && w === h
   })
   return squares.sort((a, b) => Number(b.split('x')[0]) - Number(a.split('x')[0]))[0] || options[0] || '1024x1024'
 }
 
 type DetailLike = {
-  params?: Record<string, { properties?: Record<string, ParamProp> }>
+  params?: Record<string, { properties?: Record<string, unknown> }>
 } | null | undefined
 
 function propertiesOf(detail: DetailLike, keys: string[]): Record<string, ParamProp> | null {
@@ -200,7 +200,7 @@ function propertiesOf(detail: DetailLike, keys: string[]): Record<string, ParamP
   for (const key of keys) {
     const properties = params[key]?.properties
     if (properties && Object.keys(properties).length)
-      return properties
+      return properties as Record<string, ParamProp>
   }
   return null
 }
@@ -415,7 +415,7 @@ function nearestFrameRatio(width: number, height: number) {
 }
 
 function sizeArea(size: string) {
-  const [w, h] = normalizeSize(size).split('x').map(Number)
+  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
   return w > 0 && h > 0 ? w * h : 0
 }
 
@@ -458,7 +458,7 @@ export function canvasImageFrame(detail: DetailLike): CanvasImageFrame {
   if (listed.length) {
     const byRatio = new Map<string, string[]>()
     for (const size of listed) {
-      const [w, h] = size.split('x').map(Number)
+      const [w = 0, h = 0] = size.split('x').map(Number)
       const ratio = nearestFrameRatio(w, h)
       if (!ratio)
         continue

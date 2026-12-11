@@ -64,7 +64,7 @@ export function canvasMediaKindOfUrl(url: string): 'image' | 'video' | 'audio' {
 }
 
 /** 这份素材能不能填进首帧槽。类型没写成 image 时，MIME 或地址是图片也算。 */
-export function canvasAssetIsImage(asset: { type?: string, mime?: string, url?: string } | null | undefined) {
+export function canvasAssetIsImage<T extends { type?: string, mime?: string, url?: string }>(asset: T | null | undefined): asset is T & { url: string } {
   if (!asset?.url)
     return false
   const type = String(asset.type || '').trim().toLowerCase()

@@ -98,7 +98,7 @@ describe('canvasImageFrame', () => {
     expect(frame.clarityDefault).toBe('2K')
     expect(frame.sizeFor('1:1', '2K')).toBe('2048x2048')
     const wide = frame.sizeFor('16:9', '2K')
-    const [w, h] = wide.split('x').map(Number)
+    const [w = 0, h = 0] = wide.split('x').map(Number)
     expect(w / h).toBeCloseTo(16 / 9, 1)
     expect(w * h).toBeLessThanOrEqual(2048 * 2048)
     expect(w * h).toBeGreaterThan(1024 * 1024)

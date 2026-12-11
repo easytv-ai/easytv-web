@@ -16,6 +16,7 @@ function plan(title: string, names: string[], shots: string[][]): ScreenplayPlan
       prompt: '',
       motion: '',
       line: index === 0 ? '一句旁白' : '',
+      seconds: 0,
     })),
   }
 }

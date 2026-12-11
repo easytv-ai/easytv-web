@@ -268,6 +268,7 @@ const points = computed(() => {
     return 0
   const sec = seconds.value > 0 ? seconds.value : retakeChargeSeconds(selectionSpanSeconds())
   const factor = priceFactorOf(found.price_factors, resolution.value, type.value === 'extend', sec)
+  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, sec, factor)
 })
 
 function modelIconOf(id: string) {

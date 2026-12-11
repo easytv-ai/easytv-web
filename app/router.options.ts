@@ -1,5 +1,5 @@
 import type { RouterConfig } from '@nuxt/schema'
-import type { RouteLocationRaw } from 'vue-router'
+import type { RouteLocationGeneric, RouteLocationRaw } from 'vue-router'
 
 /** 旧首页地址。完整请求由 Nitro 301；这里兜住客户端导航，并保留查询参数。 */
 const legacyHomes = [
@@ -17,7 +17,7 @@ export default {
     ...legacyHomes.map(item => ({
       name: `legacy-home-${item.path.slice(1).replaceAll('/', '-')}`,
       path: item.path,
-      redirect: (to): RouteLocationRaw => ({
+      redirect: (to: RouteLocationGeneric): RouteLocationRaw => ({
         path: item.to,
         query: to.query,
         hash: to.hash,

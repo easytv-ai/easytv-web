@@ -23,8 +23,8 @@ export function canvasTuningMode(videoMode: string): CanvasTuningMode {
   return 'text-to-video'
 }
 
-type MessagePart = { type?: string, text?: string }
-type TuningMessage = { role?: string, content?: string | MessagePart[] }
+type MessagePart = { type?: string, text?: string, image_url?: { url?: string } }
+type TuningMessage = { role?: string, content?: string | MessagePart[] | unknown }
 
 type KnowledgePack = {
   version?: string

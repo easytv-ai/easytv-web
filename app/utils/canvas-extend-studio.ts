@@ -102,7 +102,7 @@ export function retakeOutputSeconds(spanSeconds: number, allowed?: readonly numb
 }
 
 function ratioNumber(token: string): number {
-  const [aw, ah] = token.split(':').map(Number)
+  const [aw = 0, ah = 0] = token.split(':').map(Number)
   if (!(aw > 0 && ah > 0))
     return 0
   return aw / ah

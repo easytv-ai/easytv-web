@@ -39,7 +39,10 @@ const VIRAL_GATEWAY_ROLE: Record<string, string> = {
 export function viralInputsForChain(inputs: TaskInput[], excluded: Set<string> | null | undefined): TaskInput[] {
   if (!excluded?.size)
     return inputs
-  return inputs.filter(item => !excluded.has(VIRAL_GATEWAY_ROLE[item.role] || item.role))
+  return inputs.filter((item) => {
+    const role = item.role || ''
+    return !excluded.has(VIRAL_GATEWAY_ROLE[role] || role)
+  })
 }
 
 /** 逐镜复刻的批次：第一镜只带静态参考，后面每一镜等上一镜的末帧当首帧 */
@@ -133,6 +136,9 @@ export function viralParamOptions(
   /** 比例来自该模型参数表，不是常用比例兜底 */
   ratiosDeclared: boolean
   resolutionsDeclared: boolean
+  /** 参数表 default。清晰度不传时网关用的就是它 */
+  resolutionDefault: string
+  ratioDefault: string
   /** 参数表里有 generate_audio / audio 才显示有声开关 */
   audio: boolean
 } {
@@ -337,7 +343,7 @@ export function viralClarity(width: number, height: number): string {
 /**
  * 复刻用的分辨率：模型声明了档位就优先 720P → 1080P → 清单第一个；没声明返回空串（不传，由网关取默认）。
  */
-export function viralResolution(allowed?: string[] | null): string {
+export function viralResolution(allowed?: readonly string[] | null): string {
   const list = (allowed || []).map(item => String(item || '').trim().toUpperCase()).filter(Boolean)
   if (!list.length)
     return ''

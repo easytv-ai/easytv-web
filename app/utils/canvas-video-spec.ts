@@ -48,7 +48,7 @@ type ParamProp = {
 }
 
 type DetailLike = {
-  params?: Record<string, { properties?: Record<string, ParamProp> }>
+  params?: Record<string, { properties?: Record<string, unknown> }>
 } | null | undefined
 
 function videoProperties(detail: DetailLike): Record<string, ParamProp> | null {
@@ -58,7 +58,7 @@ function videoProperties(detail: DetailLike): Record<string, ParamProp> | null {
   for (const key of VIDEO_KEYS) {
     const properties = params[key]?.properties
     if (properties && Object.keys(properties).length)
-      return properties
+      return properties as Record<string, ParamProp>
   }
   return null
 }

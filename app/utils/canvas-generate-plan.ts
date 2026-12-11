@@ -194,7 +194,7 @@ export function planCanvasGenerate(input: {
 
   const subjectIds = (payload.subject_ids ?? node.data.subjectIds ?? []).slice(0, 4)
   if (kind === 'panorama') {
-    const [w, h] = String(params.size || '').toLowerCase().split('x').map(Number)
+    const [w = 0, h = 0] = String(params.size || '').toLowerCase().split('x').map(Number)
     if (!isPanoramaRatio(w, h))
       return { ok: false, messageKey: '当前模型出不了 2:1 全景，换一个图片模型' }
     params.size = `${w}x${h}`

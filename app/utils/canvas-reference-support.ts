@@ -48,7 +48,7 @@ type ParamProp = {
 }
 
 type DetailLike = {
-  params?: Record<string, { properties?: Record<string, ParamProp> }>
+  params?: Record<string, { properties?: Record<string, unknown> }>
 } | null | undefined
 
 function groupKeys(kind: string): string[] {
@@ -68,7 +68,7 @@ function propertiesOf(detail: DetailLike, keys: string[]): Record<string, ParamP
   for (const key of keys) {
     const properties = params[key]?.properties
     if (properties && Object.keys(properties).length)
-      return properties
+      return properties as Record<string, ParamProp>
   }
   return null
 }

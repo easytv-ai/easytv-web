@@ -27,12 +27,12 @@ const props = defineProps<{
 
 const checked = computed(() => [...props.episodes].sort((a, b) => a.episode_no - b.episode_no || a.id - b.id))
 
-const needsEntry = computed(() => props.kind !== 'text' && props.valueOptions.length === 0)
+const needsEntry = computed(() => kind.value !== 'text' && props.valueOptions.length === 0)
 
 const kindName = computed(() => {
-  if (props.kind === 'prop')
+  if (kind.value === 'prop')
     return t('道具')
-  if (props.kind === 'fact')
+  if (kind.value === 'fact')
     return t('事实')
   return t('人物')
 })

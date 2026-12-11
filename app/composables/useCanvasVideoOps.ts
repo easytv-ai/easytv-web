@@ -353,7 +353,8 @@ export function useCanvasVideoOps(opts: {
       }
       // 在源视频上发起时，发送这一刻才把结果节点放到右侧；还在出片的重拍节点则改它自己
       const spawned = isRetakeInProgress(node.data) ? node : spawnRetakeNode(node)
-      const params = spawned?.data.retakeParams
+      const spawnedData = spawned?.data
+      const params = spawnedData && spawnedData.kind !== 'group' ? spawnedData.retakeParams : undefined
       if (!spawned || !params) {
         opts.notify(opts.t('请先生成或添加一段视频'), 'error')
         return

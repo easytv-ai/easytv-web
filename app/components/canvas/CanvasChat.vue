@@ -4131,7 +4131,7 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   // 先记下这句点到的片子。只点名 @节点「视频2」时走导演，技能手册跟这句一起走；
   // 下一句真要拉片时还认得出这条，不用再要一次参考视频。
   if (video?.assetId)
-    rememberViralVideo({ assetId: video.assetId, url: video.src || video.url, name: video.name || '' })
+    rememberViralVideo({ assetId: video.assetId, url: video.src || video.url || '', name: video.name || '' })
   else if (cited)
     rememberViralVideo({ assetId: cited.assetId, url: cited.url, name: cited.label }, cited.id)
   else if (selected?.id)
@@ -4184,7 +4184,7 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   }
   if (route === 'viral') {
     if (video?.assetId)
-      rememberViralVideo({ assetId: video.assetId, url: video.src || video.url, name: video.name || '' })
+      rememberViralVideo({ assetId: video.assetId, url: video.src || video.url || '', name: video.name || '' })
     // @节点 引用、画布上选中的那条：这一轮没附件时它们才是参考视频，得连同节点一起记下来，
     // 否则下一句问画幅时又认不出「已经有一条参考视频」。
     else if (cited)
@@ -4592,7 +4592,7 @@ function applyEntryDraft(draft: ChatEntryDraft) {
     model: mode !== 'agent' ? modelName : '',
   })
   prompt.value = draft.prompt || ''
-  pickSkill(draft.skill)
+  pickSkill(draft.skill ? { ...draft.skill, category: '' } : null)
   agentAutoModel.value = draft.skill ? true : Boolean(draft.agentAuto)
   writeStorage(AGENT_AUTO_MODEL_KEY, agentAutoModel.value)
   if (draft.model) {
@@ -4827,7 +4827,7 @@ function stopAgentTrace(reply: ChatMsg) {
 
 let liveTraceEl: HTMLElement | null = null
 
-function bindLiveTrace(el: Element | null) {
+function bindLiveTrace(el: unknown) {
   liveTraceEl = el instanceof HTMLElement ? el : null
   pinLiveTrace()
 }

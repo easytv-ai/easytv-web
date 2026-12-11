@@ -226,7 +226,7 @@ export const HD_DEFAULT_PARAMS: NonNullable<CanvasNodeData['hdParams']> = {
 
 export const HD_RESOLUTION_ITEMS = ['1080P', '2K', '4K'] as const
 
-export function isHdNode(data?: Pick<CanvasNodeData, 'kind' | 'tag' | 'hdParams'> | null) {
+export function isHdNode(data?: Partial<Pick<CanvasNodeData, 'kind' | 'tag' | 'hdParams'>> | null) {
   if (!data || data.kind === 'image')
     return false
   return Boolean(data.tag === '高清' || data.hdParams)
@@ -275,7 +275,7 @@ export function pickHdUpscaleModel(params: { model?: string } | null | undefined
   return String(models[0] || '')
 }
 
-export function isRetakeNode(data?: Pick<CanvasNodeData, 'tag' | 'retakeParams'> | null) {
+export function isRetakeNode(data?: Partial<Pick<CanvasNodeData, 'tag' | 'retakeParams'>> | null) {
   return Boolean(data && (data.tag === '片段重拍' || data.retakeParams))
 }
 
@@ -285,7 +285,7 @@ type RetakeProgressData = Pick<CanvasNodeData, 'tag' | 'retakeParams' | 'taskSta
  * 片段重拍还没出片：正在生成、正在拼回原片，或失败后还能再提交。
  * 任务已成功并且卡片上有成片时，按普通视频节点用。
  */
-export function isRetakeInProgress(data?: RetakeProgressData | null) {
+export function isRetakeInProgress(data?: Partial<RetakeProgressData> | null) {
   if (!isRetakeNode(data) || !data)
     return false
   if (data.retakeStitch)

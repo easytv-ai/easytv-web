@@ -296,6 +296,8 @@ type CanvasChatPane = {
   startSkillDraft: (skill: CanvasStartSkill) => void
   applyStyle: (style: { name?: string, prompt?: string } | null) => void
   acceptEntry: (draft: ChatEntryDraft) => void | Promise<void>
+  activeStyleId?: number
+  activeStyleName?: string
 }
 
 const workspace = ref<InstanceType<typeof CanvasWorkspace> | null>(null)

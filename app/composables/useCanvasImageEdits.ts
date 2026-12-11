@@ -1368,13 +1368,16 @@ function applyViralBatch(batch: GenerationBatch | null | undefined) {
   if (!items.length)
     return
   void placeViralFrames(items)
-  const patches = batchNodePatches(items, id => Number(findNode(id)?.data?.taskId) || 0)
+  const patches = batchNodePatches(items, (id) => {
+    const data = findNode(id)?.data
+    return !data || data.kind === 'group' ? 0 : Number(data.taskId) || 0
+  })
   // 还在等上一镜末帧的镜头没有任务，卡片保持空白，不要转圈
   for (const item of items) {
     if (item.status !== 'waiting' || item.task_id)
       continue
     const data = findNode(item.node_id)?.data
-    if (!data?.taskStatus || data.taskId)
+    if (!data || data.kind === 'group' || !data.taskStatus || data.taskId)
       continue
     updateNodeData(item.node_id, { taskStatus: '', taskProgress: 0, taskError: '' })
   }
@@ -1539,15 +1542,18 @@ function refreshMergedViralClip(plan: ViralPlan, ratio: string, clarity: string)
 
 /** 提交已经挂上的那一条。积分确认取消时节点留着，不删 */
 async function submitMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, clip: CanvasFlowNode, plan: ViralPlan) {
+  const data = clip.data
+  if (!data || data.kind === 'group')
+    return false
   const sourceAssetId = Number(plan.sourceAssetId) || Number(from.data.assetId)
-  const modelName = String(clip.data.model || '')
+  const modelName = String(data.model || '')
   if (!(sourceAssetId > 0) || !modelName)
     return false
   const inputs: TaskInput[] = [
     { asset_id: sourceAssetId, role: 'reference_video' },
     ...viralMappedEntities(plan.entities).map(item => ({ asset_id: Number(item.assetId), role: 'reference' as const })),
   ]
-  const params = { ...(clip.data.params || {}) }
+  const params = { ...(data.params || {}) }
   const seconds = Number(params.duration) || viralActiveShotSeconds(plan.duration)
   const resolution = typeof params.resolution === 'string' ? params.resolution : viralActiveResolution()
   const model = viralModels(generationModelList.value).find(item => item.model === modelName)
@@ -1561,7 +1567,7 @@ async function submitMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeDa
   const task = await submitDerivedTask(clip, '爆款复刻', {
     type: 'video',
     model: modelName,
-    prompt: String(clip.data.prompt || ''),
+    prompt: String(data.prompt || ''),
     params,
     inputs,
   }, { confirm: false })
@@ -1660,7 +1666,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       }
       return
     }
-    const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown> }> = []
+    const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown>, inputs?: TaskInput[] }> = []
     for (let index = 0; index < prepared.length; index++) {
       const item = prepared[index]!
       const mine = chainInputs(index)

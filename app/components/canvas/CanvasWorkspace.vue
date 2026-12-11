@@ -638,7 +638,7 @@ const CanvasFlowEdge = defineComponent({
     return () => null
   },
 })
-const edgeTypes = { easytv: markRaw(CanvasFlowEdge) }
+const edgeTypes = { easytv: markRaw(CanvasFlowEdge) } as any
 const showInspector = computed(() => {
   const node = selected.value
   if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director')
@@ -1144,8 +1144,8 @@ function ensureCullJob(vp: CanvasLiveViewport) {
       key,
       plan: { hiddenNodes: new Set(), hiddenEdges: new Set() },
       rect,
-      shownNodes: new Set(nodes.value.map(node => node.id)),
-      shownEdges: new Set(edges.value.map(edge => edge.id)),
+      shownNodes: new Set(nodes.value.map((node: { id: string }) => node.id)),
+      shownEdges: new Set(edges.value.map((edge: { id: string }) => edge.id)),
       sizes: layout.sizes,
       applied: false,
     }
@@ -1514,7 +1514,7 @@ function finishMarquee(event?: PointerEvent, commit = true) {
     width: Math.abs(b.x - a.x),
     height: Math.abs(b.y - a.y),
   }
-  const hits = getIntersectingNodes(area, true, marqueePool(area)).filter(node => !node.hidden)
+  const hits = getIntersectingNodes(area, true, marqueePool(area) as Parameters<typeof getIntersectingNodes>[2]).filter(node => !node.hidden)
   requestAnimationFrame(() => {
     addSelectedNodes(hits)
   })
@@ -4112,7 +4112,7 @@ watch(inspectorAttachThumbs, (thumbs) => {
     if (thumb.kind !== 'video' || !thumb.url)
       continue
     const assetKey = thumb.assetId ? `asset:${thumb.assetId}` : ''
-    if ((assetKey && mediaSeconds.value[assetKey] > 0) || mediaSeconds.value[thumb.url] > 0)
+    if (((assetKey && mediaSeconds.value[assetKey]) || 0) > 0 || (mediaSeconds.value[thumb.url] || 0) > 0)
       continue
     void probeMediaDuration(thumb.url).then((seconds) => {
       if (!(seconds > 0))
@@ -4878,7 +4878,7 @@ function onPickerUploadFail(targetId = picker.pendingNodeId) {
   const node = findNode(targetId)
   if (!node)
     return
-  const edgeIds = edges.value
+  const edgeIds = (edges.value as { id: string, source: string, target: string }[])
     .filter(edge => edge.source === targetId || edge.target === targetId)
     .map(edge => edge.id)
   if (edgeIds.length)
@@ -7319,10 +7319,10 @@ async function startViralFromChat(req: {
   }
   if (req.revise) {
     const clip = refreshMergedViralClip(plan, ratio, clarity)
-    return { ...base, status: 'revised', nodeLabel: clip?.data.label }
+    return { ...base, status: 'revised', nodeLabel: clip?.data?.label }
   }
   if (req.hold)
-    return { ...base, status: 'held', nodeLabel: refreshMergedViralClip(plan, ratio, clarity)?.data.label }
+    return { ...base, status: 'held', nodeLabel: refreshMergedViralClip(plan, ratio, clarity)?.data?.label }
   return base
 }
 
@@ -7545,7 +7545,7 @@ function openVideoTune(node: CanvasFlowNode & { data: CanvasNodeData }) {
 function onTuneApply(prompt: string) {
   const node = findNode(tuneNodeId.value)
   tuneOpen.value = false
-  if (!node || !isContentNode(node) || !prompt.trim())
+  if (!node || !isContentNode(node as CanvasFlowNode) || !prompt.trim())
     return
   updateNodeData(node.id, { prompt: prompt.trim() })
   pushHistory()
