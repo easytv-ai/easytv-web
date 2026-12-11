@@ -514,7 +514,7 @@ html:has(.canvas-editor.is-spine) body > .canvas-inspector-mask {
 .canvas-editor.is-resizing .canvas-splitter::after {
   left: 2px;
   width: 2px;
-  background: var(--ea-brand);
+  background: var(--canvas-line);
 }
 
 .canvas-flow {
@@ -723,16 +723,12 @@ html.canvas-is-interacting .canvas-edge__flow-g.is-run .canvas-edge__flow {
 }
 
 .canvas-edge__flow {
-  stroke: var(--ea-brand);
+  stroke: var(--canvas-line);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-html.dark .canvas-edge__flow {
-  stroke: var(--ea-brand-hover);
-}
-
-/* 内部 7 格平头相接，颜色跟外层同一品牌色，只靠透明度分深浅。 */
+/* 内部 7 格平头相接，颜色跟外层同一连线色，只靠透明度分深浅。 */
 .canvas-edge__flow.is-cell {
   stroke-linecap: butt;
 }

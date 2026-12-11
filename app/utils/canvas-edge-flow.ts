@@ -6,23 +6,21 @@ export const CANVAS_EDGE_FLOW_PARTS = 7
 export const CANVAS_EDGE_CELL_GAP = 0
 /** 底线约 1.25px。光斑本体略粗于底线，外层按倍数铺开 */
 export const CANVAS_EDGE_THICKNESS = 3.6
-/** 外层光晕跟品牌主色，从 CSS 变量读，不写死 hex */
+/** 滚动光斑走改版前的紫（--canvas-line）。静止底线仍是灰，不跟品牌色。 */
 export function canvasEdgeFlowColor() {
   if (typeof document === 'undefined')
     return ''
-  const root = document.documentElement
-  const dark = root.classList.contains('dark')
-  return getComputedStyle(root).getPropertyValue(dark ? '--ea-brand-hover' : '--ea-brand').trim()
+  return getComputedStyle(document.documentElement).getPropertyValue('--canvas-line').trim()
 }
 /**
  * 外层两圈浅色光晕，圆头。宽度是原来的一半。
- * 最里面那条不在这里，它拆成 7 格，同一品牌色只改透明度。
+ * 最里面那条不在这里，它拆成 7 格，同一连线色只改透明度。
  */
 export const CANVAS_EDGE_FLOW_LAYERS = [
   { scale: 2.5, alpha: 0.04 },
   { scale: 1.7, alpha: 0.07 },
 ] as const
-/** 内部芯粗细。颜色跟外层同一品牌色，7 格只改透明度，沿行进方向由浅到深 */
+/** 内部芯粗细。颜色跟外层同一连线色，7 格只改透明度，沿行进方向由浅到深 */
 export const CANVAS_EDGE_FLOW_CELL_SCALE = 1
 export const CANVAS_EDGE_FLOW_CELL_ALPHAS = [0.28, 0.39, 0.5, 0.6, 0.71, 0.82, 0.92] as const
 /** 走完一整圈的秒数；像素速度随线长同比，短线不会飙太快 */

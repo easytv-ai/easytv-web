@@ -109,10 +109,9 @@ const model = computed(() => {
 
 function palette() {
   const dark = document.documentElement.classList.contains('dark')
-  const flow = canvasEdgeFlowColor()
   return dark
-    ? { base: '#6e6e76', live: '#8a8a92', flow }
-    : { base: '#c4c4c8', live: '#a1a1aa', flow }
+    ? { base: '#6e6e76', live: '#8a8a92', flow: canvasEdgeFlowColor() }
+    : { base: '#c4c4c8', live: '#a1a1aa', flow: canvasEdgeFlowColor() }
 }
 
 function viewOf(camera: CanvasEdgeCamera, host: HTMLElement): CanvasEdgeView {
