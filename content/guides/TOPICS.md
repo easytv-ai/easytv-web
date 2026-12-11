@@ -12,7 +12,6 @@
 - 剧集圣经是做什么的？多集短剧怎么管人物和世界观？
 
 ### 小技巧（tips）
-- 口播视频怎么做，才能让人物按台词开口？
 - 分镜组是什么？一张宫格图怎么切成单张？
 - 想统一整部片子的画风，风格库和风格参考图怎么用？
 - 视频里有不想要的停顿，怎么一键去掉？
@@ -54,6 +53,7 @@
 - 画面只有一小块不对，怎么只改那一块？ → fix-one-part-smart-edit-retake
 - 提示词里怎么写镜头，生成的画面才是我要的景别和运镜？ → write-camera-in-prompt
 - 一段视频想接着往下拍，怎么用末帧续写？ → continue-video-smart-extend
+- 口播视频怎么做，才能让人物按台词开口？ → talking-video-lip-sync
 
 ### 积分与账号（billing）
 - EasyTV 的积分是怎么扣的？生成失败会退吗？ → how-credits-are-charged
