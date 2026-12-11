@@ -59,6 +59,9 @@ function matchesPath(path: string) {
 }
 
 function isActive(item: { to: string, match: readonly string[] }) {
+  // 首页是 /，前缀匹配会把所有语言页都算成首页
+  if (item.to === '/')
+    return route.path === localePath('/')
   if (item.match.some(matchesPath))
     return true
   if (item.to === '/studio')
@@ -180,7 +183,7 @@ onBeforeUnmount(() => {
     <div class="studio-sidebar__top">
       <NuxtLink
         v-if="!collapsed"
-        :to="localePath('/agent')"
+        :to="localePath('/')"
         class="studio-sidebar__brand"
       >
         <img src="/images/logo.svg" alt="EasyTV" width="28" height="28">

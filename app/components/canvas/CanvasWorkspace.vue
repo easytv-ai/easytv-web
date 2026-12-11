@@ -91,7 +91,7 @@ import mediaApi from '~/api/media'
 import { rangeToSeconds, retakeChargeSeconds } from '~/utils/canvas-media-job'
 import { composeRetakePrompt } from '~/utils/canvas-extend-studio'
 import { clipStripMetrics } from '~/utils/canvas-strip-keys'
-import { addNodeDataPatch, buildAssistNodes, orderAssistChanges, updatePromptPatch, type AssistChange, type AssistNodeSummary } from '~/utils/canvas-assist'
+import { addNodeDataPatch, buildAssistNodes, orderAssistChanges, updatePromptPatch, type AssistChange, type AssistNodeSummary, type CitedNode } from '~/utils/canvas-assist'
 import { CANVAS_STALE_KEY, computeStaleMap, snapshotNodeInput, type InputSnapshot } from '~/utils/canvas-upstream'
 import { splitAssistChangesByLock } from '~/utils/canvas-assist-lock'
 import { fetchDownloadBlob } from '~/utils/canvas-download'
@@ -2957,6 +2957,30 @@ function assistContext(): AssistNodeSummary[] {
   })
 }
 
+/**
+ * 对话里 @节点「视频2」引到的那一个节点。
+ * 必须扫全部节点：assistContext 在有选中时会按上下游切片，被引用的节点可能根本不在里面；
+ * 也不能看 selected —— 引用是打字的动作，从来不会改变选区。
+ */
+function citedNode(name: string): CitedNode | null {
+  const wanted = name.trim()
+  if (!wanted)
+    return null
+  const hit = nodes.value.find(node => isContentNode(node) && shownNodeName(node as CanvasFlowNode) === wanted) as CanvasFlowNode | undefined
+  if (!hit || !isContentNode(hit))
+    return null
+  const url = nodeMediaUrl(hit) || String(hit.data.content || '').trim()
+  return {
+    id: hit.id,
+    kind: hit.data.kind,
+    label: wanted,
+    assetId: Number(hit.data.assetId) || 0,
+    url,
+    hasMedia: Boolean(url),
+    planned: Boolean(hit.data.viralPlan?.shots?.length),
+  }
+}
+
 /** 每次应用前后的历史快照，撤销时按对象找回位置（历史满 40 条会从头挤掉，下标不可靠） */
 const assistUndo = new Map<number, { before: { nodes: string, edges: string }, after: { nodes: string, edges: string } }>()
 let assistSeq = 0
@@ -3034,7 +3058,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
           continue
         }
         // 文本节点显示 / 下游取用的是 data.content，写 prompt 用户看不到变化
-        updateNodeData(node.id, updatePromptPatch(change, node.data.kind))
+        updateNodeData(node.id, updatePromptPatch(change, node.data.kind, node.data.params))
         result.applied++
       }
       else if (change.action === 'regenerate') {
@@ -7302,7 +7326,7 @@ async function startViralFromChat(req: {
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)

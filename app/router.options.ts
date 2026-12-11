@@ -1,22 +1,27 @@
 import type { RouterConfig } from '@nuxt/schema'
+import type { RouteLocationRaw } from 'vue-router'
 
-/** 根路径没有页面，直接进首页（EasyTV Agent）。各语言前缀同样处理。 */
-const homeRedirects = [
-  { path: '/', redirect: '/agent' },
-  { path: '/zh-tw', redirect: '/zh-tw/agent' },
-  { path: '/en', redirect: '/en/agent' },
-  { path: '/fr', redirect: '/fr/agent' },
-  { path: '/ja', redirect: '/ja/agent' },
-  { path: '/ru', redirect: '/ru/agent' },
-  { path: '/vi', redirect: '/vi/agent' },
+/** 旧首页地址。完整请求由 Nitro 301；这里兜住客户端导航，并保留查询参数。 */
+const legacyHomes = [
+  { path: '/agent', to: '/' },
+  { path: '/zh-tw/agent', to: '/zh-tw' },
+  { path: '/en/agent', to: '/en' },
+  { path: '/fr/agent', to: '/fr' },
+  { path: '/ja/agent', to: '/ja' },
+  { path: '/ru/agent', to: '/ru' },
+  { path: '/vi/agent', to: '/vi' },
 ]
 
 export default {
-  routes: (routes) => [
-    ...homeRedirects.map(item => ({
-      name: `home-redirect-${item.path === '/' ? 'root' : item.path.slice(1)}`,
+  routes: routes => [
+    ...legacyHomes.map(item => ({
+      name: `legacy-home-${item.path.slice(1).replaceAll('/', '-')}`,
       path: item.path,
-      redirect: item.redirect,
+      redirect: (to): RouteLocationRaw => ({
+        path: item.to,
+        query: to.query,
+        hash: to.hash,
+      }),
     })),
     ...routes,
   ],

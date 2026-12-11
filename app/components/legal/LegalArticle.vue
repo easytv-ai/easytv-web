@@ -8,12 +8,14 @@ defineProps<{
   updatedAt: string
   intro?: string[]
   sections: LegalSection[]
+  /** 标题和日期由外层页面绘制 */
+  bare?: boolean
 }>()
 </script>
 
 <template>
-  <article class="legal-article mx-auto w-full min-w-0 max-w-3xl self-start">
-    <header class="legal-article__header mb-8 border-b pb-6">
+  <article class="legal-article mx-auto w-full min-w-0 self-start" :class="bare ? 'legal-article--bare' : 'max-w-3xl'">
+    <header v-if="!bare" class="legal-article__header mb-8 border-b pb-6">
       <h1 class="legal-article__title text-2xl font-bold sm:text-3xl">
         {{ title }}
       </h1>

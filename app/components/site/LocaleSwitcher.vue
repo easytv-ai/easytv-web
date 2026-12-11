@@ -7,7 +7,7 @@ import { canonicalI18nLocaleCode } from '~/utils/i18nLocaleCode'
 withDefaults(
   defineProps<{
     compact?: boolean
-    variant?: 'button' | 'menu-row'
+    variant?: 'button' | 'menu-row' | 'pill'
   }>(),
   { compact: false, variant: 'button' },
 )
@@ -92,6 +92,17 @@ function onSelect(code: LocaleCode) {
         </text>
       </svg>
       <span class="canvas-tip canvas-tip--down">{{ t('lang.menuAria') }}</span>
+    </button>
+    <button
+      v-else-if="variant === 'pill'"
+      type="button"
+      class="locale-switcher-pill"
+      :aria-label="t('lang.menuAria')"
+      :aria-expanded="menuOpen"
+    >
+      <UIcon name="i-lucide-globe" class="size-4 shrink-0" />
+      <span>{{ activeLocaleName }}</span>
+      <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0 opacity-70" />
     </button>
     <button
       v-else

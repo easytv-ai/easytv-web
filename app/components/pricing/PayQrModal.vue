@@ -14,10 +14,8 @@ import {
 } from '~/utils/pricing-plans'
 import { isPagePay as isPayUrlOnly, openPayPage, payMethodLabel, payQrContent } from '~/utils/recharge-pay'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
-import LegalDocModal from '~/components/legal/LegalDocModal.vue'
-
 const { t } = useI18n()
-const legalKind = ref<'terms' | 'privacy' | 'ai-guidelines' | null>(null)
+const localePath = useLocalePath()
 
 const props = defineProps<{
   open: boolean
@@ -32,6 +30,14 @@ const emit = defineEmits<{
   paid: [order: Order | null]
   expired: []
 }>()
+
+function openTerms(event: MouseEvent) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+    return
+  event.preventDefault()
+  emit('close')
+  void navigateTo(localePath('/legal/terms'))
+}
 
 const POLL_MS = 3000
 const qrDataUrl = ref('')
@@ -335,9 +341,9 @@ onUnmounted(stop)
 
             <p class="plan-settle__legal">
               {{ t('开通即代表同意') }}
-              <button type="button" @click="legalKind = 'terms'">
+              <NuxtLink :to="localePath('/legal/terms')" @click="openTerms">
                 {{ t('《用户服务协议》') }}
-              </button>
+              </NuxtLink>
             </p>
             <p v-if="tradeNo" class="pay-qr__no">{{ t('订单号') }} {{ tradeNo }}</p>
             <div v-if="isPagePay && status === 'waiting'" class="plan-settle__actions">
@@ -349,6 +355,5 @@ onUnmounted(stop)
         </div>
       </div>
     </div>
-    <LegalDocModal v-model="legalKind" />
   </Teleport>
 </template>

@@ -8,7 +8,7 @@ export function useStudioNav() {
    * auth：未登录点击时不跳转，先弹登录框，登录成功后再进入该页。
    */
   const resourceLinks = [
-    { to: '/agent', label: '首页', icon: 'i-lucide-house', match: [], auth: false },
+    { to: '/', label: '首页', icon: 'i-lucide-house', match: [], auth: false },
     { to: '/explore', label: '探索', icon: 'i-lucide-compass', match: ['/following', '/rank'], auth: false },
     { to: '/create', label: '创作', icon: 'i-lucide-wand-sparkles', match: [], auth: true },
     { to: '/assets', label: '资产', icon: 'i-lucide-images', match: ['/subjects', '/prompts'], auth: true },

@@ -21,7 +21,6 @@ import bonusCodeApi, {
   isBonusCodeAlreadyClaimedMessage,
 } from '~/api/bonus-code'
 import BonusCodeClaimModal from '~/components/console/BonusCodeClaimModal.vue'
-import LegalDocModal from '~/components/legal/LegalDocModal.vue'
 import { formatBonusPreviewText } from '~/utils/bonus-code'
 import { buildRegisterAttr, readAttribution } from '~/utils/attribution'
 import inviteApi from '~/api/invite'
@@ -57,8 +56,16 @@ const props = withDefaults(
 )
 
 const route = useRoute()
-const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
-const legalKind = ref<'terms' | 'privacy' | 'ai-guidelines' | null>(null)
+const localePath = useLocalePath()
+const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab, closeLogin } = useLoginModal()
+/** 协议是独立页。先关掉登录层，避免弹窗状态把跳转吃掉。 */
+function onOpenLegal(path: string, event: MouseEvent) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+    return
+  event.preventDefault()
+  closeLogin()
+  void navigateTo(localePath(path))
+}
 const toast = useToast()
 const { tryLogin, tryPhoneLogin, tryRegister, hydrate, setUser } = useAuth()
 const { persistRedirectFromRoute } = useAuthLoginRedirect()
@@ -1059,10 +1066,10 @@ async function onForgotSubmit() {
 
         <p v-if="activeTab !== 'forgot'" class="xyq-agree">
           {{ t('继续即表示您同意') }}
-          <button type="button" @click="legalKind = 'terms'">{{ t('《用户服务协议》') }}</button>{{ t('、') }}
-          <button type="button" @click="legalKind = 'privacy'">{{ t('《隐私政策》') }}</button>
+          <NuxtLink :to="localePath('/legal/terms')" @click="onOpenLegal('/legal/terms', $event)">{{ t('《用户服务协议》') }}</NuxtLink>{{ t('、') }}
+          <NuxtLink :to="localePath('/legal/privacy')" @click="onOpenLegal('/legal/privacy', $event)">{{ t('《隐私政策》') }}</NuxtLink>
           {{ t('和') }}
-          <button type="button" @click="legalKind = 'ai-guidelines'">{{ t('《AI功能使用规范》') }}</button>
+          <NuxtLink :to="localePath('/legal/ai-guidelines')" @click="onOpenLegal('/legal/ai-guidelines', $event)">{{ t('《AI功能使用规范》') }}</NuxtLink>
         </p>
 
         <!-- <p v-if="activeTab === 'login'" class="xyq-switch">
@@ -1084,6 +1091,5 @@ async function onForgotSubmit() {
       v-model:open="bonusClaimOpen"
       :initial-result="bonusClaimResult"
     />
-    <LegalDocModal v-model="legalKind" />
   </div>
 </template>

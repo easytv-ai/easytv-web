@@ -41,5 +41,5 @@ export default defineNuxtRouteMiddleware((to) => {
 
   const localePath = useLocalePath()
   const search = params.toString()
-  return navigateTo(`${localePath(pathname || '/agent')}${search ? `?${search}` : ''}${hash}`, { replace: true })
+  return navigateTo(`${localePath(pathname || '/')}${search ? `?${search}` : ''}${hash}`, { replace: true })
 })

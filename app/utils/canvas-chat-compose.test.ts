@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, viralAskKind, viralDirection, viralNote, viralOutcomeFromPlan, wantsViralGenerate, wantsViralGo, wantsViralHold } from './canvas-chat-compose'
+import { citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
 import type { ViralPlan } from './canvas-viral'
 
 const t = (key: string, vars?: Record<string, string | number>) => {
@@ -122,6 +122,74 @@ describe('viral intake', () => {
     ])
     expect(nextViralAsk(intake)).toBeNull()
     expect(viralAskKind('清晰度选哪个？720p（推荐）、1080p。')).toBe('clarity')
+  })
+})
+
+describe('节点引用', () => {
+  it('@节点「视频2」认得出名字，去掉引用后只剩用户这句', () => {
+    expect(citedNodeNames('@节点「视频2」 把女主角换成金毛，16:9')).toEqual(['视频2'])
+    expect(stripNodeCites('@节点「视频2」 把女主角换成金毛')).toBe('把女主角换成金毛')
+  })
+
+  it('引用的名字重复只算一次，半角的引号也认', () => {
+    expect(citedNodeNames('@节点「视频2」 @节点「视频2」')).toEqual(['视频2'])
+    expect(citedNodeNames('@节点"视频2" 换成金毛')).toEqual(['视频2'])
+    expect(citedNodeNames('没有引用')).toEqual([])
+  })
+
+  it('引用不会变成替换要求', () => {
+    expect(foldViralIntake([{ role: 'user', text: '@节点「视频2」' }]).replace).toBe('')
+    expect(foldViralIntake([
+      { role: 'assistant', text: '你想把这段视频里的什么，替换成什么？' },
+      { role: 'user', text: '@节点「视频2」 把女主角换成金毛' },
+    ]).replace).toBe('把女主角换成金毛')
+  })
+})
+
+describe('viralRoute', () => {
+  const base = { hasVideoRef: false, hasSource: true, intakeStarted: false, planned: false }
+
+  it('只点名视频2时交给导演，技能跟这句走，不再要一条参考视频', () => {
+    expect(viralUserBody('@节点「视频2」')).toBe('')
+    expect(viralRoute('@节点「视频2」', { ...base, hasSource: false, hasVideoRef: true, cited: true })).toBe('agent')
+    expect(viralRoute('@节点「视频2」', { ...base, hasSource: false, hasVideoRef: false, cited: true })).toBe('agent')
+  })
+
+  it('点了视频但没说拉片，交给导演，不进本地问卷', () => {
+    expect(viralRoute('换女主角', { ...base, hasSource: false, hasVideoRef: true })).toBe('agent')
+  })
+
+  it('手边没有参考视频时，只有真在要拉片才回「请先附上」', () => {
+    expect(wantsViralStart('拉片复刻这条')).toBe(true)
+    expect(viralRoute('拉片复刻这条', { ...base, hasSource: false })).toBe('ask-video')
+    // 点了节点却没解析成视频：交给导演和技能，不要再要一条
+    expect(viralRoute('拉片复刻 @节点「视频2」', { ...base, hasSource: false, cited: true })).toBe('agent')
+    // 截图里那句：技能选着，但说的是改画布，不该被拉片吞掉
+    expect(viralRoute('把文本、图片和视频三个节点都改成 16:9 横屏版本，保留 10 秒', { ...base, hasSource: false })).toBe('agent')
+  })
+
+  it('一项都没答过不算问卷进行中', () => {
+    expect(viralIntakeStarted({ replace: '', ratio: '', clarity: '', adjust: '' })).toBe(false)
+    expect(viralIntakeStarted({ replace: '换成金毛', ratio: '', clarity: '', adjust: '' })).toBe(true)
+  })
+
+  it('有参考视频时改画布的话交给导演，拉片问卷不拦', () => {
+    expect(viralRoute('把三个节点都改成 16:9 横屏', base)).toBe('agent')
+    expect(viralRoute('拉片开始', base)).toBe('viral')
+  })
+
+  it('问卷问到一半，答画幅就继续拉片；手边没有片子就交给导演', () => {
+    expect(viralRoute('16:9 横屏', { ...base, intakeStarted: true })).toBe('viral')
+    expect(viralRoute('16:9 横屏', { ...base, hasSource: false, intakeStarted: true })).toBe('agent')
+    expect(viralRoute('16:9', { ...base, hasSource: false })).toBe('agent')
+  })
+
+  it('拉过片之后，只有说出片或改参数才回到拉片', () => {
+    const planned = { ...base, planned: true }
+    expect(viralRoute('开始生成', planned)).toBe('viral')
+    expect(viralRoute('先不生成', planned)).toBe('viral')
+    expect(viralRoute('金毛改成坐着歪头', planned)).toBe('viral')
+    expect(viralRoute('这个视频为什么失败', planned)).toBe('agent')
   })
 })
 

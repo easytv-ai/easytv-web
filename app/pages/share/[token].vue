@@ -89,7 +89,7 @@ onMounted(() => {
 <template>
   <div class="share-page">
     <header class="share-bar">
-      <NuxtLink :to="localePath('/agent')" class="share-brand">
+      <NuxtLink :to="localePath('/')" class="share-brand">
         <img src="/images/logo.svg" alt="EasyTV" width="22" height="22">
         EasyTV
       </NuxtLink>

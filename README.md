@@ -93,7 +93,7 @@ pnpm deploy       # build + wrangler deploy
 
 | Path | Description |
 | --- | --- |
-| `/agent` | Home: creation entry + featured works (`/` redirects here) |
+| `/` | Home: creation entry + featured works (legacy `/agent` redirects here) |
 | `/explore` `/studio` `/following` `/rank` | Feed, recommendations, following, rankings |
 | `/create` | One-sentence-to-film: premise → plan → layered generation → compose |
 | `/canvas` | Free canvas. `?id=` opens a canvas, `?project_id=` creates one in a project |

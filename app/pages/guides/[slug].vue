@@ -58,7 +58,7 @@ const jsonLd = computed(() => {
     {
       '@type': 'BreadcrumbList',
       'itemListElement': [
-        { '@type': 'ListItem', 'position': 1, 'name': siteName, 'item': `${site}${localePath('/agent')}` },
+        { '@type': 'ListItem', 'position': 1, 'name': siteName, 'item': `${site}${localePath('/')}` },
         { '@type': 'ListItem', 'position': 2, 'name': t('guides.name'), 'item': `${site}${localePath('/guides')}` },
         { '@type': 'ListItem', 'position': 3, 'name': g.title, 'item': url.value },
       ],

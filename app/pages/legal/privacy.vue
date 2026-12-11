@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({
-  layout: 'simple',
+  layout: false,
 })
 
 const docs = useLegalDocuments()
@@ -12,7 +12,7 @@ useHead({
 </script>
 
 <template>
-  <LegalArticle
+  <LegalDocPage
     :title="privacyDocument.title"
     :updated-at="privacyDocument.updatedAt"
     :intro="privacyDocument.intro"

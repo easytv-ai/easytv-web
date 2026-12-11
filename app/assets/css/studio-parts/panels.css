@@ -3077,18 +3077,6 @@ html.dark .canvas-inspector__chip.is-on:hover {
   white-space: nowrap;
 }
 
-.canvas-chat__skill-mark {
-  display: flex;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--st-elevated);
-  color: var(--st-text);
-}
-
 .canvas-chat__skill-check {
   display: flex;
   margin-left: auto;

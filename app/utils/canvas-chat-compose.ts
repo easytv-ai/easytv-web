@@ -73,9 +73,31 @@ export function emptyViralIntake(): ViralIntake {
   return { replace: '', ratio: '', clarity: '', adjust: '' }
 }
 
-/** 去掉气泡开头的「[参考素材：…]」，剩下的才是用户这句话 */
+/**
+ * 去掉气泡开头的「[参考素材：…]」和 @节点「…」引用，剩下的才是用户这句话。
+ * 引用已经单独解析过了，留在正文里只会把「替换要求」污染成 `@节点「视频2」 把女主角换成金毛`。
+ */
 export function viralUserBody(text: string) {
-  return text.replace(/^\[[^\]]{0,120}\]\s*/g, '').trim()
+  return stripNodeCites(text.replace(/^\[[^\]]{0,120}\]\s*/g, ''))
+}
+
+/** 输入框和 @ 菜单写进去的节点引用。节点角标改名后这里也是同一个字 */
+const NODE_CITE_SOURCE = '@节点[「"]([^」"\\n]{1,40})[」"]'
+
+/** 这句话引用了画布上哪些节点（按角标上的名字）。引用只是文本，要用它得先换成节点 */
+export function citedNodeNames(text: string) {
+  const names: string[] = []
+  for (const match of text.matchAll(new RegExp(NODE_CITE_SOURCE, 'g'))) {
+    const name = match[1]?.trim()
+    if (name && !names.includes(name))
+      names.push(name)
+  }
+  return names
+}
+
+/** 去掉节点引用。拉片问卷按「剩下这句在说什么」判断，引用字串不能被当成替换要求 */
+export function stripNodeCites(text: string) {
+  return text.replace(new RegExp(NODE_CITE_SOURCE, 'g'), ' ').replace(/\s+/g, ' ').trim()
 }
 
 export function viralSpecOf(text: string) {
@@ -125,6 +147,66 @@ export function wantsViralGo(text: string) {
   if (!body || wantsViralHold(body) || wantsViralGenerate(body))
     return false
   return /直接弄吧|直接弄|就这样|可以了|挂上画布|建节点|弄吧|开始吧/.test(body)
+}
+
+/** 这句话本身是不是在要求拉片。没有参考视频时，只有它在要拉片才回「请先附上一条参考视频」 */
+export function wantsViralStart(text: string) {
+  const body = viralUserBody(text)
+  if (!body)
+    return false
+  if (/拉片|拆解这|拆这条|扒这条/.test(body))
+    return true
+  if (/复刻|仿|照着/.test(body) && /这条|这个视频|原片|短视频/.test(body))
+    return true
+  return /爆款/.test(body)
+}
+
+/** 这一轮该走哪条路 */
+export type ViralRoute = 'viral' | 'ask-video' | 'agent'
+
+export type ViralRouteState = {
+  /** 这句本身带着视频：提交框附件，或 @节点 引到了一条视频 */
+  hasVideoRef: boolean
+  /** 这段对话里已经有一条参考视频（附件、引用、画布选中都算） */
+  hasSource: boolean
+  /** 替换 / 画幅 / 清晰度已经答了一部分，问卷问到一半。三项都空不算 */
+  intakeStarted: boolean
+  /** 已经拉过片，分镜写在节点上 */
+  planned: boolean
+  /** 这句话用 @节点 点了画布上的某个节点。点了名就不要再回「请先附上一条参考视频」 */
+  cited?: boolean
+}
+
+/** 问卷已经问到一半：至少答过替换、画幅、清晰度里的一项。一项都没有时，下一问还是「替换」，不能当成已经开问 */
+export function viralIntakeStarted(intake: ViralIntake) {
+  return Boolean(intake.replace || intake.ratio || intake.clarity)
+}
+
+/**
+ * 技能激活不等于每句话都要拉片。
+ * 只有这句话确实在要拉片、并且手边已经有参考视频时，才走本地拉片。
+ * 只点名 @节点「视频2」、或在改画布时，交给导演，技能手册跟这句一起发出去。
+ * 点了节点却解析不成视频时也交给导演，不要回「请先附上一条参考视频」。
+ */
+export function viralRoute(text: string, state: ViralRouteState): ViralRoute {
+  const body = viralUserBody(text)
+  const hasVideo = state.hasVideoRef || state.hasSource
+  // 只点了节点、正文被引用剥光：这就是在告诉导演用哪条片子
+  if (!body)
+    return 'agent'
+  // 说的是「节点 / 画布」就是在改图。话里同时在要拉片时不从这里走
+  if (/(节点|画布)/.test(body) && !wantsViralStart(text))
+    return 'agent'
+  if (state.intakeStarted)
+    return hasVideo ? 'viral' : 'agent'
+  if (state.planned)
+    return hasVideo && (viralUtteranceMatters(body) || wantsViralGo(body) || wantsViralHold(body)) ? 'viral' : 'agent'
+  if (!wantsViralStart(text))
+    return 'agent'
+  if (hasVideo)
+    return 'viral'
+  // 点了名但没解析成视频：画布上下文里还有这条节点，让导演按技能看，别再要一条
+  return state.cited ? 'agent' : 'ask-video'
 }
 
 export function applyViralUtterance(intake: ViralIntake, text: string, expecting: 'replace' | 'ratio' | 'clarity' | null): ViralIntake {

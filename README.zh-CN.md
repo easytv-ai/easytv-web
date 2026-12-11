@@ -74,7 +74,7 @@ pnpm deploy       # 构建 + wrangler deploy
 
 | 路径 | 说明 |
 | --- | --- |
-| `/agent` | 首页：创作入口 + 精选成片（`/` 301 到这里） |
+| `/` | 首页：创作入口 + 精选成片（旧地址 `/agent` 301 到这里） |
 | `/explore` `/studio` `/following` `/rank` | 作品流、推荐、关注、榜单 |
 | `/create` | 一句话成片：输入 → 策划案 → 分层生成 → 合成 |
 | `/canvas` | 自由画布。`?id=` 打开已有画布，`?project_id=` 从项目新建 |

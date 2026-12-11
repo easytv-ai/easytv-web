@@ -13,6 +13,7 @@ import {
   orderAssistChanges,
   normalizeAgentAsk,
   pickedPoints,
+  ratioInPrompt,
   updatePromptPatch,
 } from './canvas-assist'
 import type { AssistAction, AssistChange } from './canvas-assist'
@@ -64,6 +65,7 @@ describe('buildAssistNodes', () => {
     const image = out[1]!
     expect(image.has_media).toBe(true)
     expect(image.task_id).toBe(7)
+    expect(image.ratio).toBeUndefined()
     expect(image.content).toBe('')
     expect(out[2]!.content).toBe('剧本')
   })
@@ -148,6 +150,27 @@ describe('写进节点 data 的补丁', () => {
     expect(updatePromptPatch({ action: 'update_prompt', prompt: '新文案' }, 'text')).toEqual({ content: '新文案' })
     expect(updatePromptPatch({ action: 'update_prompt', prompt: '新提示词' }, 'image')).toEqual({ prompt: '新提示词' })
     expect(updatePromptPatch({ action: 'update_prompt' }, 'text')).toEqual({ content: '' })
+  })
+
+  it('图片和视频把提示词里的画幅写进 params，卡片才会从竖屏变成横屏', () => {
+    expect(ratioInPrompt('改成 16:9 横屏，不要 9:16')).toBe('16:9')
+    expect(ratioInPrompt('改成横屏')).toBe('16:9')
+    expect(updatePromptPatch(
+      { action: 'update_prompt', prompt: '10 秒横屏，猫咪在雨夜滑行' },
+      'video',
+      { ratio: '9:16', resolution: '720P' },
+    )).toEqual({
+      prompt: '10 秒横屏，猫咪在雨夜滑行',
+      params: { ratio: '16:9', resolution: '720P' },
+    })
+    expect(updatePromptPatch(
+      { action: 'update_prompt', prompt: '一只猫', params: { ratio: '16:9', junk: 1 } },
+      'image',
+      { ratio: '9:16', clarity: '2K' },
+    )).toEqual({
+      prompt: '一只猫',
+      params: { ratio: '16:9', clarity: '2K' },
+    })
   })
 
   it('add_node 带上 model / params / content（契约 3.2）', () => {

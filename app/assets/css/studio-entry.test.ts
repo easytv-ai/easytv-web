@@ -22,6 +22,7 @@ describe('创作台样式入口', () => {
       resolve(cssDir, 'studio-parts/landing.css').replaceAll('\\', '/'),
       resolve(cssDir, 'studio-parts/chrome.css').replaceAll('\\', '/'),
       resolve(cssDir, 'studio-parts/pricing.css').replaceAll('\\', '/'),
+      resolve(cssDir, 'studio-parts/guides.css').replaceAll('\\', '/'),
     ])
     for (const abs of imports) {
       expect(existsSync(abs), abs).toBe(true)
@@ -81,7 +82,7 @@ describe('创作台样式入口', () => {
     expect(panels).toContain('.settings-modal {')
     expect(panels).not.toContain('.wallet-panel__body {')
     expect(panels).not.toContain('.notice-list {')
-    for (const page of ['canvas/index.vue', 'tasks/index.vue', 'agent/index.vue']) {
+    for (const page of ['canvas/index.vue', 'tasks/index.vue', 'index.vue']) {
       expect(readFileSync(resolve(cssDir, `../../pages/${page}`), 'utf8')).toContain('studio-parts/panels.css')
     }
     // 设置弹窗懒挂载，面板样式随弹窗 chunk 加载
@@ -111,10 +112,9 @@ describe('创作台样式入口', () => {
     expect(readFileSync(resolve(cssDir, '../../pages/studio/index.vue'), 'utf8')).not.toContain('growth-pages.css')
   })
 
-  it('画布聊天窄栏技能卡能收缩，工具条不拆字', () => {
+  it('画布聊天工具条不拆字', () => {
     const css = readFileSync(resolve(cssDir, 'studio-parts/canvas.css'), 'utf8')
-    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
-    expect(css).toContain('@container canvas-chat-skills (max-width: 360px)')
+    expect(css).not.toContain('canvas-chat__skill-grid')
     expect(css).toMatch(/\.canvas-chat__tool \{\s*flex-shrink: 0;/)
   })
 

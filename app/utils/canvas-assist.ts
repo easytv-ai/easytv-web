@@ -18,6 +18,9 @@ export type AssistNodeSummary = {
   selected: boolean
   upstream: string[]
   downstream: string[]
+  /** 图片 / 视频卡片当前画幅。节点形状看它，不看提示词里的说法 */
+  ratio?: string
+  duration?: number
 }
 
 export type AssistAction = 'update_prompt' | 'regenerate' | 'add_node' | 'connect' | 'apply_graph'
@@ -142,22 +145,44 @@ export type AgentPlan = AssistPlan & {
 /** locked：因节点锁定被跳过的改动数（不计入 skipped） */
 export type AssistApplyResult = { undoToken: number, applied: number, skipped: number, generated: number, locked?: number, placedMediaIds?: string[] }
 
+/**
+ * 对话里 @节点「…」引用到的那一个节点。
+ * 引用只是提示词里的一段文本，拉片要真去读画面，得先拿回 id 和素材地址。
+ */
+export type CitedNode = {
+  id: string
+  kind: string
+  label: string
+  /** 节点已有产物的资产 id，0 表示还没生成 / 没上传 */
+  assetId: number
+  /** 可直接播放的地址，空表示这条节点还没有媒体 */
+  url: string
+  hasMedia: boolean
+  /** 视频节点上已经有爆款拉片结果（viralPlan），说「开始生成」就能直接出片 */
+  planned?: boolean
+}
+
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
 export type AssistBridge = {
   context: () => AssistNodeSummary[]
   apply: (changes: AssistChange[], generate: boolean) => Promise<AssistApplyResult>
   undo: (token: number) => 'ok' | 'stale' | 'missing'
+  /** 按角标上的名字找节点。没接上画布时不给，@节点 只当普通文本 */
+  citedNode?: (name: string) => CitedNode | null
+  /** 已经挂上画布、还没提交的节点在这里提交生成 */
+  generatePlaced?: (ids: string[]) => Promise<AssistApplyResult>
 }
 
 type GraphNode = {
   id: string
   selected?: boolean
-  data?: {
+    data?: {
     kind?: string
     label?: string
     prompt?: string
     content?: string
     taskId?: number
+    params?: Record<string, unknown>
   }
 }
 
@@ -243,6 +268,7 @@ export function buildAssistNodes(
       selected: Boolean(node.selected),
       upstream: up.get(id) ?? [],
       downstream: down.get(id) ?? [],
+      ...nodeFrame(node.data?.params),
     }
   })
 }
@@ -303,14 +329,82 @@ export function assistChangeTitle(change: AssistChange): { key: string, params: 
   }
 }
 
+const FRAME_RATIOS = ['1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21']
+const FRAME_WORDS: Record<string, string> = { 横屏: '16:9', 竖屏: '9:16', 方屏: '1:1' }
+const PROMPT_PARAM_KEYS = ['ratio', 'clarity', 'quality', 'size', 'duration', 'resolution', 'mode']
+
+function cleanRatio(value: unknown): string {
+  const text = String(value ?? '').trim().replace('：', ':').replace(/\s/g, '')
+  return FRAME_RATIOS.includes(text) ? text : ''
+}
+
+function frameToken(token: string): string {
+  const word = FRAME_WORDS[token]
+  if (word)
+    return word
+  const matched = token.match(/(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)/)
+  return matched ? cleanRatio(`${matched[1]}:${matched[2]}`) : ''
+}
+
+/** 提示词里要改成的画幅。「改成 16:9」优先；没有这种说法时，取最后一次出现的比例 */
+export function ratioInPrompt(text: string): string {
+  const marked = text.match(/(?:改成|变成|换成|改为)\s*(\d+(?:\.\d+)?\s*[:：]\s*\d+(?:\.\d+)?|横屏|竖屏|方屏)/)
+  const picked = marked ? frameToken(marked[1] || '') : ''
+  if (picked)
+    return picked
+  const re = /(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)|横屏|竖屏|方屏/g
+  let last = ''
+  for (const match of text.matchAll(re))
+    last = frameToken(match[0]) || last
+  return last
+}
+
+function nodeFrame(params?: Record<string, unknown>): { ratio?: string, duration?: number } {
+  const ratio = cleanRatio(params?.ratio)
+  const duration = Number(params?.duration)
+  const frame: { ratio?: string, duration?: number } = {}
+  if (ratio)
+    frame.ratio = ratio
+  if (Number.isFinite(duration) && duration > 0)
+    frame.duration = Math.round(duration)
+  return frame
+}
+
 /**
  * update_prompt 写进节点 data 的补丁。
  * 文本节点显示 / 下游取用的是 data.content，写 data.prompt 用户看不到变化；
  * 生成类节点仍是 data.prompt。
+ * 图片和视频的卡片形状看 params.ratio。助手经常只把「16:9」写进提示词，
+ * 这里把画幅并进现有 params，别整份替换，免得把清晰度、分辨率一起清掉。
  */
-export function updatePromptPatch(change: AssistChange, kind: string): Record<string, unknown> {
+export function updatePromptPatch(change: AssistChange, kind: string, current?: Record<string, unknown>): Record<string, unknown> {
   const text = change.prompt || ''
-  return kind === 'text' ? { content: text } : { prompt: text }
+  if (kind === 'text')
+    return { content: text }
+  const patch: Record<string, unknown> = { prompt: text }
+  const extra: Record<string, unknown> = {}
+  if (change.params && typeof change.params === 'object') {
+    for (const key of PROMPT_PARAM_KEYS) {
+      const value = change.params[key]
+      if (value == null || value === '')
+        continue
+      if (key === 'ratio') {
+        const ratio = cleanRatio(value)
+        if (ratio)
+          extra.ratio = ratio
+        continue
+      }
+      extra[key] = value
+    }
+  }
+  if (kind === 'image' || kind === 'video' || kind === 'director') {
+    const stated = cleanRatio(extra.ratio) || ratioInPrompt(text)
+    if (stated)
+      extra.ratio = stated
+  }
+  if (Object.keys(extra).length)
+    patch.params = { ...(current || {}), ...extra }
+  return patch
 }
 
 /**

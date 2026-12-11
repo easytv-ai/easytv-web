@@ -20,7 +20,7 @@ const { openSettings } = useSettingsModal()
 
 onMounted(async () => {
   const tab = resolveSettingsTab(route.query.tab)
-  await navigateTo(localePath('/agent'), { replace: true })
+  await navigateTo(localePath('/'), { replace: true })
   openSettings(tab)
 })
 </script>

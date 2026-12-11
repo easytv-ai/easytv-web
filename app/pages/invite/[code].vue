@@ -64,11 +64,11 @@ const inviteePoints = computed(() => data.value?.growth?.invite_invitee_points |
 const { openLogin } = useLoginModal()
 
 function openInviteRegister() {
-  openLogin({ tab: 'register', ref: code.value, redirect: '/agent' })
+  openLogin({ tab: 'register', ref: code.value, redirect: '/' })
 }
 
 function openInviteLogin() {
-  openLogin({ tab: 'login', ref: code.value, redirect: '/agent' })
+  openLogin({ tab: 'login', ref: code.value, redirect: '/' })
 }
 
 useHead({
@@ -82,7 +82,7 @@ useSeoMeta({
 })
 
 function gotoStudio() {
-  void navigateTo(localePath('/agent'), { replace: true })
+  void navigateTo(localePath('/'), { replace: true })
 }
 
 onMounted(() => {

@@ -36,7 +36,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
     if (res.ok) {
       if (isRetiredConsolePath(to.path))
-        return navigateTo(localePath('/agent'), { replace: true })
+        return navigateTo(localePath('/'), { replace: true })
       return
     }
 
@@ -44,7 +44,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       if (ticket)
         await clearConsoleAccessTicketFromRoute(to)
       if (isRetiredConsolePath(to.path))
-        return navigateTo(localePath('/agent'), { replace: true })
+        return navigateTo(localePath('/'), { replace: true })
       return
     }
 
@@ -57,17 +57,17 @@ export default defineNuxtRouteMiddleware(async (to) => {
         title: res.message,
         color: 'error',
       })
-      openLogin({ redirect: '/agent' })
-      return navigateTo(localePath('/agent'), { replace: true })
+      openLogin({ redirect: '/' })
+      return navigateTo(localePath('/'), { replace: true })
     }
   }
 
   if (user.value) {
     if (isRetiredConsolePath(to.path))
-      return navigateTo(localePath('/agent'), { replace: true })
+      return navigateTo(localePath('/'), { replace: true })
     return
   }
 
-  openLogin({ redirect: '/agent' })
-  return navigateTo(localePath('/agent'), { replace: true })
+  openLogin({ redirect: '/' })
+  return navigateTo(localePath('/'), { replace: true })
 })

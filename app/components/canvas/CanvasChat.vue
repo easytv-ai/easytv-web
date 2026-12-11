@@ -12,13 +12,12 @@ import aiChatApi, { type ChatQuota } from '~/api/ai-chat'
 import { agentModeFor, chatQuotaDisabled, chatQuotaExhausted, chatQuotaLabel, isChatQuotaExceeded, normalizeAgentAsk, pickedPoints, type AgentPlan, type AssistBridge } from '~/utils/canvas-assist'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { GenerationModel, Skill, Asset } from '~/types/creative'
-import { nextSkillBatch, SKILL_PICK_COUNT } from '~/utils/canvas-chat-skills'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/canvas-video-frame'
 import { glanceVideo } from '~/utils/canvas-video-glance'
-import { CHAT_CREATE_RATIOS, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralNote, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, pickPaceModel, replaceComposerToken, type ChatCreateMode, type ChatCreatePace, type ChatCreateRatio, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
+import { CHAT_CREATE_RATIOS, citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, pickPaceModel, replaceComposerToken, type ChatCreateMode, type ChatCreatePace, type ChatCreateRatio, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
 import { promptTemplates } from '~/utils/canvas-templates'
-import { writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
+import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
 import { isVisionTextModel } from '~/utils/image-input'
@@ -187,6 +186,8 @@ const emit = defineEmits<{
   ensureSaved: [done: (id: number) => void]
   /** 爆款拉片复刻：把参考视频放上画布并拉片，或把替换说明写上原片 */
   startViral: [req: ViralChatRequest, done: (result: ViralChatResult) => void]
+  /** 输入框或消息里的节点芯片：选中并居中到这条节点 */
+  locateNode: [nodeId: string]
 }>()
 
 const toast = useToast()
@@ -215,8 +216,11 @@ type ChatMsg = {
   thumb?: string
   /** 这次回复是选中技能后的规划：有改动就落到画布 */
   skillDrive?: boolean
-  /** 爆款拉片用过的参考视频。追问画幅时这一轮没有附件，靠它找回原片 */
-  videoRef?: { assetId: number, url: string, name: string, nodeId?: string }
+  /**
+   * 爆款拉片用过的参考视频。附件、@节点 引用、画布选中都会记进这里；
+   * 追问画幅时这一轮没有附件，靠它找回原片。
+   */
+  videoRef?: { assetId: number, url: string, name: string, nodeId?: string, planned?: boolean }
   /** 这轮挂上、还没提交的图片或视频节点 */
   placedMediaIds?: string[]
   /** 这些节点已经提交过生成 */
@@ -234,6 +238,17 @@ type ChatMsg = {
   /** 这一轮查过的工具，收在「思考过程」里 */
   trace?: string[]
   traceOpen?: boolean
+  /** 发出去时贴在这句话上的技能和节点。节点芯片能定位回画布 */
+  mentions?: ChatMention[]
+}
+
+type ChatMention = {
+  kind: 'skill' | 'node'
+  id: string
+  title: string
+  cover: string
+  /** 节点产物是不是视频，封面不能当图片画 */
+  media?: string
 }
 
 type ChatSession = {
@@ -253,7 +268,7 @@ type ChatSkill = {
   description: string
   category: string
   hasGuide: boolean
-  /** 提示词模板（{{prompt}} 为灵感占位）：空画布技能卡用它预填输入框 */
+  /** 提示词模板（{{prompt}} 为灵感占位） */
   prompt?: string
 }
 
@@ -265,9 +280,6 @@ async function loadSkills() {
   if (!res?.success || !res.data)
     return
   skills.value = (res.data.items ?? []).map(toChatSkill)
-  const first = skills.value.slice(0, SKILL_PICK_COUNT)
-  skillShownIds.value = first.map(item => item.id)
-  skillSeenIds.value = skillShownIds.value.slice()
 }
 
 function toChatSkill(item: Skill): ChatSkill {
@@ -468,6 +480,7 @@ function skillHasCover(item: ChatSkill | null | undefined) {
 
 function hideSkillCover(id: number) {
   hiddenSkillCovers.value = { ...hiddenSkillCovers.value, [id]: true }
+  nextTick(measureChips)
 }
 
 function skillRowOn(item: ChatSkill) {
@@ -490,7 +503,7 @@ function createSkill() {
     emit('createSkill')
     return
   }
-  void navigateTo(localePath('/agent'))
+  void navigateTo(localePath('/'))
 }
 
 // ---- 对话额度（免费对话的每日次数；对话模型由平台统一配置，不由用户选）----
@@ -565,8 +578,8 @@ const modelNote = computed(() => {
   return t('canvas.chat.settings.modelManaged')
 })
 /**
- * 关掉 Agent、选了具体模型之后，工具栏出现参数按钮。
- * 文本模型也给这组选项：对话里出图、出视频时按这里的比例、时长、分辨率。
+ * 比例、时长、分辨率不再在工具栏里选，由对话里的 AI 来问。
+ * 模型没写明时，仍用这里记住的值兜底，避免出片缺参数。
  */
 const showRatio = computed(() => {
   const type = displayModel.value?.type
@@ -596,39 +609,6 @@ const resolutionChoices = computed(() => {
     return ['768p', '2k']
   return []
 })
-const showGenParams = computed(() => showRatio.value || showDuration.value || resolutionChoices.value.length > 0)
-/** 发送左边的参数胶囊：比例、时长、分辨率，有哪项写哪项 */
-const paramsSummary = computed(() => {
-  const bits: string[] = []
-  if (showRatio.value)
-    bits.push(genRatio.value)
-  if (showDuration.value)
-    bits.push(`${genSeconds.value}s`)
-  if (genResolution.value && resolutionChoices.value.length)
-    bits.push(genResolution.value)
-  return bits.join(' · ')
-})
-const durationMin = computed(() => durationChoices.value[0] ?? 5)
-const durationMax = computed(() => durationChoices.value[durationChoices.value.length - 1] ?? 15)
-
-function ratioShape(ratio: string) {
-  const [aw, ah] = ratio.split(':').map(Number)
-  const w = Math.max(1, aw || 1)
-  const h = Math.max(1, ah || 1)
-  const scale = Math.min(22 / w, 14 / h)
-  return {
-    width: `${Math.max(8, Math.round(w * scale))}px`,
-    height: `${Math.max(8, Math.round(h * scale))}px`,
-  }
-}
-
-function formatResolutionLabel(item: string) {
-  const compact = item.trim().replace(/\s+/g, '')
-  if (/^\d+(\.\d+)?k$/i.test(compact))
-    return `${compact.slice(0, -1)}K`
-  return item.trim()
-}
-
 function loadGenParams() {
   const saved = readStorage<{ ratio?: string, seconds?: number, resolution?: string }>(GEN_PARAMS_KEY, {})
   if (PARAM_RATIOS.includes(saved.ratio as (typeof PARAM_RATIOS)[number]))
@@ -667,13 +647,6 @@ function styleRequestPrefix() {
 function withoutStylePrefix(text: string) {
   const prefix = styleRequestPrefix()
   return prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text
-}
-function stepSeconds(dir: -1 | 1) {
-  const list = durationChoices.value
-  const index = list.indexOf(genSeconds.value)
-  const next = list[Math.min(list.length - 1, Math.max(0, (index < 0 ? 0 : index) + dir))]
-  if (next)
-    genSeconds.value = next
 }
 /** 列表上的 icon 是 Lobe 图标名，选择器不再为图标打详情 */
 function listedIcon(model: string) {
@@ -724,7 +697,9 @@ function warmModelIcons(type = modelTab.value) {
 watch(displayModel, (model) => {
   if (model?.model && !agentAutoModel.value)
     ensureModelIcon(model.model)
+  clampGenParams()
 })
+watch(agentAutoModel, () => clampGenParams())
 
 /** 文本模型改回自动。已添加的技能留在输入框上。 */
 function enableAgentAuto() {
@@ -1076,7 +1051,10 @@ type ComposeHit = {
   insert: string
   skill?: ChatSkill
   asset?: Asset
+  nodeId?: string
 }
+
+type ComposerNode = { id: string, label: string, url: string, kind: string }
 
 const composeMenu = ref<'at' | 'slash' | null>(null)
 const composeItems = ref<ComposeHit[]>([])
@@ -1101,27 +1079,138 @@ const briefAuto = ref(false)
 const sessions = ref<ChatSession[]>([])
 const openTabIds = ref<string[]>([])
 const sessionId = ref('')
-/** 空对话推荐条当前这四条，以及这一轮已经露过面的 id */
-const skillShownIds = ref<number[]>([])
-const skillSeenIds = ref<number[]>([])
 const inputRef = ref<HTMLTextAreaElement | null>(null)
+/** 首页画布创作：点进去后展开成画布里的 Agent 输入栏，空着点到外面再收回。 */
+const homeOpen = ref(false)
 
-/** 首页输入框按内容增高。空着时不再留出能上下滚的空白。 */
+function canvasHomeEntry() {
+  return props.entry && props.homeMode === 'canvas'
+}
+
+/** 首页输入框按内容增高。画布创作空着时收成一行，聚焦后展开，对话创作保持多行。 */
 function fitEntryInput() {
   const el = inputRef.value
   if (!props.entry || !el)
     return
+  const canvasHome = props.homeMode === 'canvas'
+  if (canvasHome && !prompt.value.includes('\n')) {
+    el.style.height = homeOpen.value ? '64px' : '34px'
+    el.style.overflowY = 'hidden'
+    return
+  }
   el.style.height = 'auto'
-  const cap = 220
+  const cap = canvasHome ? 160 : 220
   const next = Math.min(el.scrollHeight, cap)
   el.style.height = `${Math.max(next, 0)}px`
   el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
 }
 
-watch(prompt, () => nextTick(fitEntryInput))
+function setHomeOpen(open: boolean) {
+  if (!canvasHomeEntry() || homeOpen.value === open)
+    return
+  homeOpen.value = open
+  nextTick(fitEntryInput)
+}
 
-/** 输入框还聚焦时点中画布节点，把角标上的名字引用进这句话 */
+function homeComposerBusy() {
+  return Boolean(prompt.value.trim() || attachments.value.length || activeSkills.value.length || composerNodes.value.length || popover.value)
+}
+
+/** 刷新时浏览器会把焦点还给输入框，这时还不能展开，否则胶囊会带着左侧圆点变成大块。 */
+const homeBooted = ref(false)
+
+function settleHomeEntry() {
+  if (!canvasHomeEntry())
+    return
+  homeOpen.value = false
+  if (inputRef.value && document.activeElement === inputRef.value)
+    inputRef.value.blur()
+  fitEntryInput()
+}
+
+function onHomeFocusIn() {
+  if (!homeBooted.value)
+    return
+  if (canvasHomeEntry())
+    setHomeOpen(true)
+}
+
+function onHomeFocusOut(event: FocusEvent) {
+  if (!canvasHomeEntry())
+    return
+  const next = event.relatedTarget
+  if (next instanceof Node && rootEl.value?.contains(next))
+    return
+  window.setTimeout(() => {
+    if (!canvasHomeEntry())
+      return
+    const active = document.activeElement
+    if (active && rootEl.value?.contains(active))
+      return
+    if (homeComposerBusy())
+      return
+    if (document.querySelector('.studio-modal-mask'))
+      return
+    homeOpen.value = false
+    nextTick(fitEntryInput)
+  }, 80)
+}
+
+function onHomePointerDown(event: PointerEvent) {
+  if (!homeOpen.value || !canvasHomeEntry())
+    return
+  const target = event.target
+  if (!(target instanceof Node) || rootEl.value?.contains(target))
+    return
+  if (target instanceof Element && target.closest('.studio-modal-mask, .canvas-chat__pop'))
+    return
+  if (homeComposerBusy())
+    return
+  homeOpen.value = false
+  nextTick(fitEntryInput)
+}
+
+function focusEntryField(event: PointerEvent) {
+  if (!canvasHomeEntry())
+    return
+  const target = event.target
+  if (target instanceof Element && target.closest('button, a, textarea, input'))
+    return
+  inputRef.value?.focus()
+}
+
+watch(prompt, () => nextTick(fitEntryInput))
+watch(() => props.homeMode, () => {
+  if (!canvasHomeEntry())
+    homeOpen.value = false
+  nextTick(fitEntryInput)
+})
+
+function addComposerNode(node: { id: string, label: string, url?: string, kind?: string }) {
+  const id = node.id.trim()
+  const label = node.label.trim()
+  if (!id || !label || composerNodes.value.some(item => item.id === id))
+    return
+  composerNodes.value = [...composerNodes.value, { id, label, url: node.url || '', kind: node.kind || '' }]
+}
+
+function isVideoCover(url: string, kind = '') {
+  return kind === 'video' || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)
+}
+
+function locateMention(id: string) {
+  if (id)
+    emit('locateNode', id)
+}
+
+/** 输入框还聚焦时点中画布节点，收成芯片，不写进占位文字 */
 function insertNodeCite(name: string) {
+  const node = props.assist?.citedNode?.(name)
+  if (node) {
+    addComposerNode(node)
+    nextTick(() => inputRef.value?.focus())
+    return
+  }
   const token = `@节点「${name}」 `
   if (prompt.value.includes(token.trim()))
     return
@@ -1160,11 +1249,16 @@ function onCitePointer(event: PointerEvent) {
 }
 
 onMounted(() => {
-  nextTick(fitEntryInput)
+  nextTick(() => {
+    settleHomeEntry()
+    homeBooted.value = true
+  })
   document.addEventListener('pointerdown', onCitePointer, true)
+  document.addEventListener('pointerdown', onHomePointerDown)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onCitePointer, true)
+  document.removeEventListener('pointerdown', onHomePointerDown)
 })
 const bodyRef = ref<HTMLElement | null>(null)
 const busy = ref(false)
@@ -1240,7 +1334,41 @@ const skillKey = computed(() => `easytv-chat-skill-${storageScope.value}`)
  * 技能指令（API.md 1.6），同时给作者记分成。
  */
 const activeSkills = ref<ChatSkill[]>([])
+/** 输入框里点名的画布节点。不写进占位文字，悬停可定位 */
+const composerNodes = ref<ComposerNode[]>([])
 const activeSkill = computed(() => activeSkills.value[0] || null)
+const chipsEl = ref<HTMLElement | null>(null)
+const chipIndent = ref('0px')
+const chipPad = ref('0px')
+
+/** 技能芯片贴在输入框第一行。一行时文字从芯片后开始，换行回到整行；芯片折行时文字改到芯片下面 */
+function measureChips() {
+  const node = chipsEl.value
+  if (!node) {
+    chipIndent.value = '0px'
+    chipPad.value = '0px'
+    return
+  }
+  const oneLine = node.offsetHeight <= 32
+  chipIndent.value = oneLine ? `${node.offsetWidth + 8}px` : '0px'
+  chipPad.value = oneLine ? '0px' : `${node.offsetHeight + 6}px`
+}
+
+let chipObserver: ResizeObserver | undefined
+watch(chipsEl, (node) => {
+  chipObserver?.disconnect()
+  chipObserver = undefined
+  if (!node) {
+    measureChips()
+    return
+  }
+  measureChips()
+  if (typeof ResizeObserver === 'undefined')
+    return
+  chipObserver = new ResizeObserver(() => measureChips())
+  chipObserver.observe(node)
+})
+onScopeDispose(() => chipObserver?.disconnect())
 
 /** 这张画布能不能用结合画布：需要已保存（有 id）且可编辑 */
 const assistAvailable = computed(() => Boolean(props.assist && props.canvasId))
@@ -1768,7 +1896,7 @@ onUnmounted(() => {
 })
 
 // ---- 顶部弹层 ----
-type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' | 'params' | 'auto' | 'mode' | 'pace'
+type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' | 'auto' | 'mode' | 'pace'
 const popover = ref<Popover | null>(null)
 const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
@@ -2031,35 +2159,15 @@ const helloName = computed(() => {
   return String(raw).split('@')[0] || t('创作者')
 })
 
-const shownSkills = computed(() => {
-  const list = skills.value
-  if (!skillShownIds.value.length)
-    return list.slice(0, SKILL_PICK_COUNT)
-  const byId = new Map(list.map(item => [item.id, item]))
-  return skillShownIds.value.flatMap((id) => {
-    const item = byId.get(id)
-    return item ? [item] : []
-  })
-})
-
-const canShuffleSkills = computed(() => skills.value.length > SKILL_PICK_COUNT)
-
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
-}
-
-function shuffleSkills() {
-  if (!canShuffleSkills.value)
-    return
-  const next = nextSkillBatch(skills.value, skillShownIds.value, skillSeenIds.value)
-  skillShownIds.value = next.items.map(item => item.id)
-  skillSeenIds.value = next.seenIds
 }
 
 function newChat() {
   dropRun()
   messages.value = []
   prompt.value = ''
+  composerNodes.value = []
   sessionId.value = ''
   persistOpenTabs()
 }
@@ -3539,9 +3647,9 @@ function dialogueToolHint() {
     imageModel: picked?.type === 'image' ? picked.model : '',
     videoModel: picked?.type === 'video' ? picked.model : '',
     audioModel: picked?.type === 'audio' ? picked.model : '',
-    ratio: showRatio.value ? genRatio.value : '',
-    seconds: picked?.type === 'video' ? genSeconds.value : undefined,
-    resolution: picked && picked.type !== 'text' ? (genResolution.value || '') : '',
+    ratio: '',
+    seconds: undefined,
+    resolution: '',
   })
 }
 
@@ -3901,8 +4009,28 @@ function viralUserText(value: string, list: ChatAttachment[]) {
   return body.trim()
 }
 
-function selectedVideoNodeId() {
-  return props.assist?.context().find(item => item.selected && item.kind === 'video' && item.has_media)?.id
+/**
+ * 选中的那条视频，连素材一起取回来。
+ * 摘要里只有 id，拉片要记下 assetId / 地址，下一句问画幅时才认得出「已经有一条参考视频」。
+ */
+function selectedViralVideo() {
+  const hit = props.assist?.context().find(item => item.selected && item.kind === 'video' && item.has_media)
+  if (!hit)
+    return null
+  return props.assist?.citedNode?.(hit.label) ?? { id: hit.id, kind: 'video', label: hit.label, assetId: 0, url: '', hasMedia: true }
+}
+
+/**
+ * 对话里 @节点「视频2」 引到的那条视频。
+ * 引用只是提示词里的一段字，这里才换成节点；素材一并记下来，后面说「开始生成」不用再选一次。
+ */
+function citedViralVideo(text: string) {
+  for (const name of citedNodeNames(text)) {
+    const node = props.assist?.citedNode?.(name)
+    if (node?.kind === 'video' && node.hasMedia)
+      return node
+  }
+  return null
 }
 
 function ensureCanvasId() {
@@ -3917,10 +4045,15 @@ function viralResultText(result: ViralChatResult) {
   return formatViralChatReply(result, t)
 }
 
+/**
+ * 这段对话已经认下的一条参考视频。
+ * 有节点 id 也算——画布上的节点不一定存了 assetId（比如刚生成还没入库的那条），
+ * 只要 nodeId 在，startViralFromChat 就能按 id 找回节点。
+ */
 function rememberedViralVideo() {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const ref = messages.value[i]?.videoRef
-    if (ref?.assetId && ref.url)
+    if (ref && ((ref.assetId && ref.url) || ref.nodeId))
       return ref
   }
   return null
@@ -3929,7 +4062,13 @@ function rememberedViralVideo() {
 function rememberViralVideo(video: { assetId: number, url: string, name: string }, nodeId?: string) {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const item = messages.value[i]
-    if (item?.videoRef?.assetId !== video.assetId)
+    if (!item?.videoRef)
+      continue
+    // 同一个节点，或者同一个资产：都是同一条参考视频
+    const same = nodeId
+      ? item.videoRef.nodeId === nodeId
+      : Boolean(video.assetId) && item.videoRef.assetId === video.assetId
+    if (!same)
       continue
     item.videoRef = { ...item.videoRef, ...video, nodeId: nodeId || item.videoRef.nodeId }
     return
@@ -3939,6 +4078,18 @@ function rememberViralVideo(video: { assetId: number, url: string, name: string 
     if (item?.role !== 'user')
       continue
     item.videoRef = { ...video, nodeId }
+    return
+  }
+}
+
+/** 拉片把参考视频落成了画布节点：补上节点 id，后面说「开始生成」不用再找一次 */
+function attachViralNode(nodeId: string) {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const ref = messages.value[i]?.videoRef
+    if (!ref)
+      continue
+    ref.nodeId = nodeId
+    ref.planned = true
     return
   }
 }
@@ -3966,7 +4117,31 @@ function pendingPlacedReply() {
 /** 画布对话：爆款拉片复刻先问齐替换、画幅和清晰度再拉片。其余由导演接，改动落到画布 */
 async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttachment[], id: number) {
   const ask = viralUserText(value, attachments)
-  if (!activeSkills.value.some(item => isViralRemakeSkill(item))) {
+  const video = attachments.find(item => item.kind === 'video' && item.assetId && (item.src || item.url))
+  const cited = citedViralVideo(ask)
+  const selected = cited ? null : selectedViralVideo()
+  // 先记下这句点到的片子。只点名 @节点「视频2」时走导演，技能手册跟这句一起走；
+  // 下一句真要拉片时还认得出这条，不用再要一次参考视频。
+  if (video?.assetId)
+    rememberViralVideo({ assetId: video.assetId, url: video.src || video.url, name: video.name || '' })
+  else if (cited)
+    rememberViralVideo({ assetId: cited.assetId, url: cited.url, name: cited.label }, cited.id)
+  else if (selected?.id)
+    rememberViralVideo({ assetId: selected.assetId, url: selected.url, name: selected.label }, selected.id)
+  const remembered = rememberedViralVideo()
+  const intake = foldViralIntake(messages.value.map(item => ({ role: item.role, text: item.text || '' })))
+  const route = activeSkills.value.some(item => isViralRemakeSkill(item))
+    ? viralRoute(ask, {
+        hasVideoRef: Boolean(video?.assetId || cited),
+        hasSource: Boolean(remembered || cited || selected),
+        intakeStarted: viralIntakeStarted(intake),
+        planned: Boolean(remembered?.planned || cited?.planned || selected?.planned),
+        cited: citedNodeNames(ask).length > 0,
+      })
+    : 'agent'
+
+  // 除了「确实在说这条视频」的话，其余一律交给导演：技能激活不等于每句话都要拉片
+  if (route === 'agent') {
     const pending = pendingPlacedReply()
     if (pending && wantsDirectorHold(ask)) {
       msgFinish(reply, t('好的，先不生成。节点还在画布上，不产生消耗。说「开始生成」我就提交。'))
@@ -3994,19 +4169,26 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
       return
     }
   }
-  const video = attachments.find(item => item.kind === 'video' && item.assetId && (item.src || item.url))
-  const selectedId = selectedVideoNodeId()
-  if (activeSkills.value.some(item => isViralRemakeSkill(item))) {
+  // 这句在要拉片，可手边没有参考视频：只说这一句，不进拉片问卷
+  if (route === 'ask-video') {
+    msgFinish(reply, t('请先附上一条参考视频，或在画布上选中一条视频。'))
+    return
+  }
+  if (route === 'viral') {
     if (video?.assetId)
       rememberViralVideo({ assetId: video.assetId, url: video.src || video.url, name: video.name || '' })
+    // @节点 引用、画布上选中的那条：这一轮没附件时它们才是参考视频，得连同节点一起记下来，
+    // 否则下一句问画幅时又认不出「已经有一条参考视频」。
+    else if (cited)
+      rememberViralVideo({ assetId: cited.assetId, url: cited.url, name: cited.label }, cited.id)
+    else if (selected?.id)
+      rememberViralVideo({ assetId: selected.assetId, url: selected.url, name: selected.label }, selected.id)
     const remembered = rememberedViralVideo()
     const intake = foldViralIntake(messages.value.map(item => ({ role: item.role, text: item.text || '' })))
     const pendingAsk = nextViralAsk(intake)
-    const analyzed = Boolean(remembered?.nodeId)
-    if (!remembered && !selectedId) {
-      msgFinish(reply, t('请先附上一条参考视频，或在画布上选中一条视频。'))
-      return
-    }
+    // 拉没拉过片看节点上的 viralPlan（或对话里记下的 planned），不看有没有 nodeId：
+    // 引用一句就等于认下了节点，那时还没有分镜
+    const analyzed = Boolean(remembered?.planned || cited?.planned || selected?.planned)
     if (pendingAsk) {
       msgFinish(reply, viralAskText(pendingAsk, t))
       return
@@ -4049,7 +4231,7 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
       failReply(reply, t('请先保存画布再开始'))
       return
     }
-    const nodeId = remembered?.nodeId || (remembered ? '' : selectedId)
+    const nodeId = remembered?.nodeId || ''
     const result = await new Promise<ViralChatOutcome>((resolve) => {
       emit('startViral', {
         nodeId: nodeId || undefined,
@@ -4067,8 +4249,10 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
     })
     if (!runAlive(id))
       return
-    if (result.nodeId && remembered)
-      rememberViralVideo(remembered, result.nodeId)
+    if (result.nodeId) {
+      attachViralNode(result.nodeId)
+      rememberViralVideo(remembered || { assetId: 0, url: '', name: '' }, result.nodeId)
+    }
     result.outputRatio = intake.ratio
     result.outputClarity = intake.clarity
     if (revise)
@@ -4083,18 +4267,20 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
     failReply(reply, t('请先保存画布再开始'))
     return
   }
-  reply.text = video ? t('正在看参考视频…') : t('正在按你的话安排画布…')
-  const glance = video ? await glanceForDirector(video, id) : null
+  // 引用了画布上的视频、又轮到导演去改图：也抽几帧给它看，不然它会说没看到画面
+  const shotSource = video || (cited?.url ? { kind: 'video' as const, name: cited.label, assetId: cited.assetId, src: cited.url, url: '' } : null)
+  reply.text = shotSource ? t('正在看参考视频…') : t('正在按你的话安排画布…')
+  const glance = shotSource ? await glanceForDirector(shotSource, id) : null
   if (!runAlive(id))
     return
   reply.skillDrive = true
   runAgent = true
-  const glanceNote = glance?.note || (video ? t('【参考视频】这次没能抽到画面，不要编造镜头内容。') : '')
+  const glanceNote = glance?.note || (shotSource ? t('【参考视频】这次没能抽到画面，不要编造镜头内容。') : '')
   const question = `${styleRequestPrefix()}${value}${glanceNote ? `\n\n${glanceNote}` : ''}`
   await askAgent(question, reply, attachments, id, canvasId, glance?.imageIds)
 }
 
-async function glanceForDirector(video: ChatAttachment, id: number) {
+async function glanceForDirector(video: { name?: string, src?: string, url?: string, assetId?: number }, id: number) {
   const src = video.src || video.url || ''
   const assetId = video.assetId || 0
   if (!src || !runAlive(id))
@@ -4118,6 +4304,54 @@ async function glanceForDirector(video: ChatAttachment, id: number) {
   })
 }
 
+function entryDraft(raw: string): ChatEntryDraft {
+  return {
+    prompt: raw,
+    skill: activeSkill.value,
+    agentAuto: agentAutoModel.value,
+    model: pickedModelId.value || chatModel.value,
+    createMode: props.homeMode === 'dialogue' ? createMode.value : 'agent',
+    createPace: props.homeMode === 'dialogue' ? createPace.value : 'manual',
+    createRatio: props.homeMode === 'dialogue' ? createRatio.value : 'auto',
+    styleId: activeStyleId.value,
+    styleName: activeStyleName.value,
+    stylePrompt: activeStylePrompt.value,
+    styleCover: activeStyleCover.value,
+    attachments: attachments.value
+      .filter(item => item.assetId)
+      .map(item => ({
+        key: item.key,
+        kind: item.kind,
+        name: item.name,
+        assetId: item.assetId,
+        url: item.url,
+        src: item.src,
+      })),
+  }
+}
+
+/** 首页画布创作：新窗口打开一张新画布，原文交给那边的 Agent，这边清空。 */
+function openCanvasWindow(draft: ChatEntryDraft) {
+  const id = stashChatEntry(draft)
+  const href = localePath({ path: '/canvas', query: { from: 'agent', entry: id } })
+  const opened = window.open(href, '_blank')
+  if (!opened) {
+    dropChatEntry(id)
+    writeChatEntry(draft)
+    void navigateTo(localePath({ path: '/canvas', query: { from: 'agent' } }))
+    return
+  }
+  try {
+    opened.opener = null
+  }
+  catch {}
+  prompt.value = ''
+  attachments.value = []
+  homeOpen.value = false
+  popover.value = null
+  nextTick(fitEntryInput)
+}
+
 function send(text?: string) {
   const raw = (text ?? prompt.value).trim()
   if (props.entry) {
@@ -4127,29 +4361,14 @@ function send(text?: string) {
       notify(t('上传中…'))
       return
     }
-    writeChatEntry({
-      prompt: raw,
-      skill: activeSkill.value,
-      agentAuto: agentAutoModel.value,
-      model: pickedModelId.value || chatModel.value,
-      createMode: props.homeMode === 'dialogue' ? createMode.value : 'agent',
-      createPace: props.homeMode === 'dialogue' ? createPace.value : 'manual',
-      createRatio: props.homeMode === 'dialogue' ? createRatio.value : 'auto',
-      styleId: activeStyleId.value,
-      styleName: activeStyleName.value,
-      stylePrompt: activeStylePrompt.value,
-      styleCover: activeStyleCover.value,
-      attachments: attachments.value
-        .filter(item => item.assetId)
-        .map(item => ({
-          key: item.key,
-          kind: item.kind,
-          name: item.name,
-          assetId: item.assetId,
-          url: item.url,
-          src: item.src,
-        })),
-    })
+    const draft = entryDraft(raw)
+    if (canvasHomeEntry()) {
+      if (!requireLogin())
+        return
+      openCanvasWindow(draft)
+      return
+    }
+    writeChatEntry(draft)
     void navigateTo(localePath({ path: '/canvas', query: { from: 'agent' } }))
     return
   }
@@ -4157,7 +4376,7 @@ function send(text?: string) {
     notify(t('canvas.practice.chatSendBlocked'))
     return
   }
-  if ((!raw && !attachments.value.length) || busy.value)
+  if ((!raw && !attachments.value.length && !composerNodes.value.length && !activeSkills.value.length) || busy.value)
     return
   const openBrief = [...messages.value].reverse().find(row => row.card?.kind === 'ask' && !row.card.locked)
   const startBriefNow = shouldOpenBrief(raw)
@@ -4177,12 +4396,30 @@ function send(text?: string) {
     openAgentAsk.ask.locked = true
   }
   const attachText = attachmentSummary(attachments.value)
-  const visible = (attachText ? `${attachText}\n` : '') + raw
+  const mentions: ChatMention[] = [
+    ...activeSkills.value.map(item => ({
+      kind: 'skill' as const,
+      id: String(item.id),
+      title: item.title,
+      cover: skillHasCover(item) ? item.cover : '',
+    })),
+    ...composerNodes.value.map(item => ({
+      kind: 'node' as const,
+      id: item.id,
+      title: item.label,
+      cover: item.url,
+      media: item.kind,
+    })),
+  ]
+  const cited = composerNodes.value.map(item => `@节点「${item.label}」`).join(' ')
+  const visible = [attachText, raw].filter(Boolean).join('\n')
   const note = pendingCreateNote.value.trim()
   pendingCreateNote.value = ''
-  const value = note ? `${visible}\n\n${note}` : visible
-  messages.value.push({ id: ++seq, role: 'user', text: visible })
+  const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
+  const value = note ? `${spoken}\n\n${note}` : spoken
+  messages.value.push({ id: ++seq, role: 'user', text: visible, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
+  composerNodes.value = []
   closeCompose()
   const pendingAttachments = attachments.value
   attachments.value = []
@@ -4723,10 +4960,6 @@ function focusAssist() {
 
 defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, applyStyle, acceptEntry, activeStyleId, activeStyleName })
 
-function useSkill(item: ChatSkill) {
-  startSkillDraft(item)
-}
-
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
   if (kind !== 'image' && kind !== 'video')
@@ -4822,9 +5055,31 @@ function closeCompose() {
   composeTrigger.value = null
 }
 
+function openSkillPicker() {
+  if (popover.value === 'skill')
+    return
+  popover.value = 'skill'
+  void loadSkillCats()
+  void loadSkillPanel(skillNav.value)
+}
+
 function onPromptInput() {
   const caret = inputRef.value?.selectionStart ?? prompt.value.length
   const trigger = composerTrigger(prompt.value, caret)
+  if (trigger?.kind === 'slash') {
+    const nextCaret = trigger.start
+    prompt.value = replaceComposerToken(prompt.value, trigger, '')
+    closeCompose()
+    openSkillPicker()
+    nextTick(() => {
+      const el = inputRef.value
+      if (!el)
+        return
+      el.focus()
+      el.setSelectionRange(nextCaret, nextCaret)
+    })
+    return
+  }
   if (!trigger) {
     closeCompose()
     return
@@ -4917,6 +5172,12 @@ function applyCompose(item: ComposeHit) {
     pickSkillFromPanel(item.skill)
     prompt.value = replaceComposerToken(prompt.value, trigger, '')
   }
+  else if (item.kind === 'node') {
+    const node = props.assist?.citedNode?.(item.title)
+    if (node)
+      addComposerNode(node)
+    prompt.value = replaceComposerToken(prompt.value, trigger, '')
+  }
   else {
     prompt.value = replaceComposerToken(prompt.value, trigger, item.insert)
     if (item.asset)
@@ -4952,6 +5213,14 @@ function onPromptKey(event: KeyboardEvent) {
         applyCompose(item)
       return
     }
+  }
+  if (event.key === 'Backspace' && !composeMenu.value && !prompt.value && (composerNodes.value.length || activeSkills.value.length)) {
+    event.preventDefault()
+    if (composerNodes.value.length)
+      composerNodes.value = composerNodes.value.slice(0, -1)
+    else
+      removeSkill(activeSkills.value[activeSkills.value.length - 1]!.id)
+    return
   }
   if (event.key === 'Enter' && !event.shiftKey)
     onEnter(event)
@@ -5005,11 +5274,6 @@ function pickChatModel(model: string) {
 
 loadGenParams()
 
-watch(showGenParams, (on) => {
-  if (!on && popover.value === 'params')
-    popover.value = null
-  clampGenParams()
-})
 watch([genRatio, genSeconds, genResolution], saveGenParams)
 
 function pickModel(item: GenerationModel) {
@@ -5043,7 +5307,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry }" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && homeMode === 'canvas', 'is-open': entry && homeMode === 'canvas' && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header v-if="!entry" class="canvas-chat__bar">
       <div class="canvas-chat__tabs">
         <div class="canvas-chat__tab-list">
@@ -5164,6 +5428,26 @@ function promoOf(item: GenerationModel) {
               </button>
               <div v-if="item.traceOpen && item.trace?.length" class="canvas-chat__trace">
                 <p v-for="(line, ti) in item.trace" :key="ti">{{ line }}</p>
+              </div>
+              <div v-if="item.role === 'user' && item.mentions?.length" class="canvas-chat__mentions">
+                <button
+                  v-for="mention in item.mentions"
+                  :key="`${mention.kind}-${mention.id}`"
+                  type="button"
+                  class="canvas-chat__skill-chip"
+                  :class="{ 'is-node': mention.kind === 'node' }"
+                  @click="mention.kind === 'node' && locateMention(mention.id)"
+                >
+                  <video v-if="mention.cover && isVideoCover(mention.cover, mention.media)" :src="mention.cover" muted playsinline preload="metadata" />
+                  <img v-else-if="mention.cover" :src="mention.cover" alt="">
+                  <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
+                  <span>{{ mention.title }}</span>
+                  <span v-if="mention.kind === 'node'" class="canvas-chat__locate-tip">{{ t('canvas.chat.skill.locateNode', { name: mention.title }) }}</span>
+                  <span v-if="mention.kind === 'node' && mention.cover" class="canvas-chat__node-preview">
+                    <video v-if="isVideoCover(mention.cover, mention.media)" :src="mention.cover" muted playsinline preload="metadata" />
+                    <img v-else :src="mention.cover" alt="">
+                  </span>
+                </button>
               </div>
               <div v-if="item.thumb && !item.pending" class="canvas-chat__pick">
                 <img :src="resolveMediaUrl(item.thumb)" alt="">
@@ -5567,35 +5851,6 @@ function promoOf(item: GenerationModel) {
           hidden
           @change="onAttachFile($event, item.kind)"
         >
-        <div v-if="!entry && !messages.length" class="canvas-chat__skills">
-        <div class="canvas-chat__skills-head">
-          <p>{{ t('canvas.chat.skill.ready') }}<em>{{ t('canvas.chat.skill.readyEm') }}</em></p>
-          <button v-if="canShuffleSkills" type="button" @click="shuffleSkills">
-            <UIcon name="i-lucide-refresh-cw" class="size-3.5" />
-            {{ t('canvas.chat.skill.shuffle') }}
-          </button>
-        </div>
-        <div class="canvas-chat__skill-grid">
-          <button
-            v-for="item in shownSkills"
-            :key="item.id"
-            type="button"
-            :class="{ 'is-on': skillRowOn(item) }"
-            :title="item.slug"
-            @click="useSkill(item)"
-          >
-            <img v-if="skillHasCover(item)" :src="item.cover" alt="" @error="hideSkillCover(item.id)">
-            <i v-else class="canvas-chat__skill-mark" aria-hidden="true">
-              <UIcon name="i-lucide-clapperboard" class="size-4" />
-            </i>
-            <span>
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.description || item.slug }}</small>
-            </span>
-          </button>
-        </div>
-      </div>
-
       <div v-if="practice" class="canvas-chat__context">
         <span>{{ t('canvas.practice.chatSendBlocked') }}</span>
       </div>
@@ -5659,31 +5914,53 @@ function promoOf(item: GenerationModel) {
             <strong>{{ item.title }}</strong>
           </button>
         </div>
-        <div v-if="activeSkills.length" class="canvas-chat__skill-chips">
-          <div v-for="item in activeSkills" :key="item.id" class="canvas-chat__skill-chip">
-            <img
-              v-if="skillHasCover(item)"
-              :src="item.cover"
-              alt=""
-              @error="hideSkillCover(item.id)"
+        <div class="canvas-chat__field" :class="{ 'has-chips': activeSkills.length || composerNodes.length }" :style="{ '--chip-indent': chipIndent }" @pointerdown="focusEntryField">
+          <div v-if="activeSkills.length || composerNodes.length" ref="chipsEl" class="canvas-chat__skill-chips">
+            <div v-for="item in activeSkills" :key="item.id" class="canvas-chat__skill-chip">
+              <img
+                v-if="skillHasCover(item)"
+                :src="item.cover"
+                alt=""
+                @load="measureChips"
+                @error="hideSkillCover(item.id)"
+              >
+              <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
+              <span>{{ item.title }}</span>
+              <button type="button" :aria-label="t('canvas.chat.skill.clear')" @click="removeSkill(item.id)">
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </div>
+            <button
+              v-for="item in composerNodes"
+              :key="item.id"
+              type="button"
+              class="canvas-chat__skill-chip is-node"
+              @click="locateMention(item.id)"
             >
-            <UIcon v-else name="i-lucide-sparkles" class="size-3.5" />
-            <span>{{ item.title }}</span>
-            <button type="button" :aria-label="t('canvas.chat.skill.clear')" @click="removeSkill(item.id)">
-              <UIcon name="i-lucide-x" class="size-3" />
+              <video v-if="item.url && isVideoCover(item.url, item.kind)" :src="item.url" muted playsinline preload="metadata" @loadeddata="measureChips" />
+              <img v-else-if="item.url" :src="item.url" alt="" @load="measureChips">
+              <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
+              <span>{{ item.label }}</span>
+              <span class="canvas-chat__locate-tip">{{ t('canvas.chat.skill.locateNode', { name: item.label }) }}</span>
+              <span v-if="item.url" class="canvas-chat__node-preview">
+                <video v-if="isVideoCover(item.url, item.kind)" :src="item.url" muted playsinline preload="metadata" />
+                <img v-else :src="item.url" alt="">
+              </span>
             </button>
           </div>
+          <textarea
+            ref="inputRef"
+            v-model="prompt"
+            rows="3"
+            :disabled="practice"
+            :placeholder="activeSkills.length || composerNodes.length ? '' : inputPlaceholder"
+            :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
+            @input="onPromptInput"
+            @keydown="onPromptKey"
+            @click="onPromptInput"
+            @focus="onHomeFocusIn"
+          />
         </div>
-        <textarea
-          ref="inputRef"
-          v-model="prompt"
-          rows="3"
-          :disabled="practice"
-          :placeholder="inputPlaceholder"
-          @input="onPromptInput"
-          @keydown="onPromptKey"
-          @click="onPromptInput"
-        />
         <div class="canvas-chat__input-bar">
           <div class="canvas-chat__tools-wrap" :class="{ 'has-start': toolsOverflow.start, 'has-end': toolsOverflow.end }">
           <button
@@ -5696,7 +5973,7 @@ function promoOf(item: GenerationModel) {
             <UIcon name="i-lucide-chevron-left" class="size-3.5" />
           </button>
           <div ref="toolsEl" class="canvas-chat__tools">
-            <div class="canvas-chat__pop-wrap">
+            <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
               <UIcon name="i-lucide-plus" class="size-5" />
               <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('添加附件') }}</span>
@@ -5869,10 +6146,10 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <div v-if="!entry" class="canvas-chat__pop-wrap">
+            <div v-if="!entry || homeMode === 'canvas'" class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !genMatch }" :aria-label="t('选择模型')" @click="openGenModels">
               <UIcon name="i-lucide-box" class="size-5" />
-              <span class="canvas-tip canvas-tip--up">{{ t('图片和视频模型') }}</span>
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('图片和视频模型') }}</span>
             </button>
             <Teleport to="body" :disabled="entry">
             <div v-if="popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen" :class="{ 'canvas-chat__pop--float': !entry }">
@@ -5997,7 +6274,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <button v-if="!(entry && homeMode === 'dialogue')" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="emit('openStyle')">
+            <button v-if="!(entry && homeMode === 'dialogue')" type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'canvas-chat__tool': entry && homeMode !== 'canvas', 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="emit('openStyle')">
               <img v-if="styleCoverSrc && !styleCoverBroken" :src="styleCoverSrc" alt="" class="canvas-chat__style-cover" @error="styleCoverBroken = true">
               <UIcon v-else name="i-lucide-palette" class="size-5" />
               <span v-if="entry" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
@@ -6031,7 +6308,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <div v-if="!entry && assist" class="canvas-chat__pop-wrap">
+            <div v-if="(!entry && assist) || (entry && homeMode === 'canvas')" class="canvas-chat__pop-wrap canvas-chat__home-agent">
               <button
                 type="button"
                 class="canvas-chat__pop-trigger"
@@ -6042,7 +6319,7 @@ function promoOf(item: GenerationModel) {
                 <svg class="canvas-chat__hand" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
                 </svg>
-                <span class="canvas-tip canvas-tip--up">{{ settings.autoGenerate ? t('自动生成：写上画布后直接出片') : t('手动生成：先放上画布，你点生成才出片') }}</span>
+                <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('自动生成：写上画布后直接出片') : t('手动生成：先放上画布，你点生成才出片') }}</span>
               </button>
               <div v-if="popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode" :class="{ 'canvas-chat__pop--float': !entry }">
                 <button type="button" class="canvas-chat__genmode" :class="{ 'is-on': !settings.autoGenerate }" @click="setAutoGenerate(false)">
@@ -6099,7 +6376,7 @@ function promoOf(item: GenerationModel) {
               <button
                 type="button"
                 class="canvas-chat__pop-trigger canvas-chat__text-model"
-                :class="{ 'is-on': popover === 'model' }"
+                :class="{ 'is-on': popover === 'model', 'is-named': !agentAutoModel && !!displayModel }"
                 :aria-label="t('选择文本模型')"
                 @click="togglePopover('model')"
               >
@@ -6137,70 +6414,6 @@ function promoOf(item: GenerationModel) {
                   <UIcon v-if="!agentAutoModel && item.model === (pickedModelId || chatModel)" name="i-lucide-check" class="size-4" />
                 </button>
               </div>
-            </div>
-            <div v-if="showGenParams" class="canvas-chat__pop-wrap">
-            <button
-              type="button"
-              class="canvas-chat__pop-trigger"
-              :class="{ 'is-on': popover === 'params' }"
-              :aria-label="paramsSummary || t('canvas.chat.skill.params')"
-              @click="togglePopover('params')"
-            >
-              <UIcon name="i-lucide-sliders-horizontal" class="size-5" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ paramsSummary || t('参数') }}</span>
-            </button>
-            <div v-if="popover === 'params'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__params">
-              <section v-if="resolutionChoices.length">
-                <h4>{{ t('分辨率') }}</h4>
-                <div class="canvas-chat__res">
-                  <button
-                    v-for="item in resolutionChoices"
-                    :key="item"
-                    type="button"
-                    :class="{ 'is-on': genResolution === item }"
-                    @click="genResolution = item"
-                  >
-                    {{ formatResolutionLabel(item) }}
-                  </button>
-                </div>
-              </section>
-              <section v-if="showRatio">
-                <h4>{{ t('比例') }}</h4>
-                <div class="canvas-chat__ratios">
-                  <button
-                    v-for="item in PARAM_RATIOS"
-                    :key="item"
-                    type="button"
-                    :class="{ 'is-on': genRatio === item }"
-                    @click="genRatio = item"
-                  >
-                    <i :style="ratioShape(item)" />
-                    <span>{{ item }}</span>
-                  </button>
-                </div>
-              </section>
-              <section v-if="showDuration">
-                <h4>{{ t('时长') }}</h4>
-                <div v-if="durationChoices.length <= 6" class="canvas-chat__res">
-                  <button
-                    v-for="item in durationChoices"
-                    :key="item"
-                    type="button"
-                    :class="{ 'is-on': genSeconds === item }"
-                    @click="genSeconds = item"
-                  >
-                    {{ item }}s
-                  </button>
-                </div>
-                <div v-else class="canvas-chat__stepper is-bar">
-                  <button type="button" :aria-label="t('减少')" :disabled="genSeconds <= durationMin" @click="stepSeconds(-1)">−</button>
-                  <strong>{{ genSeconds }}s</strong>
-                  <button type="button" :aria-label="t('增加')" :disabled="genSeconds >= durationMax" @click="stepSeconds(1)">+</button>
-                </div>
-                <small>{{ t('canvas.chat.model.secondsOptional', { min: durationMin, max: durationMax }) }}</small>
-              </section>
-              <p v-if="paramsSummary" class="canvas-chat__params-summary">{{ paramsSummary }}</p>
-            </div>
             </div>
             <button
               type="button"

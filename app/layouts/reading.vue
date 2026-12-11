@@ -23,7 +23,7 @@ onMounted(() => {
         <div class="reading-shell__tools">
           <SiteLocaleSwitcher />
           <ThemeToggle />
-          <NuxtLink :to="localePath('/agent')" class="reading-shell__cta">{{ t('guides.enterStudio') }}</NuxtLink>
+          <NuxtLink :to="localePath('/')" class="reading-shell__cta">{{ t('guides.enterStudio') }}</NuxtLink>
         </div>
       </div>
     </header>

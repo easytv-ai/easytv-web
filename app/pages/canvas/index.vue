@@ -64,7 +64,7 @@ const chatOpen = ref(true)
 const brandOpen = ref(false)
 const editorRoot = ref<HTMLElement | null>(null)
 useVisualViewportFit(editorRoot)
-const chatMinPct = 32
+const chatMinPct = 36
 const chatMaxPct = 42
 const chatPct = ref(chatMinPct)
 const resizing = ref(false)
@@ -897,7 +897,7 @@ async function confirmLeaveCanvas() {
 
 function goCanvasHome() {
   brandOpen.value = false
-  void navigateTo(localePath('/agent'))
+  void navigateTo(localePath('/'))
 }
 
 function goAllProjects() {
@@ -1210,6 +1210,10 @@ function briefQuote(groups?: string[], models?: { image?: string, audio?: string
   return workspace.value?.estimateBriefPlaced(groups, models) || { count: 0, points: 0 }
 }
 
+function onChatLocateNode(nodeId: string) {
+  workspace.value?.locateNode(nodeId)
+}
+
 function onChatPickAsset(autoUpload: boolean) {
   workspace.value?.pickAssetFromChat(autoUpload)
 }
@@ -1231,6 +1235,7 @@ const assistBridge: AssistBridge = {
     ? await workspace.value.applyAssistChanges(changes, generate)
     : { undoToken: 0, applied: 0, skipped: 0, generated: 0 },
   undo: token => workspace.value?.undoAssistChanges(token) ?? 'missing',
+  citedNode: name => workspace.value?.citedNode(name) ?? null,
   generatePlaced: async ids => workspace.value
     ? await workspace.value.generatePlacedMedia(ids)
     : { undoToken: 0, applied: 0, skipped: ids.length, generated: 0 },
@@ -1292,9 +1297,10 @@ async function onChatStartViral(
 function consumeChatEntry() {
   if (String(route.query.from || '') !== 'agent')
     return
-  const draft = takeChatEntry()
+  const draft = takeChatEntry(String(route.query.entry || ''))
   const query = { ...route.query }
   delete query.from
+  delete query.entry
   void router.replace({ query })
   if (!draft)
     return
@@ -1560,6 +1566,7 @@ function onResizeStart(event: PointerEvent) {
             @task-started="workspace?.refreshRunQueue()"
             @ensure-saved="onChatEnsureSaved"
             @start-viral="onChatStartViral"
+            @locate-node="onChatLocateNode"
           />
         </div>
       </div>

@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 
 ## 主要页面
 
-- 首页: ${siteUrl}/agent
+- 首页: ${siteUrl}/
 - 精选成片: ${siteUrl}/studio
 - 一句话成片: ${siteUrl}/create
 - 定价（会员与积分）: ${siteUrl}/pricing

@@ -74,7 +74,7 @@ watch(isLoggedIn, (on) => {
     >
       <UIcon name="i-lucide-menu" class="size-5" />
     </button>
-    <NuxtLink :to="localePath('/agent')" class="studio-header__brand">
+    <NuxtLink :to="localePath('/')" class="studio-header__brand">
       <img src="/images/logo.svg" alt="EasyTV" width="24" height="24" class="size-6">
       EasyTV
     </NuxtLink>

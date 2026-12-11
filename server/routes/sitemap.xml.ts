@@ -10,7 +10,7 @@ function escapeXml(value: string): string {
 }
 
 /** 公开页：首页、一句话成片、定价、创作指南、法律页；指南文章读仓库内正文；作品播放页从 API 动态取（最多 500 条） */
-const PUBLIC_PATHS = ['/agent', '/studio', '/create', '/pricing', '/guides', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
+const PUBLIC_PATHS = ['/', '/studio', '/create', '/pricing', '/guides', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const entries: { loc: string, lastmod: string, priority: string }[] = PUBLIC_PATHS.map(path => ({
     loc: `${siteUrl}${path}`,
     lastmod: now,
-    priority: path === '/agent' ? '1.0' : '0.6',
+    priority: path === '/' ? '1.0' : '0.6',
   }))
 
   for (const guide of await readGuides()) {

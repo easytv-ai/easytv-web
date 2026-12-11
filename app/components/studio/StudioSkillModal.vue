@@ -113,7 +113,7 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 /** 分享：复制 Agent 页带 skill 参数的链接，打开即弹出本 Skill */
 function onShare() {
   const url = new URL(window.location.href)
-  url.pathname = localePath('/agent')
+  url.pathname = localePath('/')
   url.search = props.skill?.id ? `?skill=${props.skill.id}` : ''
   if (navigator.clipboard?.writeText) {
     void navigator.clipboard.writeText(url.toString())

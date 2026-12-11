@@ -615,7 +615,7 @@ function goBack() {
   if (import.meta.client && window.history.state?.back)
     router.back()
   else
-    void router.push(localePath('/agent'))
+    void router.push(localePath('/'))
 }
 
 onMounted(() => {
