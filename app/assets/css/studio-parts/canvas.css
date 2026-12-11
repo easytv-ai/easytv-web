@@ -6191,7 +6191,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
     0 22px 48px rgba(0, 0, 0, 0.36);
 }
 
-/* 首页画布创作：平时是一行胶囊。聚焦后整块往下落，圆角半径保持 28px。
+/* 首页画布和对话共用这一条胶囊。平时一行，聚焦后整块往下落，圆角半径保持 28px。
    高度变了，直边自己变长，角不会从满圆一下子瘪成直角。 */
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__input {
   --home-morph: 0.46s cubic-bezier(0.33, 0, 0.2, 1);
@@ -6252,6 +6252,14 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
     justify-content 0s;
 }
 
+.canvas-chat.is-entry.is-canvas-home .canvas-chat__tools {
+  overflow: hidden;
+}
+
+.canvas-chat.is-entry.is-canvas-home:not(.is-open) .canvas-chat__tools-wrap {
+  display: none !important;
+}
+
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__tools-wrap {
   flex: 0 1 auto;
   width: auto;
@@ -6309,17 +6317,22 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools-wrap {
+  display: flex !important;
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
-  max-width: 420px;
+  max-width: calc(100% - 48px);
   max-height: 36px;
   overflow: visible;
   opacity: 1;
   pointer-events: auto;
 }
 
-.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__bar-split) {
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools {
+  overflow: visible;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__home-dial):not(.canvas-chat__bar-split) {
   display: none !important;
 }
 
@@ -6342,6 +6355,16 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger {
   border: 0;
   background: transparent;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__home-dial > .canvas-chat__pop-trigger {
+  width: auto;
+  height: 30px;
+  padding: 0 8px 0 7px;
+  border: 1px solid var(--st-chip-border);
+  border-radius: 999px;
+  background: var(--st-elevated);
+  color: var(--st-text-soft);
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__bar-split {

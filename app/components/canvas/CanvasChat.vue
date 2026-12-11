@@ -128,6 +128,8 @@ const props = withDefaults(defineProps<{
   practice?: boolean
   /** 首页两个入口：画布创作走导演搭节点，对话创作可以只出一条视频或一张图 */
   homeMode?: 'canvas' | 'dialogue'
+  /** 首页按场景换例句；空则用画布 / 对话各自的默认占位 */
+  entryPlaceholder?: string
 }>(), {
   assist: null,
   selection: () => [],
@@ -135,6 +137,7 @@ const props = withDefaults(defineProps<{
   briefQuote: undefined,
   practice: false,
   homeMode: 'canvas',
+  entryPlaceholder: '',
 })
 
 // 对话栏建任务的路径很多（提问 / 剧本流水线 / 结合画布），跟练期间统一在接口这层拦住；查询与取消照常
@@ -1080,33 +1083,38 @@ const sessions = ref<ChatSession[]>([])
 const openTabIds = ref<string[]>([])
 const sessionId = ref('')
 const inputRef = ref<HTMLTextAreaElement | null>(null)
-/** 首页画布创作：点进去后展开成画布里的 Agent 输入栏，空着点到外面再收回。 */
+/** 首页两个入口共用同一条胶囊：点进去展开，空着点到外面再收回。 */
 const homeOpen = ref(false)
 
+/** 首页入口，画布和对话用同一条输入框。 */
+function homeCapsule() {
+  return props.entry
+}
+
+/** 画布创作发送时新开画布；对话创作仍在当前页进入。 */
 function canvasHomeEntry() {
   return props.entry && props.homeMode === 'canvas'
 }
 
-/** 首页输入框按内容增高。画布创作空着时收成一行，聚焦后展开，对话创作保持多行。 */
+/** 首页输入框按内容增高。空着时收成一行，聚焦后展开。 */
 function fitEntryInput() {
   const el = inputRef.value
-  if (!props.entry || !el)
+  if (!homeCapsule() || !el)
     return
-  const canvasHome = props.homeMode === 'canvas'
-  if (canvasHome && !prompt.value.includes('\n')) {
+  if (!prompt.value.includes('\n')) {
     el.style.height = homeOpen.value ? '64px' : '34px'
     el.style.overflowY = 'hidden'
     return
   }
   el.style.height = 'auto'
-  const cap = canvasHome ? 160 : 220
+  const cap = 160
   const next = Math.min(el.scrollHeight, cap)
   el.style.height = `${Math.max(next, 0)}px`
   el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
 }
 
 function setHomeOpen(open: boolean) {
-  if (!canvasHomeEntry() || homeOpen.value === open)
+  if (!homeCapsule() || homeOpen.value === open)
     return
   homeOpen.value = open
   nextTick(fitEntryInput)
@@ -1120,7 +1128,7 @@ function homeComposerBusy() {
 const homeBooted = ref(false)
 
 function settleHomeEntry() {
-  if (!canvasHomeEntry())
+  if (!homeCapsule())
     return
   homeOpen.value = false
   if (inputRef.value && document.activeElement === inputRef.value)
@@ -1131,18 +1139,18 @@ function settleHomeEntry() {
 function onHomeFocusIn() {
   if (!homeBooted.value)
     return
-  if (canvasHomeEntry())
+  if (homeCapsule())
     setHomeOpen(true)
 }
 
 function onHomeFocusOut(event: FocusEvent) {
-  if (!canvasHomeEntry())
+  if (!homeCapsule())
     return
   const next = event.relatedTarget
   if (next instanceof Node && rootEl.value?.contains(next))
     return
   window.setTimeout(() => {
-    if (!canvasHomeEntry())
+    if (!homeCapsule())
       return
     const active = document.activeElement
     if (active && rootEl.value?.contains(active))
@@ -1157,7 +1165,7 @@ function onHomeFocusOut(event: FocusEvent) {
 }
 
 function onHomePointerDown(event: PointerEvent) {
-  if (!homeOpen.value || !canvasHomeEntry())
+  if (!homeOpen.value || !homeCapsule())
     return
   const target = event.target
   if (!(target instanceof Node) || rootEl.value?.contains(target))
@@ -1171,7 +1179,7 @@ function onHomePointerDown(event: PointerEvent) {
 }
 
 function focusEntryField(event: PointerEvent) {
-  if (!canvasHomeEntry())
+  if (!homeCapsule())
     return
   const target = event.target
   if (target instanceof Element && target.closest('button, a, textarea, input'))
@@ -1181,7 +1189,7 @@ function focusEntryField(event: PointerEvent) {
 
 watch(prompt, () => nextTick(fitEntryInput))
 watch(() => props.homeMode, () => {
-  if (!canvasHomeEntry())
+  if (!homeComposerBusy())
     homeOpen.value = false
   nextTick(fitEntryInput)
 })
@@ -5230,6 +5238,8 @@ function onPromptKey(event: KeyboardEvent) {
 const inputPlaceholder = computed(() => {
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
+  if (props.entry && props.entryPlaceholder)
+    return props.entryPlaceholder
   if (props.entry && props.homeMode === 'dialogue')
     return t('一句话描述你的需求或创意，Agent 帮你完成')
   if (props.entry)
@@ -5308,7 +5318,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && homeMode === 'canvas', 'is-open': entry && homeMode === 'canvas' && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header v-if="!entry" class="canvas-chat__bar">
       <div class="canvas-chat__tabs">
         <div class="canvas-chat__tab-list">
@@ -6004,7 +6014,7 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
-            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap">
+            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
               <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'mode' }" :aria-label="t('创作模式')" @click="togglePopover('mode')">
                 <UIcon name="i-lucide-bot" class="size-4" />
                 <span class="canvas-chat__model-name">{{ createMode === 'video' ? t('视频生成') : createMode === 'image' ? t('图片生成') : 'Agent' }}</span>
@@ -6016,7 +6026,7 @@ function promoOf(item: GenerationModel) {
                 <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'image' }" @click="createMode = 'image'; popover = null">{{ t('图片生成') }}</button>
               </div>
             </div>
-            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap">
+            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
               <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'pace' }" :aria-label="t('创作偏好')" @click="togglePopover('pace')">
                 <UIcon name="i-lucide-zap" class="size-4" />
                 <span class="canvas-chat__model-name">{{ createPace === 'quality' ? t('质量') : createPace === 'manual' ? t('手动') : t('快速') }}</span>
@@ -6193,7 +6203,7 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap">
-            <button v-if="entry && !agentAutoModel && displayModel" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="shortModelName(displayModel)" @click="togglePopover('model')">
+            <button v-if="entry && homeMode !== 'canvas' && !agentAutoModel && displayModel" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="shortModelName(displayModel)" @click="togglePopover('model')">
               <CanvasModelIcon :icon="modelIconKey(displayModel)" :fallback="modelMark(displayModel)" />
               <span v-if="entry" class="canvas-chat__model-name">{{ shortModelName(displayModel) }}</span>
               <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />

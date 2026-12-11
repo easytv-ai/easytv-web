@@ -13,11 +13,14 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 探索页顶部已有「探索 / 关注 / 榜单」，不再重复标题 */
   hideTitle?: boolean
+  /** 首页场景切换时带上的默认作品分类；空表示全部。用户仍可再点分类改掉 */
+  category?: string
 }>(), {
   featured: false,
   hot: true,
   title: '',
   hideTitle: false,
+  category: '',
 })
 
 const { t } = useI18n()
@@ -159,6 +162,13 @@ function stopPreview(event: Event) {
   video.pause()
   video.currentTime = 0
 }
+
+watch(() => props.category, (value) => {
+  const next = value?.trim() || ALL_TAG
+  if (activeTag.value === next)
+    return
+  activeTag.value = next
+})
 
 watch([activeTag, activeLang], () => {
   persistView()

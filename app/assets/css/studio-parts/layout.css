@@ -2452,7 +2452,41 @@ html.dark .agent-modes .is-on {
   margin-top: 0;
 }
 
-.agent-hero.is-canvas .canvas-chat.is-entry {
+.agent-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 860px;
+  margin: 16px auto 0;
+}
+
+.agent-scenes button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.agent-scenes button.is-on {
+  background: var(--st-chip-bg);
+  color: var(--st-text);
+  font-weight: 600;
+}
+
+.agent-scene-empty {
+  margin: 14px 0 0;
+  color: var(--st-muted);
+  font-size: 13px;
+}
+
+.agent-hero.is-canvas .canvas-chat.is-entry,
+.agent-hero .canvas-chat.is-entry {
   width: min(100%, 860px);
   margin-top: 22px;
   margin-right: auto;
@@ -2719,10 +2753,11 @@ html:not(.dark) .home-board--item {
 
 .agent-skills {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-top: 12px;
+  max-width: 880px;
+  margin: 12px auto 0;
 }
 
 .agent-skills button,
@@ -2744,8 +2779,8 @@ html:not(.dark) .home-board--item {
 
 .agent-skills button {
   min-width: 0;
-  flex: 1 1 0;
-  max-width: 280px;
+  flex: none;
+  max-width: 240px;
 }
 
 .agent-skills a {
@@ -2887,7 +2922,6 @@ html:not(.dark) .home-board--item {
 
 .agent-hero .canvas-chat.is-entry {
   min-width: 0;
-  margin-top: 14px;
   text-align: left;
 }
 
