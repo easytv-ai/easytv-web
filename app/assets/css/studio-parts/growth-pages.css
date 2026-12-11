@@ -706,7 +706,7 @@ html.dark .canvas-promo__chip {
 .create-page {
   max-width: var(--st-page-max, 1180px);
   margin: 0 auto;
-  padding: 16px 0 96px;
+  padding: 24px 0 96px;
 }
 
 /* 策划案 / 生成 / 合成：标题和步骤钉在上面，底部操作钉住，中间区域滚动 */
@@ -834,11 +834,13 @@ html.dark .canvas-promo__chip {
 }
 
 .create-head {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 18px;
+  text-align: center;
 }
 
 .create-head h1 {
@@ -854,57 +856,14 @@ html.dark .canvas-promo__chip {
   color: var(--st-muted);
 }
 
-.create-head.is-hero {
-  position: relative;
-  isolation: isolate;
-  justify-content: center;
-  margin: 12px 0 22px;
-  text-align: center;
-}
-
-.create-head.is-hero::before {
-  position: absolute;
-  inset: 0 10% auto;
-  z-index: -1;
-  height: 200px;
-  background:
-    radial-gradient(40% 45% at 32% 55%, rgba(124, 58, 237, 0.22), transparent 70%),
-    radial-gradient(40% 45% at 68% 60%, rgba(34, 211, 238, 0.16), transparent 70%);
-  filter: blur(24px);
-  content: '';
-  pointer-events: none;
-}
-
-.create-head.is-hero h1 {
-  margin-bottom: 10px;
-  font-size: 34px;
-  letter-spacing: -0.03em;
-}
-
-.create-head.is-hero p {
-  font-size: 14px;
-}
-
-.create-head.is-hero .create-head__actions {
+/* 操作按钮贴右，不挤偏居中的标题 */
+.create-head__actions {
   position: absolute;
   top: 0;
   right: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.create-head__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 14px;
-  padding: 4px 12px;
-  border: 1px solid var(--st-chip-border);
-  border-radius: 999px;
-  background: var(--st-chip-bg);
-  font-size: 12px;
-  color: var(--st-text-soft);
 }
 
 .create-stepper {
@@ -1028,13 +987,8 @@ html.dark .canvas-promo__chip {
   gap: 16px;
   padding: 20px;
   border: 1px solid var(--st-border);
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--st-card);
-}
-
-.create-page:not(.bible-page) .create-card {
-  border-radius: 22px;
-  box-shadow: var(--st-shadow);
 }
 
 .create-card h3 {
@@ -1043,49 +997,21 @@ html.dark .canvas-promo__chip {
   font-weight: 600;
 }
 
-.create-input {
-  min-height: 160px;
-  font-size: 14px !important;
-  line-height: 1.6;
-}
-
 .create-counter {
-  align-self: flex-end;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--st-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .create-counter.is-over {
   color: #dc2626;
 }
 
-.create-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.create-row__label {
-  display: inline-flex;
-  min-width: 72px;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--st-text-soft);
-}
-
-.create-row__label small {
-  font-size: 11px;
-  color: var(--st-muted);
-}
-
-.create-style,
 .create-select {
   min-width: 200px;
   padding: 8px 12px;
   border: 1px solid var(--st-border);
-  border-radius: 12px;
+  border-radius: 10px;
   font: inherit;
   font-size: 13px;
   color: inherit;
@@ -1093,7 +1019,6 @@ html.dark .canvas-promo__chip {
   outline: none;
 }
 
-.create-style:focus,
 .create-select:focus {
   border-color: var(--st-chip-border);
 }
@@ -1106,61 +1031,70 @@ html.dark .canvas-promo__chip {
 
 .create-gen-lead {
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--st-hover);
   font-size: 13px;
   line-height: 1.55;
 }
 
-/* 第 1 步：输入框为视觉中心，参数与提交收进底部工具栏 */
+/* ===== 第 1 步：输入 =====
+ * 页面只有一个问题：「你想拍什么？」——输入框是最大的一块，先读它。
+ * 铬件全部黑白（品牌 --st-on 近黑），颜色只留在风格剧照本身；
+ * 风格 tiles 用产品自己的出片静帧，灵感是三条一行的故事梗概。 */
 .create-start {
   display: flex;
+  width: 100%;
+  min-width: 0;
   max-width: 1160px;
   flex-direction: column;
   gap: 28px;
   margin: 0 auto;
 }
 
+.create-start > * {
+  min-width: 0;
+}
+
 .create-composer {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--st-border);
-  border-radius: 22px;
+  border-radius: 14px;
   background: var(--st-card);
-  box-shadow: var(--st-shadow);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.15s ease;
 }
 
 .create-composer:focus-within {
-  border-color: var(--st-chip-border);
-  box-shadow: var(--st-shadow), 0 0 0 4px var(--st-hover);
+  border-color: color-mix(in srgb, var(--st-text) 32%, var(--st-border));
 }
 
 .create-composer.is-error {
-  border-color: rgba(220, 38, 38, 0.6);
+  border-color: rgba(220, 38, 38, 0.55);
+}
+
+.create-composer__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 0;
 }
 
 .create-composer__label {
-  padding: 16px 20px 4px;
-  font-size: 12px;
-  color: var(--st-muted);
-}
-
-.create-composer__label i {
-  margin-left: 2px;
-  color: #dc2626;
-  font-style: normal;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--st-text);
 }
 
 .create-composer__input {
   width: 100%;
-  min-height: 150px;
-  padding: 4px 20px 12px;
+  min-height: 148px;
+  padding: 10px 20px 14px;
   border: 0;
   background: transparent;
   color: var(--st-text);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.7;
   resize: vertical;
   outline: none;
@@ -1170,54 +1104,50 @@ html.dark .canvas-promo__chip {
   color: var(--st-muted);
 }
 
-.create-composer__bar {
+.create-composer__error {
+  padding: 0 20px 10px;
+}
+
+.create-composer__foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px 12px 14px;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--st-border);
 }
 
 .create-composer__opts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
 }
 
-.create-seg,
-.create-pill {
+/* 时长档位：中性轨道；选中项亮一档（浅色白片 / 深色提亮），不用品牌色 */
+.create-seg {
   display: inline-flex;
-  height: 38px;
+  height: 36px;
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--st-hover);
 }
 
 .create-seg__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   padding: 0 8px 0 9px;
   font-size: 12px;
   color: var(--st-muted);
   white-space: nowrap;
 }
 
-.create-seg__label small {
-  margin-left: 2px;
-  font-size: 11px;
-  opacity: 0.8;
-}
-
 .create-seg button {
-  height: 32px;
+  height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--st-text-soft);
   font: inherit;
@@ -1231,58 +1161,74 @@ html.dark .canvas-promo__chip {
 }
 
 .create-seg button.is-on {
-  background: var(--st-on);
-  color: var(--st-on-text);
-  font-weight: 600;
-}
-
-.create-pill .studio-select.is-compact {
-  width: 168px;
-  min-width: 0;
-}
-
-.create-pill .studio-select.is-compact .studio-select__trigger {
-  height: 32px;
-  border: 0;
-  border-radius: 999px;
   background: var(--st-card);
+  color: var(--st-text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
-.create-composer__send {
-  display: flex;
+html.dark .create-seg button.is-on {
+  background: color-mix(in srgb, var(--st-text) 16%, var(--st-card));
+  box-shadow: none;
+}
+
+/* 项目选择：标签 + 紧凑下拉并排 */
+.create-field {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin-left: auto;
+  gap: 8px;
 }
 
-.create-composer__send .create-counter {
-  align-self: center;
+.create-field__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--st-muted);
+  white-space: nowrap;
+}
+
+.create-field__label small {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.create-field .studio-select.is-compact {
+  width: 180px;
+  min-width: 0;
 }
 
 .create-composer__submit {
   display: inline-flex;
+  min-width: 156px;
   height: 40px;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   padding: 0 20px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--st-on);
   color: var(--st-on-text);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: filter 0.15s ease;
 }
 
 .create-composer__submit:hover:not(:disabled) {
-  transform: translateY(-1px);
+  filter: brightness(0.92);
+}
+
+html.dark .create-composer__submit:hover:not(:disabled) {
+  filter: brightness(0.88);
 }
 
 .create-composer__submit:disabled {
+  background: var(--st-hover);
+  color: var(--st-muted);
   cursor: not-allowed;
-  opacity: 0.35;
 }
 
 .create-composer__bible {
@@ -1290,25 +1236,22 @@ html.dark .canvas-promo__chip {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  margin: 0 12px 12px;
-  padding: 12px 8px 0;
-  border-top: 1px dashed var(--st-border);
+  padding: 12px 16px;
+  border-top: 1px solid var(--st-border);
 }
 
-.create-start__error {
-  margin: -16px 0 0;
-}
-
+/* ---- 风格 / 灵感区块 ---- */
 .create-block {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .create-block__head {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 
 .create-block__head h2 {
@@ -1327,105 +1270,133 @@ html.dark .canvas-promo__chip {
   color: var(--st-muted);
 }
 
+/* 自定义风格描述：跟区块标题同一行，靠右 */
+.create-style {
+  width: 280px;
+  max-width: 100%;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: var(--st-card);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.create-style::placeholder {
+  color: var(--st-muted);
+}
+
+.create-style:focus,
+.create-style.is-custom {
+  border-color: color-mix(in srgb, var(--st-text) 32%, var(--st-border));
+}
+
+/* 风格 tiles：产品自己的出片静帧，一行五格；选中用墨色描边 + 角标 */
 .create-styles {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .create-style-tile {
   position: relative;
   display: flex;
-  height: 84px;
+  aspect-ratio: 16 / 9;
   align-items: flex-end;
   overflow: hidden;
-  padding: 10px 12px;
-  border: 1px solid var(--st-border);
-  border-radius: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #1c1c1e;
   color: #fff;
   font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   isolation: isolate;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
+/* 照片上的中性遮罩：只为保证文字可读 */
 .create-style-tile::after {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.5), transparent 70%);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.08) 55%); /* taste-skill-ignore gradient: neutral scrim over a photo, the one allowed exception */
   content: '';
 }
 
-.create-style-tile.is-s0 { background: linear-gradient(135deg, #0f2027, #2c5364 55%, #d97706); }
-.create-style-tile.is-s1 { background: linear-gradient(135deg, #f472b6, #818cf8 55%, #38bdf8); }
-.create-style-tile.is-s2 { background: linear-gradient(135deg, #44403c, #78716c 55%, #d6d3d1); }
-.create-style-tile.is-s3 { background: linear-gradient(135deg, #1c1917, #57534e 50%, #b91c1c); }
-.create-style-tile.is-s4 { background: linear-gradient(135deg, #1e1b4b, #7c3aed 55%, #22d3ee); }
+.create-style-tile__image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
 
-.create-style-tile:hover {
-  transform: translateY(-2px);
+.create-style-tile:hover .create-style-tile__image {
+  transform: scale(1.05);
+}
+
+.create-style-tile__caption {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
 }
 
 .create-style-tile.is-on {
   box-shadow: 0 0 0 2px var(--st-bg), 0 0 0 4px var(--st-on);
 }
 
-.create-style-tile__icon {
-  position: absolute;
-  top: 10px;
-  left: 12px;
-  width: 22px;
-  height: 22px;
-  opacity: 0.85;
-}
-
 .create-style-tile__check {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 18px;
-  height: 18px;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
-.create-start .create-style {
-  width: 100%;
-  height: 40px;
-}
-
+/* 灵感：故事梗概列表，三列两行；hover 只提升边框与「使用」 */
 .create-ideas {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .create-idea {
   display: flex;
+  min-height: 118px;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--st-border);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--st-card);
   color: var(--st-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.15s ease;
 }
 
 .create-idea:hover {
-  border-color: var(--st-chip-border);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--st-text) 32%, var(--st-border));
 }
 
 .create-idea__tag {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--st-hover);
   font-size: 11px;
   color: var(--st-text-soft);
@@ -1437,7 +1408,7 @@ html.dark .canvas-promo__chip {
   overflow: hidden;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--st-text-soft);
+  color: var(--st-text);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -1449,7 +1420,7 @@ html.dark .canvas-promo__chip {
   margin-top: auto;
   font-size: 12px;
   color: var(--st-muted);
-  transition: color 0.2s ease;
+  transition: color 0.15s ease;
 }
 
 .create-idea:hover .create-idea__use {
@@ -1459,6 +1430,55 @@ html.dark .canvas-promo__chip {
 @media (max-width: 900px) {
   .create-ideas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .create-idea {
+    min-height: 104px;
+  }
+}
+
+@media (max-width: 680px) {
+  /* 手机上风格变成一条可横滑的胶片，不换行留下孤格 */
+  .create-styles {
+    display: flex;
+    overflow-x: auto;
+    gap: 10px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .create-styles::-webkit-scrollbar {
+    display: none;
+  }
+
+  .create-style-tile {
+    width: 148px;
+    flex: none;
+  }
+
+  .create-style {
+    width: 100%;
+    margin-left: 0;
+    order: 3;
+  }
+
+  .create-composer__submit {
+    width: 100%;
+  }
+
+  .create-composer__foot {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .create-ideas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .create-idea {
+    min-height: 0;
   }
 }
 
@@ -2801,8 +2821,9 @@ html.dark .plan-mark {
     padding-bottom: 88px;
   }
 
-  .create-head {
-    flex-direction: column;
+  .create-head__actions {
+    position: static;
+    justify-content: center;
   }
 
   .create-stepper button span {
@@ -2813,38 +2834,12 @@ html.dark .plan-mark {
     display: inline;
   }
 
-  .create-head.is-hero h1 {
-    font-size: 26px;
-  }
-
-  .create-head.is-hero .create-head__actions {
-    position: static;
-    margin-top: 8px;
+  .create-head h1 {
+    font-size: 22px;
   }
 
   .create-card {
     padding: 14px;
-  }
-
-  .create-composer__send {
-    width: 100%;
-  }
-
-  .create-composer__submit {
-    flex: 1;
-    justify-content: center;
-  }
-
-  .create-styles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .create-style-tile {
-    height: 68px;
-  }
-
-  .create-ideas {
-    grid-template-columns: 1fr;
   }
 
   .create-layer__grid {
@@ -6714,4 +6709,5 @@ html.dark .skill-lib__side button.is-on {
     flex: none;
   }
 }
+
 
