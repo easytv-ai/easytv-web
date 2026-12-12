@@ -4087,6 +4087,10 @@
       "label": "合併成片 · {n} 段",
       "prompt": "按選中順序合併 {n} 段影片"
     },
+    "retake": {
+      "stitchFailed": "新片段已經生成，拼回原片沒成功。不用再出片，可以直接重拼",
+      "stitchRetry": "重新拼接"
+    },
     "cut": {
       "loading": "正在載入裁剪工具",
       "reading": "正在讀取影片",

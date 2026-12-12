@@ -186,7 +186,7 @@ function openAssets() {
 
 // ---- 风格库 / 资产：交给画布同一套输入栏
 const entryChat = ref<any>(null)
-const dramaShell = ref<{ useSkill: (prompt: string) => void, addAssets: (assets: Asset[]) => void } | null>(null)
+const dramaShell = ref<{ useSkill: (prompt: string) => void } | null>(null)
 const dramaOpen = computed(() => homeMode.value === 'dialogue' && homeScene.value === 'drama')
 const styleOpen = ref(false)
 const styleEditOpen = ref(false)
@@ -217,10 +217,7 @@ function onAssetPicked(assets: Asset[]) {
   pickerOpen.value = false
   if (!assets?.length)
     return
-  if (dramaOpen.value)
-    dramaShell.value?.addAssets(assets)
-  else
-    entryChat.value?.addAssetAttachments(assets)
+  entryChat.value?.addAssetAttachments(assets)
 }
 
 onMounted(() => {
@@ -265,7 +262,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
         </button>
       </div>
       <StudioHomeCanvas v-if="homeMode === 'canvas'" />
-      <StudioHomeDrama v-show="dramaOpen" ref="dramaShell" @pick-asset="openAssets" />
+      <StudioHomeDrama v-show="dramaOpen" ref="dramaShell" />
       <CanvasChat
         v-if="!dramaOpen"
         ref="entryChat"

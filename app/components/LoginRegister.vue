@@ -57,15 +57,7 @@ const props = withDefaults(
 
 const route = useRoute()
 const localePath = useLocalePath()
-const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab, closeLogin } = useLoginModal()
-/** 协议是独立页。先关掉登录层，避免弹窗状态把跳转吃掉。 */
-function onOpenLegal(path: string, event: MouseEvent) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
-    return
-  event.preventDefault()
-  closeLogin()
-  void navigateTo(localePath(path))
-}
+const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
 const toast = useToast()
 const { tryLogin, tryPhoneLogin, tryRegister, hydrate, setUser } = useAuth()
 const { persistRedirectFromRoute } = useAuthLoginRedirect()
@@ -1066,10 +1058,10 @@ async function onForgotSubmit() {
 
         <p v-if="activeTab !== 'forgot'" class="xyq-agree">
           {{ t('继续即表示您同意') }}
-          <NuxtLink :to="localePath('/legal/terms')" @click="onOpenLegal('/legal/terms', $event)">{{ t('《用户服务协议》') }}</NuxtLink>{{ t('、') }}
-          <NuxtLink :to="localePath('/legal/privacy')" @click="onOpenLegal('/legal/privacy', $event)">{{ t('《隐私政策》') }}</NuxtLink>
+          <NuxtLink :to="localePath('/legal/terms')" target="_blank" rel="noopener">{{ t('《用户服务协议》') }}</NuxtLink>{{ t('、') }}
+          <NuxtLink :to="localePath('/legal/privacy')" target="_blank" rel="noopener">{{ t('《隐私政策》') }}</NuxtLink>
           {{ t('和') }}
-          <NuxtLink :to="localePath('/legal/ai-guidelines')" @click="onOpenLegal('/legal/ai-guidelines', $event)">{{ t('《AI功能使用规范》') }}</NuxtLink>
+          <NuxtLink :to="localePath('/legal/ai-guidelines')" target="_blank" rel="noopener">{{ t('《AI功能使用规范》') }}</NuxtLink>
         </p>
 
         <!-- <p v-if="activeTab === 'login'" class="xyq-switch">

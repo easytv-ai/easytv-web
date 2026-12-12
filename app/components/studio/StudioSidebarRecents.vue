@@ -13,11 +13,14 @@ const toast = useToast()
 const localePath = useLocalePath()
 const route = useRoute()
 const { confirm } = useConfirm()
-const { isLoggedIn } = useAuth()
+const { isLoggedIn, user } = useAuth()
 const { openProject, openNewProject } = useStudioNav()
 const { isTeam, teams, loadTeams } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
 const snap = useState<Snap | null>('studio-my-projects', () => null)
+/** 这份列表是谁的。退出登录、换账号都是站内跳转，不刷新页面，缓存要跟着账号走 */
+const snapOwner = useState('studio-my-projects-owner', () => '')
+const accountKey = computed(() => isLoggedIn.value ? String(user.value?.id ?? user.value?.username ?? '') : '')
 const projectsRev = useState('studio-projects-rev', () => 0)
 /** 画布首次保存新建了项目时加一。侧栏一直挂着，不能只靠进站那一次请求 */
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
@@ -50,6 +53,19 @@ let fetchGen = 0
 
 function isCanvasPath(path: string) {
   return /\/canvas(?:\/|$)/.test(path)
+}
+
+/** 账号变了就丢掉上一个账号的列表，返回是否丢过 */
+function dropStaleSnap() {
+  if (snapOwner.value === accountKey.value)
+    return false
+  snapOwner.value = accountKey.value
+  snap.value = null
+  fetchGen += 1
+  started = false
+  menuFor.value = null
+  preview.value = null
+  return true
 }
 
 function applyFirstPage(data: { items: Project[], total: number }) {
@@ -133,6 +149,7 @@ async function fetchPage(page: number) {
 }
 
 async function load() {
+  dropStaleSnap()
   if (!isLoggedIn.value) {
     loading.value = false
     return
@@ -162,6 +179,10 @@ async function load() {
 
 /** 已有缓存时补拉第一页。新建的项目排在最前；已经点过「更多」的旧条目留在后面 */
 async function refreshList() {
+  if (dropStaleSnap()) {
+    void load()
+    return
+  }
   if (!isLoggedIn.value)
     return
   const gen = ++fetchGen
@@ -346,9 +367,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onPageVisible)
 })
 
-watch(isLoggedIn, (on) => {
-  if (on)
-    void load()
+watch(accountKey, () => {
+  // 退出登录时清掉；换了账号时清掉再拉新账号的
+  void load()
 })
 
 watch([sidebarProjectsRev, projectsRev], () => {

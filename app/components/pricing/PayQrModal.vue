@@ -31,14 +31,6 @@ const emit = defineEmits<{
   expired: []
 }>()
 
-function openTerms(event: MouseEvent) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
-    return
-  event.preventDefault()
-  emit('close')
-  void navigateTo(localePath('/legal/terms'))
-}
-
 const POLL_MS = 3000
 const qrDataUrl = ref('')
 const status = ref<'waiting' | 'paid' | 'closed'>('waiting')
@@ -341,7 +333,7 @@ onUnmounted(stop)
 
             <p class="plan-settle__legal">
               {{ t('开通即代表同意') }}
-              <NuxtLink :to="localePath('/legal/terms')" @click="openTerms">
+              <NuxtLink :to="localePath('/legal/terms')" target="_blank" rel="noopener">
                 {{ t('《用户服务协议》') }}
               </NuxtLink>
             </p>

@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import type { Asset } from '~/types/creative'
 import { CREATE_MAX_INPUT, CREATE_STYLE_PRESETS } from '~/components/create/CreateStepInput.vue'
 import type { ChatEntryDraft } from '~/utils/chat-entry'
-
-const emit = defineEmits<{
-  pickAsset: []
-}>()
 
 const { t } = useI18n()
 const localePath = useLocalePath()
@@ -13,7 +8,8 @@ const { requireLogin } = useRequireLogin()
 
 type Ratio = NonNullable<ChatEntryDraft['createRatio']>
 
-const RATIOS: Ratio[] = ['9:16', '16:9', '1:1', '3:4']
+// 成片工作室的画幅只有这三种，这里不多给
+const RATIOS: Ratio[] = ['9:16', '16:9', '1:1']
 const CREATE_DRAFT_KEY = 'easytv-create-draft'
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -25,7 +21,6 @@ const styleName = ref('')
 const ratio = ref<Ratio>('9:16')
 const menu = ref<'style' | 'ratio' | ''>('')
 const note = ref('')
-const assets = ref<Asset[]>([])
 
 const text = computed(() => script.value.trim())
 const showEditor = computed(() => editing.value || !!script.value)
@@ -85,39 +80,26 @@ function useSkill(prompt: string) {
   takeText(text.value ? `${text.value}\n\n${next}` : next)
 }
 
-function addAssets(items: Asset[]) {
-  const known = new Set(assets.value.map(item => item.id))
-  assets.value = [...assets.value, ...items.filter(item => !known.has(item.id))]
-}
-
-function removeAsset(id: number) {
-  assets.value = assets.value.filter(item => item.id !== id)
-}
-
-function styleLabel() {
-  const name = styleName.value.trim()
-  return [name, ratio.value].filter(Boolean).join(' ')
-}
-
 function startFilm() {
   if (!text.value) {
     note.value = t('home.dramaNeed')
     beginPaste()
     return
   }
-  if (!requireLogin(localePath('/create')))
-    return
-  const style = styleLabel()
+  // 先存再判登录：没登录时登录完会跳到成片页，剧本要还在
   try {
     sessionStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify({
       input: text.value.slice(0, CREATE_MAX_INPUT),
       targetSeconds: 30,
-      style,
+      style: styleName.value.trim(),
+      aspect: ratio.value,
     }))
   }
   catch {
     // 写不进去时，成片页打开后是空的，用户还能再贴一次
   }
+  if (!requireLogin(localePath('/create')))
+    return
   void navigateTo(localePath('/create'))
 }
 
@@ -136,7 +118,7 @@ function onDocPointer(event: PointerEvent) {
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 
-defineExpose({ useSkill, addAssets })
+defineExpose({ useSkill })
 </script>
 
 <template>
@@ -155,14 +137,6 @@ defineExpose({ useSkill, addAssets })
         @dragover.prevent
         @drop.prevent="onDrop"
       >
-        <div v-if="assets.length" class="home-drama__assets">
-          <span v-for="item in assets" :key="item.id">
-            {{ item.name }}
-            <button type="button" :aria-label="t('移除')" @click="removeAsset(item.id)">
-              <UIcon name="i-lucide-x" class="size-3" />
-            </button>
-          </span>
-        </div>
         <textarea
           v-if="showEditor"
           ref="boxEl"
@@ -219,11 +193,6 @@ defineExpose({ useSkill, addAssets })
               </button>
             </div>
           </div>
-          <button type="button" @click="menu = ''; emit('pickAsset')">
-            <UIcon name="i-lucide-images" class="size-4" />
-            {{ t('资产') }}
-            <small v-if="assets.length">{{ assets.length }}</small>
-          </button>
         </div>
         <button type="button" class="home-drama__go" :disabled="!canStart" @click="submit">
           {{ t('开始创作') }}
@@ -338,41 +307,6 @@ defineExpose({ useSkill, addAssets })
 
 .home-drama__body textarea:focus {
   outline: none;
-}
-
-.home-drama__assets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.home-drama__assets span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 220px;
-  height: 28px;
-  padding: 0 6px 0 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--st-chip-bg);
-  color: var(--st-text);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.home-drama__assets button {
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--st-muted);
-  cursor: pointer;
 }
 
 .home-drama__bar {

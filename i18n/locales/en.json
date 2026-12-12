@@ -4114,6 +4114,10 @@
       "label": "Merged · {n} clips",
       "prompt": "Merge {n} videos in the selected order"
     },
+    "retake": {
+      "stitchFailed": "The new clip is ready, but joining it back into the video failed. You can retry without generating again",
+      "stitchRetry": "Retry join"
+    },
     "cut": {
       "loading": "Loading the trim tool",
       "reading": "Reading the video",

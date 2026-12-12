@@ -2924,6 +2924,7 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
     gate.lock = false
     gate.suppress = false
     resumePolling()
+    resumeRetakeStitches()
   })
 }
 
@@ -6565,7 +6566,12 @@ async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData
   }
   const pickedDuration = Number(payload?.params?.duration)
   const span = pickedDuration > 0 ? pickedDuration : retakeChargeSeconds(seconds.end - seconds.start)
-  if (!await gateSpend(estimateSpend(model, { duration: span })))
+  const resolution = typeof payload?.params?.resolution === 'string' ? payload.params.resolution.trim() : ''
+  const ratio = typeof payload?.params?.ratio === 'string' ? payload.params.ratio.trim() : ''
+  const audio = typeof payload?.params?.audio === 'boolean' ? payload.params.audio : undefined
+  // 报价和下面真正提交的参数同一份：分辨率、有声、参考视频（就是圈出来的这一段）都影响扣点
+  const quoteParams = { duration: span, ...(resolution ? { resolution } : {}), ...(audio !== undefined ? { audio } : {}) }
+  if (!await gateSpend(estimateSpend(model, quoteParams, 1, [{ role: 'reference_video', duration: seconds.end - seconds.start }])))
     return
   // 裁参考片段和上传都在创建任务之前。先转起来，避免节点先播着原片干等。
   updateNodeData(node.id, { taskStatus: 'pending', taskProgress: 0, taskError: '' })
@@ -6624,9 +6630,6 @@ async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData
     prompt: change,
     retakeStitch: { sourceUrl: src, start: seconds.start, end: seconds.end, duration },
   })
-  const resolution = typeof payload?.params?.resolution === 'string' ? payload.params.resolution.trim() : ''
-  const ratio = typeof payload?.params?.ratio === 'string' ? payload.params.ratio.trim() : ''
-  const audio = typeof payload?.params?.audio === 'boolean' ? payload.params.audio : undefined
   const res = await taskApi.create({
     type: 'video',
     model,
@@ -6674,21 +6677,52 @@ function releaseSettledRetake(nodeId: string) {
     updateNodeData(nodeId, patch)
 }
 
-/** 重拍片段生成完后，在浏览器里把头、新片段、尾拼回一条 */
+/** 等浏览器里正在跑的裁剪 / 合成结束。ffmpeg 一次只能跑一个作业。 */
+function waitMergeIdle() {
+  return new Promise<void>((resolve) => {
+    if (!canvasMergeRunning.value) {
+      resolve()
+      return
+    }
+    const stop = watch(canvasMergeRunning, (busy) => {
+      if (!busy) {
+        stop()
+        resolve()
+      }
+    })
+  })
+}
+
+/** 正在排队或正在拼的重拍节点，避免同一个节点被拼两次 */
+const retakeStitching = new Set<string>()
+
+/**
+ * 重拍片段生成完后，在浏览器里把头、新片段、尾拼回一条。
+ * 新片段是花了积分出的：别的作业占着 ffmpeg 就排队等，拼失败就把片段地址留在节点上，可以不花钱重拼。
+ */
 async function finishRetakeStitch(nodeId: string, clipUrl?: string) {
-  const node = findNode(nodeId) as CanvasFlowNode | undefined
-  const stitch = node && isContentNode(node) ? node.data.retakeStitch : undefined
-  const clip = String(clipUrl || (node && isContentNode(node) ? node.data.content : '') || '').trim()
-  if (!stitch?.sourceUrl || !clip || !isMediaUrl(clip)) {
+  const first = findNode(nodeId) as CanvasFlowNode | undefined
+  const pending = first && isContentNode(first) ? first.data.retakeStitch : undefined
+  const clip = String(clipUrl || pending?.clip || (first && isContentNode(first) ? first.data.content : '') || '').trim()
+  if (!pending?.sourceUrl || !clip || !isMediaUrl(clip)) {
     releaseSettledRetake(nodeId)
     return
   }
-  if (canvasMergeRunning.value) {
-    notify(t('canvas.cut.busy'), 'error')
+  if (retakeStitching.has(nodeId))
+    return
+  retakeStitching.add(nodeId)
+  // 先把片段地址记到节点上：排队期间刷新页面，回来还能接着拼
+  updateNodeData(nodeId, { retakeStitch: { ...pending, clip }, taskStatus: 'running', taskProgress: 90, taskError: '' })
+  while (canvasMergeRunning.value)
+    await waitMergeIdle()
+  const node = findNode(nodeId) as CanvasFlowNode | undefined
+  const stitch = node && isContentNode(node) ? node.data.retakeStitch : undefined
+  if (!stitch?.sourceUrl) {
+    // 等的时候节点被删了或换了内容
+    retakeStitching.delete(nodeId)
     return
   }
   canvasMergeRunning.value = true
-  updateNodeData(nodeId, { retakeStitch: undefined, taskStatus: 'running', taskProgress: 90, taskError: '' })
   try {
     const { stitchRetakeBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
     const blob = await stitchRetakeBlob(stitch.sourceUrl, resolveMediaUrl(clip), stitch, publishMergeProgress)
@@ -6712,13 +6746,33 @@ async function finishRetakeStitch(nodeId: string, clipUrl?: string) {
     notify(t('{label} 处理完成', { label: node?.data && isContentNode(node) ? node.data.label : t('片段重拍') }))
   }
   catch {
-    updateNodeData(nodeId, { taskStatus: 'succeeded', taskProgress: 100, retakeStitch: undefined })
-    releaseSettledRetake(nodeId)
-    notify(t('新片段已经生成，拼回原片失败，请重试'), 'error')
+    // 节点先放新片段，拼接标记和片段地址留着：点提示里的按钮或刷新页面都会重拼，不再出片
+    updateNodeData(nodeId, { content: clip, taskStatus: 'succeeded', taskProgress: 100, retakeStitch: { ...stitch, clip } })
+    toast.add({
+      title: t('canvas.retake.stitchFailed'),
+      color: 'error',
+      close: true,
+      progress: false,
+      orientation: 'horizontal',
+      actions: [{ label: t('canvas.retake.stitchRetry'), onClick: () => { void finishRetakeStitch(nodeId, clip) } }],
+    })
   }
   finally {
     canvasMergeRunning.value = false
     publishMergeProgress(null)
+    retakeStitching.delete(nodeId)
+  }
+}
+
+/** 画布加载后：新片段已出、还没拼回去的重拍节点接着拼（上次排队时刷新了，或拼失败过） */
+function resumeRetakeStitches() {
+  for (const node of nodes.value) {
+    if (!isContentNode(node))
+      continue
+    const stitch = node.data.retakeStitch
+    // 同一个节点不会拼两次：任务轮询也可能把它接回来，finishRetakeStitch 里按节点去重
+    if (stitch?.clip)
+      void finishRetakeStitch(node.id, stitch.clip)
   }
 }
 

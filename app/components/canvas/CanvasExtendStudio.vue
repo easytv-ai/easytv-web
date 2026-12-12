@@ -267,7 +267,9 @@ const points = computed(() => {
   if (!found?.priced)
     return 0
   const sec = seconds.value > 0 ? seconds.value : retakeChargeSeconds(selectionSpanSeconds())
-  const factor = priceFactorOf(found.price_factors, resolution.value, type.value === 'extend', sec)
+  // 与提交时同口径：重拍把圈出来的这一段当参考视频交给模型，有声开关也影响倍率
+  const withAudio = retakeSupportsAudio.value && audio.value
+  const factor = priceFactorOf(found.price_factors, resolution.value, true, sec, selectionSpanSeconds(), found.model, false, withAudio)
   return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, sec, factor)
 })
 

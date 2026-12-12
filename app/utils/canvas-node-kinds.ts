@@ -149,6 +149,8 @@ export type CanvasNodeData = {
     start: number
     end: number
     duration: number
+    /** 新片段已经出来但还没拼回去（排队中或上次拼接失败）：留着地址，重拼不用再出片 */
+    clip?: string
   }
   /** 逐帧拉片（浏览器抽帧，可选视觉解读）：抽帧数与是否生成解读，随画布保存 */
   frameParams?: {

@@ -4090,6 +4090,10 @@
       "label": "Film fusionné · {n} clips",
       "prompt": "Fusionner {n} vidéos dans l’ordre sélectionné"
     },
+    "retake": {
+      "stitchFailed": "Le nouvel extrait est prêt, mais son insertion dans la vidéo a échoué. Vous pouvez réessayer sans le régénérer",
+      "stitchRetry": "Réessayer"
+    },
     "cut": {
       "loading": "Chargement de l’outil de découpe",
       "reading": "Lecture de la vidéo",

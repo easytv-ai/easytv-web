@@ -4085,6 +4085,10 @@
       "label": "Bản ghép · {n} đoạn",
       "prompt": "Ghép {n} video theo thứ tự đã chọn"
     },
+    "retake": {
+      "stitchFailed": "Đoạn mới đã tạo xong nhưng ghép lại vào video gốc không thành công. Bạn có thể ghép lại mà không cần tạo lại",
+      "stitchRetry": "Ghép lại"
+    },
     "cut": {
       "loading": "Đang tải công cụ cắt",
       "reading": "Đang đọc video",

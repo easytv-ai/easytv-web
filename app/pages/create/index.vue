@@ -70,6 +70,9 @@ const episodeNo = ref('')
 const queryProjectId = Number(Array.isArray(route.query.project) ? route.query.project[0] : route.query.project) || 0
 
 const DRAFT_KEY = 'easytv-create-draft'
+/** 首页「一键成剧」选的画幅：策划案出来后套上去。模型只会在 16:9 / 9:16 里自己挑 */
+const DRAFT_ASPECTS = ['16:9', '9:16', '1:1']
+const draftAspect = ref('')
 
 /** 匿名用户点「生成策划案」会跳登录，先把输入存起来，回来后恢复 */
 function saveDraft() {
@@ -78,6 +81,7 @@ function saveDraft() {
       input: input.value,
       targetSeconds: targetSeconds.value,
       style: style.value,
+      aspect: draftAspect.value || undefined,
       projectId: inputProjectId.value || undefined,
       useBible: useBible.value || undefined,
       episodeNo: episodeNo.value || undefined,
@@ -97,6 +101,7 @@ function restoreDraft() {
       input?: string
       targetSeconds?: number
       style?: string
+      aspect?: string
       projectId?: number
       useBible?: boolean
       episodeNo?: string
@@ -105,6 +110,7 @@ function restoreDraft() {
     if (CREATE_SECONDS.includes(Number(draft.targetSeconds) as (typeof CREATE_SECONDS)[number]))
       targetSeconds.value = Number(draft.targetSeconds)
     style.value = String(draft.style ?? '')
+    draftAspect.value = DRAFT_ASPECTS.includes(String(draft.aspect)) ? String(draft.aspect) : ''
     const projectId = Math.round(Number(draft.projectId))
     if (Number.isInteger(projectId) && projectId > 0)
       inputProjectId.value = projectId
@@ -166,6 +172,12 @@ async function createPlan() {
       return
     }
     adoptScreenplay(res.data)
+    if (draftAspect.value && plan.value && plan.value.aspect !== draftAspect.value) {
+      // 用户在首页选过画幅：盖掉模型自己挑的，开始生成前会随策划案一起保存
+      plan.value.aspect = draftAspect.value
+      planDirty.value = true
+    }
+    draftAspect.value = ''
     void refreshWallet()
     await goStep(2)
     await router.replace({ query: { ...route.query, screenplay: String(res.data.id) } })
