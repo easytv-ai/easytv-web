@@ -7,7 +7,7 @@ import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
-import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, modelPromoDisplay, priceFactorOf, smartDurationSeconds } from '~/utils/model-price'
 import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
@@ -1388,7 +1388,8 @@ const zapCost = computed<number | string>(() => {
     const factor = imageChargeFactor(m.price_factors, size, Number(imageValues.value.width) || 0, Number(imageValues.value.height) || 0, inputImages)
     return estimateTaskPoints(unitPrice, m.unit, isPanorama.value ? 1 : count.value, 0, factor)
   }
-  let seconds = videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
+  // 智能时长（-1）服务端按模型最长一档预扣
+  let seconds = videoSeconds.value === -1 ? smartDurationSeconds(m.durations) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
   // 音频缺 duration 时按文本估算，与服务端 audioOrVideoSeconds 一致
   if (isAudio.value) {
     const dur = Number.parseInt(audioDuration.value)

@@ -228,7 +228,32 @@ export function normalizePriceImageTier(size: string, width = 0, height = 0): st
   }
   if (w > 0 && h > 0 && w * h >= UPSCALE_BILL_BASELINE)
     return '2K'
+  // 2560x1440 这类宽屏 2K 不到 400 万像素，按长边算（与服务端 NormalizePriceImageTier 一致）
+  if (w >= 2048 || h >= 2048)
+    return '2K'
   return '1K'
+}
+
+/**
+ * 图片任务计费用的尺寸：显式给了 size 就用它；没给而清晰度选了 2K 时，服务端会按 2K 尺寸提交，
+ * 这里也按 2K 档报价。gpt-image / dall-e 系只有固定尺寸，清晰度不改变档位。
+ */
+export function imageBillSize(modelName: string, size: unknown, clarity: unknown): string {
+  const explicit = typeof size === 'string' ? size.trim() : ''
+  if (explicit)
+    return explicit
+  if (String(clarity || '').trim().toUpperCase() !== '2K')
+    return ''
+  const name = String(modelName || '').toLowerCase().split('/').pop() || ''
+  if (name.startsWith('gpt-image') || name.startsWith('chatgpt-image') || name.startsWith('dall-e'))
+    return ''
+  return '2K'
+}
+
+/** 智能时长（duration = -1）的预扣秒数：模型声明的最长一档，没声明按 15 秒。与服务端 smartDurationSeconds 一致。 */
+export function smartDurationSeconds(durations: readonly number[] | null | undefined): number {
+  const longest = Math.max(0, ...(durations ?? []).map(n => Math.trunc(Number(n) || 0)))
+  return longest > 0 ? longest : 15
 }
 
 /**

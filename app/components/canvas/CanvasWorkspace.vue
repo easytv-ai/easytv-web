@@ -14,7 +14,7 @@ import {
 import { CANVAS_STORYBOARD_KEY, storyboardExpandPlan, storyboardShotsOf } from '~/utils/canvas-storyboard'
 import { pickImageEditModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { countInputImages, effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, imageChargeFactor, paramBool, priceFactorOf } from '~/utils/model-price'
+import { countInputImages, effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, paramBool, priceFactorOf, smartDurationSeconds } from '~/utils/model-price'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { defineAsyncComponent } from 'vue'
 import '@vue-flow/core/dist/style.css'
@@ -295,11 +295,12 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   const inputImages = countInputImages(inputList)
   // 图片（非高清）：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
   if (found.type === 'image') {
-    const factor = imageChargeFactor(found.price_factors, String(params?.size || ''), Number(params?.width) || 0, Number(params?.height) || 0, inputImages)
+    const factor = imageChargeFactor(found.price_factors, imageBillSize(found.model, params?.size, params?.clarity), Number(params?.width) || 0, Number(params?.height) || 0, inputImages)
     return estimateTaskPoints(price, found.unit, count, 0, factor)
   }
   const raw = Number(params?.duration)
-  let seconds = raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
+  // duration = -1 是智能时长，服务端按模型最长一档预扣
+  let seconds = raw === -1 && found.type === 'video' ? smartDurationSeconds(found.durations) : raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
   // 缺 duration：音频按文本 / 分段估算，视频按 5 秒，与服务端 audioOrVideoSeconds 一致
   if (found.unit === 'second' && seconds < 1)
     seconds = found.type === 'audio' ? estimateAudioSeconds(params) : estimateSecondDuration(seconds)

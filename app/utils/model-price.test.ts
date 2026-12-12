@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countInputImages, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf } from './model-price'
+import { countInputImages, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf, smartDurationSeconds } from './model-price'
 
 describe('estimateUpscalePoints', () => {
   it('按原图像素和倍数计价，和 billing.go 同一组数', () => {
@@ -63,6 +63,14 @@ describe('imageChargeFactor', () => {
     expect(normalizePriceImageTier('2048*2048')).toBe('2K')
     expect(normalizePriceImageTier('2k')).toBe('2K')
     expect(normalizePriceImageTier('4K')).toBe('2K')
+    expect(normalizePriceImageTier('2560x1440')).toBe('2K')
+    expect(normalizePriceImageTier('1536x1024')).toBe('1K')
+    expect(imageBillSize('seedream-4', '', '2K')).toBe('2K')
+    expect(imageBillSize('seedream-4', '1024x1024', '2K')).toBe('1024x1024')
+    expect(imageBillSize('openai/gpt-image-1', '', '2K')).toBe('')
+    expect(imageBillSize('seedream-4', undefined, '1K')).toBe('')
+    expect(smartDurationSeconds([5, 10, 12])).toBe(12)
+    expect(smartDurationSeconds(undefined)).toBe(15)
     expect(normalizePriceImageTier('', 2048, 2048)).toBe('2K')
     expect(normalizePriceImageTier('', 1024, 1024)).toBe('1K')
     expect(normalizePriceImageTier('')).toBe('1K')
