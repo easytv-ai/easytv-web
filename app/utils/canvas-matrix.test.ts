@@ -24,6 +24,7 @@ import {
   type MatrixPlan,
   type MatrixSource,
 } from './canvas-matrix'
+import { canvasStageSize } from './canvas-node-kinds'
 import { talkingDuration } from './canvas-talking'
 import { isUsableWorkflowGraph } from './canvas-workflow'
 import type { LangOption } from '~/types/creative'
@@ -356,11 +357,13 @@ describe('落图（复用 placeWorkflowGraph / workflowNodesToFlow）', () => {
     expect(placed.nodes.map(node => node.id)).toEqual(['new-video-1', 'new-video-2', 'new-video-3', 'new-video-4'])
     expect(placed.derived).toEqual(['new-video-1', 'new-video-2', 'new-video-3', 'new-video-4'])
     // 规格为行、语种为列：2 列 × 2 行，落在源节点右侧
+    // 行距跟视频节点的舞台高度走，舞台尺寸调了这里不用跟着改数字
+    const stage = canvasStageSize('video')!
     expect(placed.nodes.map(node => node.position)).toEqual([
-      { x: 100 + 320 + 96, y: 200 },
-      { x: 100 + 320 + 96 + 360, y: 200 },
-      { x: 100 + 320 + 96, y: 200 + 220 + 32 },
-      { x: 100 + 320 + 96 + 360, y: 200 + 220 + 32 },
+      { x: 100 + stage.w + 96, y: 200 },
+      { x: 100 + stage.w + 96 + 360, y: 200 },
+      { x: 100 + stage.w + 96, y: 200 + stage.h + 32 },
+      { x: 100 + stage.w + 96 + 360, y: 200 + stage.h + 32 },
     ])
     expect(placed.edges.map(edge => `${edge.source}->${edge.target}`)).toEqual([
       'image-9->new-video-1',

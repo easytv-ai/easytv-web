@@ -189,9 +189,9 @@ async function run() {
         throw reason
       const raw = text.trim()
       if (!raw)
-        throw new Error(t('模型没有返回内容'))
+        throw new Error(t('模型没有返回内容'), { cause: reason })
       if (!wan && introducedReferenceTokens(prompt, raw).length)
-        throw new Error(t('调优结果写了这个模型不支持的引用写法，请再试一次'))
+        throw new Error(t('调优结果写了这个模型不支持的引用写法，请再试一次'), { cause: reason })
       suggestion.value = raw
     }
   }

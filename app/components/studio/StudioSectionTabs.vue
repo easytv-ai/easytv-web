@@ -3,8 +3,10 @@
  * 页面顶部的一级标签（探索：全部 / 关注 / 榜单；资产：生成历史 / 主体库 / 我上传的 / 提示词库 / 回收站）。
  * 各页面仍是独立路由，方便分享与刷新；同一页用 source 区分的标签走查询参数。
  */
-const props = defineProps<{
-  items: readonly { to: string, label: string, auth?: boolean, source?: 'generated' | 'upload' }[]
+interface SectionTab { to: string, label: string, auth?: boolean, source?: 'generated' | 'upload' }
+
+defineProps<{
+  items: readonly SectionTab[]
   /** 读屏用的组名 */
   label: string
   /** 当前页用本地标签（如回收站）占住选中态时，路由标签不再高亮 */
@@ -12,7 +14,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  select: [item: (typeof props.items)[number]]
+  select: [item: SectionTab]
 }>()
 
 const { t } = useI18n()
@@ -20,7 +22,7 @@ const localePath = useLocalePath()
 const route = useRoute()
 const { requireLogin } = useRequireLogin()
 
-function isOn(item: (typeof props.items)[number]) {
+function isOn(item: SectionTab) {
   const resolved = localePath(item.to)
   const pathOn = route.path === resolved || route.path.startsWith(`${resolved}/`)
   if (!pathOn)
@@ -33,13 +35,13 @@ function isOn(item: (typeof props.items)[number]) {
   return true
 }
 
-function tabTo(item: (typeof props.items)[number]) {
+function tabTo(item: SectionTab) {
   if (item.source)
     return localePath({ path: item.to, query: { source: item.source } })
   return localePath(item.to)
 }
 
-function gotoTab(event: MouseEvent, item: (typeof props.items)[number], navigate: (event?: MouseEvent) => unknown) {
+function gotoTab(event: MouseEvent, item: SectionTab, navigate: (event?: MouseEvent) => unknown) {
   emit('select', item)
   if (item.auth && !requireLogin(localePath(item.to))) {
     event.preventDefault()

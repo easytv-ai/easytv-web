@@ -85,7 +85,7 @@ import { chatMediaReport, type ChatMediaReport, type NodeTaskView } from '~/util
 import { useCanvasTaskSettle } from '~/composables/useCanvasTaskSettle'
 import { briefNodeTitle, briefPickShotRefs, briefTitleHead, defaultBriefModel, readCanvasLastModels, writeCanvasLastModel, SHOT_REF_HINT, type BriefComposeOpts, type BriefGenerateOpts, type BriefGenerateReport, type BriefMediaModels } from '~/utils/canvas-chat-brief'
 import { useToast } from '#imports'
-import type { Asset, AssetType, CanvasGraph, GeneratePayload, GenerationModel, GenerationTask, MediaJob, NodeCandidate, Style, TaskInput } from '~/types/creative'
+import type { Asset, AssetType, CanvasGraph, GeneratePayload, GenerationModel, GenerationTask, MediaJob, NodeCandidate, Style } from '~/types/creative'
 import taskApi from '~/api/task'
 import mediaApi from '~/api/media'
 import { rangeToSeconds, retakeChargeSeconds } from '~/utils/canvas-media-job'

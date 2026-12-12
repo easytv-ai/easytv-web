@@ -137,8 +137,6 @@ export function useCanvasImageEdits(opts: { blocked?: () => boolean } & Record<s
     mattingBusy,
     mattingNodeId,
     mattingOpen,
-    imageHdOpen,
-    imageHdNodeId,
     optimizeBusy,
     optimizeError,
     optimizeModel,

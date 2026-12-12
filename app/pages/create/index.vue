@@ -48,7 +48,6 @@ const STEPS: { step: Step, label: string }[] = [
 ]
 const MODELS_KEY = 'easytv-create-models'
 const CURRENT_KEY = 'easytv-create-current'
-const POLL_MS = 3000
 
 const step = ref<Step>(1)
 const error = ref('')

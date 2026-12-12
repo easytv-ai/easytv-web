@@ -427,7 +427,6 @@ const reelGroups = computed(() => {
   const groups: { key: string, label: string, items: { shot: ScreenplayShot, index: number }[] }[] = []
   props.plan.shots.forEach((shot, index) => {
     const key = shot.scene || ''
-    const last = groups[groups.length - 1]
     let group = groups[groups.length - 1]
     if (!group || group.key !== key) {
       group = { key, label: sceneLabel(key), items: [] }
