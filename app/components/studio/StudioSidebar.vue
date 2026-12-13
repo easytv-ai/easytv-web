@@ -12,6 +12,7 @@ const { isLoggedIn, user } = useAuth()
 const { openSettings } = useSettingsModal()
 const { teams, teamsFailed, teamsSettled, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
+const repoUrl = String(useRuntimeConfig().public.repoUrl || '').trim()
 const showUser = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
 const switcherOpen = ref(false)
 const nickname = computed(() => String(user.value?.nickname || user.value?.username || t('创作者')))
@@ -307,8 +308,9 @@ onBeforeUnmount(() => {
     <StudioSidebarRecents />
 
     <a
+      v-if="repoUrl"
       class="studio-sidebar__oss"
-      href="https://github.com/easytv-ai/easytv-web"
+      :href="repoUrl"
       target="_blank"
       rel="noopener noreferrer"
       :aria-label="t('在 GitHub 查看开源仓库')"

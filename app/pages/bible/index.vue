@@ -61,15 +61,23 @@ async function loadPlans() {
   }
   plansLoading.value = true
   try {
-    const loaded = await Promise.all(rows.map(async (episode) => {
-      try {
-        const res = await screenplayApi.get(episode.id)
-        return [episode.id, res?.success ? res.data?.plan ?? null : null] as const
+    // 集数多的时候一次全发会把接口挤满，每次最多 4 个
+    const loaded: Array<readonly [number, ScreenplayPlan | null]> = []
+    let cursor = 0
+    const next = async () => {
+      while (cursor < rows.length) {
+        const episode = rows[cursor]!
+        cursor += 1
+        try {
+          const res = await screenplayApi.get(episode.id)
+          loaded.push([episode.id, res?.success ? res.data?.plan ?? null : null])
+        }
+        catch {
+          loaded.push([episode.id, null])
+        }
       }
-      catch {
-        return [episode.id, null] as const
-      }
-    }))
+    }
+    await Promise.all(Array.from({ length: Math.min(4, rows.length) }, () => next()))
     plans.value = Object.fromEntries(loaded)
   }
   finally {
@@ -99,8 +107,8 @@ async function load() {
     dirty.value = false
     if (e?.success && e.data)
       episodes.value = [...e.data.episodes].sort((x, y) => x.episode_no - y.episode_no)
-    else if (e?.message)
-      notify(e.message, 'error')
+    else
+      notify(e?.message || t('加载失败'), 'error')
     void loadPlans()
   }
   finally {

@@ -115,6 +115,7 @@ import { montageOrder, montageReady, type MontageSource } from '~/utils/canvas-m
 import { audioKindParams, audioKindTag, audioMoodPrompt, isPreferredComposeBgm } from '~/utils/canvas-audio'
 import { applyComposeTrims, composeClipDuration, composeGuessAspect, composeOrder, composeReady, type ComposeAudioSource, type ComposeOptions, type ComposeSource } from '~/utils/canvas-compose'
 import { isMergeResult, MergeVideoError, mergeShotIndex, mergeVideoOrder } from '~/utils/canvas-video-merge'
+import { canvasLocalUrl, releaseCanvasLocalUrls } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, flushMergeUploads, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
 import { hasVideoReference } from '~/utils/canvas-viral'
@@ -5428,6 +5429,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  releaseCanvasLocalUrls()
   if (dragAlignRaf) {
     cancelAnimationFrame(dragAlignRaf)
     dragAlignRaf = 0
@@ -5848,7 +5850,7 @@ async function finishBgmMix(audioId: string, audioAssetId?: number) {
     const duration = await probeMediaDuration(videoUrl)
     const { mixBgmBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
     const blob = await mixBgmBlobs(videoUrl, audioUrl, duration, 0.2, publishMergeProgress)
-    const localUrl = URL.createObjectURL(blob)
+    const localUrl = canvasLocalUrl(blob)
     const mixed = spawnMediaNode(from, 'video', '配乐成片', t('配乐成片'), {
       at: from.id === audio.id
         ? undefined

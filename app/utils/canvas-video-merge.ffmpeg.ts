@@ -65,15 +65,23 @@ async function loadFfmpeg(onProgress?: (progress: MergeVideoProgress) => void) {
       const wasm = await import('@ffmpeg/core/wasm?url')
       const ffmpeg = new FFmpeg() as FfmpegHandle
       onProgress?.({ phase: 'loading', progress: 0 })
+      let coreURL = ''
+      let wasmURL = ''
       try {
-        await ffmpeg.load({
-          coreURL: await toBlobURL(core.default, 'text/javascript'),
-          wasmURL: await toBlobURL(wasm.default, 'application/wasm'),
-        })
+        coreURL = await toBlobURL(core.default, 'text/javascript')
+        wasmURL = await toBlobURL(wasm.default, 'application/wasm')
+        await ffmpeg.load({ coreURL, wasmURL })
       }
       catch (cause) {
         ffmpeg.terminate?.()
         throw new MergeVideoError('load', cause instanceof Error ? cause.message : undefined)
+      }
+      finally {
+        // 核心已经装进 worker，这两份拷贝不再需要
+        if (coreURL)
+          URL.revokeObjectURL(coreURL)
+        if (wasmURL)
+          URL.revokeObjectURL(wasmURL)
       }
       return ffmpeg
     })()
@@ -84,6 +92,42 @@ async function loadFfmpeg(onProgress?: (progress: MergeVideoProgress) => void) {
   catch (error) {
     ffmpegPromise = null
     throw error
+  }
+}
+
+/**
+ * 全站共用一个 ffmpeg 实例，虚拟文件系统里的文件名也是固定的。
+ * 两个作业同时跑会互相覆盖输入输出，所以排队一个一个来。
+ */
+let ffmpegQueue: Promise<unknown> = Promise.resolve()
+let ffmpegWaiting = 0
+let ffmpegIdleTimer: number | undefined
+/** 空闲这么久就把实例销毁：wasm 内存只涨不退，处理过大文件后会一直占着 */
+const FFMPEG_IDLE_MS = 3 * 60 * 1000
+
+function releaseIdleFfmpeg() {
+  ffmpegIdleTimer = undefined
+  if (ffmpegWaiting > 0 || !ffmpegPromise)
+    return
+  const loaded = ffmpegPromise
+  ffmpegPromise = null
+  void loaded.then(ffmpeg => ffmpeg.terminate?.()).catch(() => undefined)
+}
+
+function serial<A extends unknown[], R>(job: (...args: A) => Promise<R>) {
+  return (...args: A): Promise<R> => {
+    ffmpegWaiting += 1
+    if (ffmpegIdleTimer !== undefined) {
+      window.clearTimeout(ffmpegIdleTimer)
+      ffmpegIdleTimer = undefined
+    }
+    const run = ffmpegQueue.then(() => job(...args))
+    ffmpegQueue = run.catch(() => undefined).then(() => {
+      ffmpegWaiting -= 1
+      if (ffmpegWaiting === 0 && typeof window !== 'undefined')
+        ffmpegIdleTimer = window.setTimeout(releaseIdleFfmpeg, FFMPEG_IDLE_MS)
+    })
+    return run
   }
 }
 
@@ -184,7 +228,7 @@ async function readAllVideos(
 }
 
 /** 按传入顺序拼接。至少两段，地址要是浏览器能拉到的绝对地址。 */
-export async function mergeVideoBlobs(
+async function mergeVideoBlobsJob(
   urls: string[],
   onProgress?: (progress: MergeVideoProgress) => void,
 ) {
@@ -258,7 +302,7 @@ export async function mergeVideoBlobs(
 }
 
 /** 抽出 16k 单声道音轨，给语音转字幕用。 */
-export async function extractSpeechBlob(
+async function extractSpeechBlobJob(
   url: string,
   onProgress?: (progress: MergeVideoProgress) => void,
 ) {
@@ -334,7 +378,7 @@ export async function stitchRetakeBlob(
 }
 
 /** 浏览器里裁一段。start / end 是秒。 */
-export async function trimVideoBlob(
+async function trimVideoBlobJob(
   url: string,
   start: number,
   end: number,
@@ -368,7 +412,7 @@ export async function trimVideoBlob(
  * 按区间切成多段。每段都重编码，保证画面从分割点开始，
  * 不走关键帧拷贝（拷贝经常把整段或切点前的画面留在文件里）。
  */
-export async function splitVideoParts(
+async function splitVideoPartsJob(
   url: string,
   ranges: Array<{ start: number, end: number }>,
   onProgress?: (progress: MergeVideoProgress) => void,
@@ -528,7 +572,7 @@ async function copyFile(ffmpeg: FfmpegHandle, from: string, to: string) {
 }
 
 /** 抽出音轨 + 无声画面。没有音轨时抛 noAudio。 */
-export async function splitAvBlobs(
+async function splitAvBlobsJob(
   url: string,
   onProgress?: (progress: MergeVideoProgress) => void,
 ) {
@@ -565,7 +609,7 @@ export async function splitAvBlobs(
 }
 
 /** 去停顿。没检测到可剪的停顿时仍交回一份拷贝，warning = no_silence。 */
-export async function removeSilenceBlob(
+async function removeSilenceBlobJob(
   url: string,
   duration: number,
   kind: 'video' | 'audio',
@@ -610,7 +654,7 @@ export async function removeSilenceBlob(
 }
 
 /** 把一条音频循环铺进视频时长，尾部淡出后和原声混合。 */
-export async function mixBgmBlobs(
+async function mixBgmBlobsJob(
   videoUrl: string,
   audioUrl: string,
   duration: number,
@@ -659,7 +703,7 @@ export async function mixBgmBlobs(
 }
 
 /** 按归一化框裁画面，优先保留音轨。 */
-export async function cropVideoBlob(
+async function cropVideoBlobJob(
   url: string,
   rect: VideoCropRect,
   onProgress?: (progress: MergeVideoProgress) => void,
@@ -732,3 +776,11 @@ async function concatWithTimeline(
   return code
 }
 
+export const mergeVideoBlobs = serial(mergeVideoBlobsJob)
+export const extractSpeechBlob = serial(extractSpeechBlobJob)
+export const trimVideoBlob = serial(trimVideoBlobJob)
+export const splitVideoParts = serial(splitVideoPartsJob)
+export const splitAvBlobs = serial(splitAvBlobsJob)
+export const removeSilenceBlob = serial(removeSilenceBlobJob)
+export const mixBgmBlobs = serial(mixBgmBlobsJob)
+export const cropVideoBlob = serial(cropVideoBlobJob)

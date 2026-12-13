@@ -156,6 +156,8 @@ export default defineNuxtConfig({
       mediaHosts: (globalThis as any).process?.env?.NUXT_PUBLIC_MEDIA_HOSTS || '',
       /** 法务页（协议 / 隐私 / AI 规范）展示的联系邮箱，留空则不展示邮箱 */
       contactEmail: (globalThis as any).process?.env?.NUXT_PUBLIC_CONTACT_EMAIL || '',
+      /** 侧栏「开源」入口指向的源码仓库；改过代码再部署的话填自己的仓库，置空则不显示入口 */
+      repoUrl: (globalThis as any).process?.env?.NUXT_PUBLIC_REPO_URL ?? 'https://github.com/easytv-ai/easytv-web',
     },
   },
   future: {

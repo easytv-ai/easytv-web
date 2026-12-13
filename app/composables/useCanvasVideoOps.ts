@@ -416,63 +416,71 @@ export function useCanvasVideoOps(opts: {
       }
       const from = node
       const box = nodeSize(from)
-      const newId = opts.addNode('video', from.position.x + box.w + 80, from.position.y, from.parentNode ?? null)
-      if (!newId) {
-        opts.notify(opts.t('提交失败'), 'error')
-        return
-      }
-      opts.addEdges({
-        id: `e-${from.id}-${newId}-${Date.now()}`,
-        source: from.id,
-        target: newId,
-        sourceHandle: 'out',
-        targetHandle: 'in',
-        ...opts.defaultEdgeOptions,
-      })
-      opts.updateNodeData(newId, { prompt: finalPrompt })
-      const inputs: TaskInput[] = []
-      if (payload.type === 'extend') {
-        inputs.push({ asset_id: extendVideoId, role: 'reference_video' })
-        for (const item of payload.refs) {
-          const role = item.kind === 'video' ? 'reference_video' : item.kind === 'audio' ? 'reference_audio' : 'reference'
-          inputs.push({ asset_id: item.assetId, role })
+      // 后端一次只出一条视频，选了几条就建几个节点、各提交一次
+      const copies = Math.max(1, Math.min(4, Math.round(Number(payload.count) || 1)))
+      let submitted = 0
+      for (let copy = 0; copy < copies; copy += 1) {
+        const newId = opts.addNode('video', from.position.x + box.w + 80, from.position.y + copy * (box.h + 40), from.parentNode ?? null)
+        if (!newId) {
+          opts.notify(opts.t('提交失败'), 'error')
+          break
         }
-      }
-      else if (payload.type === 'fl2v') {
-        if (payload.firstFrameAssetId)
-          inputs.push({ asset_id: payload.firstFrameAssetId, role: 'first_frame' })
-        const lastImage = payload.refs.find(item => item.kind === 'image')
-        if (lastImage)
-          inputs.push({ asset_id: lastImage.assetId, role: 'last_frame' })
-      }
-      else {
-        inputs.push({ asset_id: assetId, role: 'reference_video' })
-        for (const item of payload.refs) {
-          const role = item.kind === 'video' ? 'reference_video' : item.kind === 'audio' ? 'reference_audio' : 'reference'
-          inputs.push({ asset_id: item.assetId, role })
+        opts.addEdges({
+          id: `e-${from.id}-${newId}-${Date.now()}-${copy}`,
+          source: from.id,
+          target: newId,
+          sourceHandle: 'out',
+          targetHandle: 'in',
+          ...opts.defaultEdgeOptions,
+        })
+        opts.updateNodeData(newId, { prompt: finalPrompt })
+        const inputs: TaskInput[] = []
+        if (payload.type === 'extend') {
+          inputs.push({ asset_id: extendVideoId, role: 'reference_video' })
+          for (const item of payload.refs) {
+            const role = item.kind === 'video' ? 'reference_video' : item.kind === 'audio' ? 'reference_audio' : 'reference'
+            inputs.push({ asset_id: item.assetId, role })
+          }
         }
+        else if (payload.type === 'fl2v') {
+          if (payload.firstFrameAssetId)
+            inputs.push({ asset_id: payload.firstFrameAssetId, role: 'first_frame' })
+          const lastImage = payload.refs.find(item => item.kind === 'image')
+          if (lastImage)
+            inputs.push({ asset_id: lastImage.assetId, role: 'last_frame' })
+        }
+        else {
+          inputs.push({ asset_id: assetId, role: 'reference_video' })
+          for (const item of payload.refs) {
+            const role = item.kind === 'video' ? 'reference_video' : item.kind === 'audio' ? 'reference_audio' : 'reference'
+            inputs.push({ asset_id: item.assetId, role })
+          }
+        }
+        const params: Record<string, unknown> = {
+          mode: payload.type === 'fl2v' ? 'fl2v' : 'reference',
+          resolution: payload.resolution,
+          duration: payload.seconds,
+          audio: payload.audio,
+          count: 1,
+          video_format: payload.videoFormat,
+        }
+        if (payload.ratio !== '智能')
+          params.ratio = payload.ratio
+        const created = opts.findNode(newId)
+        if (!created)
+          break
+        const res = await opts.submitDerivedTask(created, '智能续写', {
+          type: 'video',
+          model: payload.model,
+          prompt: finalPrompt,
+          params,
+          inputs,
+        })
+        if (!res)
+          break
+        submitted += 1
       }
-      const params: Record<string, unknown> = {
-        mode: payload.type === 'fl2v' ? 'fl2v' : 'reference',
-        resolution: payload.resolution,
-        duration: payload.seconds,
-        audio: payload.audio,
-        count: payload.count,
-        video_format: payload.videoFormat,
-      }
-      if (payload.ratio !== '智能')
-        params.ratio = payload.ratio
-      const created = opts.findNode(newId)
-      if (!created)
-        return
-      const res = await opts.submitDerivedTask(created, '智能续写', {
-        type: 'video',
-        model: payload.model,
-        prompt: finalPrompt,
-        params,
-        inputs,
-      })
-      extendStudioOpen.value = !res
+      extendStudioOpen.value = submitted === 0
     }
     finally {
       extendStudioBusy.value = false

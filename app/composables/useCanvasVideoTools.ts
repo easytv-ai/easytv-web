@@ -4,6 +4,7 @@
  */
 import { nextTick, watch, type ComputedRef, type Ref } from 'vue'
 import assetApi from '~/api/asset'
+import { canvasLocalUrl } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { MergeVideoError, splitRanges } from '~/utils/canvas-video-merge'
 import { mediaGridLayout } from '~/utils/canvas-media-job'
@@ -209,7 +210,7 @@ export function useCanvasVideoTools(ctx: {
         const range = ranges[index]
         if (!range)
           return
-        const localUrl = URL.createObjectURL(blob)
+        const localUrl = canvasLocalUrl(blob)
         const sibling = spawnMediaNode(node, 'video', '分割', `${sourceLabel}_${t('分割')} ${index + 1} · ${formatFrameClock(range.start)}-${formatFrameClock(range.end)}`, {
           at: positions[index],
           select: index === 0,
@@ -333,7 +334,7 @@ export function useCanvasVideoTools(ctx: {
     try {
       const { trimVideoBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
       const blob = await trimVideoBlob(src, range.start, range.end, publishMergeProgress)
-      const localUrl = URL.createObjectURL(blob)
+      const localUrl = canvasLocalUrl(blob)
       const sibling = spawnMediaNode(node, 'video', '片段截取', `${sourceLabel}_${t('片段截取')} ${formatFrameClock(range.start)}-${formatFrameClock(range.end)}`, {
         select: true,
         data: browserCutData(localUrl, prompt, 'trim'),

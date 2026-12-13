@@ -46,6 +46,7 @@ import { applyOptimizedPrompt, canOptimizePrompt, cleanOptimizedPrompt, promptOp
 import { mediaGridLayout } from '~/utils/canvas-media-job'
 import { expandPromptTokens } from '~/utils/canvas-mark'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
+import { canvasLocalUrl } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { clampCropRect, MergeVideoError } from '~/utils/canvas-video-merge'
 import {
@@ -1873,8 +1874,8 @@ async function onSeparateAv(audioTag: '音轨' | '人声' | '背景音' = '音�
   })
   if (!parts)
     return
-  const audioUrl = URL.createObjectURL(parts.audio)
-  const videoUrl = URL.createObjectURL(parts.video)
+  const audioUrl = canvasLocalUrl(parts.audio)
+  const videoUrl = canvasLocalUrl(parts.video)
   const prompt = String(from.data.prompt || '')
   const audioNode = spawnMediaNode(from, 'audio', audioTag, `${sourceLabel}_${audioLabel}`, {
     place: 'up',
@@ -1992,7 +1993,7 @@ async function onRemoveSilence() {
   })
   if (!result)
     return
-  const localUrl = URL.createObjectURL(result.blob)
+  const localUrl = canvasLocalUrl(result.blob)
   const mime = kind === 'audio' ? 'audio/mp4' : 'video/mp4'
   const filename = kind === 'audio' ? 'desilence.m4a' : 'desilence.mp4'
   const sibling = spawnMediaNode(from, kind, '去停顿', `${sourceLabel}_${t('去停顿')}`, {
@@ -2351,7 +2352,7 @@ async function onMontageConfirm(opts: MontageOptions) {
     notify(t('拼接失败，请重试'), 'error')
     return
   }
-  const localUrl = URL.createObjectURL(blob)
+  const localUrl = canvasLocalUrl(blob)
   const sibling = spawnMediaNode(first, 'image', t('分镜组'), t('分镜组 {n} 张', { n: ordered.length }), {
     at: { x: right + 80, y: top },
     w: size.w,
@@ -2506,7 +2507,7 @@ async function onGridSplitConfirm(cells: GridCell[]) {
     const layout = layouts[i]
     if (!layout)
       return
-    const localUrl = URL.createObjectURL(item.blob)
+    const localUrl = canvasLocalUrl(item.blob)
     const sibling = spawnMediaNode(node, 'image', t('宫格切分'), `${label}_${item.cell.index}`, {
       at: { x: layout.x, y: layout.y },
       w: layout.w,
@@ -2581,7 +2582,7 @@ async function submitImageCrop(nodeId: string, box: {
   const index = canvasKindIndex(nodes.value, from.id, 'image')
   const sourceLabel = from.data.label || canvasNodeTitle('image', index, t)
   const next = canvasFitMediaSize(Math.max(8, box.w), Math.max(8, box.h))
-  const localUrl = URL.createObjectURL(blob)
+  const localUrl = canvasLocalUrl(blob)
   const sibling = spawnMediaNode(from, 'image', '裁剪', `${sourceLabel}_${t('裁剪')}`, {
     place: 'down',
     w: next.w,
@@ -2637,7 +2638,7 @@ async function runVideoCrop(nodeId: string, box: {
   })
   if (!blob)
     return
-  const localUrl = URL.createObjectURL(blob)
+  const localUrl = canvasLocalUrl(blob)
   const index = canvasKindIndex(nodes.value, from.id, 'video')
   const sourceLabel = from.data.label || canvasNodeTitle('video', index, t)
   const next = canvasFitMediaSize(cropW, cropH)
