@@ -1,0 +1,2 @@
+# 统一用 LF 入库。8f8db32 / edb87ec 那次把 layout.css 整个变成了 CRLF，diff 里每一行都是改动。
+* text=auto eol=lf

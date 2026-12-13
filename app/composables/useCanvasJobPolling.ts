@@ -1,4 +1,5 @@
 import { onUnmounted, type Ref } from 'vue'
+import { canvasMergeRunning } from '~/utils/canvas-merge-state'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import taskApi from '~/api/task'
 import mediaApi from '~/api/media'
@@ -166,6 +167,11 @@ export function useCanvasJobPolling(opts: {
         pollMediaJob(node.id, mediaJobId)
       else if (taskId)
         pollTask(node.id, taskId)
+      // 没有任务也没有作业：这是浏览器里跑的裁剪 / 合成 / 抽帧，页面一刷新就没了，没有东西会来把它转完。
+      // 本页正有本地作业在跑时不动（队友保存触发的重载可能把还在处理的节点带回来）。
+      // 服务端合成（composeJobId）有自己的轮询，不在这里管。
+      else if (!node.data.composeJobId && !canvasMergeRunning.value)
+        opts.updateNodeData(node.id, { taskStatus: 'failed', taskProgress: 0, taskError: opts.t('canvas.job.interrupted') })
     }
   }
 

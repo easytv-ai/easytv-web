@@ -6525,7 +6525,22 @@ async function cancelNodeTask(nodeId: string, taskId: number) {
 }
 
 /** 片段重拍：把选中的那段视频交给模型重拍，生成成功后再把头、新片段、尾拼回原片 */
+/** 正在提交重拍的节点。量时长、扣点确认、裁参考片段都是异步的，节点状态要到很后面才变成 pending，连点会出两条任务 */
+const retakeSubmitting = new Set<string>()
+
 async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData }, payload?: GeneratePayload) {
+  if (retakeSubmitting.has(node.id))
+    return
+  retakeSubmitting.add(node.id)
+  try {
+    await submitRetakeSegmentOnce(node, payload)
+  }
+  finally {
+    retakeSubmitting.delete(node.id)
+  }
+}
+
+async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNodeData }, payload?: GeneratePayload) {
   if (practiceBlocked())
     return
   const params = node.data.retakeParams

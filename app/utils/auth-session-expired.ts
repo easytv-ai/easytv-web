@@ -91,6 +91,13 @@ const SESSION_EXPIRED_CODES = new Set([
   'user_header_invalid',
 ])
 
+/** 鉴权中间件（easytv-api middleware/auth.go）在没有 code 字段的版本里返回的原句 */
+const LEGACY_EXPIRED_MESSAGES = new Set([
+  '无效的登录凭证',
+  '用户标识与登录凭证不匹配',
+  '账号已被禁用',
+])
+
 function sessionExpiredCode(payload: Record<string, unknown>): string {
   if (typeof payload.code === 'string')
     return payload.code
@@ -111,6 +118,10 @@ export function isSessionExpiredResponse(res: unknown): boolean {
 
   if (code === 'invalid_token' || code === 'user_mismatch' || code === 'user_disabled')
     return true
+
+  // 后端明确说了是权限不够：凭证没问题，不退出
+  if (code === 'insufficient_role')
+    return false
 
   if (SESSION_EXPIRED_CODES.has(code) && getAccessToken())
     return true
@@ -135,14 +146,13 @@ export function isSessionExpiredResponse(res: unknown): boolean {
   if (msg.includes('not logged in') && msg.includes('access token'))
     return true
 
-  if (
-    msg.includes('无效的登录凭证')
-    || msg.includes('登录凭证不匹配')
-    || msg.includes('账号已被禁用')
-  )
+  // 没带 code 的旧响应：只认鉴权中间件原样的那几句，整句相等才算。
+  // 按子串找会把别的接口的业务提示也算进来（第三方登录回调的「该账号已被禁用」、扫码的「登录已过期，请重新扫码」）。
+  const exact = String(payload.message ?? '').trim()
+  if (LEGACY_EXPIRED_MESSAGES.has(exact))
     return true
 
-  if (getAccessToken() && msg.includes('登录已过期'))
+  if (getAccessToken() && exact === '未登录或登录已过期')
     return true
 
   if (!getAccessToken())
