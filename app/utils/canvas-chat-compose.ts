@@ -134,13 +134,42 @@ function viralIntakeReady(intake: ViralIntake) {
 }
 
 /**
- * 界面提示里让用户说的两句口令在各语种里的写法，和语言包里的译文保持一致。
- * 提示译成了外语，口令也得认外语，不然照着提示说没有反应。
+ * 口令在各语种里的说法。界面提示译成了外语，口令也得认外语，不然照着提示说没有反应。
+ * 每组第一项是语言包译文里引号中的原话，改译文时这里要跟着改；后面是常见的同义说法。
  */
-export const SAY_GENERATE_I18N = '開始生成|start generating|lancer la génération|生成開始|начать генерацию|bắt đầu tạo'
-export const SAY_HOLD_I18N = 'don[\'’]t generate yet|ne pas générer pour l[\'’]instant|まだ生成しない|пока не генерировать|chưa tạo'
+export const SAY_GENERATE_I18N = [
+  '開始生成|按分鏡生成|開始複刻|出片吧',
+  'start generating|generate now|go ahead and generate|start the remake|generate from the storyboard',
+  'lancer la génération|générer maintenant|lance la génération',
+  '生成開始|生成して|生成スタート',
+  'начать генерацию|запускай генерацию|генерируй',
+  'bắt đầu tạo|tạo ngay|tạo đi',
+].join('|')
+export const SAY_HOLD_I18N = [
+  '先別出片|別出片|先別生成',
+  'don[\'’]t generate|do not generate|hold off|not yet',
+  'ne pas générer|ne génère pas|pas encore',
+  'まだ生成しない|生成しないで|まだ出さない',
+  'пока не генерир|не генерируй|не надо генерировать',
+  'chưa tạo|đừng tạo|khoan tạo',
+].join('|')
+/** 「把 A 换成 B」这类替换要求的说法 */
+const SAY_REPLACE_I18N = [
+  '換|替換|變成|其餘不動|不要動',
+  '\\breplace|\\bswap|\\bchange\\b.*\\b(?:to|into)\\b|\\bturn\\b.*\\binto\\b|keep the rest',
+  'remplace|à la place|garde le reste',
+  '置き換え|差し替え|に変えて|に変更',
+  'замени|поменяй|вместо',
+  'thay thế|thay bằng|đổi thành|đổi sang|giữ nguyên phần còn lại',
+].join('|')
 const SAY_GENERATE_RE = new RegExp(SAY_GENERATE_I18N, 'i')
 const SAY_HOLD_RE = new RegExp(SAY_HOLD_I18N, 'i')
+const SAY_REPLACE_RE = new RegExp(SAY_REPLACE_I18N, 'i')
+
+/** 是不是在提替换要求（把什么换成什么、其余不动） */
+function saysReplace(body: string) {
+  return /换|替换|改成|变成|其余不动|不要动/.test(body) || SAY_REPLACE_RE.test(body)
+}
 
 export function wantsViralGenerate(text: string) {
   const body = viralUserBody(text)
@@ -232,7 +261,7 @@ export function applyViralUtterance(intake: ViralIntake, text: string, expecting
     next.ratio = spec.ratio
   if (spec.clarity)
     next.clarity = spec.clarity
-  const replaceLike = /换|替换|改成|变成|其余不动|不要动/.test(body)
+  const replaceLike = saysReplace(body)
   if (viralIntakeReady(intake) && !expecting) {
     if (!viralSpecOnly(body) && replaceLike)
       next.adjust = body.slice(0, 300)
@@ -298,7 +327,7 @@ export function viralUtteranceMatters(text: string) {
     return false
   if (/开始生成|按分镜生成|开始复刻|直接生成|出片吧/.test(body) || SAY_GENERATE_RE.test(body))
     return true
-  if (/换|替换|改成|变成|其余不动|不要动/.test(body))
+  if (saysReplace(body))
     return true
   const spec = viralSpecOf(body)
   return Boolean(spec.ratio || spec.clarity)

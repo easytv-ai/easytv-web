@@ -405,7 +405,7 @@ const teamFinding = computed(() => {
     : `${t('团队版')}${plan}`
   const seat = seatsLeft.value === 0
     ? t('settings.team.seatsFull')
-    : `${t('settings.team.canInvite')} ${seatsLeft.value} ${t('settings.team.peopleUnit')}`
+    : t('settings.team.seatsLeft', { n: seatsLeft.value })
   return `${head}。${seat}`
 })
 

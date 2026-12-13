@@ -4503,7 +4503,6 @@
       "outputSize": "Output",
       "watermark": "Watermark",
       "noPanoramaSize": "No 2:1 size",
-      "refLeftOut": "will be left out of generation",
       "generateAudio": "Generate audio",
       "emptyForAuto": "Leave empty for auto",
       "seed": "Seed",
@@ -4514,7 +4513,8 @@
       "modelNoPanoramaSize": "This model has no 2:1 size. Switch to another image model to make a panorama",
       "framesNeedImages": "Connect 1-2 images. The last frame is optional",
       "presetName": "Preset name",
-      "advanced": "Advanced"
+      "advanced": "Advanced",
+      "refLeftOutOne": "{name} will be left out of generation"
     },
     "imageEdit": {
       "splitFail": "Split failed. Please try again",
@@ -4572,14 +4572,14 @@
     "smartEdit": {
       "uploadImage": "Upload image",
       "edit": "Edit",
-      "placeUnit": "edits",
       "citeImage": "Reference image",
       "pending": "None yet",
       "movePlaceholder": "Describe where to move the selection",
       "editPlaceholder": "Describe the change, e.g. make the clothes red",
       "markHint": "Mark the object you want to change",
       "editsLabel": "Edits",
-      "region": "Selection"
+      "region": "Selection",
+      "placeCount": "{n} marked"
     },
     "page": {
       "createProject": "Create project",
@@ -4695,7 +4695,6 @@
       "billing": "Billing"
     },
     "team": {
-      "peopleUnit": "more",
       "joining": "Joining…",
       "noTeamDesc": "Join an existing team, or subscribe to the Team plan to create one.",
       "teamQuota": "Team quota",
@@ -4710,10 +4709,10 @@
       "creditPool": "Credit pool",
       "joinDesc": "Enter the invite code from the team owner. After you join, generation is charged to the team credit pool at member rates.",
       "last30Days": "Last 30 days",
-      "canInvite": "Can invite",
       "noTeam": "No team yet",
       "usageEmpty": "No member usage in this period",
-      "invite": "Invite"
+      "invite": "Invite",
+      "seatsLeft": "{n} more seats available"
     },
     "teamRecharge": {
       "payHint": "Credits go to the team credit pool. Face-to-face pay uses a QR code; website payment redirects to Alipay."

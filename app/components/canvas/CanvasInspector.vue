@@ -809,7 +809,7 @@ const refBanNote = computed(() => {
   if (!titles.size)
     return ''
   if (titles.size === 1)
-    return `${[...titles][0]}，${t('canvas.inspector.refLeftOut')}`
+    return t('canvas.inspector.refLeftOutOne', { name: [...titles][0] })
   return t('canvas.inspector.refUnsupportedMixed')
 })
 function modeSupported(id: string) {

@@ -4476,7 +4476,6 @@
       "outputSize": "本次輸出",
       "watermark": "浮水印",
       "noPanoramaSize": "沒有 2:1 尺寸",
-      "refLeftOut": "生成時不會帶上",
       "generateAudio": "生成音訊",
       "emptyForAuto": "留空則自動",
       "seed": "種子",
@@ -4487,7 +4486,8 @@
       "modelNoPanoramaSize": "這個模型沒有 2:1 尺寸，換一個圖片模型再生成全景",
       "framesNeedImages": "需要連接 1～2 張圖，尾幀可以不接",
       "presetName": "預設名稱",
-      "advanced": "進階參數"
+      "advanced": "進階參數",
+      "refLeftOutOne": "{name}，生成時不會帶上"
     },
     "imageEdit": {
       "splitFail": "切分失敗，請重試",
@@ -4545,14 +4545,14 @@
     "smartEdit": {
       "uploadImage": "上傳圖片",
       "edit": "修改",
-      "placeUnit": "處",
       "citeImage": "引用圖片",
       "pending": "待新增",
       "movePlaceholder": "描述要把選取區移到哪裡",
       "editPlaceholder": "描述要修改的地方，例如把衣服換成紅色",
       "markHint": "標記你想要修改的物件",
       "editsLabel": "編輯內容",
-      "region": "選取區"
+      "region": "選取區",
+      "placeCount": "{n}處"
     },
     "page": {
       "createProject": "創建新專案",
@@ -4668,7 +4668,6 @@
       "billing": "帳單"
     },
     "team": {
-      "peopleUnit": "人",
       "joining": "加入中…",
       "noTeamDesc": "加入已有團隊，或開通團隊版新建一個。",
       "teamQuota": "團隊額度",
@@ -4683,10 +4682,10 @@
       "creditPool": "積分池",
       "joinDesc": "輸入團隊擁有者給你的邀請碼。加入後，生成從團隊積分池扣，並按會員價計費。",
       "last30Days": "近 30 天",
-      "canInvite": "還可邀請",
       "noTeam": "還沒有團隊",
       "usageEmpty": "這段時間還沒有成員用量",
-      "invite": "邀請"
+      "invite": "邀請",
+      "seatsLeft": "還可邀請 {n} 人"
     },
     "teamRecharge": {
       "payHint": "到帳進入團隊積分池。當面付掃碼，電腦網站支付會跳轉支付寶。"

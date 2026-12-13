@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
+import { citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
 import type { ViralPlan } from './canvas-viral'
 
 const zh = JSON.parse(readFileSync('i18n/locales/zh.json', 'utf8')) as Record<string, unknown>
@@ -241,5 +241,15 @@ describe('口令的外语写法', () => {
     for (const say of ['Don\'t generate yet', 'Ne pas générer pour l\'instant', 'まだ生成しない', 'Пока не генерировать', 'Chưa tạo'])
       expect(wantsViralHold(say)).toBe(true)
     expect(wantsViralGenerate('Don\'t generate yet')).toBe(false)
+  })
+
+  it('常见的同义说法和替换要求也认', () => {
+    for (const say of ['Generate now', '出片吧', 'Générer maintenant', '生成して', 'Генерируй', 'Tạo ngay'])
+      expect(wantsViralGenerate(say)).toBe(true)
+    for (const say of ['Hold off', 'Not yet', 'Pas encore', '生成しないで', 'Не генерируй', 'Đừng tạo', '先別出片'])
+      expect(wantsViralHold(say)).toBe(true)
+    for (const say of ['Replace the cup with our bottle', 'Swap the hero for a shiba', 'Remplace la tasse', 'カップをボトルに変えて', 'Замени чашку на бутылку', 'Thay bằng chai nước', '把杯子換成水瓶'])
+      expect(viralUtteranceMatters(say)).toBe(true)
+    expect(viralUtteranceMatters('Looks nice')).toBe(false)
   })
 })

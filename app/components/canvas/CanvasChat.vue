@@ -4668,7 +4668,8 @@ function skipAgentAsk(item: ChatMsg) {
   ask.chosen = -1
   ask.note = ''
   ask.locked = true
-  send('忽略')
+  // 用当前语言发出去，聊天记录里看到的才是用户读得懂的；后端提示词认各语种的跳过说法
+  send(t('canvas.chat.ignore'))
 }
 
 function writeAgentNote(item: ChatMsg, event: Event) {

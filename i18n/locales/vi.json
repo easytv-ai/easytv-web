@@ -4474,7 +4474,6 @@
       "outputSize": "Đầu ra lần này",
       "watermark": "Hình mờ",
       "noPanoramaSize": "Không có kích thước 2:1",
-      "refLeftOut": "sẽ không được dùng khi tạo",
       "generateAudio": "Tạo âm thanh",
       "emptyForAuto": "Để trống để tự động",
       "seed": "Seed",
@@ -4485,7 +4484,8 @@
       "modelNoPanoramaSize": "Mô hình này không có kích thước 2:1. Hãy đổi sang mô hình ảnh khác để tạo ảnh toàn cảnh",
       "framesNeedImages": "Cần nối 1-2 ảnh. Khung hình cuối có thể bỏ qua",
       "presetName": "Tên thiết lập sẵn",
-      "advanced": "Nâng cao"
+      "advanced": "Nâng cao",
+      "refLeftOutOne": "{name} sẽ không được dùng khi tạo"
     },
     "imageEdit": {
       "splitFail": "Tách thất bại, vui lòng thử lại",
@@ -4543,14 +4543,14 @@
     "smartEdit": {
       "uploadImage": "Tải ảnh lên",
       "edit": "Sửa",
-      "placeUnit": "chỗ",
       "citeImage": "Tham chiếu ảnh",
       "pending": "Chưa thêm",
       "movePlaceholder": "Mô tả muốn chuyển vùng chọn đến đâu",
       "editPlaceholder": "Mô tả chỗ cần sửa, ví dụ đổi quần áo sang màu đỏ",
       "markHint": "Đánh dấu đối tượng bạn muốn sửa",
       "editsLabel": "Nội dung chỉnh sửa",
-      "region": "Vùng chọn"
+      "region": "Vùng chọn",
+      "placeCount": "{n} chỗ"
     },
     "page": {
       "createProject": "Tạo dự án",
@@ -4666,7 +4666,6 @@
       "billing": "Thanh toán"
     },
     "team": {
-      "peopleUnit": "người",
       "joining": "Đang tham gia…",
       "noTeamDesc": "Tham gia nhóm có sẵn hoặc đăng ký gói Nhóm để tạo nhóm mới.",
       "teamQuota": "Hạn mức nhóm",
@@ -4681,10 +4680,10 @@
       "creditPool": "Quỹ điểm",
       "joinDesc": "Nhập mã mời do chủ nhóm cung cấp. Sau khi tham gia, tác vụ tạo sẽ trừ vào quỹ điểm của nhóm và tính theo giá thành viên.",
       "last30Days": "30 ngày qua",
-      "canInvite": "Còn mời được",
       "noTeam": "Chưa có nhóm",
       "usageEmpty": "Chưa có mức sử dụng của thành viên trong khoảng thời gian này",
-      "invite": "Mời"
+      "invite": "Mời",
+      "seatsLeft": "Còn mời được {n} người"
     },
     "teamRecharge": {
       "payHint": "Điểm nạp sẽ vào quỹ điểm của nhóm. Thanh toán trực tiếp thì quét mã QR, thanh toán qua web sẽ chuyển sang Alipay."

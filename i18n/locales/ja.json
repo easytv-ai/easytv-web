@@ -4475,7 +4475,6 @@
       "outputSize": "今回の出力",
       "watermark": "透かし",
       "noPanoramaSize": "2:1 サイズなし",
-      "refLeftOut": "生成時には使われません",
       "generateAudio": "音声を生成",
       "emptyForAuto": "空欄で自動",
       "seed": "シード",
@@ -4486,7 +4485,8 @@
       "modelNoPanoramaSize": "このモデルには 2:1 サイズがありません。別の画像モデルに切り替えてパノラマを生成してください",
       "framesNeedImages": "画像を 1～2 枚接続してください。終了フレームは省略できます",
       "presetName": "プリセット名",
-      "advanced": "詳細設定"
+      "advanced": "詳細設定",
+      "refLeftOutOne": "{name} は生成に使われません"
     },
     "imageEdit": {
       "splitFail": "分割に失敗しました。もう一度お試しください",
@@ -4544,14 +4544,14 @@
     "smartEdit": {
       "uploadImage": "画像をアップロード",
       "edit": "修正",
-      "placeUnit": "か所",
       "citeImage": "画像を参照",
       "pending": "未追加",
       "movePlaceholder": "選択範囲の移動先を説明",
       "editPlaceholder": "変更したい点を説明（例：服を赤に変える）",
       "markHint": "変更したい対象をマークしてください",
       "editsLabel": "編集内容",
-      "region": "選択範囲"
+      "region": "選択範囲",
+      "placeCount": "{n}か所"
     },
     "page": {
       "createProject": "新しいプロジェクトを作成",
@@ -4667,7 +4667,6 @@
       "billing": "請求"
     },
     "team": {
-      "peopleUnit": "人招待できます",
       "joining": "参加中…",
       "noTeamDesc": "既存のチームに参加するか、チームプランに加入して新しく作成します。",
       "teamQuota": "チームの利用枠",
@@ -4682,10 +4681,10 @@
       "creditPool": "クレジットプール",
       "joinDesc": "チームオーナーから受け取った招待コードを入力してください。参加後、生成はチームのクレジットプールから会員価格で消費されます。",
       "last30Days": "過去 30 日間",
-      "canInvite": "あと",
       "noTeam": "チームはまだありません",
       "usageEmpty": "この期間のメンバー利用はまだありません",
-      "invite": "招待"
+      "invite": "招待",
+      "seatsLeft": "あと {n} 人招待できます"
     },
     "teamRecharge": {
       "payHint": "入金はチームのクレジットプールに反映されます。対面決済は QR コードをスキャン、PC サイト決済は Alipay に移動します。"

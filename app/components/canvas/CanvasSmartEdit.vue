@@ -1254,7 +1254,7 @@ onUnmounted(() => {
           <div class="canvas-smart__dock-head">
             <UIcon name="i-lucide-list" class="size-3.5" />
             <span>{{ t('canvas.smartEdit.editsLabel') }}</span>
-            <em>{{ placeCount }}{{ t('canvas.smartEdit.placeUnit') }}</em>
+            <em>{{ t('canvas.smartEdit.placeCount', { n: placeCount }) }}</em>
             <button type="button" :aria-label="t('canvas.smartEdit.citeImage')" @click="emit('cite')">
               <UIcon name="i-lucide-image-plus" class="size-3.5" />
               <span class="canvas-tip canvas-tip--down">{{ t('canvas.smartEdit.citeImage') }}</span>

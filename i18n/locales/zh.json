@@ -2131,7 +2131,6 @@
       "outputSize": "本次输出",
       "watermark": "水印",
       "noPanoramaSize": "没有 2:1 尺寸",
-      "refLeftOut": "生成时不会带上",
       "generateAudio": "生成音频",
       "emptyForAuto": "留空自动",
       "seed": "种子",
@@ -2142,7 +2141,8 @@
       "modelNoPanoramaSize": "这个模型没有 2:1 尺寸，换一个图片模型再出全景",
       "framesNeedImages": "需要连接 1～2 张图，尾帧可以不接",
       "presetName": "预设名称",
-      "advanced": "高级参数"
+      "advanced": "高级参数",
+      "refLeftOutOne": "{name}，生成时不会带上"
     },
     "imageEdit": {
       "splitFail": "切分失败，请重试",
@@ -2200,14 +2200,14 @@
     "smartEdit": {
       "uploadImage": "上传图片",
       "edit": "修改",
-      "placeUnit": "处",
       "citeImage": "引用图片",
       "pending": "待添加",
       "movePlaceholder": "描述要把选区移到哪里",
       "editPlaceholder": "描述要改的地方，例如把衣服换成红色",
       "markHint": "标记你想要修改的对象",
       "editsLabel": "编辑内容",
-      "region": "选区"
+      "region": "选区",
+      "placeCount": "{n}处"
     },
     "page": {
       "createProject": "创建新项目",
@@ -2323,7 +2323,6 @@
       "billing": "账单"
     },
     "team": {
-      "peopleUnit": "人",
       "joining": "加入中…",
       "noTeamDesc": "加入已有团队，或开通团队版新建一个。",
       "teamQuota": "团队额度",
@@ -2338,10 +2337,10 @@
       "creditPool": "积分池",
       "joinDesc": "输入团队所有者给你的邀请码。加入后，生成从团队积分池扣，并按会员价计费。",
       "last30Days": "近 30 天",
-      "canInvite": "还可邀请",
       "noTeam": "还没有团队",
       "usageEmpty": "这段时间还没有成员用量",
-      "invite": "邀请"
+      "invite": "邀请",
+      "seatsLeft": "还可邀请 {n} 人"
     },
     "teamRecharge": {
       "payHint": "到账进入团队积分池。当面付扫码，电脑网站支付会跳转支付宝。"

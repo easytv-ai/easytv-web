@@ -4474,7 +4474,6 @@
       "outputSize": "Sortie",
       "watermark": "Filigrane",
       "noPanoramaSize": "Pas de format 2:1",
-      "refLeftOut": "ne sera pas utilisé à la génération",
       "generateAudio": "Générer l'audio",
       "emptyForAuto": "Laisser vide pour automatique",
       "seed": "Graine",
@@ -4485,7 +4484,8 @@
       "modelNoPanoramaSize": "Ce modèle n'a pas de format 2:1. Changez de modèle d'image pour générer un panorama",
       "framesNeedImages": "Connectez 1 à 2 images. L'image de fin est facultative",
       "presetName": "Nom du préréglage",
-      "advanced": "Avancé"
+      "advanced": "Avancé",
+      "refLeftOutOne": "{name} ne sera pas utilisé pour la génération"
     },
     "imageEdit": {
       "splitFail": "Échec du découpage. Veuillez réessayer",
@@ -4543,14 +4543,14 @@
     "smartEdit": {
       "uploadImage": "Importer une image",
       "edit": "Modifier",
-      "placeUnit": "zones",
       "citeImage": "Image de référence",
       "pending": "À ajouter",
       "movePlaceholder": "Décrivez où déplacer la sélection",
       "editPlaceholder": "Décrivez la modification, ex. : rendre le vêtement rouge",
       "markHint": "Marquez l'objet à modifier",
       "editsLabel": "Modifications",
-      "region": "Sélection"
+      "region": "Sélection",
+      "placeCount": "{n} zone(s)"
     },
     "page": {
       "createProject": "Créer un projet",
@@ -4666,7 +4666,6 @@
       "billing": "Facturation"
     },
     "team": {
-      "peopleUnit": "pers.",
       "joining": "Adhésion…",
       "noTeamDesc": "Rejoignez une équipe existante ou souscrivez à l'offre Équipe pour en créer une.",
       "teamQuota": "Quota de l'équipe",
@@ -4681,10 +4680,10 @@
       "creditPool": "Réserve de crédits",
       "joinDesc": "Saisissez le code d'invitation fourni par le propriétaire de l'équipe. Ensuite, les générations seront débitées de la réserve de crédits de l'équipe, au tarif membre.",
       "last30Days": "30 derniers jours",
-      "canInvite": "Encore à inviter :",
       "noTeam": "Pas encore d'équipe",
       "usageEmpty": "Aucune consommation des membres sur cette période",
-      "invite": "Invitation"
+      "invite": "Invitation",
+      "seatsLeft": "Encore {n} place(s) disponible(s)"
     },
     "teamRecharge": {
       "payHint": "Les crédits sont versés dans la réserve de l'équipe. Le paiement en face à face se fait par QR code ; le paiement web redirige vers Alipay."
