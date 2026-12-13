@@ -5006,6 +5006,11 @@
       "dateFull": "{d}.{m}.{y}",
       "editedJustNow": "Изменено только что",
       "newCanvas": "Создать на новом холсте"
+    },
+    "guest": {
+      "pricing": "Тарифы и цены",
+      "login": "Войти / Регистрация",
+      "aria": "Об EasyTV"
     }
   },
   "legal": {

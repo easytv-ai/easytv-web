@@ -5008,6 +5008,11 @@
       "dateFull": "{y}年{m}月{d}日",
       "editedJustNow": "剛剛編輯",
       "newCanvas": "新建畫布創作"
+    },
+    "guest": {
+      "pricing": "會員與價格",
+      "login": "登入 / 註冊",
+      "aria": "了解 EasyTV"
     }
   },
   "legal": {

@@ -5006,6 +5006,11 @@
       "dateFull": "{d}/{m}/{y}",
       "editedJustNow": "Vừa sửa xong",
       "newCanvas": "Sáng tác trên canvas mới"
+    },
+    "guest": {
+      "pricing": "Gói và bảng giá",
+      "login": "Đăng nhập / Đăng ký",
+      "aria": "Tìm hiểu EasyTV"
     }
   },
   "legal": {

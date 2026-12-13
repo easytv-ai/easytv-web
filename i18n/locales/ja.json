@@ -5007,6 +5007,11 @@
       "dateFull": "{y}年{m}月{d}日",
       "editedJustNow": "たった今編集",
       "newCanvas": "新しいキャンバスで作成"
+    },
+    "guest": {
+      "pricing": "プランと料金",
+      "login": "ログイン / 新規登録",
+      "aria": "EasyTV について"
     }
   },
   "legal": {

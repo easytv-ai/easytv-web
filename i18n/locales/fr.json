@@ -5006,6 +5006,11 @@
       "dateFull": "{d}/{m}/{y}",
       "editedJustNow": "Modifié à l'instant",
       "newCanvas": "Créer sur un nouveau canvas"
+    },
+    "guest": {
+      "pricing": "Offres et tarifs",
+      "login": "Connexion / Inscription",
+      "aria": "Découvrir EasyTV"
     }
   },
   "legal": {

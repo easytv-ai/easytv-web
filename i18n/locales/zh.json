@@ -2558,6 +2558,11 @@
       "dateFull": "{y}年{m}月{d}日",
       "editedJustNow": "刚刚编辑",
       "newCanvas": "新建画布创作"
+    },
+    "guest": {
+      "pricing": "会员与价格",
+      "login": "登录 / 注册",
+      "aria": "了解 EasyTV"
     }
   },
   "legal": {

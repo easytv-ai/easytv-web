@@ -5073,6 +5073,11 @@
       "dateFull": "{m}/{d}/{y}",
       "editedJustNow": "Edited just now",
       "newCanvas": "Create on a new canvas"
+    },
+    "guest": {
+      "pricing": "Plans & pricing",
+      "login": "Log in / Sign up",
+      "aria": "About EasyTV"
     }
   },
   "legal": {

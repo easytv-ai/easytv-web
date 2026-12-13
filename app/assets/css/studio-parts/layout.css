@@ -750,6 +750,116 @@ html.dark .studio-side-menu-pop button.is-danger {
   display: none;
 }
 
+/* 侧栏底部的游客入口 */
+.studio-guest {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  margin: auto 10px 12px;
+}
+
+.studio-guest__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--st-chip-bg);
+}
+
+.studio-guest__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-text-soft);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.studio-guest__item:not(.studio-guest__item--static):hover {
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
+.studio-guest__item--static {
+  cursor: default;
+}
+
+.studio-guest__label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-guest__more {
+  flex: none;
+  color: var(--st-muted);
+}
+
+.studio-guest__login {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--st-on);
+  color: var(--st-on-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.studio-guest__login .studio-guest__label {
+  flex: none;
+}
+
+.studio-guest__login:hover {
+  filter: brightness(1.08);
+}
+
+.studio-sidebar.is-collapsed .studio-guest {
+  align-items: center;
+  margin-inline: 0;
+}
+
+.studio-sidebar.is-collapsed .studio-guest__list {
+  padding: 4px;
+}
+
+.studio-sidebar.is-collapsed .studio-guest__item,
+.studio-sidebar.is-collapsed .studio-guest__login {
+  width: 40px;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.studio-sidebar.is-collapsed .studio-guest__label,
+.studio-sidebar.is-collapsed .studio-guest__more,
+.studio-sidebar.is-collapsed .studio-guest__item--static {
+  display: none;
+}
+
+.studio-sidebar.is-collapsed .studio-guest__item:hover .studio-sidebar__tip,
+.studio-sidebar.is-collapsed .studio-guest__login:hover .studio-sidebar__tip {
+  display: block;
+}
+
 .studio-sidebar__oss {
   position: relative;
   display: flex;

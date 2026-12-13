@@ -24,7 +24,8 @@ const switcherOpen = ref(false)
 /** 画布外的「新手跟练」入口：置位后 workspace 会起跟练会话 */
 const practiceOpen = useState('canvas-practice-open', () => false)
 const practiceScript = useState('canvas-practice-script', () => '')
-const practicePickOpen = ref(false)
+/** 跟练目录的开关放在共享状态里：侧栏底部的游客入口也要能打开它 */
+const practicePickOpen = useState('studio-practice-pick-open', () => false)
 
 const PERMISSION_LABEL: Record<string, string> = {
   admin: t('管理员'),

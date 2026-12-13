@@ -11,7 +11,6 @@ const onProjects = computed(() => {
 })
 const { resourceLinks } = useStudioNav()
 const { requireLogin } = useRequireLogin()
-const { openLogin } = useLoginModal()
 const { isLoggedIn, user } = useAuth()
 const { openSettings } = useSettingsModal()
 const { teams, teamsFailed, teamsSettled, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
@@ -37,10 +36,6 @@ function teamRoleText(item: { role: string, permission: string }) {
 function onSwitch(id: number) {
   switcherOpen.value = false
   switchTo(id)
-}
-
-function onSpaceGuest() {
-  openLogin({ tab: 'login' })
 }
 
 const collapsed = useState('studio-sidebar-collapsed', () => false)
@@ -246,7 +241,7 @@ onBeforeUnmount(() => {
     </nav>
 
     <!-- 空间切换放在全局导航下面：上面是与空间无关的入口，下面的项目列表跟着所选空间走 -->
-    <div class="studio-space-zone">
+    <div v-if="showUser" class="studio-space-zone">
       <div v-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
         <USkeleton class="studio-space__skel-mark" />
         <USkeleton class="studio-space__skel-name" />
@@ -315,18 +310,19 @@ onBeforeUnmount(() => {
           <UIcon name="i-lucide-layout-grid" class="size-4" />
           <span class="studio-sidebar__tip">{{ t('common.shared.myProjects') }}</span>
         </NuxtLink>
-        <button v-else type="button" class="studio-space" @click="onSpaceGuest">
-          <span class="studio-space__mark">E</span>
-          <span class="studio-space__meta"><b>{{ t('个人空间') }}</b></span>
-        </button>
         </div>
       </ClientOnly>
     </div>
 
     <StudioSidebarRecents />
 
+    <!-- 没登录：底部放游客入口（开源链接也收在里面） -->
+    <ClientOnly>
+      <StudioSidebarGuest v-if="!showUser" />
+    </ClientOnly>
+
     <a
-      v-if="repoUrl"
+      v-if="repoUrl && showUser"
       class="studio-sidebar__oss"
       :href="repoUrl"
       target="_blank"
