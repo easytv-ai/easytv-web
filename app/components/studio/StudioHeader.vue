@@ -81,7 +81,7 @@ watch(isLoggedIn, (on) => {
     <div class="studio-header__lead">
       <button v-if="showUser" type="button" class="studio-chip" @click="onInvite">
         <UIcon name="i-lucide-gift" class="size-4" />
-        {{ t('邀请有礼') }}
+        {{ t('studio.header.inviteReward') }}
       </button>
     </div>
     <button

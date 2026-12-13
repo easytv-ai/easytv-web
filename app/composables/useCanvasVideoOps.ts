@@ -280,7 +280,7 @@ export function useCanvasVideoOps(opts: {
   async function extendReferenceVideoId(node: ContentNode, payload: ExtendStudioPayload) {
     const model = opts.generationModels.value.find(item => item.model === payload.model)
     if (!hasVideoReference(model)) {
-      opts.notify(opts.t('这个模型不能接视频，请换一个支持参考视频的模型'), 'error')
+      opts.notify(opts.t('canvas.shared.modelNoVideoInput'), 'error')
       return null
     }
     const assetId = Number(node.data.assetId) || 0
@@ -316,7 +316,7 @@ export function useCanvasVideoOps(opts: {
       return Number(uploaded.data.id)
     }
     catch {
-      opts.notify(opts.t('读不到这段视频，请重试'), 'error')
+      opts.notify(opts.t('canvas.shared.videoReadFail'), 'error')
       return null
     }
     finally {
@@ -336,7 +336,7 @@ export function useCanvasVideoOps(opts: {
     if (payload.type === 'extend') {
       const sourcePrompt = String(node.data.prompt || '').trim()
       if (!basePrompt || basePrompt === sourcePrompt)
-        basePrompt = opts.t('承接上一段画面，自然延续镜头与动作')
+        basePrompt = opts.t('canvas.videoOps.extendPrompt')
     }
     // 风格 / 运镜拼进提示词（与对话栏同一形态：风格一行在前，运镜一行在后）
     let finalPrompt = basePrompt
@@ -392,7 +392,7 @@ export function useCanvasVideoOps(opts: {
       return
     }
     if (needsVideo && !hasVideoReference(opts.generationModels.value.find(item => item.model === payload.model))) {
-      opts.notify(opts.t('这个模型不能接视频，请换一个支持参考视频的模型'), 'error')
+      opts.notify(opts.t('canvas.shared.modelNoVideoInput'), 'error')
       return
     }
     // 全能参考 / 视频编辑要源视频已入库。延长按选区裁好再传；首尾帧用浏览器抽出的尾帧

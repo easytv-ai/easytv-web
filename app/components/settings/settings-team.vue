@@ -404,8 +404,8 @@ const teamFinding = computed(() => {
     ? `${t('团队版')}${plan}，${t('有效期至')} ${date}`
     : `${t('团队版')}${plan}`
   const seat = seatsLeft.value === 0
-    ? t('席位已满，新成员要等有人退出')
-    : `${t('还可邀请')} ${seatsLeft.value} ${t('人')}`
+    ? t('settings.team.seatsFull')
+    : `${t('settings.team.canInvite')} ${seatsLeft.value} ${t('settings.team.peopleUnit')}`
   return `${head}。${seat}`
 })
 
@@ -470,11 +470,11 @@ watch(pricingOpen, (open, wasOpen) => {
       </div>
     </header>
 
-    <section class="team-meter" :aria-label="t('团队额度')">
+    <section class="team-meter" :aria-label="t('settings.team.teamQuota')">
       <div class="team-meter__cell team-meter__cell--lead">
-        <span class="team-meter__label">{{ t('积分池') }}</span>
+        <span class="team-meter__label">{{ t('settings.team.creditPool') }}</span>
         <strong class="team-num team-num--lead">{{ Number(team.pool_balance || 0).toLocaleString() }}<small>{{ t('积分') }}</small></strong>
-        <p>{{ t('生成任务从这里扣') }}</p>
+        <p>{{ t('settings.team.poolDeductHint') }}</p>
       </div>
       <div class="team-meter__cell">
         <span class="team-meter__label">{{ t('席位') }}</span>
@@ -525,8 +525,8 @@ watch(pricingOpen, (open, wasOpen) => {
 
     <div v-if="canManageTeam || team.role === 'owner'" class="team-work">
       <section v-if="canManageTeam" class="team-panel">
-        <h2>{{ t('邀请') }}</h2>
-        <p class="team-panel__lead">{{ t('成员在「设置 · 团队」输入邀请码即可加入。') }}</p>
+        <h2>{{ t('settings.team.invite') }}</h2>
+        <p class="team-panel__lead">{{ t('settings.team.inviteHowTo') }}</p>
         <p v-if="team.invite_code" class="team-code">{{ team.invite_code }}</p>
         <p v-else class="team-miss">—</p>
         <p v-if="team.role === 'owner' && team.invite_expiry" class="team-panel__meta">{{ t('邀请码 {date} 前有效，成员在「设置 · 团队」输入即可加入', { date: fmt(team.invite_expiry).slice(0, 10) }) }}</p>
@@ -551,12 +551,12 @@ watch(pricingOpen, (open, wasOpen) => {
 
     <section class="team-panel">
       <header class="team-panel__head">
-        <h2>{{ t('近 30 天') }}</h2>
-        <span>{{ t('按成员统计') }}</span>
+        <h2>{{ t('settings.team.last30Days') }}</h2>
+        <span>{{ t('settings.team.byMember') }}</span>
       </header>
       <SettingsSkel v-if="teamUsageLoading && !teamUsage" variant="list" :rows="3" />
       <p v-else-if="!teamUsage" class="team-empty">{{ t('团队版会员生效后显示用量') }}</p>
-      <p v-else-if="!teamUsage.members.length" class="team-empty">{{ t('这段时间还没有成员用量') }}</p>
+      <p v-else-if="!teamUsage.members.length" class="team-empty">{{ t('settings.team.usageEmpty') }}</p>
       <div v-else class="team-usage">
         <table>
           <thead>
@@ -686,29 +686,29 @@ watch(pricingOpen, (open, wasOpen) => {
   <template v-else>
     <header class="team-board__head">
       <div class="team-board__title">
-        <h1>{{ t('还没有团队') }}</h1>
-        <p>{{ t('加入已有团队，或开通团队版新建一个。') }}</p>
+        <h1>{{ t('settings.team.noTeam') }}</h1>
+        <p>{{ t('settings.team.noTeamDesc') }}</p>
       </div>
     </header>
     <div class="team-work">
       <section class="team-panel">
         <h2>{{ t('加入团队') }}</h2>
-        <p class="team-panel__lead">{{ t('输入团队所有者给你的邀请码。加入后，生成从团队积分池扣，并按会员价计费。') }}</p>
+        <p class="team-panel__lead">{{ t('settings.team.joinDesc') }}</p>
         <label class="team-field">
           <span>{{ t('邀请码') }}</span>
           <input v-model="joinCode" maxlength="16" class="settings-input" :placeholder="t('例如 7K3QX9AB')" @keydown.enter="joinTeam">
         </label>
         <div class="team-panel__actions">
-          <button type="button" class="plan-btn plan-btn--solid" :disabled="teamBusy" @click="joinTeam">{{ teamBusy ? t('加入中…') : t('加入') }}</button>
+          <button type="button" class="plan-btn plan-btn--solid" :disabled="teamBusy" @click="joinTeam">{{ teamBusy ? t('settings.team.joining') : t('加入') }}</button>
         </div>
       </section>
       <section class="team-panel">
         <h2>{{ t('创建团队') }}</h2>
-        <p class="team-panel__lead">{{ t('开通团队版会员就会有自己的团队。') }}</p>
+        <p class="team-panel__lead">{{ t('settings.team.subscribeHint') }}</p>
         <ul class="team-points">
-          <li>{{ t('席位数即会员席位') }}</li>
-          <li>{{ t('成员共享一个积分池') }}</li>
-          <li>{{ t('生成按会员价计费') }}</li>
+          <li>{{ t('settings.team.seatsEqualPlan') }}</li>
+          <li>{{ t('settings.team.sharedPool') }}</li>
+          <li>{{ t('settings.team.memberPricing') }}</li>
         </ul>
         <div class="team-panel__actions">
           <button type="button" class="plan-btn plan-btn--ghost" @click="gotoPricing('membership')">{{ t('开通团队版会员') }}</button>

@@ -171,12 +171,12 @@ async function purgeTrash() {
   const picked = trashItems.value.filter(item => ids.includes(item.id))
   const only = picked.length === 1 ? picked[0] : undefined
   const message = only
-    ? t('彻底删除「{name}」？删除后无法恢复。', { name: only.name })
-    : t('彻底删除选中的 {n} 项？删除后无法恢复。', { n: ids.length })
+    ? t('common.shared.purgeConfirm', { name: only.name })
+    : t('assets.page.purgeConfirm', { n: ids.length })
   if (!(await confirm({
-    title: t('彻底删除'),
+    title: t('common.shared.purge'),
     message,
-    confirmText: t('彻底删除'),
+    confirmText: t('common.shared.purge'),
     danger: true,
   })))
     return
@@ -184,7 +184,7 @@ async function purgeTrash() {
   try {
     const results = await Promise.all(ids.map(id => assetApi.purge(id)))
     const failed = results.filter(r => !r?.success).length
-    notify(failed ? t('{n} 个删除失败', { n: failed }) : t('已彻底删除'), failed ? 'error' : 'neutral')
+    notify(failed ? t('assets.page.deleteFailCount', { n: failed }) : t('common.shared.purged'), failed ? 'error' : 'neutral')
     selectedTrash.value = []
     await reloadTrash()
   }
@@ -621,7 +621,7 @@ onBeforeUnmount(() => {
       <div class="projects-stick">
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
-          <h1 class="sr-only">{{ sourceFilter === 'upload' ? t('我上传的') : t('生成历史') }}</h1>
+          <h1 class="sr-only">{{ sourceFilter === 'upload' ? t('common.shared.myUploads') : t('common.shared.generationHistory') }}</h1>
           <StudioSectionTabs :items="libraryTabs" :label="t('资产')" :quiet="trashOpen" @select="onLibraryTab">
             <button
               type="button"
@@ -662,7 +662,7 @@ onBeforeUnmount(() => {
       <div v-if="trashOpen" class="projects-toolbar projects-toolbar--filters projects-trash__head">
         <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
         <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
-          {{ allTrashSelected ? t('取消全选') : t('全选') }}
+          {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
         </button>
       </div>
       <div v-else class="projects-toolbar projects-toolbar--filters">
@@ -709,12 +709,12 @@ onBeforeUnmount(() => {
         :loading-more="loadingMore"
         :has-more="hasMore"
         :count="assets.length"
-        :empty-title="keyword.trim() ? t('没有匹配的结果') : (sourceFilter === 'upload' ? t('暂无资产') : t('还没有生成内容'))"
+        :empty-title="keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'upload' ? t('暂无资产') : t('common.shared.generatedEmpty'))"
         :empty-description="keyword.trim()
           ? t('换个关键词试试')
           : sourceFilter === 'upload'
-            ? t('你上传的图片、视频和音频会集中出现在这里。')
-            : t('在画布里生成图片、视频或音频后，会出现在这里。')"
+            ? t('common.shared.uploadsEmptyHint')
+            : t('common.shared.generatedEmptyHint')"
         :load-more="loadMore"
       >
         <template #skeleton>
@@ -744,12 +744,12 @@ onBeforeUnmount(() => {
           <StudioEmpty
             v-else
             compact
-            :title="keyword.trim() ? t('没有匹配的结果') : t('还没有生成内容')"
+            :title="keyword.trim() ? t('common.shared.noMatch') : t('common.shared.generatedEmpty')"
             :description="keyword.trim()
               ? t('换个关键词试试')
-              : t('在画布里生成图片、视频或音频后，会出现在这里。')"
+              : t('common.shared.generatedEmptyHint')"
           >
-            <NuxtLink v-if="!keyword.trim()" :to="localePath('/canvas')" class="plan-btn">{{ t('去画布生成') }}</NuxtLink>
+            <NuxtLink v-if="!keyword.trim()" :to="localePath('/canvas')" class="plan-btn">{{ t('assets.page.goCanvasGenerate') }}</NuxtLink>
           </StudioEmpty>
         </template>
         <div class="projects-grid" :class="{ 'has-pick': picked.length }">
@@ -871,7 +871,7 @@ onBeforeUnmount(() => {
           <div class="projects-trash__bar-actions">
             <button type="button" class="projects-trash__clear" :disabled="restoring || purging" @click="selectedTrash = []">{{ t('取消') }}</button>
             <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
-              {{ purging ? t('删除中…') : t('彻底删除') }}
+              {{ purging ? t('删除中…') : t('common.shared.purge') }}
             </button>
             <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">{{ restoring ? t('恢复中…') : t('恢复') }}</button>
           </div>

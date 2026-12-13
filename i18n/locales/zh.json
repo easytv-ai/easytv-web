@@ -1316,6 +1316,14 @@
           "text": "一瓶冰镇汽水，从清晨的便利店到夏夜的天台，陪伴城市青年的一天"
         }
       }
+    },
+    "plan": {
+      "dragSort": "拖拽排序",
+      "shotState": "本镜状态",
+      "secondsRange": "每镜 {min}–{max} 秒",
+      "noScenes": "还没有场景",
+      "noVisual": "还没有画面",
+      "visualPlaceholder": "这一镜里看得见什么"
     }
   },
   "bible": {
@@ -1326,7 +1334,16 @@
     "recordsCost": "用文本模型把该集策划案总结成连续性记录并并入上面的设定（新人物 / 揭示的事实 / 未解的线索 / 道具换手），按文本模型单价扣一次积分。",
     "recordsEmpty": "还没有每集记录。策划案生成之后，用 AI 把这一集的人物、事实和线索并进设定。",
     "impact": {
-      "unsaved": "查影响用的是已保存的设定。有未保存的修改请先保存。"
+      "unsaved": "查影响用的是已保存的设定。有未保存的修改请先保存。",
+      "switchToTextHint": "也可以改成文本，查一段原文。",
+      "affected": "受影响",
+      "episodesChecked": "查过的集",
+      "notMentioned": "没有写到",
+      "planFailed": "策划案没有生成成功，没有场和镜可查",
+      "noneYet": "还没有{name}。先在这一页添加并保存，再查它写进了哪些集。",
+      "episodeNoShots": "这一集还没有镜头",
+      "noEpisodes": "这个项目还没有集。先生成一集策划案，才查得到影响。",
+      "pickThenCheck": "选好之后点查影响。下面是要扫的集。"
     },
     "character": {
       "remove": "删除「{name}」？道具持有、知情和关系里对这个人的引用会一并清掉。"
@@ -1348,6 +1365,23 @@
       "line": "台词",
       "noPicture": "这一镜还没有画面",
       "noShots": "这一集还没有镜头。"
+    },
+    "spine": {
+      "title": "季轴",
+      "notResolved": "没接上",
+      "legend": "线越粗，这一集里这个人的镜头越多。线断开，是后面没有再出场。线索来自剧集设定，关系说明不画成交叉。",
+      "emptyHint": "这几集的策划案里还没有人物出场，线画不出来。",
+      "exit": "退场"
+    },
+    "spineBoard": {
+      "backToCanvas": "回到画布",
+      "noCanvasYet": "尚未建画布",
+      "openEpisodeCanvas": "打开这一集的画布",
+      "noDialogue": "这一镜没有台词",
+      "emptyHint": "这个项目还没有集。先生成一集策划案，画布才排得出来。"
+    },
+    "shared": {
+      "loadingPlans": "正在读取各集策划案…"
     }
   },
   "canvas": {
@@ -1673,7 +1707,98 @@
         "schemeGridHint": "先出分镜图，再逐步生成",
         "soundLead": "音效总监已接收到分镜方案。是否将分镜与配乐合成为成片？",
         "finishLead": "角色、场景和分镜已经确认。可以继续在画布上制作成片。"
-      }
+      },
+      "shotLine": "Shot-{n} {'|'} 时长：{seconds}s\n{text}",
+      "step2Breakdown": "【Step 2 拉片结果】",
+      "step3Script": "【Step 3 改写后脚本】",
+      "step4MergePlan": "【Step 4 合并方案】",
+      "refVideoNoFrames": "【参考视频】这次没能抽到画面，不要编造镜头内容。",
+      "inputHint": "一句话描述你的需求或创意，Agent 帮你完成",
+      "breakdownStarting": "三项齐了，开始拉片…",
+      "contextLeft": "上下文剩余 {n}%",
+      "noCostEditHint": "不产生任何消耗。你可以在画布上改这条提示词，或直接告诉我怎么改。",
+      "holdingOff": "先不生成…",
+      "oneClipConfirm": "共 1 个片段。确认后我就把这个片段挂到画布上，这时还不会出片。要改神态、替换范围或声音，直接说。说「开始生成」我才提交。",
+      "clipsCountHint": "共 {n} 个片段。说「开始生成」我就逐镜提交。要改画面直接说。",
+      "askOtherPlaceholder": "其它，请直接输入（品种、毛色也可以写上）",
+      "agentAutoSpend": "创作 Agent 可直接消耗积分",
+      "agentAskFirst": "创作 Agent 每次生成前询问",
+      "paceLabel": "创作偏好",
+      "modeLabel": "创作模式",
+      "breakdownDone": "原片拉片完成（{spec}，{n} 个镜头）。下面是改写后的脚本与合并方案。",
+      "sourceRatio": "原片比例",
+      "sourceClarity": "原片清晰度",
+      "imageVideoModels": "图片和视频模型",
+      "imageGen": "图片生成",
+      "askRatio": "复刻后的视频比例选哪个？16:9 横屏、9:16 竖屏、1:1、4:3、3:4、21:9。",
+      "holdOffWithNode": "好的，先不生成。{node}",
+      "holdOffNodeKept": "好的，先不生成。节点还在画布上，不产生消耗。说「开始生成」我就提交。",
+      "submittedCount": "已提交 {n} 条。",
+      "editedNoRender": "已改好，没有出片。{line}",
+      "asked": "已询问",
+      "emptyHintMention": "开始你的创作，或者 {'@'} 引用工作流/节点/资源",
+      "startByShots": "开始按分镜出视频。确认积分后，每个镜头会单独一条。",
+      "submitStarting": "开始提交…",
+      "submitClipStart": "开始提交片段「{label}」（{spec}）。确认积分后才会出片。",
+      "modelUnsupported": "当前文本模型不支持{name}",
+      "notSubmittedYet": "当前还没有提交生成。",
+      "paceFast": "快速",
+      "ignore": "忽略",
+      "thinking": "思考过程",
+      "mergeWithin15s": "总时长 {duration}s ≤ 15s，合并为一条，严格复刻原片时长。",
+      "splitOver15s": "总时长 {duration}s，超过 15 秒，按镜头分别出片，不并成一条。",
+      "sayStartWhenReady": "想什么时候出片，说一句「开始生成」我就提交。",
+      "askReplaceIntro": "我先把替换要求、画幅和清晰度问齐，再开始拉片。\n\n你想把这段视频里的什么，替换成什么？例如把「咖啡杯」换成「我们的矿泉水瓶」，或把「男主角」换成「一只柴犬」。音乐和环境音没特别说，就按原片保留。",
+      "paceManual": "手动",
+      "manualGen": "手动生成",
+      "manualGenDesc": "手动生成：先放上画布，你点生成才出片",
+      "pickModelManual": "手动选择模型",
+      "specFromBreakdown": "按拉片结果",
+      "emptyHintStart": "描述想法、上传参考图或输入 / 调用技能，让 Agent 帮你开始画布创作",
+      "promptUpdated": "提示词已按你的补充改过。",
+      "allThreeReceived": "收到，三项已齐：{replace}、{ratio}、{clarity}。现在开始拉片。",
+      "durationUnmarked": "时长未标",
+      "smartMatch": "智能匹配",
+      "replaceNote": "替换说明：{extra}",
+      "smartMatchDesc": "根据你的任务，智能匹配模型",
+      "placingClip": "正在把片段挂到画布上…",
+      "arrangingCanvas": "正在按你的话安排画布…",
+      "editingClip": "正在改这条片段…",
+      "watchingRef": "正在看参考视频…",
+      "noSkillMatch": "没有匹配的技能",
+      "noMentionTargets": "没有可引用的节点、工作流或资源",
+      "addAttachment": "添加附件",
+      "askClarity": "清晰度选哪个？720p（推荐）、1080p、480p。",
+      "clipAHeader": "片段 A {'|'} 总时长：{duration}s {'|'} {ratio} {'|'} {clarity}",
+      "clipA": "片段A",
+      "clipReadyNotRun": "片段「{label}」已就绪但未运行（{spec}）。",
+      "clipNodeBuilt": "片段节点已建好（{label}，{spec}）。提交生成前需要你确认一下。",
+      "submittedNoCancel": "生成已经提交，不能取消，积分不会退回",
+      "genModelSettings": "生成模型设置",
+      "paceQualityDesc": "画质优先，用更好的模型",
+      "otherReplaceable": "画面里可换的还有：{names}。",
+      "addFromLibrary": "素材库添加",
+      "autoGen": "自动生成",
+      "autoGenDesc": "自动生成：写上画布后直接出片",
+      "nodeBuiltHint": "节点已建好，还没提交，不产生消耗。说「开始生成」我就提交。也可以在节点上点生成。",
+      "sayStartOrEdit": "要出片就说「开始生成」。要改替换、画幅或清晰度，直接说。",
+      "specNotSubmitted": "规格：{spec}。还没提交，不产生消耗。想出片时说一声「开始生成」。",
+      "videoGen": "视频生成",
+      "videoPromptLine": "视频生成提示词：{prompt}",
+      "asking": "询问中",
+      "startOrHoldHint": "说「开始生成」我就提交。说「先不生成」就先挂在画布上，不产生消耗。",
+      "saveCanvasFirst": "请先保存画布再开始",
+      "needRefVideo": "请先附上一条参考视频，或在画布上选中一条视频。",
+      "paceQuality": "质量",
+      "resources": "资源",
+      "noFavSkills": "还没有收藏的技能",
+      "adjustInPrompt": "这条已经写进提示词：{adjust}",
+      "over15sSplitHint": "这条超过 15 秒，会按 {n} 个镜头分别出片，我先不挂节点。说「开始生成」我就逐镜提交。要改画面直接说。",
+      "noShotsFound": "这次没有拆出具体镜头。",
+      "submitFailedHint": "这次没能提交。可以在节点上点生成。",
+      "continueFailedHint": "这次没能继续。可以在视频节点上再点一次爆款复刻。",
+      "pickTextModel": "选择文本模型",
+      "paceFastDesc": "速度优先，用更省的模型"
     },
     "mark": {
       "label": "标记 {n}",
@@ -1979,6 +2104,188 @@
       "adminDesc": "到运营后台填网关并导入模型后即可使用",
       "adminToast": "还没有开通模型，请到运营后台配置网关并导入模型",
       "adminLink": "去后台配置"
+    },
+    "inspector": {
+      "noLastFrame": "不支持尾帧",
+      "noFirstFrame": "不支持首帧",
+      "useAsFirstFrame": "以当前图为首帧",
+      "presetNameRequired": "先写一个预设名称",
+      "extendNeedsVideo": "先接一段视频，再续写",
+      "omniAudioOnly": "全能参考不能只有音频，再接一张图或一段视频",
+      "presetTitle": "创作预设",
+      "refImageMax": "参考图最多 {n} 张",
+      "imageRef": "图片参考",
+      "imageRefNeedsImage": "图片参考至少接一张图",
+      "imageToVideo": "图生视频",
+      "imageToVideoOneImage": "图生视频只吃一张图",
+      "size": "尺寸",
+      "presetSaved": "已保存「{name}」",
+      "presetApplied": "已套用「{name}」",
+      "presetUpdated": "已更新「{name}」",
+      "modelNoLastFrame": "当前模型不支持尾帧",
+      "modelNoFirstFrame": "当前模型不支持首帧",
+      "presetNothingToSave": "当前没有可保存的参数",
+      "tuneHint": "按当前模型和素材调优提示词",
+      "smartRewrite": "智能改写",
+      "refUnsupportedMixed": "有参考素材当前模型不支持，已打叉，生成时不会带上",
+      "outputSize": "本次输出",
+      "watermark": "水印",
+      "noPanoramaSize": "没有 2:1 尺寸",
+      "refLeftOut": "生成时不会带上",
+      "generateAudio": "生成音频",
+      "emptyForAuto": "留空自动",
+      "seed": "种子",
+      "videoModeTitle": "视频生成模式",
+      "videoExtend": "视频续写",
+      "presetHint": "记在当前模型上。换回来后点一下就套上比例、时长和分辨率。",
+      "tune": "调优",
+      "modelNoPanoramaSize": "这个模型没有 2:1 尺寸，换一个图片模型再出全景",
+      "framesNeedImages": "需要连接 1～2 张图，尾帧可以不接",
+      "presetName": "预设名称",
+      "advanced": "高级参数"
+    },
+    "imageEdit": {
+      "splitFail": "切分失败，请重试",
+      "remakeSubmitted": "已按 {n} 个镜头提交复刻，后一镜会接上一段的尾帧。关掉页面也会继续",
+      "imageCreated": "已生成新图片",
+      "stitchFail": "拼接失败，请重试",
+      "remakeCanvasUnsaved": "画布还没保存，这次没有提交复刻",
+      "cropFail": "裁剪失败，请重试",
+      "hdNeedsImage": "请先把高清节点连到一张图片上",
+      "remakeNoFirstFrame": "这个模型不收首帧，多镜头接不上，请换一个能图生视频的模型",
+      "remakeBatchRunning": "这张画布上还有批次在跑，等它结束或取消后再复刻"
+    },
+    "workspace": {
+      "refVideo": "参考视频",
+      "annotationAdded": "已添加标注",
+      "tunedPromptApplied": "已采用调优后的提示词",
+      "modelNoRefImage": "当前模型不支持参考图",
+      "reshootPrompt": "按原画面重拍这一段，保持主体、场景和光影",
+      "annotation": "标注"
+    },
+    "assetPicker": {
+      "generatedHint": "在画布里生成的图片、视频和音频会集中出现在这里。"
+    },
+    "node": {
+      "hdHint": "配置参数生成高清图像"
+    },
+    "videoTune": {
+      "genMode": "主体形式",
+      "issuePlaceholder": "例如：第 4 秒人物手部变形",
+      "issueRequired": "先写一下成片哪里有问题",
+      "analyzeHint": "先分析已连接的图片或视频。没有可分析的素材时，只按提示词调优。",
+      "domain": "内容场景",
+      "originalPrompt": "原始提示词",
+      "outputFull": "完整分析",
+      "start": "开始优化",
+      "currentVideoModel": "当前视频模型",
+      "outputQuick": "快速优化",
+      "issueLabel": "成片问题",
+      "noTextModel": "暂无文本模型",
+      "busyHint": "正在调优，一般需要十几秒",
+      "domainEcommerce": "电商",
+      "subtitle": "结合素材和参数改写提示词，原文先留着，确认后再用",
+      "title": "视频提示词调优",
+      "modeV2v": "视频编辑",
+      "tuning": "调优中",
+      "tuneFail": "调优失败",
+      "outputLabel": "调优方式",
+      "tuneModel": "调优模型",
+      "result": "调优结果",
+      "badRefSyntax": "调优结果写了这个模型不支持的引用写法，请再试一次",
+      "timeout": "调优超时，请稍后再试",
+      "apply": "采用结果",
+      "outputDiagnose": "问题诊断"
+    },
+    "smartEdit": {
+      "uploadImage": "上传图片",
+      "edit": "修改",
+      "placeUnit": "处",
+      "citeImage": "引用图片",
+      "pending": "待添加",
+      "movePlaceholder": "描述要把选区移到哪里",
+      "editPlaceholder": "描述要改的地方，例如把衣服换成红色",
+      "markHint": "标记你想要修改的对象",
+      "editsLabel": "编辑内容",
+      "region": "选区"
+    },
+    "page": {
+      "createProject": "创建新项目",
+      "deleteProject": "删除项目",
+      "deleteOwnOnly": "只能删除自己的项目",
+      "episodeCanvases": "各集画布",
+      "backHome": "回到主页",
+      "saveBeforeDelete": "请先保存画布，再删除项目"
+    },
+    "gridSplit": {
+      "skipCell": "不切这一格",
+      "cutCell": "切出这一格",
+      "selectedCount": "已选 {n} 片"
+    },
+    "textPick": {
+      "skillHint": "选一个技能，对话会按它的指令来做",
+      "promptHint": "选一条提示词，插入到当前节点的提示词"
+    },
+    "groupNode": {
+      "groupName": "组名"
+    },
+    "videoOps": {
+      "extendPrompt": "承接上一段画面，自然延续镜头与动作"
+    },
+    "styleLibrary": {
+      "uploadRefsHint": "上传几张参考图，存成自己的风格",
+      "allModels": "全部模型",
+      "allStyles": "全部风格",
+      "deselect": "取消选择",
+      "recentEmptyHint": "套用过的风格会出现在这里",
+      "official": "官方",
+      "selected": "已选择",
+      "myStyles": "我的风格",
+      "tryOtherKeyword": "换个关键词或模型试试",
+      "tryOtherCategory": "换个分类或模型试试",
+      "recommended": "推荐",
+      "searchImageModel": "搜索图片模型",
+      "favoritesLoadFail": "收藏加载失败",
+      "favoriteFail": "收藏失败",
+      "recent": "最近使用",
+      "recentLoadFail": "最近使用加载失败",
+      "noModelMatch": "没有匹配的模型",
+      "favoritesEmptyHint": "点封面右上角的星标，收进这里",
+      "loginForFavorites": "登录后查看收藏",
+      "loginForRecent": "登录后查看最近使用",
+      "favoritesEmpty": "还没有收藏风格",
+      "recentEmpty": "还没有用过风格",
+      "select": "选择"
+    },
+    "shared": {
+      "dblClickRename": "双击改名",
+      "myFavorites": "我的收藏",
+      "textToVideo": "文生视频",
+      "noRefVideoModel": "暂无支持参考视频的模型",
+      "strokeExportFail": "笔迹导出失败，请重试",
+      "adaptive": "自适应",
+      "videoReadFail": "读不到这段视频，请重试",
+      "modelNoVideoInput": "这个模型不能接视频，请换一个支持参考视频的模型"
+    },
+    "styleEdit": {
+      "refCountHint": "1 到 20 张。模型能接收参考图时，套用风格会把这些图一起提交",
+      "uploadRefs": "上传参考图",
+      "intro": "上传参考图作为视觉模板，提示词是补充。只有你自己可见，也可以投稿进官方风格库",
+      "notSet": "不设置",
+      "refImages": "参考图",
+      "refUploadFail": "参考图上传失败"
+    },
+    "extendStudio": {
+      "editPromptPlaceholder": "写下这一段要改成什么，例如：黑色西装换成白色，人物和机位保持不变",
+      "loadingParams": "正在读取这个模型的参数",
+      "paramUnsupported": "这个模型没有这项参数"
+    },
+    "imageHd": {
+      "scaleFactor": "放大倍数",
+      "title": "高清放大"
+    },
+    "matrix": {
+      "stopConfirmDesc": "还没提交的会停掉。已经提交给模型的会继续生成，积分不退。派生出来的节点会从画布拿走，包括已经生成完的版本。"
     }
   },
   "settings": {
@@ -2014,6 +2321,30 @@
       "account": "账号",
       "earn": "收益",
       "billing": "账单"
+    },
+    "team": {
+      "peopleUnit": "人",
+      "joining": "加入中…",
+      "noTeamDesc": "加入已有团队，或开通团队版新建一个。",
+      "teamQuota": "团队额度",
+      "seatsFull": "席位已满，新成员要等有人退出",
+      "seatsEqualPlan": "席位数即会员席位",
+      "subscribeHint": "开通团队版会员就会有自己的团队。",
+      "sharedPool": "成员共享一个积分池",
+      "inviteHowTo": "成员在「设置 · 团队」输入邀请码即可加入。",
+      "byMember": "按成员统计",
+      "poolDeductHint": "生成任务从这里扣",
+      "memberPricing": "生成按会员价计费",
+      "creditPool": "积分池",
+      "joinDesc": "输入团队所有者给你的邀请码。加入后，生成从团队积分池扣，并按会员价计费。",
+      "last30Days": "近 30 天",
+      "canInvite": "还可邀请",
+      "noTeam": "还没有团队",
+      "usageEmpty": "这段时间还没有成员用量",
+      "invite": "邀请"
+    },
+    "teamRecharge": {
+      "payHint": "到账进入团队积分池。当面付扫码，电脑网站支付会跳转支付宝。"
     }
   },
   "author": {
@@ -2144,7 +2475,16 @@
     "dramaFileType": "这个格式还读不了，请用 txt 或 md",
     "dramaTrimmed": "剧本超过 {n} 字，已截到成片流程能收的长度",
     "dramaPlaceholder": "把这一集的剧本贴在这里",
-    "dramaNeed": "先粘贴或上传剧本"
+    "dramaNeed": "先粘贴或上传剧本",
+    "index": {
+      "canvasDesc": "串联灵感，节点式自由创作",
+      "chatDesc": "从一句灵感到策划案、分镜和成片",
+      "skillDesc": "复用官方技能，一键同款",
+      "chatCreate": "对话创作",
+      "infiniteCanvas": "无限画布",
+      "moreSkills": "更多技能",
+      "canvasCreate": "画布创作"
+    }
   },
   "guides": {
     "name": "创作指南",
@@ -2173,6 +2513,88 @@
       "models": "模型选用",
       "cases": "案例拆解",
       "billing": "积分与账号"
+    }
+  },
+  "common": {
+    "shared": {
+      "uploadsEmptyHint": "你上传的图片、视频和音频会集中出现在这里。",
+      "selectAll": "全选",
+      "deselectAll": "取消全选",
+      "generatedEmptyHint": "在画布里生成图片、视频或音频后，会出现在这里。",
+      "purged": "已彻底删除",
+      "purge": "彻底删除",
+      "purgeConfirm": "彻底删除「{name}」？删除后无法恢复。",
+      "myUploads": "我上传的",
+      "myProjects": "我的项目",
+      "localUpload": "本地上传",
+      "noMatch": "没有匹配的结果",
+      "generationHistory": "生成历史",
+      "shortDrama": "短剧",
+      "generatedEmpty": "还没有生成内容"
+    }
+  },
+  "studio": {
+    "skill": {
+      "addedToLibrary": "已加入技能库，可在「我的收藏」中查看",
+      "source": "源码",
+      "preview": "预览"
+    },
+    "header": {
+      "inviteReward": "邀请有礼"
+    },
+    "skillEditor": {
+      "canvasSaveHint": "会把当前画布的 {n} 个节点一起保存，下次「加入创作台」直接生成整块画布",
+      "namePlaceholder": "例如：短剧导演分镜",
+      "instructionIntro": "写成一份给 Agent 的手册：什么时候用、按什么步骤做、最后交出什么",
+      "coverHint": "展示在技能卡片上",
+      "nameLabel": "技能名称",
+      "createTitle": "新建技能",
+      "instructionPlaceholder": "用 Markdown 写角色、约束、流程和产出。例如：先确认时长和画幅，再输出分镜表",
+      "instructionHint": "用户在对话里选中这个技能后，这段会作为指令交给 Agent",
+      "editTitle": "编辑技能",
+      "descPlaceholder": "说明适用场景、输入条件和最终产出",
+      "nameRequired": "请填写技能名称",
+      "instructionRequired": "请填写技能指令",
+      "descRequired": "请填写技能简介",
+      "categoryRequired": "请选择技能分类",
+      "videoHint": "选填，详情里播放",
+      "pickVideo": "选择示例视频"
+    },
+    "shared": {
+      "skillInstruction": "技能指令",
+      "skillDesc": "技能简介",
+      "notLoggedIn": "未登录",
+      "demoVideo": "示例视频"
+    },
+    "sidebar": {
+      "viewOnGithub": "在 GitHub 查看开源仓库"
+    },
+    "homeCanvas": {
+      "dateMonthDay": "{m}月{d}日",
+      "editedMinutesAgo": "{n}分钟前编辑",
+      "editedHoursAgo": "{n}小时前编辑",
+      "dateFull": "{y}年{m}月{d}日",
+      "editedJustNow": "刚刚编辑",
+      "newCanvas": "新建画布创作"
+    }
+  },
+  "legal": {
+    "doc": {
+      "signUpLogin": "免费注册 / 登录",
+      "updatedAt": "更新日期："
+    }
+  },
+  "assets": {
+    "page": {
+      "deleteFailCount": "{n} 个删除失败",
+      "goCanvasGenerate": "去画布生成",
+      "purgeConfirm": "彻底删除选中的 {n} 项？删除后无法恢复。"
+    }
+  },
+  "projects": {
+    "page": {
+      "deleteFailCount": "{n} 个项目删除失败",
+      "purgeConfirm": "彻底删除选中的 {n} 个项目？删除后无法恢复。"
     }
   }
 }

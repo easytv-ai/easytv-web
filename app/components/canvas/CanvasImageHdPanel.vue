@@ -118,7 +118,7 @@ watch(() => props.open, (open) => {
       @dblclick.stop
     >
       <header class="canvas-hd__head">
-        <strong>{{ t('高清放大') }}</strong>
+        <strong>{{ t('canvas.imageHd.title') }}</strong>
       </header>
 
       <div class="canvas-hd__rows">
@@ -147,8 +147,8 @@ watch(() => props.open, (open) => {
         </div>
 
         <div class="canvas-hd__row">
-          <span class="canvas-hd__label">{{ t('放大倍数') }}</span>
-          <div class="canvas-hd__picks" role="group" :aria-label="t('放大倍数')">
+          <span class="canvas-hd__label">{{ t('canvas.imageHd.scaleFactor') }}</span>
+          <div class="canvas-hd__picks" role="group" :aria-label="t('canvas.imageHd.scaleFactor')">
             <button
               v-for="scale in SCALES"
               :key="scale"

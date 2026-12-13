@@ -3659,6 +3659,14 @@
           "text": "Un soda glacé accompagne la journée d’un jeune citadin, de la supérette du matin au toit-terrasse d’un soir d’été"
         }
       }
+    },
+    "plan": {
+      "dragSort": "Glisser pour réorganiser",
+      "shotState": "État dans ce plan",
+      "secondsRange": "{min}–{max} s par plan",
+      "noScenes": "Aucune scène pour l'instant",
+      "noVisual": "Pas encore de description visuelle",
+      "visualPlaceholder": "Ce que l'on voit dans ce plan"
     }
   },
   "bible": {
@@ -3669,7 +3677,16 @@
     "recordsCost": "Le modèle de texte résume le plan de l'épisode en un récapitulatif de continuité et l'intègre à la bible ci-dessus (nouveaux personnages, faits révélés, intrigues ouvertes, changements de main des accessoires). Facturé une fois au tarif du modèle de texte.",
     "recordsEmpty": "Aucun récapitulatif d'épisode pour l'instant. Une fois le plan généré, utilisez l'IA pour intégrer les personnages, faits et intrigues de l'épisode à la bible.",
     "impact": {
-      "unsaved": "La vérification d'impact utilise la bible enregistrée. Enregistrez d'abord s'il reste des modifications."
+      "unsaved": "La vérification d'impact utilise la bible enregistrée. Enregistrez d'abord s'il reste des modifications.",
+      "switchToTextHint": "Vous pouvez aussi passer en mode texte et rechercher un passage.",
+      "affected": "Concerné",
+      "episodesChecked": "Épisodes vérifiés",
+      "notMentioned": "Non mentionné",
+      "planFailed": "Le plan n'a pas pu être généré : aucune scène ni aucun plan à vérifier",
+      "noneYet": "Pas encore de {name}. Ajoutez-en ici et enregistrez, puis vérifiez dans quels épisodes il apparaît.",
+      "episodeNoShots": "Cet épisode n'a pas encore de plans",
+      "noEpisodes": "Ce projet n'a pas encore d'épisode. Générez d'abord un plan pour pouvoir vérifier l'impact.",
+      "pickThenCheck": "Faites votre choix, puis vérifiez l'impact. Voici les épisodes qui seront analysés."
     },
     "character": {
       "remove": "Supprimer « {name} » ? Les mentions de ce personnage dans les accessoires, les connaissances et les relations seront aussi effacées."
@@ -3691,6 +3708,23 @@
       "line": "Réplique",
       "noPicture": "Pas encore d'image pour ce plan",
       "noShots": "Cet épisode n'a pas encore de plans."
+    },
+    "spine": {
+      "title": "Frise de la saison",
+      "notResolved": "Non résolu",
+      "legend": "Plus une ligne est épaisse, plus le personnage a de plans dans l'épisode. Une ligne interrompue signifie qu'il ne réapparaît plus. Les fils proviennent de la bible de la série ; les relations ne sont pas dessinées comme des croisements.",
+      "emptyHint": "Aucun personnage n'apparaît encore dans les plans de ces épisodes, impossible de tracer les lignes.",
+      "exit": "Sortie"
+    },
+    "spineBoard": {
+      "backToCanvas": "Retour au canevas",
+      "noCanvasYet": "Pas encore de canevas",
+      "openEpisodeCanvas": "Ouvrir le canevas de cet épisode",
+      "noDialogue": "Ce plan n'a pas de dialogue",
+      "emptyHint": "Ce projet n'a pas encore d'épisode. Générez d'abord un plan d'épisode pour pouvoir disposer les canevas."
+    },
+    "shared": {
+      "loadingPlans": "Chargement des plans des épisodes…"
     }
   },
   "canvas": {
@@ -4016,7 +4050,98 @@
         "schemeGridHint": "Partir des images du storyboard",
         "soundLead": "Le directeur son a le storyboard. Mixer les plans avec la musique ?",
         "finishLead": "Personnages, scènes et storyboard sont confirmés. Continuez le film sur le canevas."
-      }
+      },
+      "shotLine": "Shot-{n} {'|'} Durée : {seconds}s\n{text}",
+      "step2Breakdown": "[Step 2 : analyse plan par plan]",
+      "step3Script": "[Step 3 : script réécrit]",
+      "step4MergePlan": "[Step 4 : plan de fusion]",
+      "refVideoNoFrames": "[Vidéo de référence] Aucune image n'a pu être extraite cette fois. N'invente pas le contenu des plans.",
+      "inputHint": "Décrivez votre besoin ou votre idée en une phrase, l'Agent s'en charge",
+      "breakdownStarting": "Les trois éléments sont là, analyse des plans en cours…",
+      "contextLeft": "Contexte restant : {n} %",
+      "noCostEditHint": "Rien n'est consommé. Vous pouvez modifier ce prompt sur le canevas ou me dire directement quoi changer.",
+      "holdingOff": "Génération en attente…",
+      "oneClipConfirm": "1 séquence au total. Après confirmation, je la place sur le canevas ; rien n'est encore généré. Pour modifier les expressions, la portée du remplacement ou le son, dites-le simplement. Je n'envoie que si vous dites « Lancer la génération ».",
+      "clipsCountHint": "{n} séquences au total. Dites « Lancer la génération » et je les envoie plan par plan. Pour modifier l'image, dites-le simplement.",
+      "askOtherPlaceholder": "Autre : saisissez directement (race, couleur du pelage, etc.)",
+      "agentAutoSpend": "L'Agent de création peut dépenser des crédits directement",
+      "agentAskFirst": "L'Agent de création demande avant chaque génération",
+      "paceLabel": "Préférence de création",
+      "modeLabel": "Mode de création",
+      "breakdownDone": "Analyse de la vidéo d'origine terminée ({spec}, {n} plans). Voici le script réécrit et le plan de fusion.",
+      "sourceRatio": "Format d'origine",
+      "sourceClarity": "Résolution d'origine",
+      "imageVideoModels": "Modèles d'image et de vidéo",
+      "imageGen": "Génération d'images",
+      "askRatio": "Quel format pour le remake ? 16:9 paysage, 9:16 portrait, 1:1, 4:3, 3:4, 21:9.",
+      "holdOffWithNode": "D'accord, pas de génération pour l'instant. {node}",
+      "holdOffNodeKept": "D'accord, pas de génération pour l'instant. Le nœud reste sur le canevas, rien n'est consommé. Dites « Lancer la génération » et j'envoie.",
+      "submittedCount": "{n} envoyé(s).",
+      "editedNoRender": "Modifié, rien n'a été généré. {line}",
+      "asked": "Question posée",
+      "emptyHintMention": "Commencez à créer, ou utilisez {'@'} pour citer des workflows, nœuds ou ressources",
+      "startByShots": "Lancement de la génération vidéo par storyboard. Après confirmation des crédits, chaque plan sera généré séparément.",
+      "submitStarting": "Envoi en cours…",
+      "submitClipStart": "Envoi de la séquence « {label} » ({spec}). La génération ne démarre qu'après confirmation des crédits.",
+      "modelUnsupported": "Le modèle de texte actuel ne prend pas en charge : {name}",
+      "notSubmittedYet": "Aucune génération n'a encore été envoyée.",
+      "paceFast": "Rapide",
+      "ignore": "Ignorer",
+      "thinking": "Raisonnement",
+      "mergeWithin15s": "Durée totale {duration}s ≤ 15s : fusion en une seule séquence, durée d'origine strictement respectée.",
+      "splitOver15s": "Durée totale {duration}s, supérieure à 15 secondes : chaque plan est généré séparément, sans fusion.",
+      "sayStartWhenReady": "Quand vous voulez, dites « Lancer la génération » et j'envoie.",
+      "askReplaceIntro": "Je commence par préciser le remplacement, le format et la résolution, puis je lance l'analyse des plans.\n\nQue voulez-vous remplacer dans cette vidéo, et par quoi ? Par exemple, remplacer la « tasse de café » par « notre bouteille d'eau », ou le « héros » par « un shiba inu ». Sauf indication contraire, la musique et l'ambiance sonore d'origine sont conservées.",
+      "paceManual": "Manuel",
+      "manualGen": "Génération manuelle",
+      "manualGenDesc": "Manuel : placé d'abord sur le canevas, généré seulement quand vous cliquez sur Générer",
+      "pickModelManual": "Choisir le modèle manuellement",
+      "specFromBreakdown": "Selon l'analyse des plans",
+      "emptyHintStart": "Décrivez une idée, importez une image de référence ou tapez / pour utiliser une compétence : l'Agent lance votre création sur le canevas",
+      "promptUpdated": "Le prompt a été mis à jour selon vos précisions.",
+      "allThreeReceived": "Bien reçu, les trois éléments sont là : {replace}, {ratio}, {clarity}. Je lance l'analyse des plans.",
+      "durationUnmarked": "Durée non indiquée",
+      "smartMatch": "Choix intelligent",
+      "replaceNote": "Remplacement : {extra}",
+      "smartMatchDesc": "Choisit automatiquement un modèle selon votre tâche",
+      "placingClip": "Placement de la séquence sur le canevas…",
+      "arrangingCanvas": "Organisation du canevas selon vos indications…",
+      "editingClip": "Modification de cette séquence…",
+      "watchingRef": "Visionnage de la vidéo de référence…",
+      "noSkillMatch": "Aucune compétence correspondante",
+      "noMentionTargets": "Aucun nœud, workflow ou ressource à citer",
+      "addAttachment": "Ajouter une pièce jointe",
+      "askClarity": "Quelle résolution ? 720p (recommandé), 1080p, 480p.",
+      "clipAHeader": "Séquence A {'|'} Durée totale : {duration}s {'|'} {ratio} {'|'} {clarity}",
+      "clipA": "Séquence A",
+      "clipReadyNotRun": "La séquence « {label} » est prête mais pas encore lancée ({spec}).",
+      "clipNodeBuilt": "Le nœud de séquence est prêt ({label}, {spec}). J'ai besoin de votre confirmation avant l'envoi.",
+      "submittedNoCancel": "La génération est déjà envoyée : elle ne peut pas être annulée et les points ne sont pas remboursés.",
+      "genModelSettings": "Paramètres des modèles de génération",
+      "paceQualityDesc": "Priorité à la qualité, avec de meilleurs modèles",
+      "otherReplaceable": "Autres éléments remplaçables à l'image : {names}.",
+      "addFromLibrary": "Ajouter depuis la bibliothèque",
+      "autoGen": "Génération automatique",
+      "autoGenDesc": "Auto : génère dès le placement sur le canevas",
+      "nodeBuiltHint": "Le nœud est prêt mais pas encore envoyé, rien n'est consommé. Dites « Lancer la génération » et j'envoie, ou cliquez sur Générer sur le nœud.",
+      "sayStartOrEdit": "Pour générer, dites « Lancer la génération ». Pour modifier le remplacement, le format ou la résolution, dites-le simplement.",
+      "specNotSubmitted": "Spécifications : {spec}. Pas encore envoyé, rien n'est consommé. Dites « Lancer la génération » quand vous êtes prêt.",
+      "videoGen": "Génération de vidéos",
+      "videoPromptLine": "Prompt de génération vidéo : {prompt}",
+      "asking": "Question en cours",
+      "startOrHoldHint": "Dites « Lancer la génération » et j'envoie. Dites « Ne pas générer pour l'instant » et cela reste sur le canevas, sans rien consommer.",
+      "saveCanvasFirst": "Enregistrez le canevas avant de commencer",
+      "needRefVideo": "Joignez d'abord une vidéo de référence, ou sélectionnez une vidéo sur le canevas.",
+      "paceQuality": "Qualité",
+      "resources": "Ressources",
+      "noFavSkills": "Aucune compétence favorite pour l'instant",
+      "adjustInPrompt": "Ajouté au prompt : {adjust}",
+      "over15sSplitHint": "Cette vidéo dépasse 15 secondes : elle sera générée en {n} plans séparés. Je ne place pas encore de nœuds. Dites « Lancer la génération » et j'envoie plan par plan. Pour modifier l'image, dites-le simplement.",
+      "noShotsFound": "Aucun plan précis n'a été identifié cette fois.",
+      "submitFailedHint": "L'envoi a échoué cette fois. Vous pouvez cliquer sur Générer sur le nœud.",
+      "continueFailedHint": "Impossible de continuer cette fois. Vous pouvez recliquer sur Remake viral sur le nœud vidéo.",
+      "pickTextModel": "Choisir le modèle de texte",
+      "paceFastDesc": "Priorité à la vitesse, avec des modèles plus économiques"
     },
     "mark": {
       "label": "Repère {n}",
@@ -4322,6 +4447,188 @@
       "adminDesc": "Connectez la passerelle et importez des modèles dans la console d'administration pour commencer",
       "adminToast": "Aucun modèle activé pour le moment. Connectez la passerelle et importez des modèles dans la console d'administration.",
       "adminLink": "Configurer dans la console"
+    },
+    "inspector": {
+      "noLastFrame": "Image de fin non prise en charge",
+      "noFirstFrame": "Image de début non prise en charge",
+      "useAsFirstFrame": "Utiliser l'image actuelle comme image de début",
+      "presetNameRequired": "Saisissez d'abord un nom de préréglage",
+      "extendNeedsVideo": "Connectez d'abord une vidéo, puis prolongez-la",
+      "omniAudioOnly": "La référence universelle ne peut pas contenir que de l'audio. Ajoutez une image ou une vidéo",
+      "presetTitle": "Préréglages de création",
+      "refImageMax": "{n} images de référence maximum",
+      "imageRef": "Référence image",
+      "imageRefNeedsImage": "La référence image nécessite au moins une image",
+      "imageToVideo": "Image vers vidéo",
+      "imageToVideoOneImage": "Image vers vidéo n'accepte qu'une seule image",
+      "size": "Taille",
+      "presetSaved": "« {name} » enregistré",
+      "presetApplied": "« {name} » appliqué",
+      "presetUpdated": "« {name} » mis à jour",
+      "modelNoLastFrame": "Le modèle actuel ne prend pas en charge l'image de fin",
+      "modelNoFirstFrame": "Le modèle actuel ne prend pas en charge l'image de début",
+      "presetNothingToSave": "Aucun paramètre à enregistrer pour le moment",
+      "tuneHint": "Ajuster le prompt selon le modèle et les médias actuels",
+      "smartRewrite": "Réécrire le prompt",
+      "refUnsupportedMixed": "Certaines références ne sont pas prises en charge par le modèle actuel. Elles sont barrées et ne seront pas utilisées à la génération",
+      "outputSize": "Sortie",
+      "watermark": "Filigrane",
+      "noPanoramaSize": "Pas de format 2:1",
+      "refLeftOut": "ne sera pas utilisé à la génération",
+      "generateAudio": "Générer l'audio",
+      "emptyForAuto": "Laisser vide pour automatique",
+      "seed": "Graine",
+      "videoModeTitle": "Mode de génération vidéo",
+      "videoExtend": "Prolonger la vidéo",
+      "presetHint": "Enregistré pour le modèle actuel. En y revenant, un clic applique le format, la durée et la résolution.",
+      "tune": "Ajuster",
+      "modelNoPanoramaSize": "Ce modèle n'a pas de format 2:1. Changez de modèle d'image pour générer un panorama",
+      "framesNeedImages": "Connectez 1 à 2 images. L'image de fin est facultative",
+      "presetName": "Nom du préréglage",
+      "advanced": "Avancé"
+    },
+    "imageEdit": {
+      "splitFail": "Échec du découpage. Veuillez réessayer",
+      "remakeSubmitted": "Reproduction envoyée pour {n} plans. Chaque plan suivant part de la dernière image du précédent et continue si vous quittez la page",
+      "imageCreated": "Nouvelle image créée",
+      "stitchFail": "Échec de l'assemblage. Veuillez réessayer",
+      "remakeCanvasUnsaved": "Le canevas n'est pas encore enregistré, la reproduction n'a pas été envoyée",
+      "cropFail": "Échec du recadrage. Veuillez réessayer",
+      "hdNeedsImage": "Connectez d'abord le nœud HD à une image",
+      "remakeNoFirstFrame": "Ce modèle n'accepte pas d'image de début, les plans ne peuvent pas s'enchaîner. Choisissez un modèle image-vers-vidéo",
+      "remakeBatchRunning": "Un autre lot est encore en cours sur ce canevas. Attendez la fin ou annulez-le avant de reproduire"
+    },
+    "workspace": {
+      "refVideo": "Vidéo de référence",
+      "annotationAdded": "Annotation ajoutée",
+      "tunedPromptApplied": "Prompt ajusté appliqué",
+      "modelNoRefImage": "Le modèle actuel ne prend pas en charge les images de référence",
+      "reshootPrompt": "Retourner ce passage d'après l'image d'origine, en conservant le sujet, le décor et la lumière",
+      "annotation": "Annoter"
+    },
+    "assetPicker": {
+      "generatedHint": "Les images, vidéos et audios générés sur le canevas apparaissent ici."
+    },
+    "node": {
+      "hdHint": "Réglez les paramètres pour générer une image HD"
+    },
+    "videoTune": {
+      "genMode": "Mode de génération",
+      "issuePlaceholder": "Ex. : la main du personnage se déforme à la 4e seconde",
+      "issueRequired": "Décrivez d'abord ce qui ne va pas dans le rendu",
+      "analyzeHint": "Les images ou vidéos connectées sont analysées d'abord. Sans média à analyser, l'optimisation se base uniquement sur le prompt.",
+      "domain": "Type de contenu",
+      "originalPrompt": "Prompt d'origine",
+      "outputFull": "Analyse complète",
+      "start": "Lancer l'optimisation",
+      "currentVideoModel": "Modèle vidéo actuel",
+      "outputQuick": "Optimisation rapide",
+      "issueLabel": "Problèmes du rendu",
+      "noTextModel": "Aucun modèle de texte disponible",
+      "busyHint": "Optimisation en cours, généralement une dizaine de secondes",
+      "domainEcommerce": "E-commerce",
+      "subtitle": "Réécrit le prompt à partir de vos médias et paramètres. L'original est conservé jusqu'à votre confirmation.",
+      "title": "Optimisation du prompt vidéo",
+      "modeV2v": "Édition vidéo",
+      "tuning": "Optimisation…",
+      "tuneFail": "Échec de l'optimisation",
+      "outputLabel": "Mode d'optimisation",
+      "tuneModel": "Modèle d'optimisation",
+      "result": "Résultat de l'optimisation",
+      "badRefSyntax": "Le résultat utilise une syntaxe de référence non prise en charge par ce modèle. Veuillez réessayer.",
+      "timeout": "L'optimisation a expiré. Veuillez réessayer plus tard.",
+      "apply": "Utiliser le résultat",
+      "outputDiagnose": "Diagnostic"
+    },
+    "smartEdit": {
+      "uploadImage": "Importer une image",
+      "edit": "Modifier",
+      "placeUnit": "zones",
+      "citeImage": "Image de référence",
+      "pending": "À ajouter",
+      "movePlaceholder": "Décrivez où déplacer la sélection",
+      "editPlaceholder": "Décrivez la modification, ex. : rendre le vêtement rouge",
+      "markHint": "Marquez l'objet à modifier",
+      "editsLabel": "Modifications",
+      "region": "Sélection"
+    },
+    "page": {
+      "createProject": "Créer un projet",
+      "deleteProject": "Supprimer le projet",
+      "deleteOwnOnly": "Vous ne pouvez supprimer que vos propres projets",
+      "episodeCanvases": "Canevas des épisodes",
+      "backHome": "Retour à l'accueil",
+      "saveBeforeDelete": "Enregistrez le canvas avant de supprimer le projet"
+    },
+    "gridSplit": {
+      "skipCell": "Ignorer cette case",
+      "cutCell": "Inclure cette case",
+      "selectedCount": "{n} sélectionnée(s)"
+    },
+    "textPick": {
+      "skillHint": "Choisissez une compétence : la conversation suivra ses instructions",
+      "promptHint": "Choisissez un prompt à insérer dans celui du nœud actuel"
+    },
+    "groupNode": {
+      "groupName": "Nom du groupe"
+    },
+    "videoOps": {
+      "extendPrompt": "Enchaîner sur le plan précédent en prolongeant naturellement la caméra et l'action"
+    },
+    "styleLibrary": {
+      "uploadRefsHint": "Importez quelques images de référence et enregistrez-les comme votre propre style",
+      "allModels": "Tous les modèles",
+      "allStyles": "Tous les styles",
+      "deselect": "Désélectionner",
+      "recentEmptyHint": "Les styles que vous avez appliqués apparaîtront ici",
+      "official": "Officiel",
+      "selected": "Sélectionné",
+      "myStyles": "Mes styles",
+      "tryOtherKeyword": "Essayez un autre mot-clé ou un autre modèle",
+      "tryOtherCategory": "Essayez une autre catégorie ou un autre modèle",
+      "recommended": "Recommandé",
+      "searchImageModel": "Rechercher un modèle d'image",
+      "favoritesLoadFail": "Échec du chargement des favoris",
+      "favoriteFail": "Échec de l'ajout aux favoris",
+      "recent": "Récemment utilisés",
+      "recentLoadFail": "Échec du chargement des styles récents",
+      "noModelMatch": "Aucun modèle correspondant",
+      "favoritesEmptyHint": "Cliquez sur l'étoile en haut à droite d'une couverture pour l'ajouter ici",
+      "loginForFavorites": "Connectez-vous pour voir vos favoris",
+      "loginForRecent": "Connectez-vous pour voir les styles récents",
+      "favoritesEmpty": "Aucun style favori pour l'instant",
+      "recentEmpty": "Aucun style utilisé pour l'instant",
+      "select": "Choisir"
+    },
+    "shared": {
+      "dblClickRename": "Double-cliquez pour renommer",
+      "myFavorites": "Mes favoris",
+      "textToVideo": "Texte vers vidéo",
+      "noRefVideoModel": "Aucun modèle ne prend en charge la vidéo de référence pour l'instant",
+      "strokeExportFail": "Échec de l'export du tracé, veuillez réessayer",
+      "adaptive": "Adaptatif",
+      "videoReadFail": "Impossible de lire cette vidéo, veuillez réessayer",
+      "modelNoVideoInput": "Ce modèle n'accepte pas de vidéo. Choisissez un modèle qui prend en charge la vidéo de référence"
+    },
+    "styleEdit": {
+      "refCountHint": "De 1 à 20 images. Si le modèle accepte les images de référence, elles sont envoyées avec le style appliqué",
+      "uploadRefs": "Importer des images de référence",
+      "intro": "Importez des images de référence comme modèle visuel ; le prompt vient en complément. Visible uniquement par vous, avec la possibilité de le proposer à la bibliothèque de styles officielle",
+      "notSet": "Non défini",
+      "refImages": "Images de référence",
+      "refUploadFail": "Échec de l'import de l'image de référence"
+    },
+    "extendStudio": {
+      "editPromptPlaceholder": "Décrivez ce qu'il faut modifier dans ce passage, par ex. : remplacer le costume noir par un blanc, sans changer les personnages ni la position de la caméra",
+      "loadingParams": "Chargement des paramètres de ce modèle",
+      "paramUnsupported": "Ce modèle ne propose pas ce paramètre"
+    },
+    "imageHd": {
+      "scaleFactor": "Facteur d'agrandissement",
+      "title": "Agrandissement HD"
+    },
+    "matrix": {
+      "stopConfirmDesc": "Ce qui n’est pas encore envoyé s’arrête. Ce qui est déjà parti au modèle continue, sans remboursement de points. Les nœuds dérivés quittent le canevas, y compris les versions déjà générées."
     }
   },
   "settings": {
@@ -4357,6 +4664,30 @@
       "account": "Compte",
       "earn": "Revenus",
       "billing": "Facturation"
+    },
+    "team": {
+      "peopleUnit": "pers.",
+      "joining": "Adhésion…",
+      "noTeamDesc": "Rejoignez une équipe existante ou souscrivez à l'offre Équipe pour en créer une.",
+      "teamQuota": "Quota de l'équipe",
+      "seatsFull": "Toutes les places sont prises ; un nouveau membre devra attendre un départ",
+      "seatsEqualPlan": "Le nombre de places correspond à celui de l'abonnement",
+      "subscribeHint": "Souscrivez à l'offre Équipe pour avoir votre propre équipe.",
+      "sharedPool": "Les membres partagent une même réserve de crédits",
+      "inviteHowTo": "Les membres rejoignent l'équipe en saisissant le code d'invitation dans « Paramètres · Équipe ».",
+      "byMember": "Par membre",
+      "poolDeductHint": "Les générations sont débitées ici",
+      "memberPricing": "Les générations sont facturées au tarif membre",
+      "creditPool": "Réserve de crédits",
+      "joinDesc": "Saisissez le code d'invitation fourni par le propriétaire de l'équipe. Ensuite, les générations seront débitées de la réserve de crédits de l'équipe, au tarif membre.",
+      "last30Days": "30 derniers jours",
+      "canInvite": "Encore à inviter :",
+      "noTeam": "Pas encore d'équipe",
+      "usageEmpty": "Aucune consommation des membres sur cette période",
+      "invite": "Invitation"
+    },
+    "teamRecharge": {
+      "payHint": "Les crédits sont versés dans la réserve de l'équipe. Le paiement en face à face se fait par QR code ; le paiement web redirige vers Alipay."
     }
   },
   "author": {
@@ -4684,6 +5015,131 @@
       "models": "Choix des modèles",
       "cases": "Études de cas",
       "billing": "Crédits et compte"
+    }
+  },
+  "common": {
+    "shared": {
+      "uploadsEmptyHint": "Les images, vidéos et audios que vous importez apparaissent ici.",
+      "selectAll": "Tout sélectionner",
+      "deselectAll": "Tout désélectionner",
+      "generatedEmptyHint": "Les images, vidéos et audios générés sur le canevas apparaîtront ici.",
+      "purged": "Supprimé définitivement",
+      "purge": "Supprimer définitivement",
+      "purgeConfirm": "Supprimer définitivement « {name} » ? Cette action est irréversible.",
+      "myUploads": "Mes imports",
+      "myProjects": "Mes projets",
+      "localUpload": "Importer depuis l'appareil",
+      "noMatch": "Aucun résultat",
+      "generationHistory": "Historique de génération",
+      "shortDrama": "Mini-série",
+      "generatedEmpty": "Aucun contenu généré pour le moment"
+    }
+  },
+  "studio": {
+    "skill": {
+      "addedToLibrary": "Ajouté à votre bibliothèque. Retrouvez-le dans « Mes favoris ».",
+      "source": "Code source",
+      "preview": "Aperçu"
+    },
+    "header": {
+      "inviteReward": "Inviter et gagner"
+    },
+    "skillEditor": {
+      "canvasSaveHint": "Les {n} nœuds du canevas actuel seront enregistrés avec la compétence. La prochaine fois, « Ajouter au studio » recréera tout le canevas.",
+      "namePlaceholder": "Ex. : storyboard de réalisateur de mini-série",
+      "instructionIntro": "Rédigez-le comme un manuel pour l'Agent : quand l'utiliser, quelles étapes suivre et quoi livrer",
+      "coverHint": "Affichée sur la carte de la compétence",
+      "nameLabel": "Nom de la compétence",
+      "createTitle": "Nouvelle compétence",
+      "instructionPlaceholder": "Décrivez en Markdown le rôle, les contraintes, le déroulé et le livrable. Ex. : confirmer la durée et le format, puis produire le storyboard",
+      "instructionHint": "Lorsqu'un utilisateur choisit cette compétence dans la conversation, ce texte est transmis à l'Agent comme instructions",
+      "editTitle": "Modifier la compétence",
+      "descPlaceholder": "Décrivez les cas d'usage, les entrées requises et le livrable final",
+      "nameRequired": "Saisissez le nom de la compétence",
+      "instructionRequired": "Saisissez les instructions de la compétence",
+      "descRequired": "Saisissez la description de la compétence",
+      "categoryRequired": "Sélectionnez une catégorie de compétence",
+      "videoHint": "Facultatif, lue dans la fiche détaillée",
+      "pickVideo": "Choisir la vidéo d'exemple"
+    },
+    "shared": {
+      "skillInstruction": "Instructions de la compétence",
+      "skillDesc": "Description de la compétence",
+      "notLoggedIn": "Non connecté",
+      "demoVideo": "Vidéo d'exemple"
+    },
+    "sidebar": {
+      "viewOnGithub": "Voir le dépôt open source sur GitHub"
+    },
+    "homeCanvas": {
+      "dateMonthDay": "{d}/{m}",
+      "editedMinutesAgo": "Modifié il y a {n} min",
+      "editedHoursAgo": "Modifié il y a {n} h",
+      "dateFull": "{d}/{m}/{y}",
+      "editedJustNow": "Modifié à l'instant",
+      "newCanvas": "Créer sur un nouveau canvas"
+    }
+  },
+  "legal": {
+    "doc": {
+      "signUpLogin": "Inscription / Connexion",
+      "updatedAt": "Mise à jour : "
+    }
+  },
+  "home": {
+    "index": {
+      "canvasDesc": "Reliez vos idées et créez librement avec des nœuds",
+      "chatDesc": "D'une simple idée au plan, au storyboard et à la vidéo finale",
+      "skillDesc": "Réutilisez les compétences officielles et recréez un rendu en un clic",
+      "chatCreate": "Création par chat",
+      "infiniteCanvas": "Canevas infini",
+      "moreSkills": "Plus de compétences",
+      "canvasCreate": "Création sur canevas"
+    },
+    "sceneLabel": "Type de création",
+    "creator": "Créateurs",
+    "commerce": "E-commerce",
+    "brand": "Pub de marque",
+    "game": "Jeux",
+    "creatorHint1": "Décrivez ce que vous voulez créer, ou choisissez un skill ci-dessous",
+    "creatorHint2": "Une vidéo vous inspire ? Envoyez simplement votre idée",
+    "creatorHint3": "Tapez {'@'} pour utiliser un élément de votre bibliothèque d'assets",
+    "dramaHint1": "Écrivez un épisode : les personnages, le conflit et la fin souhaitée",
+    "dramaHint2": "Vous avez déjà un script ? Collez-le, je réalise l'épisode à partir de là",
+    "dramaHint3": "Fixez d'abord les personnages et les décors, puis écrivez l'épisode",
+    "commerceHint1": "Un kit complet pour la nouveauté de la saison ? Donnez-moi la photo produit, je m'occupe du reste",
+    "commerceHint2": "Donnez-moi un argument de vente, je crée les vidéos de recommandation et de vente",
+    "commerceHint3": "Vous voulez vendre sur plus de marchés ? Indiquez-moi le produit et la cible",
+    "brandHint1": "Créez une pub pour cette marque : le produit, la cible et l'émotion à transmettre",
+    "brandHint2": "Une pub vous inspire ? Envoyez la référence et le produit à y mettre",
+    "brandHint3": "Créez un spot prêt à diffuser : durée, argument de vente et ton de la marque",
+    "gameHint1": "Créez un trailer de jeu : le gameplay, les personnages et les plans souhaités",
+    "gameHint2": "Vous avez une pub de référence ? Dites-moi quel personnage y mettre",
+    "gameHint3": "Créez d'abord le personnage et le décor, puis une vidéo prête à publier",
+    "mvHint1": "Créez un clip pour cette chanson : l'ambiance, le décor et l'artiste",
+    "mvHint2": "Décrivez l'ambiance et les images de la chanson, je mets le clip en scène",
+    "mvHint3": "Narratif, performance ou visuel : dites-moi simplement ce que vous voulez",
+    "empty": "Aucun skill pour cette catégorie",
+    "dramaFilm": "Épisode en un clic",
+    "dramaPaste": "Coller le texte",
+    "dramaUpload": "Importer un script",
+    "dramaFileHint": "txt ou md, {n} caractères max.",
+    "dramaFileType": "Format non pris en charge pour l'instant. Utilisez txt ou md",
+    "dramaTrimmed": "Le script dépasse {n} caractères, il a été tronqué à la longueur acceptée",
+    "dramaPlaceholder": "Collez ici le script de cet épisode",
+    "dramaNeed": "Collez ou importez d'abord un script"
+  },
+  "assets": {
+    "page": {
+      "deleteFailCount": "{n} suppression(s) en échec",
+      "goCanvasGenerate": "Générer sur le canvas",
+      "purgeConfirm": "Supprimer définitivement les {n} éléments sélectionnés ? Cette action est irréversible."
+    }
+  },
+  "projects": {
+    "page": {
+      "deleteFailCount": "{n} projet(s) non supprimé(s)",
+      "purgeConfirm": "Supprimer définitivement les {n} projets sélectionnés ? Cette action est irréversible."
     }
   }
 }

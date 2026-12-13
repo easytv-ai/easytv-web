@@ -73,18 +73,18 @@ function filmTitle(title: string, cellW: number) {
   <section v-if="episodes.length" class="spine">
     <header class="spine__head">
       <div>
-        <h2>{{ t('季轴') }}</h2>
-        <p>{{ t('线越粗，这一集里这个人的镜头越多。线断开，是后面没有再出场。线索来自剧集设定，关系说明不画成交叉。') }}</p>
+        <h2>{{ t('bible.spine.title') }}</h2>
+        <p>{{ t('bible.spine.legend') }}</p>
       </div>
     </header>
 
-    <p v-if="loading" class="spine__wait">{{ t('正在读取各集策划案…') }}</p>
+    <p v-if="loading" class="spine__wait">{{ t('bible.shared.loadingPlans') }}</p>
     <div v-else class="spine__poster">
       <svg
         class="spine__svg"
         :viewBox="`0 0 ${width} ${layout.height}`"
         role="img"
-        :aria-label="t('季轴')"
+        :aria-label="t('bible.spine.title')"
       >
         <g v-for="(episode, index) in spine.episodes" :key="episode.id">
           <a :href="episodeHref(episode.id)" @click="openEpisode($event, episode.id)">
@@ -122,7 +122,7 @@ function filmTitle(title: string, cellW: number) {
             text-anchor="middle"
             :fill="lane.color"
             font-size="11"
-          >{{ t('退场') }}</text>
+          >{{ t('bible.spine.exit') }}</text>
           <circle
             :cx="12"
             :cy="laneTop + laneIndex * laneGap"
@@ -158,7 +158,7 @@ function filmTitle(title: string, cellW: number) {
             text-anchor="middle"
             fill="#e2b15a"
             font-size="11"
-          >{{ t('没接上') }}</text>
+          >{{ t('bible.spine.notResolved') }}</text>
         </g>
       </svg>
       <ul class="spine__legend">
@@ -172,7 +172,7 @@ function filmTitle(title: string, cellW: number) {
           <span class="spine__clue">{{ clue.title }}</span>
         </li>
       </ul>
-      <p v-if="!spine.lanes.length" class="spine__empty">{{ t('这几集的策划案里还没有人物出场，线画不出来。') }}</p>
+      <p v-if="!spine.lanes.length" class="spine__empty">{{ t('bible.spine.emptyHint') }}</p>
     </div>
   </section>
 </template>

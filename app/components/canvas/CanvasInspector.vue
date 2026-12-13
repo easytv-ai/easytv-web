@@ -120,12 +120,12 @@ const DIRECTOR_CHIPS = [
 ] as const
 
 const VIDEO_MODES = [
-  { id: 't2v', label: t('文生视频'), icon: 'i-lucide-type' },
-  { id: 'i2v', label: t('图生视频'), icon: 'i-lucide-image' },
+  { id: 't2v', label: t('canvas.shared.textToVideo'), icon: 'i-lucide-type' },
+  { id: 'i2v', label: t('canvas.inspector.imageToVideo'), icon: 'i-lucide-image' },
   { id: 'fl2v', label: t('首尾帧'), icon: 'i-lucide-gallery-horizontal-end' },
-  { id: 'imageRef', label: t('图片参考'), icon: 'i-lucide-image' },
+  { id: 'imageRef', label: t('canvas.inspector.imageRef'), icon: 'i-lucide-image' },
   { id: 'reference', label: t('全能参考'), icon: 'i-lucide-images' },
-  { id: 'extend', label: t('视频续写'), icon: 'i-lucide-clapperboard' },
+  { id: 'extend', label: t('canvas.inspector.videoExtend'), icon: 'i-lucide-clapperboard' },
   { id: 'talking', label: t('口播'), icon: 'i-lucide-mic' },
 ] as const
 type VideoModeId = (typeof VIDEO_MODES)[number]['id']
@@ -608,7 +608,7 @@ const qualityLabel = computed(() => QUALITY_ITEMS.find(item => item.id === quali
 function ratioLabel(item: string) {
   const key = item.trim().toLowerCase()
   if (key === 'adaptive' || key === 'auto')
-    return t('自适应')
+    return t('canvas.shared.adaptive')
   return item
 }
 function durationLabel(seconds: number) {
@@ -627,9 +627,9 @@ const specSummary = computed(() => {
   }
   if (isPanorama.value) {
     if (!panoramaDetailReady.value)
-      return t('尺寸')
+      return t('canvas.inspector.size')
     if (!panoramaSizes.value.length)
-      return t('没有 2:1 尺寸')
+      return t('canvas.inspector.noPanoramaSize')
     const label = `2:1 · ${panoramaSize.value.replace(/x/i, '×')}`
     return acceptsImageQuality.value ? `${label} · ${qualityLabel.value}` : label
   }
@@ -639,7 +639,7 @@ const specSummary = computed(() => {
   }
   if (imageSpec.value.declared) {
     const size = imageValues.value.size
-    const head = typeof size === 'string' && size ? size.replace(/x/i, '×') : t('尺寸')
+    const head = typeof size === 'string' && size ? size.replace(/x/i, '×') : t('canvas.inspector.size')
     return `${head} · ${count.value}${t('张')}`
   }
   return `${ratio.value} · ${qualityLabel.value} · ${clarity.value} · ${count.value}${t('张')}`
@@ -785,15 +785,15 @@ const refAddBlocked = computed(() => {
   const issue = issues.find(Boolean) || ''
   return issue ? t(issue) : ''
 })
-const firstFrameBan = computed(() => isFrameMode.value && refMissing('first_frame') ? t('当前模型不支持首帧') : '')
-const lastFrameBan = computed(() => isFl2vMode.value && refMissing('last_frame') ? t('当前模型不支持尾帧') : '')
+const firstFrameBan = computed(() => isFrameMode.value && refMissing('first_frame') ? t('canvas.inspector.modelNoFirstFrame') : '')
+const lastFrameBan = computed(() => isFl2vMode.value && refMissing('last_frame') ? t('canvas.inspector.modelNoLastFrame') : '')
 const imageRefLimit = computed(() => {
   if (!isImage.value || !refSupport.value.known)
     return ''
   const max = refSupport.value.maxCount.reference_image
   if (max == null)
     return ''
-  return t('参考图最多 {n} 张', { n: max })
+  return t('canvas.inspector.refImageMax', { n: max })
 })
 const refBanNote = computed(() => {
   const titles = new Set<string>()
@@ -809,8 +809,8 @@ const refBanNote = computed(() => {
   if (!titles.size)
     return ''
   if (titles.size === 1)
-    return `${[...titles][0]}，${t('生成时不会带上')}`
-  return t('有参考素材当前模型不支持，已打叉，生成时不会带上')
+    return `${[...titles][0]}，${t('canvas.inspector.refLeftOut')}`
+  return t('canvas.inspector.refUnsupportedMixed')
 })
 function modeSupported(id: string) {
   return visibleModes.value.some(item => item.id === id)
@@ -875,11 +875,11 @@ const modeHint = computed(() => {
   if (!isVideo.value)
     return null
   if (extendNeedsVideo.value)
-    return { warn: true, text: t('先接一段视频，再续写') }
+    return { warn: true, text: t('canvas.inspector.extendNeedsVideo') }
   if (activeMode.value === 'reference' && audioOnlyRef.value)
-    return { warn: true, text: t('全能参考不能只有音频，再接一张图或一段视频') }
+    return { warn: true, text: t('canvas.inspector.omniAudioOnly') }
   if (imageRefMissing.value)
-    return { warn: true, text: t('图片参考至少接一张图') }
+    return { warn: true, text: t('canvas.inspector.imageRefNeedsImage') }
   return null
 })
 /** 数量和接法说明不占底栏。悬停模式按钮能看到，参数面板里也写着。 */
@@ -887,11 +887,11 @@ const modeAside = computed(() => {
   if (!isVideo.value || modeHint.value)
     return ''
   if (useImageAsFirst.value)
-    return t('以当前图为首帧')
+    return t('canvas.inspector.useAsFirstFrame')
   if (activeMode.value === 'i2v')
-    return t('图生视频只吃一张图')
+    return t('canvas.inspector.imageToVideoOneImage')
   if (activeMode.value === 'fl2v')
-    return t('需要连接 1～2 张图，尾帧可以不接')
+    return t('canvas.inspector.framesNeedImages')
   return canvasModeLimitText(activeMode.value, refSupport.value)
 })
 const imageValues = ref<Record<string, string | boolean | number>>({})
@@ -1923,12 +1923,12 @@ function saveModelPreset() {
   const name = normalizePresetName(presetName.value)
   const model = modelId.value.trim()
   if (!name || !model) {
-    presetNote.value = t('先写一个预设名称')
+    presetNote.value = t('canvas.inspector.presetNameRequired')
     return
   }
   const params = capturePresetParams(generatePayload().params)
   if (!Object.keys(params).length) {
-    presetNote.value = t('当前没有可保存的参数')
+    presetNote.value = t('canvas.inspector.presetNothingToSave')
     return
   }
   const saved = upsertModelPreset(modelPresetsAll.value, {
@@ -1939,7 +1939,7 @@ function saveModelPreset() {
   })
   persistModelPresets(saved.list)
   presetName.value = ''
-  presetNote.value = saved.replaced ? t('已更新「{name}」', { name }) : t('已保存「{name}」', { name })
+  presetNote.value = saved.replaced ? t('canvas.inspector.presetUpdated', { name }) : t('canvas.inspector.presetSaved', { name })
 }
 
 function applyModelPreset(item: CanvasModelPreset) {
@@ -1999,7 +1999,7 @@ function applyModelPreset(item: CanvasModelPreset) {
   emit('update:params', next)
   if (item.videoMode && isVideo.value && modeSupported(item.videoMode))
     pickMode(item.videoMode as VideoModeId)
-  presetNote.value = t('已套用「{name}」', { name: item.name })
+  presetNote.value = t('canvas.inspector.presetApplied', { name: item.name })
 }
 
 function removeModelPreset(id: string) {
@@ -2376,7 +2376,7 @@ const placeholder = computed(() => {
             <UIcon name="i-lucide-plus" class="size-5" />
             <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
-          <em>{{ firstFrameBan ? t('不支持首帧') : t('首帧') }}</em>
+          <em>{{ firstFrameBan ? t('canvas.inspector.noFirstFrame') : t('首帧') }}</em>
         </span>
         <span v-if="isFl2vMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(lastFrameBan) }">
           <span v-if="lastThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :title="lastFrameBan || t('尾帧')">
@@ -2392,7 +2392,7 @@ const placeholder = computed(() => {
             <UIcon name="i-lucide-plus" class="size-5" />
             <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
           </button>
-          <em>{{ lastFrameBan ? t('不支持尾帧') : t('尾帧') }}</em>
+          <em>{{ lastFrameBan ? t('canvas.inspector.noLastFrame') : t('尾帧') }}</em>
         </span>
         <span
           v-for="item in displayThumbs"
@@ -2666,7 +2666,7 @@ const placeholder = computed(() => {
           <span v-if="!modeMenu && modeAside" class="canvas-tip canvas-tip--up canvas-tip--wrap">{{ modeAside }}</span>
         </button>
         <div v-if="modeMenu" class="canvas-inspector__models is-menu nowheel" @pointerdown.stop @wheel.stop>
-          <p class="canvas-inspector__mode-title">{{ t('视频生成模式') }}</p>
+          <p class="canvas-inspector__mode-title">{{ t('canvas.inspector.videoModeTitle') }}</p>
           <button
             v-for="item in visibleModes"
             :key="item.id"
@@ -2741,7 +2741,7 @@ const placeholder = computed(() => {
                 </button>
               </div>
             </section>
-            <p v-if="imageFrame && imageOutputSize" class="canvas-inspector__note">{{ t('本次输出') }} {{ imageOutputSize.replace(/x/i, '×') }}</p>
+            <p v-if="imageFrame && imageOutputSize" class="canvas-inspector__note">{{ t('canvas.inspector.outputSize') }} {{ imageOutputSize.replace(/x/i, '×') }}</p>
             <div v-if="imageExtraFields.length" class="canvas-inspector__rows">
               <div v-for="field in imageExtraFields" :key="field.name" class="canvas-inspector__row">
                 <span>{{ t(field.label) }}</span>
@@ -2781,10 +2781,10 @@ const placeholder = computed(() => {
           </template>
           <template v-else-if="isImage">
             <p v-if="isPanorama && panoramaDetailReady && !panoramaSizes.length" class="canvas-inspector__note">
-              {{ t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') }}
+              {{ t('canvas.inspector.modelNoPanoramaSize') }}
             </p>
             <section v-if="isPanorama && panoramaSizes.length > 1">
-              <h4>{{ t('尺寸') }}</h4>
+              <h4>{{ t('canvas.inspector.size') }}</h4>
               <div class="canvas-inspector__picks">
                 <button
                   v-for="item in panoramaSizes"
@@ -2888,12 +2888,12 @@ const placeholder = computed(() => {
                 />
               </div>
               <div v-if="isVideo && !isTalkingMode && showVideoAudio" class="canvas-inspector__row">
-                <span>{{ t('生成音频') }}</span>
+                <span>{{ t('canvas.inspector.generateAudio') }}</span>
                 <button
                   type="button"
                   class="canvas-inspector__switch"
                   role="switch"
-                  :aria-label="t('生成音频')"
+                  :aria-label="t('canvas.inspector.generateAudio')"
                   :aria-checked="audioOn"
                   :class="{ 'is-on': audioOn }"
                   @click="setAudio(!audioOn)"
@@ -2907,17 +2907,17 @@ const placeholder = computed(() => {
             <details v-if="videoAdvanced" class="canvas-inspector__advanced">
               <summary>
                 <UIcon name="i-lucide-sliders-horizontal" class="size-4" />
-                {{ t('高级参数') }}
+                {{ t('canvas.inspector.advanced') }}
                 <UIcon name="i-lucide-chevron-down" class="size-4 canvas-inspector__chevron" />
               </summary>
               <div class="canvas-inspector__rows">
                 <div v-if="videoSpec.promptExtendDeclared" class="canvas-inspector__row">
-                  <span>{{ t('智能改写') }}</span>
+                  <span>{{ t('canvas.inspector.smartRewrite') }}</span>
                   <button
                     type="button"
                     class="canvas-inspector__switch"
                     role="switch"
-                    :aria-label="t('智能改写')"
+                    :aria-label="t('canvas.inspector.smartRewrite')"
                     :aria-checked="promptExtend"
                     :class="{ 'is-on': promptExtend }"
                     @click="setPromptExtend(!promptExtend)"
@@ -2926,12 +2926,12 @@ const placeholder = computed(() => {
                   </button>
                 </div>
                 <div v-if="videoSpec.watermarkDeclared" class="canvas-inspector__row">
-                  <span>{{ t('水印') }}</span>
+                  <span>{{ t('canvas.inspector.watermark') }}</span>
                   <button
                     type="button"
                     class="canvas-inspector__switch"
                     role="switch"
-                    :aria-label="t('水印')"
+                    :aria-label="t('canvas.inspector.watermark')"
                     :aria-checked="watermarkOn"
                     :class="{ 'is-on': watermarkOn }"
                     @click="setWatermark(!watermarkOn)"
@@ -2940,13 +2940,13 @@ const placeholder = computed(() => {
                   </button>
                 </div>
                 <label v-if="videoSpec.seedDeclared" class="canvas-inspector__row">
-                  <span>{{ t('种子') }}</span>
+                  <span>{{ t('canvas.inspector.seed') }}</span>
                   <input
                     v-model="seedText"
                     class="canvas-inspector__text"
                     type="text"
                     inputmode="numeric"
-                    :placeholder="t('留空自动')"
+                    :placeholder="t('canvas.inspector.emptyForAuto')"
                   >
                 </label>
                 <div v-for="field in videoExtra" :key="field.name" class="canvas-inspector__row">
@@ -3068,8 +3068,8 @@ const placeholder = computed(() => {
             </div>
           </section>
           <section class="canvas-inspector__preset">
-            <h4>{{ t('创作预设') }}</h4>
-            <p class="canvas-inspector__note">{{ t('记在当前模型上。换回来后点一下就套上比例、时长和分辨率。') }}</p>
+            <h4>{{ t('canvas.inspector.presetTitle') }}</h4>
+            <p class="canvas-inspector__note">{{ t('canvas.inspector.presetHint') }}</p>
             <div v-if="modelPresets.length" class="canvas-inspector__preset-list">
               <div v-for="item in modelPresets" :key="item.id" class="canvas-inspector__preset-item">
                 <button type="button" :disabled="writeBlocked" @click="applyModelPreset(item)">
@@ -3084,7 +3084,7 @@ const placeholder = computed(() => {
                 v-model="presetName"
                 class="canvas-inspector__text"
                 maxlength="20"
-                :placeholder="t('预设名称')"
+                :placeholder="t('canvas.inspector.presetName')"
                 :disabled="writeBlocked"
               >
               <button type="submit" class="canvas-inspector__meta" :disabled="writeBlocked || !presetName.trim()">{{ t('保存') }}</button>
@@ -3112,12 +3112,12 @@ const placeholder = computed(() => {
         type="button"
         class="canvas-inspector__meta"
         :disabled="writeBlocked"
-        :title="writeBlockedTitle || t('按当前模型和素材调优提示词')"
+        :title="writeBlockedTitle || t('canvas.inspector.tuneHint')"
         @click="emit('chip', 'optimize')"
       >
         <UIcon name="i-lucide-sparkles" class="size-3.5" />
-        <span class="canvas-inspector__icon-label">{{ t('调优') }}</span>
-        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ writeBlockedTitle || t('调优') }}</span>
+        <span class="canvas-inspector__icon-label">{{ t('canvas.inspector.tune') }}</span>
+        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ writeBlockedTitle || t('canvas.inspector.tune') }}</span>
       </button>
       <button v-if="!noModels && !readonly" type="button" class="canvas-inspector__icon canvas-inspector__cost" :class="{ 'is-promo': zapPromo }" :aria-label="t('额度')" @click="emit('quota')">
         <UIcon name="i-lucide-zap" class="size-4" />
@@ -3132,12 +3132,12 @@ const placeholder = computed(() => {
         type="button"
         class="canvas-inspector__send"
         data-guide="inspector-run"
-        :aria-label="submitting ? t('生成中…') : panoramaNoSize ? t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') : t('生成')"
+        :aria-label="submitting ? t('生成中…') : panoramaNoSize ? t('canvas.inspector.modelNoPanoramaSize') : t('生成')"
         :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaNoSize"
         @click="onSend"
       >
         <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-4" :class="{ 'animate-spin': submitting }" />
-        <span class="canvas-tip canvas-tip--up" :class="{ 'canvas-tip--wrap': panoramaNoSize }">{{ submitting ? t('生成中…') : panoramaNoSize ? t('这个模型没有 2:1 尺寸，换一个图片模型再出全景') : t('生成') }}</span>
+        <span class="canvas-tip canvas-tip--up" :class="{ 'canvas-tip--wrap': panoramaNoSize }">{{ submitting ? t('生成中…') : panoramaNoSize ? t('canvas.inspector.modelNoPanoramaSize') : t('生成') }}</span>
       </button>
       </div>
     </div>

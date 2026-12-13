@@ -288,7 +288,7 @@ onUnmounted(() => {
             </div>
             <p v-else-if="!list.length" class="canvas-wf__empty">
               {{ keyword.trim()
-                ? t('没有匹配的结果')
+                ? t('common.shared.noMatch')
                 : t('还没有工作流。在画布上选中一串连好线的节点，点工具条「存为工作流」即可。') }}
             </p>
             <ul v-else>

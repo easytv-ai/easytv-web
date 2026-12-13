@@ -140,7 +140,7 @@ function onResize(event: PointerEvent, corner: Corner) {
     <span
       class="cgroup__name nodrag nopan nowheel"
       :class="{ 'is-editing': nameEditing }"
-      :title="nameEditing ? undefined : t('双击改名')"
+      :title="nameEditing ? undefined : t('canvas.shared.dblClickRename')"
       @pointerdown.stop
       @dblclick.stop.prevent="startGroupRename"
     >
@@ -151,7 +151,7 @@ function onResize(event: PointerEvent, corner: Corner) {
         v-model="nameDraft"
         class="cnode__title-input"
         :maxlength="NAME_MAX"
-        :aria-label="t('组名')"
+        :aria-label="t('canvas.groupNode.groupName')"
         @pointerdown.stop
         @keydown.enter.prevent="commitGroupRename"
         @keydown.esc.stop.prevent="cancelGroupRename"

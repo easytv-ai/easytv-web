@@ -104,19 +104,19 @@ async function submit() {
   const description = form.description.trim()
   const guide = form.guide.trim()
   if (!title) {
-    error.value = t('请填写技能名称')
+    error.value = t('studio.skillEditor.nameRequired')
     return
   }
   if (!description) {
-    error.value = t('请填写技能简介')
+    error.value = t('studio.skillEditor.descRequired')
     return
   }
   if (!form.category) {
-    error.value = t('请选择技能分类')
+    error.value = t('studio.skillEditor.categoryRequired')
     return
   }
   if (!guide) {
-    error.value = t('请填写技能指令')
+    error.value = t('studio.skillEditor.instructionRequired')
     return
   }
   submitting.value = true
@@ -155,9 +155,9 @@ async function submit() {
       <div class="studio-modal publish-modal skill-editor" role="dialog" aria-modal="true" aria-labelledby="skill-editor-title">
         <header class="asset-picker__head">
           <div>
-            <h2 id="skill-editor-title">{{ skill ? t('编辑技能') : t('新建技能') }}</h2>
-            <p v-if="withTemplate">{{ t('会把当前画布的 {n} 个节点一起保存，下次「加入创作台」直接生成整块画布', { n: canvasNodes ?? 0 }) }}</p>
-            <p v-else>{{ t('写成一份给 Agent 的手册：什么时候用、按什么步骤做、最后交出什么') }}</p>
+            <h2 id="skill-editor-title">{{ skill ? t('studio.skillEditor.editTitle') : t('studio.skillEditor.createTitle') }}</h2>
+            <p v-if="withTemplate">{{ t('studio.skillEditor.canvasSaveHint', { n: canvasNodes ?? 0 }) }}</p>
+            <p v-else>{{ t('studio.skillEditor.instructionIntro') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -166,8 +166,8 @@ async function submit() {
 
         <div class="publish-modal__form skill-editor__form">
           <label class="publish-field">
-            <span>{{ t('技能名称') }} <i>*</i></span>
-            <input v-model="form.title" maxlength="80" :placeholder="t('例如：短剧导演分镜')">
+            <span>{{ t('studio.skillEditor.nameLabel') }} <i>*</i></span>
+            <input v-model="form.title" maxlength="80" :placeholder="t('studio.skillEditor.namePlaceholder')">
           </label>
           <label class="publish-field">
             <span>{{ t('技能分类') }} <i>*</i></span>
@@ -184,19 +184,19 @@ async function submit() {
             </div>
           </label>
           <label class="publish-field">
-            <span>{{ t('技能简介') }} <i>*</i></span>
-            <textarea v-model="form.description" rows="3" maxlength="500" :placeholder="t('说明适用场景、输入条件和最终产出')" />
+            <span>{{ t('studio.shared.skillDesc') }} <i>*</i></span>
+            <textarea v-model="form.description" rows="3" maxlength="500" :placeholder="t('studio.skillEditor.descPlaceholder')" />
           </label>
           <label class="publish-field">
-            <span>{{ t('技能指令') }} <i>*</i></span>
+            <span>{{ t('studio.shared.skillInstruction') }} <i>*</i></span>
             <textarea
               v-model="form.guide"
               rows="12"
               maxlength="30000"
               class="skill-editor__instruction"
-              :placeholder="t('用 Markdown 写角色、约束、流程和产出。例如：先确认时长和画幅，再输出分镜表')"
+              :placeholder="t('studio.skillEditor.instructionPlaceholder')"
             />
-            <small class="skill-editor__hint">{{ t('用户在对话里选中这个技能后，这段会作为指令交给 Agent') }}</small>
+            <small class="skill-editor__hint">{{ t('studio.skillEditor.instructionHint') }}</small>
           </label>
           <div class="skill-editor__media">
             <div class="skill-editor__slot">
@@ -204,7 +204,7 @@ async function submit() {
               <button v-if="!form.cover_url" type="button" class="skill-editor__frame" @click="openPicker('image', true)">
                 <span class="skill-editor__empty">
                   <UIcon name="i-lucide-image" class="size-5" />
-                  <em>{{ t('展示在技能卡片上') }}</em>
+                  <em>{{ t('studio.skillEditor.coverHint') }}</em>
                 </span>
               </button>
               <div v-else class="skill-editor__frame is-filled">
@@ -216,7 +216,7 @@ async function submit() {
               <div class="skill-editor__acts">
                 <button type="button" @click="openPicker('image', true)">
                   <UIcon name="i-lucide-upload" class="size-3.5" />
-                  {{ t('本地上传') }}
+                  {{ t('common.shared.localUpload') }}
                 </button>
                 <button type="button" @click="openPicker('image')">
                   <UIcon name="i-lucide-folder-input" class="size-3.5" />
@@ -225,11 +225,11 @@ async function submit() {
               </div>
             </div>
             <div class="skill-editor__slot">
-              <span>{{ t('示例视频') }}</span>
+              <span>{{ t('studio.shared.demoVideo') }}</span>
               <button v-if="!form.video_url" type="button" class="skill-editor__frame" @click="openPicker('video', true)">
                 <span class="skill-editor__empty">
                   <UIcon name="i-lucide-clapperboard" class="size-5" />
-                  <em>{{ t('选填，详情里播放') }}</em>
+                  <em>{{ t('studio.skillEditor.videoHint') }}</em>
                 </span>
               </button>
               <div v-else class="skill-editor__frame is-filled">
@@ -241,7 +241,7 @@ async function submit() {
               <div class="skill-editor__acts">
                 <button type="button" @click="openPicker('video', true)">
                   <UIcon name="i-lucide-upload" class="size-3.5" />
-                  {{ t('本地上传') }}
+                  {{ t('common.shared.localUpload') }}
                 </button>
                 <button type="button" @click="openPicker('video')">
                   <UIcon name="i-lucide-folder-input" class="size-3.5" />
@@ -270,7 +270,7 @@ async function submit() {
     </div>
     <CanvasAssetPicker
       :open="pickerOpen"
-      :title="pickerKind === 'video' ? t('选择示例视频') : t('选择封面')"
+      :title="pickerKind === 'video' ? t('studio.skillEditor.pickVideo') : t('选择封面')"
       :accept="pickerKind === 'video' ? ['video'] : ['image']"
       :auto-upload="pickerAuto"
       @close="pickerOpen = false"

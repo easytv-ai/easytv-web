@@ -334,9 +334,9 @@ async function onPick(item: PickItem) {
 
 const heading = computed(() => {
   if (props.mode === 'skill')
-    return { title: t('技能'), hint: t('选一个技能，对话会按它的指令来做') }
+    return { title: t('技能'), hint: t('canvas.textPick.skillHint') }
   if (props.mode === 'prompt')
-    return { title: t('提示词库'), hint: t('选一条提示词，插入到当前节点的提示词') }
+    return { title: t('提示词库'), hint: t('canvas.textPick.promptHint') }
   return { title: t('模板'), hint: t('选一段模板，插入到当前文本') }
 })
 

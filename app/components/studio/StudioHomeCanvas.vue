@@ -38,16 +38,16 @@ function fmtEdited(ts: number) {
     return ''
   const diff = Math.floor(Date.now() / 1000) - ts
   if (diff < 60)
-    return t('刚刚编辑')
+    return t('studio.homeCanvas.editedJustNow')
   if (diff < 3600)
-    return t('{n}分钟前编辑', { n: Math.floor(diff / 60) })
+    return t('studio.homeCanvas.editedMinutesAgo', { n: Math.floor(diff / 60) })
   if (diff < 86400)
-    return t('{n}小时前编辑', { n: Math.floor(diff / 3600) })
+    return t('studio.homeCanvas.editedHoursAgo', { n: Math.floor(diff / 3600) })
   const d = new Date(ts * 1000)
   const now = new Date()
   if (d.getFullYear() === now.getFullYear())
-    return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
-  return t('{y}年{m}月{d}日', { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() })
+    return t('studio.homeCanvas.dateMonthDay', { m: d.getMonth() + 1, d: d.getDate() })
+  return t('studio.homeCanvas.dateFull', { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() })
 }
 
 async function load() {
@@ -259,7 +259,7 @@ onActivated(() => {
         <span class="home-board__plus" aria-hidden="true">
           <UIcon name="i-lucide-plus" class="size-5" />
         </span>
-        <span class="home-board__label">{{ t('新建画布创作') }}</span>
+        <span class="home-board__label">{{ t('studio.homeCanvas.newCanvas') }}</span>
       </button>
       <div v-for="item in projects" :key="item.id" class="home-board home-board--item">
         <button type="button" class="home-board__open" @click="openProject(item)">
@@ -323,7 +323,7 @@ onActivated(() => {
       <span class="home-board__plus" aria-hidden="true">
         <UIcon name="i-lucide-plus" class="size-5" />
       </span>
-      <span class="home-board__label">{{ t('新建画布创作') }}</span>
+      <span class="home-board__label">{{ t('studio.homeCanvas.newCanvas') }}</span>
     </button>
     <Teleport to="body">
       <div

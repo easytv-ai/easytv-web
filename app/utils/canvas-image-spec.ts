@@ -343,7 +343,7 @@ export function canvasParamEnum(detail: DetailLike, group: 'audio', name: string
 }
 
 /**
- * 图片节点的画幅。LibTV 把比例和清晰度拆开：比例决定形状，清晰度决定像素总量。
+ * 图片节点的画幅。比例和清晰度拆开：比例决定形状，清晰度决定像素总量。
  * 模型给了 size 才启用；没给就继续用检查器原来的比例 / 画质。
  */
 export const IMAGE_FRAME_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'] as const

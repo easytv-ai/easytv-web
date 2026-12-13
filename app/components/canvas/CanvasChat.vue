@@ -15,7 +15,7 @@ import type { GenerationModel, Skill, Asset } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/canvas-video-frame'
 import { glanceVideo } from '~/utils/canvas-video-glance'
-import { CHAT_CREATE_RATIOS, citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, pickPaceModel, replaceComposerToken, type ChatCreateMode, type ChatCreatePace, type ChatCreateRatio, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
+import { CHAT_CREATE_RATIOS, SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, pickPaceModel, replaceComposerToken, type ChatCreateMode, type ChatCreatePace, type ChatCreateRatio, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
 import { promptTemplates } from '~/utils/canvas-templates'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
@@ -313,7 +313,7 @@ const skillPanelCache = new Map<string, ChatSkill[]>()
 
 const skillPrimaryNav = computed(() => [
   { key: '', label: t('全部') },
-  { key: FAV_NAV, label: t('我的收藏') },
+  { key: FAV_NAV, label: t('canvas.shared.myFavorites') },
   { key: MINE_NAV, label: t('我的') },
 ])
 const skillCategoryNav = computed(() =>
@@ -322,7 +322,7 @@ const skillCategoryNav = computed(() =>
 const skillPreview = computed(() => skillPanel.value.find(item => item.id === skillPreviewId.value) || null)
 const skillPanelEmpty = computed(() => {
   if (skillNav.value === FAV_NAV)
-    return t('还没有收藏的技能')
+    return t('canvas.chat.noFavSkills')
   if (skillNav.value === MINE_NAV)
     return t('你还没有自己的 Skill')
   if (skillNav.value)
@@ -876,7 +876,7 @@ function attachKindOf(file: File): AttachMenuKind | '' {
 
 function rejectUnsupported(kind: 'image' | 'video' | 'audio') {
   const name = kind === 'image' ? t('图片') : kind === 'video' ? t('视频') : t('音频')
-  notify(t('当前文本模型不支持{name}', { name }), 'error')
+  notify(t('canvas.chat.modelUnsupported', { name }), 'error')
 }
 
 function pickLocalFile() {
@@ -2428,7 +2428,7 @@ async function stopReply() {
   if (!busy.value || stopping.value)
     return
   if (mediaBusy.value) {
-    notify(t('生成已经提交，不能取消，积分不会退回'))
+    notify(t('canvas.chat.submittedNoCancel'))
     return
   }
   if (briefBatchEpoch && briefStoppedEpoch !== briefBatchEpoch) {
@@ -4104,13 +4104,14 @@ function attachViralNode(nodeId: string) {
 
 function wantsDirectorGenerate(text: string) {
   const raw = text.trim()
-  if (/^(开始生成|确认生成)[。！!\s]*$/.test(raw))
+  if (/^(开始生成|确认生成)[。！!\s]*$/.test(raw) || new RegExp(`^(${SAY_GENERATE_I18N})[。！!.\\s]*$`, 'i').test(raw))
     return true
   return /直接生成/.test(raw) && !/(不要|别|先不|先别)/.test(raw)
 }
 
 function wantsDirectorHold(text: string) {
-  return /^(先不生成|先别出片|取消生成)[。！!\s]*$/.test(text.trim())
+  const raw = text.trim()
+  return /^(先不生成|先别出片|取消生成)[。！!\s]*$/.test(raw) || new RegExp(`^(${SAY_HOLD_I18N})[。！!.\\s]*$`, 'i').test(raw)
 }
 
 function pendingPlacedReply() {
@@ -4152,34 +4153,34 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   if (route === 'agent') {
     const pending = pendingPlacedReply()
     if (pending && wantsDirectorHold(ask)) {
-      msgFinish(reply, t('好的，先不生成。节点还在画布上，不产生消耗。说「开始生成」我就提交。'))
+      msgFinish(reply, t('canvas.chat.holdOffNodeKept'))
       return
     }
     if (pending && wantsDirectorGenerate(ask) && props.assist?.generatePlaced) {
       const points = planPoints(pending)
       if (!(await confirmSpend(points))) {
-        msgFinish(reply, t('好的，先不生成。节点还在画布上，不产生消耗。说「开始生成」我就提交。'))
+        msgFinish(reply, t('canvas.chat.holdOffNodeKept'))
         return
       }
       if (!runAlive(id))
         return
-      reply.text = t('开始提交…')
+      reply.text = t('canvas.chat.submitStarting')
       const result = await props.assist.generatePlaced(pending.placedMediaIds || [])
       if (!runAlive(id))
         return
       if (result.generated) {
         pending.placedGenerated = true
-        msgFinish(reply, t('已提交 {n} 条。', { n: result.generated }))
+        msgFinish(reply, t('canvas.chat.submittedCount', { n: result.generated }))
       }
       else {
-        msgFinish(reply, t('这次没能提交。可以在节点上点生成。'))
+        msgFinish(reply, t('canvas.chat.submitFailedHint'))
       }
       return
     }
   }
   // 这句在要拉片，可手边没有参考视频：只说这一句，不进拉片问卷
   if (route === 'ask-video') {
-    msgFinish(reply, t('请先附上一条参考视频，或在画布上选中一条视频。'))
+    msgFinish(reply, t('canvas.chat.needRefVideo'))
     return
   }
   if (route === 'viral') {
@@ -4207,36 +4208,36 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
     const revise = analyzed && !generate && !place && Boolean(intake.adjust)
     const matters = viralUtteranceMatters(viralUserBody(ask) || ask)
     if (analyzed && !generate && !place && !revise && !hold && !matters) {
-      msgFinish(reply, t('要出片就说「开始生成」。要改替换、画幅或清晰度，直接说。'))
+      msgFinish(reply, t('canvas.chat.sayStartOrEdit'))
       return
     }
     if (!analyzed) {
-      reply.text = t('收到，三项已齐：{replace}、{ratio}、{clarity}。现在开始拉片。', {
+      reply.text = t('canvas.chat.allThreeReceived', {
         replace: intake.replace.slice(0, 40),
         ratio: intake.ratio,
         clarity: intake.clarity,
       })
     }
     else if (generate) {
-      reply.text = t('开始提交…')
+      reply.text = t('canvas.chat.submitStarting')
     }
     else if (place) {
-      reply.text = t('正在把片段挂到画布上…')
+      reply.text = t('canvas.chat.placingClip')
     }
     else if (revise) {
-      reply.text = t('正在改这条片段…')
+      reply.text = t('canvas.chat.editingClip')
     }
     else if (hold) {
-      reply.text = t('先不生成…')
+      reply.text = t('canvas.chat.holdingOff')
     }
     else {
-      reply.text = t('三项齐了，开始拉片…')
+      reply.text = t('canvas.chat.breakdownStarting')
     }
     const canvasId = await ensureCanvasId()
     if (!runAlive(id))
       return
     if (!canvasId) {
-      failReply(reply, t('请先保存画布再开始'))
+      failReply(reply, t('canvas.chat.saveCanvasFirst'))
       return
     }
     const nodeId = remembered?.nodeId || ''
@@ -4272,18 +4273,18 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   if (!runAlive(id))
     return
   if (!canvasId) {
-    failReply(reply, t('请先保存画布再开始'))
+    failReply(reply, t('canvas.chat.saveCanvasFirst'))
     return
   }
   // 引用了画布上的视频、又轮到导演去改图：也抽几帧给它看，不然它会说没看到画面
   const shotSource = video || (cited?.url ? { kind: 'video' as const, name: cited.label, assetId: cited.assetId, src: cited.url, url: '' } : null)
-  reply.text = shotSource ? t('正在看参考视频…') : t('正在按你的话安排画布…')
+  reply.text = shotSource ? t('canvas.chat.watchingRef') : t('canvas.chat.arrangingCanvas')
   const glance = shotSource ? await glanceForDirector(shotSource, id) : null
   if (!runAlive(id))
     return
   reply.skillDrive = true
   runAgent = true
-  const glanceNote = glance?.note || (shotSource ? t('【参考视频】这次没能抽到画面，不要编造镜头内容。') : '')
+  const glanceNote = glance?.note || (shotSource ? t('canvas.chat.refVideoNoFrames') : '')
   const question = `${styleRequestPrefix()}${value}${glanceNote ? `\n\n${glanceNote}` : ''}`
   await askAgent(question, reply, attachments, id, canvasId, glance?.imageIds)
 }
@@ -4734,7 +4735,7 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
     if (reply.planState === 'applied' && reply.applyNote)
       text = `${text}\n\n${reply.applyNote}`
     if (reply.planState === 'applied' && reply.placedMediaIds?.length && !settings.value.autoGenerate && !reply.placedGenerated)
-      text = `${text}\n\n${t('节点已建好，还没提交，不产生消耗。说「开始生成」我就提交。也可以在节点上点生成。')}`
+      text = `${text}\n\n${t('canvas.chat.nodeBuiltHint')}`
   }
   const streamed = data.thinking?.trim()
   const trace = streamed
@@ -5161,7 +5162,7 @@ async function loadCompose(trigger: ComposerTrigger) {
         key: `asset-${asset.id}`,
         kind: 'asset',
         title: asset.name || t('未命名'),
-        hint: t('资源'),
+        hint: t('canvas.chat.resources'),
         insert: `@资源「${asset.name || t('未命名')}」 `,
         asset,
       })
@@ -5241,11 +5242,11 @@ const inputPlaceholder = computed(() => {
   if (props.entry && props.entryPlaceholder)
     return props.entryPlaceholder
   if (props.entry && props.homeMode === 'dialogue')
-    return t('一句话描述你的需求或创意，Agent 帮你完成')
+    return t('canvas.chat.inputHint')
   if (props.entry)
-    return t('描述想法、上传参考图或输入 / 调用技能，让 Agent 帮你开始画布创作')
+    return t('canvas.chat.emptyHintStart')
   if (props.assist)
-    return t('开始你的创作，或者 @ 引用工作流/节点/资源')
+    return t('canvas.chat.emptyHintMention')
   return !agentAutoModel.value && displayModel.value ? t('canvas.chat.skill.freeHint') : t('canvas.chat.skill.agentHint')
 })
 
@@ -5432,7 +5433,7 @@ function promoOf(item: GenerationModel) {
                 <svg class="canvas-chat__ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M12.33 4.95a1.9 1.9 0 0 0-1.69-1.88l-.35-.04-.08-.34a2.24 2.24 0 0 0-3.04-1.51v2.15C7.17 4.25 7.9 5 8.83 5a.5.5 0 1 1 0 1q-.96-.02-1.66-.59v6.62q.54.3 1.21.3c1.18 0 2.17-.79 2.48-1.87l.07-.23.22-.1a1.9 1.9 0 0 0 .61-3.1l-.36-.36.36-.36c.36-.35.57-.83.57-1.36M1 4.95c0 .53.22 1.01.57 1.36l.36.36-.36.35a1.9 1.9 0 0 0 .6 3.12l.23.09.07.23a2.58 2.58 0 0 0 3.7 1.57V10c0-.92-.75-1.67-1.67-1.67a.5.5 0 1 1 0-1q.96.02 1.67.59V1.18a2.23 2.23 0 0 0-3.05 1.51l-.08.34-.35.04c-.95.1-1.69.9-1.69 1.88m12.33 0c0 .64-.2 1.24-.56 1.72a2.88 2.88 0 0 1-1.02 4.29 3.58 3.58 0 0 1-5.08 1.94 3.57 3.57 0 0 1-5.09-1.94 2.9 2.9 0 0 1-1.02-4.3 2.9 2.9 0 0 1 1.7-4.53A3.24 3.24 0 0 1 6.65.3a3.23 3.23 0 0 1 4.42 1.82 2.9 2.9 0 0 1 2.25 2.82" fill="currentColor" transform="translate(1.335 1.335)" />
                 </svg>
-                <span>{{ t('思考过程') }}</span>
+                <span>{{ t('canvas.chat.thinking') }}</span>
                 <svg class="canvas-chat__fold-chevron" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M12.9 7.9a.62.62 0 1 1 .88.88l-2.45 2.44c-.74.74-1.92.74-2.66 0L6.22 8.78a.62.62 0 1 1 .89-.89l2.45 2.45c.24.24.64.24.88 0z" fill="currentColor" />
                 </svg>
@@ -5477,11 +5478,11 @@ function promoOf(item: GenerationModel) {
               <div v-else-if="item.error" class="canvas-chat__plain">{{ item.text }}</div>
             </template>
             <div v-if="item.ask && !item.pending" class="canvas-chat__ask">
-              <div v-if="!item.ask.locked" class="canvas-chat__live" role="status" :aria-label="t('询问中')">
+              <div v-if="!item.ask.locked" class="canvas-chat__live" role="status" :aria-label="t('canvas.chat.asking')">
                 <svg class="canvas-chat__ico" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M15.2 2.5c1.73 0 3.13 1.4 3.13 3.13v7.5c0 1.72-1.4 3.12-3.12 3.12h-2.4a.2.2 0 0 0-.13.05l-1.75 1.45c-.54.45-1.33.44-1.86 0L7.34 16.3a.2.2 0 0 0-.13-.05H4.79a3.1 3.1 0 0 1-3.12-3.12v-7.5c0-1.73 1.4-3.13 3.12-3.13zM4.8 3.75c-1.04 0-1.88.84-1.88 1.88v7.5c0 1.03.84 1.87 1.87 1.87h2.42q.52 0 .94.34l1.72 1.44a.2.2 0 0 0 .26 0l1.75-1.44c.26-.22.6-.34.93-.34h2.4c1.03 0 1.87-.84 1.87-1.87v-7.5c0-1.04-.84-1.88-1.87-1.88zM10 12.5a.83.83 0 1 1 0 1.67.83.83 0 0 1 0-1.67m.27-6.73c.54.03 1.09.21 1.52.58.43.38.71.93.71 1.6 0 1.02-.72 1.6-1.15 1.98-.49.42-.72.68-.72 1.11a.63.63 0 0 1-1.25 0c0-1.06.7-1.66 1.14-2.05.52-.45.73-.67.73-1.04q-.02-.44-.28-.65a1.3 1.3 0 0 0-.77-.28c-.66-.04-1.28.29-1.48.89a.63.63 0 0 1-1.19-.4c.43-1.28 1.68-1.8 2.74-1.74" fill="currentColor" />
                 </svg>
-                <span class="canvas-chat__shimmer">{{ t('询问中') }}</span>
+                <span class="canvas-chat__shimmer">{{ t('canvas.chat.asking') }}</span>
               </div>
               <button
                 v-else
@@ -5494,7 +5495,7 @@ function promoOf(item: GenerationModel) {
                 <svg class="canvas-chat__ico" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M15.2 2.5c1.73 0 3.13 1.4 3.13 3.13v7.5c0 1.72-1.4 3.12-3.12 3.12h-2.4a.2.2 0 0 0-.13.05l-1.75 1.45c-.54.45-1.33.44-1.86 0L7.34 16.3a.2.2 0 0 0-.13-.05H4.79a3.1 3.1 0 0 1-3.12-3.12v-7.5c0-1.73 1.4-3.13 3.12-3.13zM4.8 3.75c-1.04 0-1.88.84-1.88 1.88v7.5c0 1.03.84 1.87 1.87 1.87h2.42q.52 0 .94.34l1.72 1.44a.2.2 0 0 0 .26 0l1.75-1.44c.26-.22.6-.34.93-.34h2.4c1.03 0 1.87-.84 1.87-1.87v-7.5c0-1.04-.84-1.88-1.87-1.88zM10 12.5a.83.83 0 1 1 0 1.67.83.83 0 0 1 0-1.67m.27-6.73c.54.03 1.09.21 1.52.58.43.38.71.93.71 1.6 0 1.02-.72 1.6-1.15 1.98-.49.42-.72.68-.72 1.11a.63.63 0 0 1-1.25 0c0-1.06.7-1.66 1.14-2.05.52-.45.73-.67.73-1.04q-.02-.44-.28-.65a1.3 1.3 0 0 0-.77-.28c-.66-.04-1.28.29-1.48.89a.63.63 0 0 1-1.19-.4c.43-1.28 1.68-1.8 2.74-1.74" fill="currentColor" />
                 </svg>
-                <span>{{ t('已询问') }}</span>
+                <span>{{ t('canvas.chat.asked') }}</span>
                 <svg class="canvas-chat__fold-chevron" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M12.9 7.9a.62.62 0 1 1 .88.88l-2.45 2.44c-.74.74-1.92.74-2.66 0L6.22 8.78a.62.62 0 1 1 .89-.89l2.45 2.45c.24.24.64.24.88 0z" fill="currentColor" />
                 </svg>
@@ -5502,7 +5503,7 @@ function promoOf(item: GenerationModel) {
               <div v-if="item.ask.locked ? item.ask.open !== false : true" class="canvas-chat__ask-box" :class="{ 'is-card': !item.ask.locked }">
                 <template v-if="item.ask.locked">
                   <p class="canvas-chat__ask-q">{{ item.ask.question }}</p>
-                  <p class="canvas-chat__ask-a">{{ agentAskAnswer(item) || t('忽略') }}</p>
+                  <p class="canvas-chat__ask-a">{{ agentAskAnswer(item) || t('canvas.chat.ignore') }}</p>
                 </template>
                 <template v-else>
                   <div class="canvas-chat__ask-head">
@@ -5530,7 +5531,7 @@ function promoOf(item: GenerationModel) {
                       <input
                         :value="item.ask.note"
                         class="canvas-chat__ask-free-input"
-                        :placeholder="t('其它，请直接输入（品种、毛色也可以写上）')"
+                        :placeholder="t('canvas.chat.askOtherPlaceholder')"
                         :disabled="busy"
                         @focus="pickAgentLine(item, item.ask.options.length)"
                         @input="writeAgentNote(item, $event)"
@@ -5540,7 +5541,7 @@ function promoOf(item: GenerationModel) {
                   </div>
                   <div class="canvas-chat__ask-foot">
                     <button type="button" class="canvas-chat__ask-skip" :disabled="busy" @click="skipAgentAsk(item)">
-                      {{ t('忽略') }}
+                      {{ t('canvas.chat.ignore') }}
                     </button>
                     <button type="button" class="canvas-chat__ask-go" :disabled="busy || !agentAskAnswer(item)" @click="submitAgentAsk(item)">
                       {{ t('继续') }}
@@ -5911,7 +5912,7 @@ function promoOf(item: GenerationModel) {
           </span>
         </div>
         <div v-if="composeMenu" class="canvas-chat__compose" role="listbox" :aria-label="composeMenu === 'at' ? t('引用') : t('技能')">
-          <p v-if="!composeItems.length" class="canvas-chat__compose-empty">{{ composeMenu === 'at' ? t('没有可引用的节点、工作流或资源') : t('没有匹配的技能') }}</p>
+          <p v-if="!composeItems.length" class="canvas-chat__compose-empty">{{ composeMenu === 'at' ? t('canvas.chat.noMentionTargets') : t('canvas.chat.noSkillMatch') }}</p>
           <button
             v-for="(item, index) in composeItems"
             :key="item.key"
@@ -5987,7 +5988,7 @@ function promoOf(item: GenerationModel) {
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
               <UIcon name="i-lucide-plus" class="size-5" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('添加附件') }}</span>
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.addAttachment') }}</span>
             </button>
             <Teleport to="body" :disabled="entry">
             <div v-if="popover === 'add'" class="canvas-chat__pop canvas-chat__pop--bottom" :class="{ 'canvas-chat__pop--float': !entry }">
@@ -5995,11 +5996,11 @@ function promoOf(item: GenerationModel) {
                 <template v-if="!entry">
                   <button type="button" @click="pickLocalFile">
                     <UIcon name="i-lucide-upload" class="size-4" />
-                    <span><strong>{{ t('本地上传') }}</strong></span>
+                    <span><strong>{{ t('common.shared.localUpload') }}</strong></span>
                   </button>
                   <button type="button" @click="popover = null; emit('pickAsset', false)">
                     <UIcon name="i-lucide-folder-open" class="size-4" />
-                    <span><strong>{{ t('素材库添加') }}</strong></span>
+                    <span><strong>{{ t('canvas.chat.addFromLibrary') }}</strong></span>
                   </button>
                 </template>
                 <button v-for="item in entry ? attachMenu : []" :key="item.kind" type="button" @click="onAttachMenu(item)">
@@ -6015,34 +6016,34 @@ function promoOf(item: GenerationModel) {
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
             <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
-              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'mode' }" :aria-label="t('创作模式')" @click="togglePopover('mode')">
+              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'mode' }" :aria-label="t('canvas.chat.modeLabel')" @click="togglePopover('mode')">
                 <UIcon name="i-lucide-bot" class="size-4" />
-                <span class="canvas-chat__model-name">{{ createMode === 'video' ? t('视频生成') : createMode === 'image' ? t('图片生成') : 'Agent' }}</span>
+                <span class="canvas-chat__model-name">{{ createMode === 'video' ? t('canvas.chat.videoGen') : createMode === 'image' ? t('canvas.chat.imageGen') : 'Agent' }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
               </button>
               <div v-if="popover === 'mode'" class="canvas-chat__pop canvas-chat__pop--bottom">
                 <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'agent' }" @click="createMode = 'agent'; popover = null">Agent</button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'video' }" @click="createMode = 'video'; popover = null">{{ t('视频生成') }}</button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'image' }" @click="createMode = 'image'; popover = null">{{ t('图片生成') }}</button>
+                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'video' }" @click="createMode = 'video'; popover = null">{{ t('canvas.chat.videoGen') }}</button>
+                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'image' }" @click="createMode = 'image'; popover = null">{{ t('canvas.chat.imageGen') }}</button>
               </div>
             </div>
             <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
-              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'pace' }" :aria-label="t('创作偏好')" @click="togglePopover('pace')">
+              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'pace' }" :aria-label="t('canvas.chat.paceLabel')" @click="togglePopover('pace')">
                 <UIcon name="i-lucide-zap" class="size-4" />
-                <span class="canvas-chat__model-name">{{ createPace === 'quality' ? t('质量') : createPace === 'manual' ? t('手动') : t('快速') }}</span>
+                <span class="canvas-chat__model-name">{{ createPace === 'quality' ? t('canvas.chat.paceQuality') : createPace === 'manual' ? t('canvas.chat.paceManual') : t('canvas.chat.paceFast') }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
               </button>
               <div v-if="popover === 'pace'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pace">
                 <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'fast' }" @click="createPace = 'fast'">
-                  <strong>{{ t('快速') }}</strong>
-                  <small>{{ t('速度优先，用更省的模型') }}</small>
+                  <strong>{{ t('canvas.chat.paceFast') }}</strong>
+                  <small>{{ t('canvas.chat.paceFastDesc') }}</small>
                 </button>
                 <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'quality' }" @click="createPace = 'quality'">
-                  <strong>{{ t('质量') }}</strong>
-                  <small>{{ t('画质优先，用更好的模型') }}</small>
+                  <strong>{{ t('canvas.chat.paceQuality') }}</strong>
+                  <small>{{ t('canvas.chat.paceQualityDesc') }}</small>
                 </button>
                 <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'manual' }" @click="createPace = 'manual'; popover = 'model'">
-                  <strong>{{ t('手动选择模型') }}</strong>
+                  <strong>{{ t('canvas.chat.pickModelManual') }}</strong>
                 </button>
                 <div class="canvas-chat__pace-ratios" role="group" :aria-label="t('比例')">
                   <button
@@ -6160,20 +6161,20 @@ function promoOf(item: GenerationModel) {
             <div v-if="!entry || homeMode === 'canvas'" class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !genMatch }" :aria-label="t('选择模型')" @click="openGenModels">
               <UIcon name="i-lucide-box" class="size-5" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('图片和视频模型') }}</span>
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.imageVideoModels') }}</span>
             </button>
             <Teleport to="body" :disabled="entry">
             <div v-if="popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen" :class="{ 'canvas-chat__pop--float': !entry }">
               <div class="canvas-chat__pop-head">
-                <strong>{{ t('生成模型设置') }}</strong>
+                <strong>{{ t('canvas.chat.genModelSettings') }}</strong>
                 <span class="canvas-chat__switch">
-                  <span>{{ t('智能匹配') }}</span>
+                  <span>{{ t('canvas.chat.smartMatch') }}</span>
                   <button
                     type="button"
                     role="switch"
                     :aria-checked="genMatch"
                     :class="{ 'is-on': genMatch }"
-                    :aria-label="t('智能匹配')"
+                    :aria-label="t('canvas.chat.smartMatch')"
                     @click="toggleGenMatch"
                   >
                     <i />
@@ -6324,13 +6325,13 @@ function promoOf(item: GenerationModel) {
                 type="button"
                 class="canvas-chat__pop-trigger"
                 :class="{ 'is-on': popover === 'auto' }"
-                :aria-label="settings.autoGenerate ? t('自动生成') : t('手动生成')"
+                :aria-label="settings.autoGenerate ? t('canvas.chat.autoGen') : t('canvas.chat.manualGen')"
                 @click="togglePopover('auto')"
               >
                 <svg class="canvas-chat__hand" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
                 </svg>
-                <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('自动生成：写上画布后直接出片') : t('手动生成：先放上画布，你点生成才出片') }}</span>
+                <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('canvas.chat.autoGenDesc') : t('canvas.chat.manualGenDesc') }}</span>
               </button>
               <div v-if="popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode" :class="{ 'canvas-chat__pop--float': !entry }">
                 <button type="button" class="canvas-chat__genmode" :class="{ 'is-on': !settings.autoGenerate }" @click="setAutoGenerate(false)">
@@ -6338,16 +6339,16 @@ function promoOf(item: GenerationModel) {
                     <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
                   </svg>
                   <span>
-                    <strong>{{ t('手动生成') }}</strong>
-                    <small>{{ t('创作 Agent 每次生成前询问') }}</small>
+                    <strong>{{ t('canvas.chat.manualGen') }}</strong>
+                    <small>{{ t('canvas.chat.agentAskFirst') }}</small>
                   </span>
                   <UIcon v-if="!settings.autoGenerate" name="i-lucide-check" class="size-4" />
                 </button>
                 <button type="button" class="canvas-chat__genmode" :class="{ 'is-on': settings.autoGenerate }" @click="setAutoGenerate(true)">
                   <UIcon name="i-lucide-sparkles" class="size-4" />
                   <span>
-                    <strong>{{ t('自动生成') }}</strong>
-                    <small>{{ t('创作 Agent 可直接消耗积分') }}</small>
+                    <strong>{{ t('canvas.chat.autoGen') }}</strong>
+                    <small>{{ t('canvas.chat.agentAutoSpend') }}</small>
                   </span>
                   <UIcon v-if="settings.autoGenerate" name="i-lucide-check" class="size-4" />
                 </button>
@@ -6369,7 +6370,7 @@ function promoOf(item: GenerationModel) {
               v-if="!entry"
               type="button"
               class="canvas-chat__ctx"
-              :aria-label="t('上下文剩余 {n}%', { n: contextLeft })"
+              :aria-label="t('canvas.chat.contextLeft', { n: contextLeft })"
             >
               <svg viewBox="0 0 22 22" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" />
@@ -6381,19 +6382,19 @@ function promoOf(item: GenerationModel) {
                   :class="{ 'is-low': contextLeft < 20 }"
                 />
               </svg>
-              <span class="canvas-tip canvas-tip--up">{{ t('上下文剩余 {n}%', { n: contextLeft }) }}</span>
+              <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.contextLeft', { n: contextLeft }) }}</span>
             </button>
             <div v-if="!entry" class="canvas-chat__pop-wrap">
               <button
                 type="button"
                 class="canvas-chat__pop-trigger canvas-chat__text-model"
                 :class="{ 'is-on': popover === 'model', 'is-named': !agentAutoModel && !!displayModel }"
-                :aria-label="t('选择文本模型')"
+                :aria-label="t('canvas.chat.pickTextModel')"
                 @click="togglePopover('model')"
               >
                 <span>{{ agentAutoModel ? t('自动') : (displayModel ? shortModelName(displayModel) : t('自动')) }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-3.5" />
-                <span class="canvas-tip canvas-tip--up">{{ t('选择文本模型') }}</span>
+                <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.pickTextModel') }}</span>
               </button>
               <div v-if="popover === 'model'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--text">
                 <button
@@ -6404,7 +6405,7 @@ function promoOf(item: GenerationModel) {
                   <UIcon name="i-lucide-sparkles" class="size-4" />
                   <span>
                     <strong>{{ t('自动') }}</strong>
-                    <small>{{ t('根据你的任务，智能匹配模型') }}</small>
+                    <small>{{ t('canvas.chat.smartMatchDesc') }}</small>
                   </span>
                   <UIcon v-if="agentAutoModel" name="i-lucide-check" class="size-4" />
                 </button>
@@ -6436,7 +6437,7 @@ function promoOf(item: GenerationModel) {
             >
               <i v-if="busy && !stopping && !mediaBusy" class="canvas-chat__stop-mark" />
               <UIcon v-else :name="(stopping || mediaBusy) ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-5" :class="{ 'animate-spin': stopping || mediaBusy }" />
-              <span :class="entry ? 'canvas-tip canvas-tip--end' : 'canvas-tip canvas-tip--up'">{{ mediaBusy ? t('生成已经提交，不能取消，积分不会退回') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送') }}</span>
+              <span :class="entry ? 'canvas-tip canvas-tip--end' : 'canvas-tip canvas-tip--up'">{{ mediaBusy ? t('canvas.chat.submittedNoCancel') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送') }}</span>
             </button>
           </div>
         </div>

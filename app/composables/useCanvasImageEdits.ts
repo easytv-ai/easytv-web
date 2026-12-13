@@ -596,7 +596,7 @@ async function onImageHdSubmit() {
   }
   const from = mediaSourceNode(node)
   if (!from || from.id === node.id || !currentImageSrc(from)) {
-    notify(t('请先把高清节点连到一张图片上'), 'error')
+    notify(t('canvas.imageEdit.hdNeedsImage'), 'error')
     return
   }
   const list = await ensureModels()
@@ -1605,7 +1605,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     const data = detail?.success ? detail.data : null
     const support = canvasRefSupport({ kind: 'video', detail: data })
     if (support.known && !support.roles.has('first_frame')) {
-      notify(t('这个模型不收首帧，多镜头接不上，请换一个能图生视频的模型'), 'error')
+      notify(t('canvas.imageEdit.remakeNoFirstFrame'), 'error')
       return
     }
     excluded = firstFrameExcludedRoles(data)
@@ -1718,14 +1718,14 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     pushHistory()
     if (!await viralNodesPersisted(spawned.map(shot => shot.nodeId))) {
       await abandonSpawned()
-      notify(t('画布还没保存，这次没有提交复刻'), 'error')
+      notify(t('canvas.imageEdit.remakeCanvasUnsaved'), 'error')
       return
     }
     const canvas = Number(canvasId()) || 0
     const latest = await batchApi.latest(canvas)
     if (latest?.success && batchActive(latest.data)) {
       await abandonSpawned()
-      notify(t('这张画布上还有批次在跑，等它结束或取消后再复刻'), 'error')
+      notify(t('canvas.imageEdit.remakeBatchRunning'), 'error')
       return
     }
     const res = await batchApi.create(canvas, { items: viralShotBatchItems(model.model, spawned, inputs) })
@@ -1738,7 +1738,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     ensureViralPolling()
     viralOpen.value = false
     void refreshWallet()
-    notify(t('已按 {n} 个镜头提交复刻，后一镜会接上一段的尾帧。关掉页面也会继续', { n: spawned.length }))
+    notify(t('canvas.imageEdit.remakeSubmitted', { n: spawned.length }))
   }
   finally {
     viralBusy.value = false
@@ -2207,7 +2207,7 @@ async function applyLocalImage(blob: Blob, name: string) {
   })
   applyMediaNodeSize(sibling.id, res.data.width, res.data.height)
   pushHistory()
-  notify(t('已生成新图片'))
+  notify(t('canvas.imageEdit.imageCreated'))
 }
 
 /**
@@ -2349,7 +2349,7 @@ async function onMontageConfirm(opts: MontageOptions) {
     })
   }
   catch {
-    notify(t('拼接失败，请重试'), 'error')
+    notify(t('canvas.imageEdit.stitchFail'), 'error')
     return
   }
   const localUrl = canvasLocalUrl(blob)
@@ -2483,7 +2483,7 @@ async function onGridSplitConfirm(cells: GridCell[]) {
     slices = await sliceImageFractions(src, cells)
   }
   catch {
-    notify(t('切分失败，请重试'), 'error')
+    notify(t('canvas.imageEdit.splitFail'), 'error')
     return
   }
   const box = nodeSize(node)
@@ -2576,7 +2576,7 @@ async function submitImageCrop(nodeId: string, box: {
     blob = await cropImageFraction(src, rect)
   }
   catch {
-    notify(t('裁剪失败，请重试'), 'error')
+    notify(t('canvas.imageEdit.cropFail'), 'error')
     return
   }
   const index = canvasKindIndex(nodes.value, from.id, 'image')

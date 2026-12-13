@@ -71,8 +71,8 @@ describe('创作台文案译文覆盖', () => {
     expect(added).toEqual([])
   })
 
-  it('structured key（canvas.* / bible.* / account.* / create.* / watch.* / inbox.* / auth.passwordToggle.*）在每种语言里都能解析，占位符和中文一致', () => {
-    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'watch.', 'inbox.', 'auth.passwordToggle.']
+  it('structured key 在每种语言里都能解析，占位符和中文一致', () => {
+    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'create.plan.', 'watch.', 'inbox.', 'auth.passwordToggle.', 'home.', 'studio.', 'settings.', 'assets.', 'projects.', 'legal.', 'common.']
     const keys = new Set<string>()
     for (const file of walk('app')) {
       for (const match of readFileSync(file, 'utf8').matchAll(T_PATTERN)) {
@@ -104,6 +104,26 @@ describe('创作台文案译文覆盖', () => {
           problems.push(`${key} 的 ${code} 占位符和中文不一致`)
       }
     }
+    expect(problems).toEqual([])
+  })
+
+  it('语言包里的 @、| 和花括号都按字面量写法转义', () => {
+    // 这几个字符是消息语法（链接、复数、占位）。裸写一个，整份语言包都会编译失败，界面直接露出 key
+    const problems: string[] = []
+    const visit = (node: unknown, path: string, code: string) => {
+      if (typeof node === 'string') {
+        const plain = node.replace(/\{'[^']*'\}|\{[A-Za-z0-9_]+\}/g, '')
+        if (/[@|{}]/.test(plain))
+          problems.push(`${code}: ${path}`)
+        return
+      }
+      if (node && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node as Record<string, unknown>))
+          visit(value, path ? `${path}.${key}` : key, code)
+      }
+    }
+    for (const code of LOCALES)
+      visit(JSON.parse(readFileSync(`i18n/locales/${code}.json`, 'utf8')), '', code)
     expect(problems).toEqual([])
   })
 })

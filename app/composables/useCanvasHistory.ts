@@ -1,4 +1,5 @@
 import { computed, nextTick, ref } from 'vue'
+import { applyGraphDelta, graphDelta, graphDeltaEmpty, type HistoryGraph } from '~/utils/canvas-history-rebase'
 
 export type CanvasHistorySnap = { nodes: string, edges: string }
 
@@ -87,7 +88,42 @@ export function useCanvasHistory(opts: {
     historyIndex.value = 0
   }
 
+  function parseSnap(snap: CanvasHistorySnap): HistoryGraph {
+    return { nodes: JSON.parse(snap.nodes), edges: JSON.parse(snap.edges) }
+  }
+
+  /**
+   * 队友保存后本地换成了新版本：把这次换图带来的差异补进栈里每一张旧快照，
+   * 撤销就只退自己的操作，不会把队友的改动一起退掉。before 是换图前的那一刻。
+   */
+  function rebaseHistory(before: CanvasHistorySnap) {
+    const after = snapshot()
+    if (historyIndex.value < 0 || !historySnaps.value.length) {
+      historySnaps.value = [after]
+      historyIndex.value = 0
+      return
+    }
+    let delta
+    try {
+      delta = graphDelta(parseSnap(before), parseSnap(after))
+    }
+    catch {
+      resetHistory()
+      return
+    }
+    const current = historyIndex.value
+    historySnaps.value = historySnaps.value.map((snap, index) => {
+      if (index === current)
+        return after
+      if (graphDeltaEmpty(delta))
+        return snap
+      const next = applyGraphDelta(parseSnap(snap), delta)
+      return { nodes: JSON.stringify(next.nodes), edges: JSON.stringify(next.edges) }
+    })
+  }
+
   return {
+    rebaseHistory,
     historySnaps,
     historyIndex,
     canUndo,

@@ -47,24 +47,24 @@ const textModels = computed(() => {
 })
 const domainOptions = computed(() => [
   { value: 'general', label: t('通用') },
-  { value: 'drama', label: t('短剧') },
-  { value: 'ecommerce', label: t('电商') },
+  { value: 'drama', label: t('common.shared.shortDrama') },
+  { value: 'ecommerce', label: t('canvas.videoTune.domainEcommerce') },
 ])
 const modeOptions = computed(() => [
-  { value: 'text-to-video', label: t('文生视频') },
+  { value: 'text-to-video', label: t('canvas.shared.textToVideo') },
   { value: 'first-frame', label: t('首帧') },
   { value: 'first-last-frame', label: t('首尾帧') },
   { value: 'reference', label: t('参考素材') },
-  { value: 'v2v', label: t('视频编辑') },
+  { value: 'v2v', label: t('canvas.videoTune.modeV2v') },
 ])
 const outputOptions = computed(() => [
-  { value: 'quick', label: t('快速优化') },
-  { value: 'full', label: t('完整分析') },
-  { value: 'diagnose', label: t('问题诊断') },
+  { value: 'quick', label: t('canvas.videoTune.outputQuick') },
+  { value: 'full', label: t('canvas.videoTune.outputFull') },
+  { value: 'diagnose', label: t('canvas.videoTune.outputDiagnose') },
 ])
 const modelOptions = computed(() => {
   if (!textModels.value.length)
-    return [{ value: '', label: t('暂无文本模型'), disabled: true }]
+    return [{ value: '', label: t('canvas.videoTune.noTextModel'), disabled: true }]
   return textModels.value.map(item => ({
     value: item.model,
     label: prettyModelSlug(item.model) || item.model,
@@ -112,9 +112,9 @@ async function waitText(taskId: number, current: number) {
     if (task.status === 'succeeded')
       return String(task.result_text || '')
     if (task.status === 'failed' || task.status === 'cancelled')
-      throw new Error(task.error_msg || t('调优失败'))
+      throw new Error(task.error_msg || t('canvas.videoTune.tuneFail'))
   }
-  throw new Error(t('调优超时，请稍后再试'))
+  throw new Error(t('canvas.videoTune.timeout'))
 }
 
 async function run() {
@@ -122,7 +122,7 @@ async function run() {
   if (!prompt || busy.value)
     return
   if (output.value === 'diagnose' && !issue.value.trim()) {
-    error.value = t('先写一下成片哪里有问题')
+    error.value = t('canvas.videoTune.issueRequired')
     return
   }
   const model = modelId.value
@@ -180,25 +180,25 @@ async function run() {
       const parsed = parseTuningResult(text, { requireDiagnosis: output.value === 'diagnose', ...(wan ? { context } : {}) })
       const fresh = wan ? [] : introducedReferenceTokens(prompt, parsed.prompt)
       if (fresh.length)
-        throw new Error(t('调优结果写了这个模型不支持的引用写法，请再试一次'))
+        throw new Error(t('canvas.videoTune.badRefSyntax'))
       suggestion.value = parsed.prompt
       analysis.value = [parsed.analysis, ...parsed.changes, ...parsed.risks].filter(Boolean).join('\n')
     }
     catch (reason) {
-      if (reason instanceof Error && reason.message === t('调优结果写了这个模型不支持的引用写法，请再试一次'))
+      if (reason instanceof Error && reason.message === t('canvas.videoTune.badRefSyntax'))
         throw reason
       const raw = text.trim()
       if (!raw)
         throw new Error(t('模型没有返回内容'), { cause: reason })
       if (!wan && introducedReferenceTokens(prompt, raw).length)
-        throw new Error(t('调优结果写了这个模型不支持的引用写法，请再试一次'), { cause: reason })
+        throw new Error(t('canvas.videoTune.badRefSyntax'), { cause: reason })
       suggestion.value = raw
     }
   }
   catch (reason) {
     if (current !== seq || (reason instanceof Error && reason.message === 'cancelled'))
       return
-    error.value = reason instanceof Error ? reason.message : t('调优失败')
+    error.value = reason instanceof Error ? reason.message : t('canvas.videoTune.tuneFail')
   }
   finally {
     if (current === seq)
@@ -220,8 +220,8 @@ function apply() {
       <div class="studio-modal canvas-presets canvas-optimize is-tune" role="dialog" aria-modal="true">
         <header class="asset-picker__head">
           <div>
-            <h2>{{ t('视频提示词调优') }}</h2>
-            <p>{{ targetModel ? modelDisplayName(targetModel) : t('当前视频模型') }} · {{ t('结合素材和参数改写提示词，原文先留着，确认后再用') }}</p>
+            <h2>{{ t('canvas.videoTune.title') }}</h2>
+            <p>{{ targetModel ? modelDisplayName(targetModel) : t('canvas.videoTune.currentVideoModel') }} · {{ t('canvas.videoTune.subtitle') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -230,37 +230,37 @@ function apply() {
 
         <div class="canvas-tune">
           <label class="canvas-tune__field">
-            <span>{{ t('原始提示词') }}</span>
+            <span>{{ t('canvas.videoTune.originalPrompt') }}</span>
             <textarea v-model="draft" rows="4" :disabled="busy" />
           </label>
           <div class="canvas-tune__grid">
             <label class="canvas-tune__field">
-              <span>{{ t('内容场景') }}</span>
-              <StudioSelect v-model="domain" :options="domainOptions" :sr-label="t('内容场景')" :disabled="busy" />
+              <span>{{ t('canvas.videoTune.domain') }}</span>
+              <StudioSelect v-model="domain" :options="domainOptions" :sr-label="t('canvas.videoTune.domain')" :disabled="busy" />
             </label>
             <label class="canvas-tune__field">
-              <span>{{ t('主体形式') }}</span>
-              <StudioSelect v-model="mode" :options="modeOptions" :sr-label="t('主体形式')" :disabled="busy" />
+              <span>{{ t('canvas.videoTune.genMode') }}</span>
+              <StudioSelect v-model="mode" :options="modeOptions" :sr-label="t('canvas.videoTune.genMode')" :disabled="busy" />
             </label>
             <label class="canvas-tune__field">
-              <span>{{ t('调优方式') }}</span>
-              <StudioSelect v-model="output" :options="outputOptions" :sr-label="t('调优方式')" :disabled="busy" />
+              <span>{{ t('canvas.videoTune.outputLabel') }}</span>
+              <StudioSelect v-model="output" :options="outputOptions" :sr-label="t('canvas.videoTune.outputLabel')" :disabled="busy" />
             </label>
           </div>
           <label class="canvas-tune__field">
-            <span>{{ t('调优模型') }}</span>
-            <StudioSelect v-model="modelId" :options="modelOptions" :sr-label="t('调优模型')" :disabled="busy || !textModels.length" />
+            <span>{{ t('canvas.videoTune.tuneModel') }}</span>
+            <StudioSelect v-model="modelId" :options="modelOptions" :sr-label="t('canvas.videoTune.tuneModel')" :disabled="busy || !textModels.length" />
           </label>
           <label class="canvas-tune__check">
             <input v-model="analyze" type="checkbox" :disabled="busy">
-            <span>{{ t('先分析已连接的图片或视频。没有可分析的素材时，只按提示词调优。') }}</span>
+            <span>{{ t('canvas.videoTune.analyzeHint') }}</span>
           </label>
           <p v-if="readyMedia.length" class="canvas-tune__media">
             <span v-for="item in readyMedia" :key="item.id">{{ item.name || item.role }}</span>
           </p>
           <label v-if="output === 'diagnose'" class="canvas-tune__field">
-            <span>{{ t('成片问题') }}</span>
-            <textarea v-model="issue" rows="3" :disabled="busy" :placeholder="t('例如：第 4 秒人物手部变形')" />
+            <span>{{ t('canvas.videoTune.issueLabel') }}</span>
+            <textarea v-model="issue" rows="3" :disabled="busy" :placeholder="t('canvas.videoTune.issuePlaceholder')" />
           </label>
           <p v-if="error" class="canvas-optimize__err">{{ error }}</p>
           <div v-if="busy || suggestion" class="canvas-optimize__cols">
@@ -269,10 +269,10 @@ function apply() {
               <pre>{{ draft }}</pre>
             </section>
             <section :class="{ 'is-busy': busy }">
-              <h3>{{ t('调优结果') }}</h3>
+              <h3>{{ t('canvas.videoTune.result') }}</h3>
               <p v-if="busy" class="canvas-optimize__wait">
                 <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-                {{ t('正在调优，一般需要十几秒') }}
+                {{ t('canvas.videoTune.busyHint') }}
               </p>
               <pre v-else>{{ suggestion }}</pre>
             </section>
@@ -283,10 +283,10 @@ function apply() {
         <div class="canvas-optimize__actions">
           <button type="button" class="canvas-optimize__ghost" @click="emit('close')">{{ t('关闭') }}</button>
           <button type="button" class="canvas-optimize__ghost" :disabled="busy || !draft.trim()" @click="run">
-            {{ busy ? t('调优中') : t('开始优化') }}
+            {{ busy ? t('canvas.videoTune.tuning') : t('canvas.videoTune.start') }}
           </button>
           <button type="button" class="canvas-optimize__go" :disabled="busy || !suggestion.trim()" @click="apply">
-            {{ t('采用结果') }}
+            {{ t('canvas.videoTune.apply') }}
           </button>
         </div>
       </div>

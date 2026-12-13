@@ -156,7 +156,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           :class="{ 'is-off': !cellOn(cell.index) }"
           :style="{ left: `${cell.x * 100}%`, top: `${cell.y * 100}%`, width: `${cell.w * 100}%`, height: `${cell.h * 100}%` }"
           :aria-pressed="cellOn(cell.index)"
-          :title="cellOn(cell.index) ? t('不切这一格') : t('切出这一格')"
+          :title="cellOn(cell.index) ? t('canvas.gridSplit.skipCell') : t('canvas.gridSplit.cutCell')"
           @pointerdown.stop
           @click.stop="toggleCell(cell.index)"
         ><b>{{ cell.index }}</b></button>
@@ -193,7 +193,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
         </button>
         <span class="canvas-smart__split" />
         <em class="canvas-gsplit__count" :class="{ 'is-warn': tooMany || !picked.length }">
-          {{ t('已选 {n} 片', { n: picked.length }) }}<template v-if="sizeLabel && !tooMany && picked.length"> · {{ sizeLabel }}</template>
+          {{ t('canvas.gridSplit.selectedCount', { n: picked.length }) }}<template v-if="sizeLabel && !tooMany && picked.length"> · {{ sizeLabel }}</template>
           <template v-if="tooMany"> · {{ t('最多 {n} 片', { n: GRID_SPLIT_MAX }) }}</template>
         </em>
         <button type="button" class="canvas-gsplit__go" :disabled="tooMany || !picked.length" @click="onConfirm">

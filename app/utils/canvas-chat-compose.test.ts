@@ -1,11 +1,26 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
 import type { ViralPlan } from './canvas-viral'
 
+const zh = JSON.parse(readFileSync('i18n/locales/zh.json', 'utf8')) as Record<string, unknown>
+
+/** 结构化 key 按中文语言包取文案，其余原样返回 */
+function zhMessage(key: string) {
+  let cursor: unknown = zh
+  for (const part of key.split('.')) {
+    if (!cursor || typeof cursor !== 'object')
+      return key
+    cursor = (cursor as Record<string, unknown>)[part]
+  }
+  return typeof cursor === 'string' ? cursor : key
+}
+
 const t = (key: string, vars?: Record<string, string | number>) => {
+  const text = zhMessage(key)
   if (!vars)
-    return key
-  return key.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''))
+    return text
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''))
 }
 
 describe('composerTrigger', () => {
@@ -216,5 +231,15 @@ describe('pickPaceModel', () => {
   it('快速取更便宜的视频模型，质量取更贵的', () => {
     expect(pickPaceModel(models, 'video', 'fast')).toBe('cheap')
     expect(pickPaceModel(models, 'video', 'quality')).toBe('rich')
+  })
+})
+
+describe('口令的外语写法', () => {
+  it('照着译文提示说也能触发提交和暂缓', () => {
+    for (const say of ['Start generating', 'Lancer la génération', '生成開始', 'Начать генерацию', 'Bắt đầu tạo', '開始生成'])
+      expect(wantsViralGenerate(say)).toBe(true)
+    for (const say of ['Don\'t generate yet', 'Ne pas générer pour l\'instant', 'まだ生成しない', 'Пока не генерировать', 'Chưa tạo'])
+      expect(wantsViralHold(say)).toBe(true)
+    expect(wantsViralGenerate('Don\'t generate yet')).toBe(false)
   })
 })

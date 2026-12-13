@@ -392,7 +392,7 @@ function onPageVisible() {
   <section
     v-if="shown"
     class="studio-side-recents"
-    :aria-label="t('我的项目')"
+    :aria-label="t('common.shared.myProjects')"
     :aria-busy="loading && !projects.length"
   >
     <NuxtLink
@@ -402,7 +402,7 @@ function onPageVisible() {
     >
       <span>
         <UIcon name="i-lucide-folder" class="size-4" />
-        {{ t('我的项目') }}
+        {{ t('common.shared.myProjects') }}
       </span>
       <UIcon name="i-lucide-chevron-right" class="size-4" />
     </NuxtLink>

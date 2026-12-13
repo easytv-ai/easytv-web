@@ -156,7 +156,7 @@ function ratioBox(value: string) {
 }
 
 function ratioLabel(value: string) {
-  return value.toLowerCase() === 'adaptive' ? t('自适应') : value
+  return value.toLowerCase() === 'adaptive' ? t('canvas.shared.adaptive') : value
 }
 const endClock = computed(() => formatClock(duration.value))
 const filmStyle = computed(() => (frameStyle.value ? { width: frameStyle.value.width } : undefined))
@@ -199,7 +199,7 @@ const { load: loadModelDetail } = useGenerationModelDetail()
 const retakeModelDetail = ref<GenerationModelDetail | null>(null)
 const retakeDetailStatus = ref<'loading' | 'ready' | 'missing'>('loading')
 const currentGenerationModel = computed(() => generationModels.value.find(item => item.model === modelId.value))
-const retakeParamHint = computed(() => retakeDetailStatus.value === 'loading' ? t('正在读取这个模型的参数') : t('这个模型没有这项参数'))
+const retakeParamHint = computed(() => retakeDetailStatus.value === 'loading' ? t('canvas.extendStudio.loadingParams') : t('canvas.extendStudio.paramUnsupported'))
 watch(modelId, (id) => {
   retakeModelDetail.value = null
   retakeDetailStatus.value = 'loading'
@@ -895,7 +895,7 @@ const retakeSecondTicks = computed(() => {
               v-model="prompt"
               class="ext-studio__input"
               rows="2"
-              :placeholder="isRetake ? t('写下这一段要改成什么，例如：黑色西装换成白色，人物和机位保持不变') : t('描述接下来要发生什么，或这次要怎么改')"
+              :placeholder="isRetake ? t('canvas.extendStudio.editPromptPlaceholder') : t('描述接下来要发生什么，或这次要怎么改')"
             />
 
             <div class="ext-studio__bar">
@@ -957,7 +957,7 @@ const retakeSecondTicks = computed(() => {
             <!-- 模型面板 -->
             <div v-if="popover === 'model'" class="ext-studio__pop ext-studio__pop--model">
               <h4>{{ t('模型') }}</h4>
-              <p v-if="!listedModels.length" class="ext-studio__pop-empty">{{ type === 'fl2v' ? t('暂无可用的视频模型') : t('暂无支持参考视频的模型') }}</p>
+              <p v-if="!listedModels.length" class="ext-studio__pop-empty">{{ type === 'fl2v' ? t('暂无可用的视频模型') : t('canvas.shared.noRefVideoModel') }}</p>
               <button
                 v-for="item in listedModels"
                 :key="item.id"

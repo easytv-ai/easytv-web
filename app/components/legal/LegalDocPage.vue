@@ -46,7 +46,7 @@ onMounted(() => {
         class="policy-page__auth"
         @click="openLogin({ tab: 'register' })"
       >
-        {{ t('免费注册 / 登录') }}
+        {{ t('legal.doc.signUpLogin') }}
       </button>
     </header>
 
@@ -57,7 +57,7 @@ onMounted(() => {
       </button>
       <h1>{{ siteName }} {{ title }}</h1>
       <p class="policy-page__date">
-        {{ t('更新日期：') }}{{ updatedAt }}
+        {{ t('legal.doc.updatedAt') }}{{ updatedAt }}
       </p>
       <div class="policy-page__card">
         <LegalArticle

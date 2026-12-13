@@ -3660,6 +3660,14 @@
           "text": "朝のコンビニから夏の夜の屋上まで、一本の冷えたソーダが都会の若者の一日に寄り添う"
         }
       }
+    },
+    "plan": {
+      "dragSort": "ドラッグして並べ替え",
+      "shotState": "このカットでの状態",
+      "secondsRange": "1 カット {min}–{max} 秒",
+      "noScenes": "シーンはまだありません",
+      "noVisual": "画面の説明はまだありません",
+      "visualPlaceholder": "このカットで何が見えるか"
     }
   },
   "bible": {
@@ -3670,7 +3678,16 @@
     "recordsCost": "テキストモデルでその話の企画案を連続性の記録にまとめ、上の設定に統合します（新人物・判明した事実・未回収の伏線・小道具の移動）。テキストモデルの単価で一回分消費します。",
     "recordsEmpty": "各話の記録はまだありません。企画案を生成したあと、AI でその話の人物・事実・伏線を設定に取り込みます。",
     "impact": {
-      "unsaved": "影響確認は保存済みの設定を使います。未保存の変更がある場合は先に保存してください。"
+      "unsaved": "影響確認は保存済みの設定を使います。未保存の変更がある場合は先に保存してください。",
+      "switchToTextHint": "テキストに切り替えて、原文の一節を調べることもできます。",
+      "affected": "影響あり",
+      "episodesChecked": "確認した話",
+      "notMentioned": "出てきません",
+      "planFailed": "企画案の生成に失敗したため、場もショットも確認できません",
+      "noneYet": "{name}はまだありません。このページで追加して保存してから、どの話に出てくるか確認してください。",
+      "episodeNoShots": "この話にはまだショットがありません",
+      "noEpisodes": "このプロジェクトにはまだ話がありません。企画案を作ってから影響を確認できます。",
+      "pickThenCheck": "選んだら影響を確認してください。下は調べる話です。"
     },
     "character": {
       "remove": "「{name}」を削除しますか？小道具の所持、知情、関係からの参照もまとめて消えます。"
@@ -3692,6 +3709,23 @@
       "line": "セリフ",
       "noPicture": "このカットにはまだ画面がありません",
       "noShots": "この話にはまだカットがありません。"
+    },
+    "spine": {
+      "title": "シーズン軸",
+      "notResolved": "未回収",
+      "legend": "線が太いほど、その回でその人物のショットが多いことを示します。線が途切れるのは、その後登場しないためです。伏線はシリーズ設定から取得し、関係の説明は交差として描きません。",
+      "emptyHint": "これらの回の企画案にはまだ人物が登場していないため、線を描けません。",
+      "exit": "退場"
+    },
+    "spineBoard": {
+      "backToCanvas": "キャンバスに戻る",
+      "noCanvasYet": "キャンバス未作成",
+      "openEpisodeCanvas": "この回のキャンバスを開く",
+      "noDialogue": "このショットにセリフはありません",
+      "emptyHint": "このプロジェクトにはまだ回がありません。先に 1 話分の企画案を生成すると、キャンバスを並べられます。"
+    },
+    "shared": {
+      "loadingPlans": "各話の企画案を読み込み中…"
     }
   },
   "canvas": {
@@ -4017,7 +4051,98 @@
         "schemeGridHint": "絵コンテから段階的に生成",
         "soundLead": "音響監督が絵コンテを受け取りました。ショットと音楽を本編に混ぜますか？",
         "finishLead": "キャラ・シーン・絵コンテを確認しました。キャンバスで本編を続けられます。"
-      }
+      },
+      "shotLine": "Shot-{n} {'|'} 長さ：{seconds}s\n{text}",
+      "step2Breakdown": "【Step 2 ショット分析結果】",
+      "step3Script": "【Step 3 書き換え後の脚本】",
+      "step4MergePlan": "【Step 4 結合プラン】",
+      "refVideoNoFrames": "【参考動画】今回はフレームを抽出できませんでした。ショット内容を捏造しないでください。",
+      "inputHint": "要望やアイデアを一言で伝えれば、Agent が仕上げます",
+      "breakdownStarting": "3 項目がそろいました。ショット分析を開始します…",
+      "contextLeft": "コンテキスト残り {n}%",
+      "noCostEditHint": "消費は一切発生しません。キャンバス上でこのプロンプトを編集するか、変更したい点をそのまま伝えてください。",
+      "holdingOff": "生成はいったん保留します…",
+      "oneClipConfirm": "クリップは全部で 1 本です。確認後、このクリップをキャンバスに配置します。この時点ではまだ生成されません。表情、置き換え範囲、音声を変えたい場合はそのまま伝えてください。「生成開始」と言われてから送信します。",
+      "clipsCountHint": "クリップは全部で {n} 本です。「生成開始」と言えばショットごとに送信します。画面を変えたい場合はそのまま伝えてください。",
+      "askOtherPlaceholder": "その他は直接入力（品種や毛色も書けます）",
+      "agentAutoSpend": "制作 Agent はクレジットを直接消費できます",
+      "agentAskFirst": "制作 Agent は生成のたびに確認します",
+      "paceLabel": "制作の優先設定",
+      "modeLabel": "制作モード",
+      "breakdownDone": "元動画のショット分析が完了しました（{spec}、{n} ショット）。以下が書き換え後の脚本と結合プランです。",
+      "sourceRatio": "元動画の比率",
+      "sourceClarity": "元動画の解像度",
+      "imageVideoModels": "画像・動画モデル",
+      "imageGen": "画像生成",
+      "askRatio": "リメイク後の動画の比率はどれにしますか？16:9 横長、9:16 縦長、1:1、4:3、3:4、21:9。",
+      "holdOffWithNode": "了解です。生成はいったん保留します。{node}",
+      "holdOffNodeKept": "了解です。生成はいったん保留します。ノードはキャンバスに残り、消費は発生しません。「生成開始」と言えば送信します。",
+      "submittedCount": "{n} 件を送信しました。",
+      "editedNoRender": "修正しました。生成はしていません。{line}",
+      "asked": "確認済み",
+      "emptyHintMention": "制作を始めるか、{'@'} でワークフロー/ノード/リソースを参照",
+      "startByShots": "絵コンテに沿って動画の生成を始めます。クレジットを確認すると、ショットごとに 1 本ずつ生成されます。",
+      "submitStarting": "送信を開始します…",
+      "submitClipStart": "クリップ「{label}」（{spec}）の送信を開始します。クレジットを確認してから生成されます。",
+      "modelUnsupported": "現在のテキストモデルは{name}に対応していません",
+      "notSubmittedYet": "まだ生成は送信されていません。",
+      "paceFast": "高速",
+      "ignore": "スキップ",
+      "thinking": "思考プロセス",
+      "mergeWithin15s": "合計 {duration}s ≤ 15s のため 1 本にまとめ、元動画の長さを厳密に再現します。",
+      "splitOver15s": "合計 {duration}s で 15 秒を超えるため、1 本にまとめずショットごとに生成します。",
+      "sayStartWhenReady": "生成したくなったら「生成開始」と言ってください。すぐ送信します。",
+      "askReplaceIntro": "まず置き換えの内容、画角、解像度を確認してから、ショット分析を始めます。\n\nこの動画の何を、何に置き換えますか？例：「コーヒーカップ」を「自社のミネラルウォーターボトル」に、「男性主人公」を「柴犬」に。特に指定がなければ、音楽と環境音は元動画のまま残します。",
+      "paceManual": "手動",
+      "manualGen": "手動生成",
+      "manualGenDesc": "手動生成：先にキャンバスへ配置し、「生成」を押すと生成されます",
+      "pickModelManual": "モデルを手動で選択",
+      "specFromBreakdown": "ショット分析の結果に準拠",
+      "emptyHintStart": "アイデアを伝える、参考画像をアップロードする、または / でスキルを呼び出して、Agent とキャンバス制作を始めましょう",
+      "promptUpdated": "補足内容に合わせてプロンプトを修正しました。",
+      "allThreeReceived": "了解です。3 項目がそろいました：{replace}、{ratio}、{clarity}。ショット分析を始めます。",
+      "durationUnmarked": "長さ未記載",
+      "smartMatch": "スマートマッチ",
+      "replaceNote": "置き換えの説明：{extra}",
+      "smartMatchDesc": "タスクに合わせてモデルを自動選択",
+      "placingClip": "クリップをキャンバスに配置中…",
+      "arrangingCanvas": "ご指示に沿ってキャンバスを構成中…",
+      "editingClip": "このクリップを修正中…",
+      "watchingRef": "参考動画を確認中…",
+      "noSkillMatch": "一致するスキルがありません",
+      "noMentionTargets": "参照できるノード、ワークフロー、リソースがありません",
+      "addAttachment": "添付を追加",
+      "askClarity": "解像度はどれにしますか？720p（おすすめ）、1080p、480p。",
+      "clipAHeader": "クリップ A {'|'} 合計：{duration}s {'|'} {ratio} {'|'} {clarity}",
+      "clipA": "クリップA",
+      "clipReadyNotRun": "クリップ「{label}」は準備済みですが、未実行です（{spec}）。",
+      "clipNodeBuilt": "クリップノードを作成しました（{label}、{spec}）。生成を送信する前に確認をお願いします。",
+      "submittedNoCancel": "生成はすでに送信済みです。キャンセルできず、ポイントは戻りません。",
+      "genModelSettings": "生成モデル設定",
+      "paceQualityDesc": "画質優先。より高品質なモデルを使用",
+      "otherReplaceable": "画面内でほかに置き換えられるもの：{names}。",
+      "addFromLibrary": "素材ライブラリから追加",
+      "autoGen": "自動生成",
+      "autoGenDesc": "自動生成：キャンバスに配置後、そのまま生成",
+      "nodeBuiltHint": "ノードは作成済みですが未送信のため、消費は発生しません。「生成開始」と言えば送信します。ノード上の「生成」を押しても構いません。",
+      "sayStartOrEdit": "生成するには「生成開始」と言ってください。置き換え、画角、解像度を変えたい場合はそのまま伝えてください。",
+      "specNotSubmitted": "仕様：{spec}。未送信のため、消費は発生しません。生成したいときに「生成開始」と言ってください。",
+      "videoGen": "動画生成",
+      "videoPromptLine": "動画生成プロンプト：{prompt}",
+      "asking": "確認中",
+      "startOrHoldHint": "「生成開始」と言えば送信します。「まだ生成しない」と言えばキャンバスに置いたままにし、消費は発生しません。",
+      "saveCanvasFirst": "先にキャンバスを保存してください",
+      "needRefVideo": "先に参考動画を添付するか、キャンバス上で動画を選択してください。",
+      "paceQuality": "品質",
+      "resources": "リソース",
+      "noFavSkills": "お気に入りのスキルはまだありません",
+      "adjustInPrompt": "この内容をプロンプトに反映しました：{adjust}",
+      "over15sSplitHint": "15 秒を超えるため、{n} ショットに分けて生成します。ノードはまだ配置しません。「生成開始」と言えばショットごとに送信します。画面を変えたい場合はそのまま伝えてください。",
+      "noShotsFound": "今回は具体的なショットを分割できませんでした。",
+      "submitFailedHint": "今回は送信できませんでした。ノード上の「生成」を押してください。",
+      "continueFailedHint": "今回は続行できませんでした。動画ノードでもう一度「バズ動画リメイク」を押してください。",
+      "pickTextModel": "テキストモデルを選択",
+      "paceFastDesc": "速度優先。より低コストなモデルを使用"
     },
     "mark": {
       "label": "マーク {n}",
@@ -4323,6 +4448,188 @@
       "adminDesc": "管理コンソールでゲートウェイを設定し、モデルをインポートすると使えるようになります",
       "adminToast": "モデルがまだ有効化されていません。管理コンソールでゲートウェイを設定し、モデルをインポートしてください",
       "adminLink": "管理コンソールで設定"
+    },
+    "inspector": {
+      "noLastFrame": "終了フレーム非対応",
+      "noFirstFrame": "開始フレーム非対応",
+      "useAsFirstFrame": "現在の画像を開始フレームにする",
+      "presetNameRequired": "先にプリセット名を入力してください",
+      "extendNeedsVideo": "先に動画を接続してから続きを生成してください",
+      "omniAudioOnly": "オールインワン参照は音声だけでは使えません。画像か動画も接続してください",
+      "presetTitle": "作成プリセット",
+      "refImageMax": "参照画像は最大 {n} 枚",
+      "imageRef": "画像参照",
+      "imageRefNeedsImage": "画像参照には画像を 1 枚以上接続してください",
+      "imageToVideo": "画像から動画",
+      "imageToVideoOneImage": "画像から動画に使える画像は 1 枚だけです",
+      "size": "サイズ",
+      "presetSaved": "「{name}」を保存しました",
+      "presetApplied": "「{name}」を適用しました",
+      "presetUpdated": "「{name}」を更新しました",
+      "modelNoLastFrame": "現在のモデルは終了フレームに対応していません",
+      "modelNoFirstFrame": "現在のモデルは開始フレームに対応していません",
+      "presetNothingToSave": "保存できるパラメータがありません",
+      "tuneHint": "現在のモデルと素材に合わせてプロンプトを調整",
+      "smartRewrite": "プロンプトを整える",
+      "refUnsupportedMixed": "現在のモデルが対応していない参照素材があります。× 印が付き、生成時には使われません",
+      "outputSize": "今回の出力",
+      "watermark": "透かし",
+      "noPanoramaSize": "2:1 サイズなし",
+      "refLeftOut": "生成時には使われません",
+      "generateAudio": "音声を生成",
+      "emptyForAuto": "空欄で自動",
+      "seed": "シード",
+      "videoModeTitle": "動画生成モード",
+      "videoExtend": "動画の続きを生成",
+      "presetHint": "現在のモデルに保存されます。このモデルに戻したら、ワンクリックで比率・長さ・解像度を適用できます。",
+      "tune": "調整",
+      "modelNoPanoramaSize": "このモデルには 2:1 サイズがありません。別の画像モデルに切り替えてパノラマを生成してください",
+      "framesNeedImages": "画像を 1～2 枚接続してください。終了フレームは省略できます",
+      "presetName": "プリセット名",
+      "advanced": "詳細設定"
+    },
+    "imageEdit": {
+      "splitFail": "分割に失敗しました。もう一度お試しください",
+      "remakeSubmitted": "{n} ショット分のリメイクを送信しました。次のショットは前の最後のフレームから続き、ページを閉じても続行します",
+      "imageCreated": "新しい画像を生成しました",
+      "stitchFail": "結合に失敗しました。もう一度お試しください",
+      "remakeCanvasUnsaved": "キャンバスがまだ保存されていないため、リメイクは送信されませんでした",
+      "cropFail": "切り抜きに失敗しました。もう一度お試しください",
+      "hdNeedsImage": "先に高画質化ノードを画像に接続してください",
+      "remakeNoFirstFrame": "このモデルは開始フレームを受け取れないため、ショットを繋げられません。画像から動画を作れるモデルに換えてください",
+      "remakeBatchRunning": "このキャンバスでは別のバッチが実行中です。終わるかキャンセルしてからリメイクしてください"
+    },
+    "workspace": {
+      "refVideo": "参照動画",
+      "annotationAdded": "注釈を追加しました",
+      "tunedPromptApplied": "調整後のプロンプトを適用しました",
+      "modelNoRefImage": "現在のモデルは参照画像に対応していません",
+      "reshootPrompt": "元の映像に沿ってこの部分を撮り直し、被写体・シーン・光と影を維持する",
+      "annotation": "注釈"
+    },
+    "assetPicker": {
+      "generatedHint": "キャンバスで生成した画像・動画・音声がここにまとめて表示されます。"
+    },
+    "node": {
+      "hdHint": "パラメータを設定して高画質画像を生成"
+    },
+    "videoTune": {
+      "genMode": "生成形式",
+      "issuePlaceholder": "例：4 秒目で人物の手が崩れる",
+      "issueRequired": "まず完成映像の問題点を書いてください",
+      "analyzeHint": "接続済みの画像や動画を先に分析します。分析できる素材がない場合は、プロンプトのみで調整します。",
+      "domain": "コンテンツの種類",
+      "originalPrompt": "元のプロンプト",
+      "outputFull": "詳細分析",
+      "start": "最適化を開始",
+      "currentVideoModel": "現在の動画モデル",
+      "outputQuick": "クイック最適化",
+      "issueLabel": "完成映像の問題",
+      "noTextModel": "テキストモデルがありません",
+      "busyHint": "調整中です。通常は十数秒かかります",
+      "domainEcommerce": "EC",
+      "subtitle": "素材とパラメータをもとにプロンプトを書き直します。原文は残し、確認後に適用します。",
+      "title": "動画プロンプトの調整",
+      "modeV2v": "動画編集",
+      "tuning": "調整中",
+      "tuneFail": "調整に失敗しました",
+      "outputLabel": "調整方法",
+      "tuneModel": "調整用モデル",
+      "result": "調整結果",
+      "badRefSyntax": "調整結果にこのモデルが対応していない参照の書き方が含まれています。もう一度お試しください",
+      "timeout": "調整がタイムアウトしました。しばらくしてからもう一度お試しください",
+      "apply": "結果を採用",
+      "outputDiagnose": "問題診断"
+    },
+    "smartEdit": {
+      "uploadImage": "画像をアップロード",
+      "edit": "修正",
+      "placeUnit": "か所",
+      "citeImage": "画像を参照",
+      "pending": "未追加",
+      "movePlaceholder": "選択範囲の移動先を説明",
+      "editPlaceholder": "変更したい点を説明（例：服を赤に変える）",
+      "markHint": "変更したい対象をマークしてください",
+      "editsLabel": "編集内容",
+      "region": "選択範囲"
+    },
+    "page": {
+      "createProject": "新しいプロジェクトを作成",
+      "deleteProject": "プロジェクトを削除",
+      "deleteOwnOnly": "自分のプロジェクトだけ削除できます",
+      "episodeCanvases": "各話のキャンバス",
+      "backHome": "ホームに戻る",
+      "saveBeforeDelete": "プロジェクトを削除する前にキャンバスを保存してください"
+    },
+    "gridSplit": {
+      "skipCell": "このマスを外す",
+      "cutCell": "このマスを残す",
+      "selectedCount": "{n} 枚を選択"
+    },
+    "textPick": {
+      "skillHint": "スキルを選ぶと、チャットはその指示に沿って進みます",
+      "promptHint": "プロンプトを選んで、現在のノードのプロンプトに挿入します"
+    },
+    "groupNode": {
+      "groupName": "グループ名"
+    },
+    "videoOps": {
+      "extendPrompt": "前のカットを引き継ぎ、カメラワークと動きを自然につなげる"
+    },
+    "styleLibrary": {
+      "uploadRefsHint": "参考画像を数枚アップロードして、自分のスタイルとして保存",
+      "allModels": "すべてのモデル",
+      "allStyles": "すべてのスタイル",
+      "deselect": "選択を解除",
+      "recentEmptyHint": "適用したスタイルがここに表示されます",
+      "official": "公式",
+      "selected": "選択済み",
+      "myStyles": "マイスタイル",
+      "tryOtherKeyword": "別のキーワードやモデルでお試しください",
+      "tryOtherCategory": "別のカテゴリやモデルでお試しください",
+      "recommended": "おすすめ",
+      "searchImageModel": "画像モデルを検索",
+      "favoritesLoadFail": "お気に入りの読み込みに失敗しました",
+      "favoriteFail": "お気に入りへの追加に失敗しました",
+      "recent": "最近使用",
+      "recentLoadFail": "最近使用したスタイルの読み込みに失敗しました",
+      "noModelMatch": "一致するモデルがありません",
+      "favoritesEmptyHint": "カバー右上のスターを押すと、ここに追加されます",
+      "loginForFavorites": "ログインするとお気に入りを表示できます",
+      "loginForRecent": "ログインすると最近使用したスタイルを表示できます",
+      "favoritesEmpty": "お気に入りのスタイルはまだありません",
+      "recentEmpty": "まだスタイルを使用していません",
+      "select": "選択"
+    },
+    "shared": {
+      "dblClickRename": "ダブルクリックで名前を変更",
+      "myFavorites": "マイお気に入り",
+      "textToVideo": "テキストから動画",
+      "noRefVideoModel": "参照動画に対応するモデルはまだありません",
+      "strokeExportFail": "手書きの書き出しに失敗しました。もう一度お試しください",
+      "adaptive": "自動",
+      "videoReadFail": "この動画を読み込めません。もう一度お試しください",
+      "modelNoVideoInput": "このモデルは動画を入力できません。参照動画に対応するモデルに切り替えてください"
+    },
+    "styleEdit": {
+      "refCountHint": "1～20 枚。モデルが参考画像に対応している場合、スタイル適用時にこれらの画像も一緒に送信されます",
+      "uploadRefs": "参考画像をアップロード",
+      "intro": "参考画像をビジュアルのテンプレートとしてアップロードします。プロンプトは補足です。自分だけに表示され、公式スタイルライブラリに投稿することもできます",
+      "notSet": "設定しない",
+      "refImages": "参考画像",
+      "refUploadFail": "参考画像のアップロードに失敗しました"
+    },
+    "extendStudio": {
+      "editPromptPlaceholder": "この区間をどう変えるか書いてください。例：黒いスーツを白に変更、人物とカメラ位置はそのまま",
+      "loadingParams": "このモデルのパラメータを読み込み中",
+      "paramUnsupported": "このモデルにはこのパラメータがありません"
+    },
+    "imageHd": {
+      "scaleFactor": "拡大倍率",
+      "title": "高画質アップスケール"
+    },
+    "matrix": {
+      "stopConfirmDesc": "未送信の項目は停止します。モデルへ送信済みの生成は続行し、ポイントは戻りません。派生ノードは生成済みの版も含めてキャンバスから取り除きます。"
     }
   },
   "settings": {
@@ -4358,6 +4665,30 @@
       "account": "アカウント",
       "earn": "収益",
       "billing": "請求"
+    },
+    "team": {
+      "peopleUnit": "人招待できます",
+      "joining": "参加中…",
+      "noTeamDesc": "既存のチームに参加するか、チームプランに加入して新しく作成します。",
+      "teamQuota": "チームの利用枠",
+      "seatsFull": "席が満員です。新しいメンバーは空きが出るまで参加できません",
+      "seatsEqualPlan": "席数はプランの席数と同じです",
+      "subscribeHint": "チームプランに加入すると、自分のチームを持てます。",
+      "sharedPool": "メンバーは 1 つのクレジットプールを共有します",
+      "inviteHowTo": "メンバーは「設定 · チーム」で招待コードを入力すると参加できます。",
+      "byMember": "メンバー別",
+      "poolDeductHint": "生成タスクはここから消費されます",
+      "memberPricing": "生成は会員価格で課金されます",
+      "creditPool": "クレジットプール",
+      "joinDesc": "チームオーナーから受け取った招待コードを入力してください。参加後、生成はチームのクレジットプールから会員価格で消費されます。",
+      "last30Days": "過去 30 日間",
+      "canInvite": "あと",
+      "noTeam": "チームはまだありません",
+      "usageEmpty": "この期間のメンバー利用はまだありません",
+      "invite": "招待"
+    },
+    "teamRecharge": {
+      "payHint": "入金はチームのクレジットプールに反映されます。対面決済は QR コードをスキャン、PC サイト決済は Alipay に移動します。"
     }
   },
   "author": {
@@ -4685,6 +5016,131 @@
       "models": "モデルの選び方",
       "cases": "事例解説",
       "billing": "クレジットとアカウント"
+    }
+  },
+  "common": {
+    "shared": {
+      "uploadsEmptyHint": "アップロードした画像・動画・音声がここにまとめて表示されます。",
+      "selectAll": "すべて選択",
+      "deselectAll": "すべて選択解除",
+      "generatedEmptyHint": "キャンバスで画像・動画・音声を生成すると、ここに表示されます。",
+      "purged": "完全に削除しました",
+      "purge": "完全に削除",
+      "purgeConfirm": "「{name}」を完全に削除しますか？削除後は復元できません。",
+      "myUploads": "アップロードしたファイル",
+      "myProjects": "マイプロジェクト",
+      "localUpload": "デバイスからアップロード",
+      "noMatch": "一致する結果がありません",
+      "generationHistory": "生成履歴",
+      "shortDrama": "ショートドラマ",
+      "generatedEmpty": "生成したコンテンツはまだありません"
+    }
+  },
+  "studio": {
+    "skill": {
+      "addedToLibrary": "ライブラリに追加しました。「マイお気に入り」で確認できます",
+      "source": "ソース",
+      "preview": "プレビュー"
+    },
+    "header": {
+      "inviteReward": "招待特典"
+    },
+    "skillEditor": {
+      "canvasSaveHint": "現在のキャンバスの {n} 個のノードも一緒に保存され、次回「スタジオに追加」でキャンバス全体をそのまま生成します",
+      "namePlaceholder": "例：ショートドラマ監督の絵コンテ",
+      "instructionIntro": "Agent 向けのマニュアルとして書きます：いつ使うか、どの手順で進めるか、最後に何を出すか",
+      "coverHint": "スキルカードに表示されます",
+      "nameLabel": "スキル名",
+      "createTitle": "スキルを新規作成",
+      "instructionPlaceholder": "Markdown で役割・制約・手順・成果物を書きます。例：まず尺と画面比率を確認し、次に絵コンテ表を出力する",
+      "instructionHint": "ユーザーがチャットでこのスキルを選ぶと、この内容が指示として Agent に渡されます",
+      "editTitle": "スキルを編集",
+      "descPlaceholder": "利用シーン、入力条件、最終的な成果物を説明してください",
+      "nameRequired": "スキル名を入力してください",
+      "instructionRequired": "スキルの指示を入力してください",
+      "descRequired": "スキルの紹介を入力してください",
+      "categoryRequired": "スキルのカテゴリを選択してください",
+      "videoHint": "任意。詳細画面で再生されます",
+      "pickVideo": "サンプル動画を選択"
+    },
+    "shared": {
+      "skillInstruction": "スキルの指示",
+      "skillDesc": "スキルの紹介",
+      "notLoggedIn": "未ログイン",
+      "demoVideo": "サンプル動画"
+    },
+    "sidebar": {
+      "viewOnGithub": "GitHub でオープンソースリポジトリを見る"
+    },
+    "homeCanvas": {
+      "dateMonthDay": "{m}月{d}日",
+      "editedMinutesAgo": "{n}分前に編集",
+      "editedHoursAgo": "{n}時間前に編集",
+      "dateFull": "{y}年{m}月{d}日",
+      "editedJustNow": "たった今編集",
+      "newCanvas": "新しいキャンバスで作成"
+    }
+  },
+  "legal": {
+    "doc": {
+      "signUpLogin": "無料登録 / ログイン",
+      "updatedAt": "更新日："
+    }
+  },
+  "home": {
+    "index": {
+      "canvasDesc": "ひらめきをつなぎ、ノードで自由に創作",
+      "chatDesc": "ひと言のひらめきから企画案、絵コンテ、完成映像まで",
+      "skillDesc": "公式スキルを使って、ワンクリックで同じ仕上がりに",
+      "chatCreate": "チャットで創作",
+      "infiniteCanvas": "無限キャンバス",
+      "moreSkills": "スキルをもっと見る",
+      "canvasCreate": "キャンバスで創作"
+    },
+    "sceneLabel": "制作ジャンル",
+    "creator": "個人・SNS",
+    "commerce": "EC",
+    "brand": "ブランド広告",
+    "game": "ゲーム",
+    "creatorHint1": "作りたいものを入力するか、下のスキルから始めましょう",
+    "creatorHint2": "真似したい動画を見つけたら、アイデアをそのまま送ってください",
+    "creatorHint3": "{'@'} を入力するとアセットライブラリの素材を引用できます",
+    "dramaHint1": "ショートドラマを1話書く：登場人物、対立、そして望む結末",
+    "dramaHint2": "脚本があれば貼り付けてください。その1話をもとに制作を進めます",
+    "dramaHint3": "先にキャラクターとシーンを決めてから、この1話を書き進めます",
+    "commerceHint1": "今季の新商品の素材を一式作りたい？商品画像をください。あとはお任せを",
+    "commerceHint2": "セールスポイントを1つ教えてください。紹介動画と販促動画を作ります",
+    "commerceHint3": "販路を広げたいなら、商品とターゲットを教えてください",
+    "brandHint1": "このブランドの広告を1本作る：商品、ターゲット、伝えたい雰囲気",
+    "brandHint2": "真似したい広告を見つけたら、参考動画と差し替える商品を送ってください",
+    "brandHint3": "出稿できるショート動画を作る：尺、セールスポイント、ブランドトーン",
+    "gameHint1": "ゲームの予告編を作る：ゲーム性、キャラクター、欲しいカット",
+    "gameHint2": "参考にしたい広告動画があれば、どのキャラクターに差し替えるか教えてください",
+    "gameHint3": "先にキャラクターとシーンを作り、公開できる動画に仕上げます",
+    "mvHint1": "この曲の MV を作る：ムード、シーン、アーティスト",
+    "mvHint2": "曲のムードと映像イメージを教えてください。構成を組み立てます",
+    "mvHint3": "ストーリー、パフォーマンス、ビジュアル重視のどれにするか、そのまま伝えてください",
+    "empty": "このジャンルのスキルはまだありません",
+    "dramaFilm": "ワンクリックで1話制作",
+    "dramaPaste": "テキストを貼り付け",
+    "dramaUpload": "脚本をアップロード",
+    "dramaFileHint": "txt・md に対応、最大 {n} 文字",
+    "dramaFileType": "この形式はまだ読み込めません。txt または md をご利用ください",
+    "dramaTrimmed": "脚本が {n} 文字を超えたため、制作フローで扱える長さに切り詰めました",
+    "dramaPlaceholder": "この1話の脚本をここに貼り付けてください",
+    "dramaNeed": "先に脚本を貼り付けるかアップロードしてください"
+  },
+  "assets": {
+    "page": {
+      "deleteFailCount": "{n} 件の削除に失敗しました",
+      "goCanvasGenerate": "キャンバスで生成",
+      "purgeConfirm": "選択した {n} 件を完全に削除しますか？削除後は元に戻せません。"
+    }
+  },
+  "projects": {
+    "page": {
+      "deleteFailCount": "{n} 件のプロジェクトの削除に失敗しました",
+      "purgeConfirm": "選択した {n} 件のプロジェクトを完全に削除しますか？削除後は元に戻せません。"
     }
   }
 }

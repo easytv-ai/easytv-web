@@ -1,4 +1,4 @@
-/** 智能编辑交给模型的说明。框的坐标跟 Seedream / LibTV 交互编辑一致：0–999，左上为 0,0。 */
+/** 智能编辑交给模型的说明。框的坐标跟 Seedream 交互编辑一致：0–999，左上为 0,0。 */
 
 export type SmartEditBox = { x: number, y: number, w: number, h: number }
 

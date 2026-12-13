@@ -133,12 +133,25 @@ function viralIntakeReady(intake: ViralIntake) {
   return Boolean(intake.replace && intake.ratio && intake.clarity)
 }
 
+/**
+ * 界面提示里让用户说的两句口令在各语种里的写法，和语言包里的译文保持一致。
+ * 提示译成了外语，口令也得认外语，不然照着提示说没有反应。
+ */
+export const SAY_GENERATE_I18N = '開始生成|start generating|lancer la génération|生成開始|начать генерацию|bắt đầu tạo'
+export const SAY_HOLD_I18N = 'don[\'’]t generate yet|ne pas générer pour l[\'’]instant|まだ生成しない|пока не генерировать|chưa tạo'
+const SAY_GENERATE_RE = new RegExp(SAY_GENERATE_I18N, 'i')
+const SAY_HOLD_RE = new RegExp(SAY_HOLD_I18N, 'i')
+
 export function wantsViralGenerate(text: string) {
-  return /开始生成|按分镜生成|开始复刻|直接生成|出片吧/.test(viralUserBody(text))
+  const body = viralUserBody(text)
+  if (SAY_HOLD_RE.test(body))
+    return false
+  return /开始生成|按分镜生成|开始复刻|直接生成|出片吧/.test(body) || SAY_GENERATE_RE.test(body)
 }
 
 export function wantsViralHold(text: string) {
-  return /先不生成|先别出片|别出片|不要生成|先别生成|先别出/.test(viralUserBody(text))
+  const body = viralUserBody(text)
+  return /先不生成|先别出片|别出片|不要生成|先别生成|先别出/.test(body) || SAY_HOLD_RE.test(body)
 }
 
 /** 拉片结果已经给出之后，把片段挂上画布，但先不出片 */
@@ -272,18 +285,18 @@ export function viralNote(intake: ViralIntake) {
 
 export function viralAskText(kind: 'replace' | 'ratio' | 'clarity', t: Translate) {
   if (kind === 'replace') {
-    return t('我先把替换要求、画幅和清晰度问齐，再开始拉片。\n\n你想把这段视频里的什么，替换成什么？例如把「咖啡杯」换成「我们的矿泉水瓶」，或把「男主角」换成「一只柴犬」。音乐和环境音没特别说，就按原片保留。')
+    return t('canvas.chat.askReplaceIntro')
   }
   if (kind === 'ratio')
-    return t('复刻后的视频比例选哪个？16:9 横屏、9:16 竖屏、1:1、4:3、3:4、21:9。')
-  return t('清晰度选哪个？720p（推荐）、1080p、480p。')
+    return t('canvas.chat.askRatio')
+  return t('canvas.chat.askClarity')
 }
 
 export function viralUtteranceMatters(text: string) {
   const body = viralUserBody(text)
   if (!body)
     return false
-  if (/开始生成|按分镜生成|开始复刻|直接生成|出片吧/.test(body))
+  if (/开始生成|按分镜生成|开始复刻|直接生成|出片吧/.test(body) || SAY_GENERATE_RE.test(body))
     return true
   if (/换|替换|改成|变成|其余不动|不要动/.test(body))
     return true
@@ -356,47 +369,47 @@ function viralShotLines(shot: ViralChatShot, index: number) {
 /** 拉片之后的回复。故事板、改写和合并方案只写拉片真正给出的字段 */
 export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
   if (result.status === 'need-video')
-    return t('请先附上一条参考视频，或在画布上选中一条视频。')
+    return t('canvas.chat.needRefVideo')
   if (result.status === 'failed')
-    return t('这次没能继续。可以在视频节点上再点一次爆款复刻。')
+    return t('canvas.chat.continueFailedHint')
   const spec = viralSpecLine(result)
   if (result.status === 'submitted') {
     return result.nodeLabel
-      ? t('开始提交片段「{label}」（{spec}）。确认积分后才会出片。', { label: result.nodeLabel, spec: spec || t('按拉片结果') })
-      : t('开始按分镜出视频。确认积分后，每个镜头会单独一条。')
+      ? t('canvas.chat.submitClipStart', { label: result.nodeLabel, spec: spec || t('canvas.chat.specFromBreakdown') })
+      : t('canvas.chat.startByShots')
   }
   if (result.status === 'placed') {
     return [
-      t('片段节点已建好（{label}，{spec}）。提交生成前需要你确认一下。', {
-        label: result.nodeLabel || t('片段A'),
-        spec: spec || t('按拉片结果'),
+      t('canvas.chat.clipNodeBuilt', {
+        label: result.nodeLabel || t('canvas.chat.clipA'),
+        spec: spec || t('canvas.chat.specFromBreakdown'),
       }),
-      t('说「开始生成」我就提交。说「先不生成」就先挂在画布上，不产生消耗。'),
+      t('canvas.chat.startOrHoldHint'),
     ].join('\n\n')
   }
   if (result.status === 'held') {
     return [
-      t('好的，先不生成。{node}', {
+      t('canvas.chat.holdOffWithNode', {
         node: result.nodeLabel
-          ? t('片段「{label}」已就绪但未运行（{spec}）。', { label: result.nodeLabel, spec: spec || t('按拉片结果') })
-          : t('当前还没有提交生成。'),
+          ? t('canvas.chat.clipReadyNotRun', { label: result.nodeLabel, spec: spec || t('canvas.chat.specFromBreakdown') })
+          : t('canvas.chat.notSubmittedYet'),
       }),
-      t('不产生任何消耗。你可以在画布上改这条提示词，或直接告诉我怎么改。'),
-      t('想什么时候出片，说一句「开始生成」我就提交。'),
+      t('canvas.chat.noCostEditHint'),
+      t('canvas.chat.sayStartWhenReady'),
     ].join('\n\n')
   }
   if (result.status === 'revised') {
     return [
-      t('已改好，没有出片。{line}', {
+      t('canvas.chat.editedNoRender', {
         line: result.adjust?.trim()
-          ? t('这条已经写进提示词：{adjust}', { adjust: result.adjust.trim() })
-          : t('提示词已按你的补充改过。'),
+          ? t('canvas.chat.adjustInPrompt', { adjust: result.adjust.trim() })
+          : t('canvas.chat.promptUpdated'),
       }),
-      t('规格：{spec}。还没提交，不产生消耗。想出片时说一声「开始生成」。', { spec: spec || t('按拉片结果') }),
+      t('canvas.chat.specNotSubmitted', { spec: spec || t('canvas.chat.specFromBreakdown') }),
     ].join('\n\n')
   }
   if (result.status === 'ready') {
-    return t('这条超过 15 秒，会按 {n} 个镜头分别出片，我先不挂节点。说「开始生成」我就逐镜提交。要改画面直接说。', {
+    return t('canvas.chat.over15sSplitHint', {
       n: result.shotCount || result.shots?.length || 0,
     })
   }
@@ -405,8 +418,8 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
   const outputClarity = result.outputClarity || ''
   const shots = result.shots || []
   const duration = result.duration || (shots.length ? shots[shots.length - 1]!.end : 0)
-  const header = t('原片拉片完成（{spec}，{n} 个镜头）。下面是改写后的脚本与合并方案。', {
-    spec: [duration ? `${duration}s` : '', source].filter(Boolean).join(' / ') || t('时长未标'),
+  const header = t('canvas.chat.breakdownDone', {
+    spec: [duration ? `${duration}s` : '', source].filter(Boolean).join(' / ') || t('canvas.chat.durationUnmarked'),
     n: result.shotCount || shots.length,
   })
   const story = shots.map((shot, index) => viralShotLines(shot, index)).join('\n\n')
@@ -418,14 +431,14 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
     ratio: outputRatio,
     clarity: outputClarity,
   })
-  const lines = [header, t('【Step 2 拉片结果】'), story || t('这次没有拆出具体镜头。')]
+  const lines = [header, t('canvas.chat.step2Breakdown'), story || t('canvas.chat.noShotsFound')]
   if (rewritten.length) {
-    lines.push(t('【Step 3 改写后脚本】'))
+    lines.push(t('canvas.chat.step3Script'))
     lines.push(shots.flatMap((shot, index) => {
       if (!shot.source || shot.source === shot.text)
         return []
       const seconds = Math.round((shot.end - shot.start) * 10) / 10
-      return [t('Shot-{n} | 时长：{seconds}s\n{text}', {
+      return [t('canvas.chat.shotLine', {
         n: String(index + 1).padStart(2, '0'),
         seconds,
         text: shot.text,
@@ -433,26 +446,26 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
     }).join('\n\n'))
   }
   if (prompt)
-    lines.push(t('视频生成提示词：{prompt}', { prompt }))
+    lines.push(t('canvas.chat.videoPromptLine', { prompt }))
   if (result.extra?.trim())
-    lines.push(t('替换说明：{extra}', { extra: result.extra.trim() }))
+    lines.push(t('canvas.chat.replaceNote', { extra: result.extra.trim() }))
   const replace = [...(result.roles || []), ...(result.scenes || []), ...(result.elements || [])].slice(0, 6)
   if (replace.length)
-    lines.push(t('画面里可换的还有：{names}。', { names: replace.join('、') }))
+    lines.push(t('canvas.chat.otherReplaceable', { names: replace.join('、') }))
   const merge = shots.length <= 1 || (duration > 0 && duration <= 15)
-  lines.push(t('【Step 4 合并方案】'))
+  lines.push(t('canvas.chat.step4MergePlan'))
   if (merge) {
-    lines.push(t('总时长 {duration}s ≤ 15s，合并为一条，严格复刻原片时长。', { duration: duration || 0 }))
-    lines.push(t('片段 A | 总时长：{duration}s | {ratio} | {clarity}', {
+    lines.push(t('canvas.chat.mergeWithin15s', { duration: duration || 0 }))
+    lines.push(t('canvas.chat.clipAHeader', {
       duration: duration || 0,
-      ratio: outputRatio || result.ratio || t('原片比例'),
-      clarity: outputClarity || result.clarity || t('原片清晰度'),
+      ratio: outputRatio || result.ratio || t('canvas.chat.sourceRatio'),
+      clarity: outputClarity || result.clarity || t('canvas.chat.sourceClarity'),
     }))
-    lines.push(t('共 1 个片段。确认后我就把这个片段挂到画布上，这时还不会出片。要改神态、替换范围或声音，直接说。说「开始生成」我才提交。'))
+    lines.push(t('canvas.chat.oneClipConfirm'))
   }
   else {
-    lines.push(t('总时长 {duration}s，超过 15 秒，按镜头分别出片，不并成一条。', { duration }))
-    lines.push(t('共 {n} 个片段。说「开始生成」我就逐镜提交。要改画面直接说。', { n: shots.length }))
+    lines.push(t('canvas.chat.splitOver15s', { duration }))
+    lines.push(t('canvas.chat.clipsCountHint', { n: shots.length }))
   }
   return lines.filter(Boolean).join('\n\n')
 }

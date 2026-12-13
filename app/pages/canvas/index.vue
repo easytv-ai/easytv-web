@@ -769,7 +769,7 @@ async function onPeerSaved(remoteVersion: number) {
     draftName.value = canvasName
     savedName.value = canvasName
   }
-  workspace.value?.loadGraph({ ...res.data.graph, viewport: undefined })
+  workspace.value?.loadGraph({ ...res.data.graph, viewport: undefined }, { rebaseHistory: true })
   rememberNodeCount(res.data.graph)
 }
 
@@ -1105,7 +1105,7 @@ async function deleteCurrentProject() {
   }
   const pid = boundProjectId.value
   if (!pid) {
-    notify(t('请先保存画布，再删除项目'))
+    notify(t('canvas.page.saveBeforeDelete'))
     return
   }
   const detail = await projectApi.get(pid)
@@ -1115,7 +1115,7 @@ async function deleteCurrentProject() {
     return
   }
   if (!(project.can_delete ?? !project.team_shared)) {
-    notify(t('只能删除自己的项目'), 'error')
+    notify(t('canvas.page.deleteOwnOnly'), 'error')
     return
   }
   const name = project.name || draftName.value.trim() || t('未命名草稿')
@@ -1416,11 +1416,11 @@ function onResizeStart(event: PointerEvent) {
             <UIcon name="i-lucide-chevron-down" class="canvas-editor__brand-chevron" :class="{ 'is-open': brandOpen }" />
           </button>
           <div v-if="brandOpen" class="canvas-brand__menu" role="menu">
-            <button type="button" role="menuitem" @click="goCanvasHome">{{ t('回到主页') }}</button>
+            <button type="button" role="menuitem" @click="goCanvasHome">{{ t('canvas.page.backHome') }}</button>
             <button type="button" role="menuitem" @click="goAllProjects">{{ t('全部项目') }}</button>
-            <button type="button" role="menuitem" @click="createNewProject">{{ t('创建新项目') }}</button>
+            <button type="button" role="menuitem" @click="createNewProject">{{ t('canvas.page.createProject') }}</button>
             <span class="canvas-brand__rule" />
-            <button type="button" role="menuitem" @click="deleteCurrentProject">{{ t('删除项目') }}</button>
+            <button type="button" role="menuitem" @click="deleteCurrentProject">{{ t('canvas.page.deleteProject') }}</button>
           </div>
         </div>
         <span class="canvas-editor__sep" />
@@ -1443,11 +1443,11 @@ function onResizeStart(event: PointerEvent) {
             type="button"
             class="canvas-editor__save-btn"
             :aria-pressed="spineOpen"
-            :aria-label="t('各集画布')"
+            :aria-label="t('canvas.page.episodeCanvases')"
             @click="spineOpen ? closeSpine() : (spineOpen = true)"
           >
             <UIcon name="i-lucide-layout-grid" class="size-4" />
-            <span class="canvas-tip canvas-tip--down">{{ t('各集画布') }}</span>
+            <span class="canvas-tip canvas-tip--down">{{ t('canvas.page.episodeCanvases') }}</span>
           </button>
           <span v-if="teamShared" class="canvas-editor__save" data-state="team">
             {{ readonlyOwner ? t('{name} 的画布 · 可编辑', { name: readonlyOwner }) : t('队友的画布 · 可编辑') }}

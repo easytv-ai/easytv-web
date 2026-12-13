@@ -201,7 +201,7 @@ onUnmounted(() => {
             :loading-more="loadingMore"
             :has-more="hasMore"
             :count="subjects.length"
-            :empty-title="keyword.trim() ? t('没有匹配的结果') : t('还没有主体')"
+            :empty-title="keyword.trim() ? t('common.shared.noMatch') : t('还没有主体')"
             :empty-description="keyword.trim()
               ? t('换个关键词试试')
               : t('把常用的角色、场景与道具存成主体，之后生成时一键引用，人物和场景更稳定。')"
@@ -218,7 +218,7 @@ onUnmounted(() => {
                 <span class="subject-picker__empty-mark">
                   <UIcon name="i-lucide-users-round" class="size-7" />
                 </span>
-                <strong>{{ keyword.trim() ? t('没有匹配的结果') : t('还没有主体') }}</strong>
+                <strong>{{ keyword.trim() ? t('common.shared.noMatch') : t('还没有主体') }}</strong>
                 <p>{{ keyword.trim()
                   ? t('换个关键词试试')
                   : t('把常用的角色、场景与道具存成主体，之后生成时一键引用，人物和场景更稳定。') }}</p>

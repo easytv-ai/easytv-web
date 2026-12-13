@@ -115,7 +115,7 @@ onMounted(() => {
 <template>
   <section class="team-panel team-pay">
     <h2>{{ t('充值') }}</h2>
-    <p class="team-panel__lead">{{ t('到账进入团队积分池。当面付扫码，电脑网站支付会跳转支付宝。') }}</p>
+    <p class="team-panel__lead">{{ t('settings.teamRecharge.payHint') }}</p>
     <SettingsSkel v-if="loading && !info" variant="fields" />
     <template v-else>
       <div class="team-field">

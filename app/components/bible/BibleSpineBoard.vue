@@ -93,11 +93,11 @@ watch(() => props.projectId, () => { void load() }, { immediate: true })
           {{ t('第 {n} 集', { n: item.episode_no }) }} {{ item.title }}
         </button>
       </div>
-      <button type="button" class="boards__back" @click="emit('close')">{{ t('回到画布') }}</button>
+      <button type="button" class="boards__back" @click="emit('close')">{{ t('bible.spineBoard.backToCanvas') }}</button>
     </header>
 
-    <p v-if="loading" class="boards__empty">{{ t('正在读取各集策划案…') }}</p>
-    <p v-else-if="!episode" class="boards__empty">{{ t('这个项目还没有集。先生成一集策划案，画布才排得出来。') }}</p>
+    <p v-if="loading" class="boards__empty">{{ t('bible.shared.loadingPlans') }}</p>
+    <p v-else-if="!episode" class="boards__empty">{{ t('bible.spineBoard.emptyHint') }}</p>
     <div v-else class="boards__sheet">
       <div class="boards__mast">
         <div>
@@ -109,8 +109,8 @@ watch(() => props.projectId, () => { void load() }, { immediate: true })
             <template v-if="plan?.aspect"> · {{ plan.aspect }}</template>
           </p>
         </div>
-        <NuxtLink v-if="episode.canvas_id" :to="canvasTo(episode.canvas_id)" class="boards__open">{{ t('打开这一集的画布') }}</NuxtLink>
-        <span v-else class="boards__pending">{{ t('尚未建画布') }}</span>
+        <NuxtLink v-if="episode.canvas_id" :to="canvasTo(episode.canvas_id)" class="boards__open">{{ t('bible.spineBoard.openEpisodeCanvas') }}</NuxtLink>
+        <span v-else class="boards__pending">{{ t('bible.spineBoard.noCanvasYet') }}</span>
       </div>
 
       <section v-if="cast.length" class="boards__cast" :aria-label="t('bible.board.cast')">
@@ -138,7 +138,7 @@ watch(() => props.projectId, () => { void load() }, { immediate: true })
               <p>{{ shot.motion || '—' }}</p>
               <small v-if="shot.seconds">{{ t('{n} 秒', { n: shot.seconds }) }}</small>
             </div>
-            <p class="boards__line" :class="{ 'is-quiet': !spoken(shot) }">{{ spoken(shot) || t('这一镜没有台词') }}</p>
+            <p class="boards__line" :class="{ 'is-quiet': !spoken(shot) }">{{ spoken(shot) || t('bible.spineBoard.noDialogue') }}</p>
           </div>
         </li>
       </ol>

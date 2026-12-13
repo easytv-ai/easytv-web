@@ -756,7 +756,7 @@ export const CANVAS_STAGE_SIZE = {
 
 /**
  * 卡片长边对齐。16:9 和 9:16 占用差不多，竖图不再被拉成一条高塔。
- * 跟 LibTV 一样：比例只改形状，不把某一档画幅放大好几倍。
+ * 比例只改形状，不把某一档画幅放大好几倍。
  */
 export const CANVAS_MEDIA_MAX_W = 320
 export const CANVAS_MEDIA_MAX_H = 320

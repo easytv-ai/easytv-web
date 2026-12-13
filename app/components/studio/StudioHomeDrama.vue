@@ -122,7 +122,7 @@ defineExpose({ useSkill })
 </script>
 
 <template>
-  <section ref="rootEl" class="home-drama" :aria-label="t('短剧')">
+  <section ref="rootEl" class="home-drama" :aria-label="t('common.shared.shortDrama')">
     <div class="home-drama__card">
       <div class="home-drama__modes">
         <span class="is-on">

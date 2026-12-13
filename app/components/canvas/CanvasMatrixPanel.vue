@@ -358,7 +358,7 @@ async function onRollback() {
     return
   const ok = await confirm({
     title: t('回滚这次派生？'),
-    message: t('还没提交的会停掉。已经提交给模型的会继续生成，积分不退。派生出来的节点会从画布拿走，包括已经生成完的版本。'),
+    message: t('canvas.matrix.stopConfirmDesc'),
     confirmText: t('确认回滚'),
     danger: true,
   })

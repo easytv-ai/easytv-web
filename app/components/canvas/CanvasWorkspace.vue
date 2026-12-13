@@ -1953,6 +1953,8 @@ const {
   undo,
   redo,
   resetHistory,
+  rebaseHistory,
+  snapshot: historySnapshot,
   suspended,
 } = useCanvasHistory({
   nodes: nodes as { value: unknown },
@@ -2840,7 +2842,9 @@ function getGraph(): CanvasGraph {
 }
 
 /** 载入画布（供页面读取后调用）：重置历史与计数，不触发 change。 */
-function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: boolean } = {}) {
+function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: boolean, rebaseHistory?: boolean } = {}) {
+  // rebaseHistory：队友保存后换成新版本。记下换图前的样子，稍后把差异补进自己的撤销栈
+  const beforeLoad = opts.rebaseHistory ? historySnapshot() : null
   gate.suppress = true
   gate.lock = true
   const loaded = (Array.isArray(graph?.nodes) ? graph!.nodes : []).map((node) => {
@@ -2914,7 +2918,9 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
   }
   relabelGroups()
   // keepHistory：跟练退出还原走这条路——恢复的是"进去之前的那张图"，撤销栈要一起留着
-  if (!opts.keepHistory)
+  if (beforeLoad)
+    rebaseHistory(beforeLoad)
+  else if (!opts.keepHistory)
     resetHistory()
   nextTick(() => {
     restoreLoadedLayout()
@@ -6572,13 +6578,13 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
   let model = String(payload?.model || '').trim()
   const picked = generationModels.value.find(item => item.model === model)
   if (model && !hasVideoReference(picked)) {
-    notify(t('这个模型不能接视频，请换一个支持参考视频的模型'), 'error')
+    notify(t('canvas.shared.modelNoVideoInput'), 'error')
     return
   }
   if (!model)
     model = generationModels.value.find(item => item.type === 'video' && item.priced && hasVideoReference(item))?.model || ''
   if (!model) {
-    notify(t('暂无支持参考视频的模型'), 'error')
+    notify(t('canvas.shared.noRefVideoModel'), 'error')
     return
   }
   const pickedDuration = Number(payload?.params?.duration)
@@ -6610,7 +6616,7 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
     sourcePrompt,
     start: seconds.start,
     end: seconds.end,
-    fallback: t('按原画面重拍这一段，保持主体、场景和光影'),
+    fallback: t('canvas.workspace.reshootPrompt'),
   })
   const sourceAssetId = isContentNode(sourceNode) ? Number(sourceNode.data.assetId) || 0 : 0
   const wholeClip = seconds.start <= 0.15 && duration - seconds.end <= 0.15
@@ -6636,7 +6642,7 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
     }
     catch {
       clearRetakePending()
-      notify(t('读不到这段视频，请重试'), 'error')
+      notify(t('canvas.shared.videoReadFail'), 'error')
       return
     }
     finally {
@@ -7091,7 +7097,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
   if (!node || !isContentNode(node))
     return
   if (!ink) {
-    notify(t('笔迹导出失败，请重试'), 'error')
+    notify(t('canvas.shared.strokeExportFail'), 'error')
     return
   }
   const src = markSrc.value
@@ -7120,7 +7126,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
       selected: true,
       data: {
         kind: 'image',
-        label: t('标注'),
+        label: t('canvas.workspace.annotation'),
         tag: '标注',
         content: uploaded.data.url,
         assetId: uploaded.data.id,
@@ -7154,7 +7160,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
     })
     pushHistory()
     markOpen.value = false
-    notify(t('已添加标注'))
+    notify(t('canvas.workspace.annotationAdded'))
     nextTick(() => {
       const created = findNode(id)
       if (created)
@@ -7162,7 +7168,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
     })
   }
   catch {
-    notify(t('笔迹导出失败，请重试'), 'error')
+    notify(t('canvas.shared.strokeExportFail'), 'error')
   }
   finally {
     inpaintBusy.value = false
@@ -7324,7 +7330,7 @@ async function startViralFromChat(req: {
       id: req.assetId,
       type: 'video',
       url: req.url,
-      name: req.name || t('参考视频'),
+      name: req.name || t('canvas.workspace.refVideo'),
     } as Asset)
     node = id ? findNode(id) as CanvasFlowNode | undefined : undefined
   }
@@ -7621,7 +7627,7 @@ function onTuneApply(prompt: string) {
     return
   updateNodeData(node.id, { prompt: prompt.trim() })
   pushHistory()
-  notify(t('已采用调优后的提示词'))
+  notify(t('canvas.workspace.tunedPromptApplied'))
 }
 
 async function onInspectorChip(key: string) {
@@ -7669,7 +7675,7 @@ async function onInspectorChip(key: string) {
     }
     const accept = refAcceptOpen(live)
     if (!accept.length) {
-      notify(t('当前模型不支持参考图'), 'error')
+      notify(t('canvas.workspace.modelNoRefImage'), 'error')
       return
     }
     openAssetPicker({

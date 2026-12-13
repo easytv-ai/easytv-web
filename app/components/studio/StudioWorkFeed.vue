@@ -95,7 +95,7 @@ function persistView() {
 const showHot = computed(() => props.hot && hotRows.value.length >= 3)
 const heading = computed(() => props.title || t('精选成片'))
 const emptyTitle = computed(() => keyword.value.trim()
-  ? t('没有匹配的结果')
+  ? t('common.shared.noMatch')
   : (props.featured ? t('暂无精选成片') : t('暂无成片')))
 const emptyDescription = computed(() => {
   if (keyword.value.trim())

@@ -3688,6 +3688,14 @@
           "text": "An ice-cold soda keeps a young city dweller company all day, from a morning convenience store to a summer-night rooftop"
         }
       }
+    },
+    "plan": {
+      "dragSort": "Drag to reorder",
+      "shotState": "State in this shot",
+      "secondsRange": "{min}–{max} s per shot",
+      "noScenes": "No scenes yet",
+      "noVisual": "No visuals yet",
+      "visualPlaceholder": "What is visible in this shot"
     }
   },
   "bible": {
@@ -3698,7 +3706,16 @@
     "recordsCost": "Uses the text model to summarize the episode's plan into a continuity record and merges it into the bible above (new characters, revealed facts, open threads, prop hand-offs). Charged once at the text model's rate.",
     "recordsEmpty": "No episode records yet. After a plan is generated, use AI to merge that episode's characters, facts and threads into the bible.",
     "impact": {
-      "unsaved": "Impact check uses the last saved bible. Save first if you have unsaved edits."
+      "unsaved": "Impact check uses the last saved bible. Save first if you have unsaved edits.",
+      "switchToTextHint": "Or switch to text and search a phrase.",
+      "affected": "Affected",
+      "episodesChecked": "Episodes checked",
+      "notMentioned": "Not mentioned",
+      "planFailed": "The plan failed, so there are no scenes or shots to check",
+      "noneYet": "No {name} yet. Add one on this page and save, then check which episodes mention it.",
+      "episodeNoShots": "This episode has no shots yet",
+      "noEpisodes": "This project has no episodes yet. Generate a plan first, then the impact can be checked.",
+      "pickThenCheck": "Choose one, then check impact. These episodes will be scanned."
     },
     "character": {
       "remove": "Delete “{name}”? Mentions of this character in props, knowledge and relationships will be cleared too."
@@ -3720,6 +3737,23 @@
       "line": "Line",
       "noPicture": "No picture for this shot yet",
       "noShots": "This episode has no shots yet."
+    },
+    "spine": {
+      "title": "Season timeline",
+      "notResolved": "Unresolved",
+      "legend": "The thicker a line, the more shots that character has in the episode. A line that breaks off means the character does not appear again. Threads come from the series bible; relationship notes are not drawn as crossings.",
+      "emptyHint": "No characters appear in the plans for these episodes yet, so there are no lines to draw.",
+      "exit": "Exits"
+    },
+    "spineBoard": {
+      "backToCanvas": "Back to canvas",
+      "noCanvasYet": "No canvas yet",
+      "openEpisodeCanvas": "Open this episode's canvas",
+      "noDialogue": "This shot has no dialogue",
+      "emptyHint": "This project has no episodes yet. Generate an episode plan first so the canvases can be laid out."
+    },
+    "shared": {
+      "loadingPlans": "Loading episode plans…"
     }
   },
   "canvas": {
@@ -4045,7 +4079,98 @@
         "schemeGridHint": "Start from storyboard frames, then generate",
         "soundLead": "The sound director has the storyboard. Mix the shots with music into the final film?",
         "finishLead": "Characters, scenes, and storyboard are confirmed. Continue the film on the canvas."
-      }
+      },
+      "shotLine": "Shot-{n} {'|'} Duration: {seconds}s\n{text}",
+      "step2Breakdown": "[Step 2: Shot breakdown]",
+      "step3Script": "[Step 3: Rewritten script]",
+      "step4MergePlan": "[Step 4: Merge plan]",
+      "refVideoNoFrames": "[Reference video] No frames could be extracted this time. Do not invent shot content.",
+      "inputHint": "Describe your need or idea in one sentence and the Agent will handle it",
+      "breakdownStarting": "All three set, starting the shot breakdown…",
+      "contextLeft": "{n}% context left",
+      "noCostEditHint": "Nothing has been spent. You can edit this prompt on the canvas, or just tell me what to change.",
+      "holdingOff": "Holding off on generation…",
+      "oneClipConfirm": "1 clip in total. Once you confirm, I'll place it on the canvas; nothing is generated yet. To change expressions, the replacement scope, or the audio, just say so. I'll only submit when you say \"Start generating\".",
+      "clipsCountHint": "{n} clips in total. Say \"Start generating\" and I'll submit them shot by shot. To change the visuals, just say so.",
+      "askOtherPlaceholder": "Other: type it here (breed and coat color welcome)",
+      "agentAutoSpend": "The creation Agent can spend credits directly",
+      "agentAskFirst": "The creation Agent asks before each generation",
+      "paceLabel": "Creation preference",
+      "modeLabel": "Creation mode",
+      "breakdownDone": "Shot breakdown of the original is done ({spec}, {n} shots). Below are the rewritten script and the merge plan.",
+      "sourceRatio": "Original aspect ratio",
+      "sourceClarity": "Original resolution",
+      "imageVideoModels": "Image and video models",
+      "imageGen": "Image generation",
+      "askRatio": "Which aspect ratio for the remake? 16:9 landscape, 9:16 portrait, 1:1, 4:3, 3:4, 21:9.",
+      "holdOffWithNode": "OK, holding off for now. {node}",
+      "holdOffNodeKept": "OK, holding off for now. The node stays on the canvas and nothing is spent. Say \"Start generating\" and I'll submit.",
+      "submittedCount": "{n} submitted.",
+      "editedNoRender": "Updated, nothing generated. {line}",
+      "asked": "Asked",
+      "emptyHintMention": "Start creating, or use {'@'} to reference workflows, nodes or resources",
+      "startByShots": "Starting video generation by storyboard. Once you confirm the credits, each shot will be its own clip.",
+      "submitStarting": "Submitting…",
+      "submitClipStart": "Submitting clip \"{label}\" ({spec}). Generation starts only after you confirm the credits.",
+      "modelUnsupported": "The current text model doesn't support {name}",
+      "notSubmittedYet": "Nothing has been submitted for generation yet.",
+      "paceFast": "Fast",
+      "ignore": "Skip",
+      "thinking": "Thinking process",
+      "mergeWithin15s": "Total duration {duration}s ≤ 15s: merged into one clip, matching the original duration exactly.",
+      "splitOver15s": "Total duration {duration}s exceeds 15 seconds: each shot is generated separately, not merged into one.",
+      "sayStartWhenReady": "Whenever you're ready, say \"Start generating\" and I'll submit.",
+      "askReplaceIntro": "Let me first confirm the replacement, aspect ratio and resolution, then I'll start the shot breakdown.\n\nWhat in this video do you want to replace, and with what? For example, swap the \"coffee cup\" for \"our water bottle\", or the \"male lead\" for \"a Shiba Inu\". Unless you say otherwise, music and ambient sound are kept as in the original.",
+      "paceManual": "Manual",
+      "manualGen": "Manual generation",
+      "manualGenDesc": "Manual: placed on the canvas first, generated only when you click Generate",
+      "pickModelManual": "Choose model manually",
+      "specFromBreakdown": "Per shot breakdown",
+      "emptyHintStart": "Describe an idea, upload a reference image, or type / to use a skill, and let the Agent start your canvas",
+      "promptUpdated": "The prompt has been updated with your additions.",
+      "allThreeReceived": "Got it, all three are set: {replace}, {ratio}, {clarity}. Starting the shot breakdown now.",
+      "durationUnmarked": "Duration not specified",
+      "smartMatch": "Smart match",
+      "replaceNote": "Replacement notes: {extra}",
+      "smartMatchDesc": "Automatically picks a model for your task",
+      "placingClip": "Placing the clip on the canvas…",
+      "arrangingCanvas": "Arranging the canvas as you asked…",
+      "editingClip": "Updating this clip…",
+      "watchingRef": "Watching the reference video…",
+      "noSkillMatch": "No matching skills",
+      "noMentionTargets": "No nodes, workflows or resources to reference",
+      "addAttachment": "Add attachment",
+      "askClarity": "Which resolution? 720p (recommended), 1080p, 480p.",
+      "clipAHeader": "Clip A {'|'} Total duration: {duration}s {'|'} {ratio} {'|'} {clarity}",
+      "clipA": "Clip A",
+      "clipReadyNotRun": "Clip \"{label}\" is ready but hasn't run ({spec}).",
+      "clipNodeBuilt": "The clip node is ready ({label}, {spec}). I need your confirmation before submitting.",
+      "submittedNoCancel": "Generation is already submitted. It can’t be cancelled and points won’t be refunded.",
+      "genModelSettings": "Generation model settings",
+      "paceQualityDesc": "Quality first, uses better models",
+      "otherReplaceable": "Other things in the frame that can be replaced: {names}.",
+      "addFromLibrary": "Add from library",
+      "autoGen": "Auto generation",
+      "autoGenDesc": "Auto: generates right after being placed on the canvas",
+      "nodeBuiltHint": "The node is ready but not submitted, so nothing is spent. Say \"Start generating\" and I'll submit, or click Generate on the node.",
+      "sayStartOrEdit": "To generate, say \"Start generating\". To change the replacement, aspect ratio or resolution, just say so.",
+      "specNotSubmitted": "Specs: {spec}. Not submitted yet, so nothing is spent. Say \"Start generating\" when you're ready.",
+      "videoGen": "Video generation",
+      "videoPromptLine": "Video generation prompt: {prompt}",
+      "asking": "Asking",
+      "startOrHoldHint": "Say \"Start generating\" and I'll submit. Say \"Don't generate yet\" and it stays on the canvas with nothing spent.",
+      "saveCanvasFirst": "Save the canvas before starting",
+      "needRefVideo": "Attach a reference video first, or select a video on the canvas.",
+      "paceQuality": "Quality",
+      "resources": "Resources",
+      "noFavSkills": "No favorite skills yet",
+      "adjustInPrompt": "This is now in the prompt: {adjust}",
+      "over15sSplitHint": "This one is over 15 seconds, so it will be generated as {n} separate shots. I won't place nodes yet. Say \"Start generating\" and I'll submit shot by shot. To change the visuals, just say so.",
+      "noShotsFound": "No individual shots were identified this time.",
+      "submitFailedHint": "Couldn't submit this time. You can click Generate on the node.",
+      "continueFailedHint": "Couldn't continue this time. You can click Viral remake on the video node again.",
+      "pickTextModel": "Choose text model",
+      "paceFastDesc": "Speed first, uses more economical models"
     },
     "mark": {
       "label": "Mark {n}",
@@ -4351,6 +4476,188 @@
       "adminDesc": "Connect the gateway and import models in the admin console to start generating",
       "adminToast": "No models enabled yet. Connect the gateway and import models in the admin console.",
       "adminLink": "Set up in admin console"
+    },
+    "inspector": {
+      "noLastFrame": "Last frame not supported",
+      "noFirstFrame": "First frame not supported",
+      "useAsFirstFrame": "Use current image as first frame",
+      "presetNameRequired": "Enter a preset name first",
+      "extendNeedsVideo": "Connect a video first, then extend it",
+      "omniAudioOnly": "Omni reference cannot be audio only. Connect an image or a video as well",
+      "presetTitle": "Creation presets",
+      "refImageMax": "Up to {n} reference images",
+      "imageRef": "Image reference",
+      "imageRefNeedsImage": "Image reference needs at least one image",
+      "imageToVideo": "Image to video",
+      "imageToVideoOneImage": "Image to video takes only one image",
+      "size": "Size",
+      "presetSaved": "Saved \"{name}\"",
+      "presetApplied": "Applied \"{name}\"",
+      "presetUpdated": "Updated \"{name}\"",
+      "modelNoLastFrame": "The current model does not support a last frame",
+      "modelNoFirstFrame": "The current model does not support a first frame",
+      "presetNothingToSave": "No parameters to save right now",
+      "tuneHint": "Tune the prompt for the current model and materials",
+      "smartRewrite": "Rewrite prompt",
+      "refUnsupportedMixed": "Some reference materials are not supported by the current model. They are crossed out and will be left out of generation",
+      "outputSize": "Output",
+      "watermark": "Watermark",
+      "noPanoramaSize": "No 2:1 size",
+      "refLeftOut": "will be left out of generation",
+      "generateAudio": "Generate audio",
+      "emptyForAuto": "Leave empty for auto",
+      "seed": "Seed",
+      "videoModeTitle": "Video generation mode",
+      "videoExtend": "Extend video",
+      "presetHint": "Saved to the current model. When you switch back, one click applies the aspect ratio, duration, and resolution.",
+      "tune": "Tune",
+      "modelNoPanoramaSize": "This model has no 2:1 size. Switch to another image model to make a panorama",
+      "framesNeedImages": "Connect 1-2 images. The last frame is optional",
+      "presetName": "Preset name",
+      "advanced": "Advanced"
+    },
+    "imageEdit": {
+      "splitFail": "Split failed. Please try again",
+      "remakeSubmitted": "Submitted {n} shots. Each later shot continues from the previous shot's last frame, and keeps going if you leave the page",
+      "imageCreated": "New image created",
+      "stitchFail": "Stitching failed. Please try again",
+      "remakeCanvasUnsaved": "The canvas is not saved yet, so the remake was not submitted",
+      "cropFail": "Crop failed. Please try again",
+      "hdNeedsImage": "Connect the HD node to an image first",
+      "remakeNoFirstFrame": "This model does not accept a first frame, so the shots cannot stay continuous. Pick one that can do image-to-video",
+      "remakeBatchRunning": "Another batch is still running on this canvas. Wait for it to finish or cancel it, then remake"
+    },
+    "workspace": {
+      "refVideo": "Reference video",
+      "annotationAdded": "Annotation added",
+      "tunedPromptApplied": "Tuned prompt applied",
+      "modelNoRefImage": "The current model does not support reference images",
+      "reshootPrompt": "Reshoot this segment following the original footage, keeping the subject, scene, and lighting",
+      "annotation": "Annotation"
+    },
+    "assetPicker": {
+      "generatedHint": "Images, videos, and audio you generate on the canvas show up here."
+    },
+    "node": {
+      "hdHint": "Set parameters to generate an HD image"
+    },
+    "videoTune": {
+      "genMode": "Generation mode",
+      "issuePlaceholder": "e.g. the character's hand deforms at second 4",
+      "issueRequired": "Describe what's wrong with the result first",
+      "analyzeHint": "Connected images or videos are analyzed first. If there is nothing to analyze, tuning uses the prompt only.",
+      "domain": "Content type",
+      "originalPrompt": "Original prompt",
+      "outputFull": "Full analysis",
+      "start": "Start tuning",
+      "currentVideoModel": "Current video model",
+      "outputQuick": "Quick tune",
+      "issueLabel": "Issues in the result",
+      "noTextModel": "No text models available",
+      "busyHint": "Tuning… this usually takes 10–20 seconds",
+      "domainEcommerce": "E-commerce",
+      "subtitle": "Rewrites the prompt using your media and settings. The original is kept until you confirm.",
+      "title": "Video prompt tuning",
+      "modeV2v": "Edit video",
+      "tuning": "Tuning…",
+      "tuneFail": "Tuning failed",
+      "outputLabel": "Tuning mode",
+      "tuneModel": "Tuning model",
+      "result": "Tuning result",
+      "badRefSyntax": "The result uses a reference syntax this model doesn't support. Please try again.",
+      "timeout": "Tuning timed out. Please try again later.",
+      "apply": "Use result",
+      "outputDiagnose": "Diagnose issues"
+    },
+    "smartEdit": {
+      "uploadImage": "Upload image",
+      "edit": "Edit",
+      "placeUnit": "edits",
+      "citeImage": "Reference image",
+      "pending": "None yet",
+      "movePlaceholder": "Describe where to move the selection",
+      "editPlaceholder": "Describe the change, e.g. make the clothes red",
+      "markHint": "Mark the object you want to change",
+      "editsLabel": "Edits",
+      "region": "Selection"
+    },
+    "page": {
+      "createProject": "Create project",
+      "deleteProject": "Delete project",
+      "deleteOwnOnly": "You can only delete your own projects",
+      "episodeCanvases": "Episode canvases",
+      "backHome": "Back to home",
+      "saveBeforeDelete": "Save the canvas before deleting the project"
+    },
+    "gridSplit": {
+      "skipCell": "Skip this tile",
+      "cutCell": "Include this tile",
+      "selectedCount": "{n} selected"
+    },
+    "textPick": {
+      "skillHint": "Pick a skill and the chat will follow its instructions",
+      "promptHint": "Pick a prompt to insert into the current node's prompt"
+    },
+    "groupNode": {
+      "groupName": "Group name"
+    },
+    "videoOps": {
+      "extendPrompt": "Continue from the previous clip, naturally extending the camera movement and action"
+    },
+    "styleLibrary": {
+      "uploadRefsHint": "Upload a few reference images and save them as your own style",
+      "allModels": "All models",
+      "allStyles": "All styles",
+      "deselect": "Deselect",
+      "recentEmptyHint": "Styles you've applied will show up here",
+      "official": "Official",
+      "selected": "Selected",
+      "myStyles": "My styles",
+      "tryOtherKeyword": "Try a different keyword or model",
+      "tryOtherCategory": "Try a different category or model",
+      "recommended": "Recommended",
+      "searchImageModel": "Search image models",
+      "favoritesLoadFail": "Failed to load favorites",
+      "favoriteFail": "Failed to add to favorites",
+      "recent": "Recently used",
+      "recentLoadFail": "Failed to load recently used styles",
+      "noModelMatch": "No matching models",
+      "favoritesEmptyHint": "Tap the star at the top right of a cover to save it here",
+      "loginForFavorites": "Log in to view favorites",
+      "loginForRecent": "Log in to view recently used styles",
+      "favoritesEmpty": "No favorite styles yet",
+      "recentEmpty": "No styles used yet",
+      "select": "Select"
+    },
+    "shared": {
+      "dblClickRename": "Double-click to rename",
+      "myFavorites": "My favorites",
+      "textToVideo": "Text to video",
+      "noRefVideoModel": "No models support reference video yet",
+      "strokeExportFail": "Failed to export the strokes. Please try again",
+      "adaptive": "Adaptive",
+      "videoReadFail": "Couldn't read this video. Please try again",
+      "modelNoVideoInput": "This model can't take video input. Switch to one that supports reference video"
+    },
+    "styleEdit": {
+      "refCountHint": "1 to 20 images. When the model accepts reference images, applying the style submits them as well",
+      "uploadRefs": "Upload reference images",
+      "intro": "Upload reference images as the visual template; the prompt is a supplement. Visible only to you, and you can also submit it to the official style library",
+      "notSet": "Not set",
+      "refImages": "Reference images",
+      "refUploadFail": "Failed to upload reference image"
+    },
+    "extendStudio": {
+      "editPromptPlaceholder": "Describe what to change in this clip, e.g. change the black suit to white, keep the characters and camera position unchanged",
+      "loadingParams": "Loading this model's parameters",
+      "paramUnsupported": "This model doesn't have this parameter"
+    },
+    "imageHd": {
+      "scaleFactor": "Upscale factor",
+      "title": "HD upscale"
+    },
+    "matrix": {
+      "stopConfirmDesc": "Items not yet submitted are stopped. Jobs already sent to the model keep running and points are not refunded. Derived nodes are removed from the canvas, including versions that already finished."
     }
   },
   "settings": {
@@ -4386,6 +4693,30 @@
       "account": "Account",
       "earn": "Earnings",
       "billing": "Billing"
+    },
+    "team": {
+      "peopleUnit": "more",
+      "joining": "Joining…",
+      "noTeamDesc": "Join an existing team, or subscribe to the Team plan to create one.",
+      "teamQuota": "Team quota",
+      "seatsFull": "All seats are taken. New members must wait until someone leaves",
+      "seatsEqualPlan": "Team seats equal the seats in your plan",
+      "subscribeHint": "Subscribe to the Team plan to get your own team.",
+      "sharedPool": "Members share one credit pool",
+      "inviteHowTo": "Members can join by entering the invite code under \"Settings · Team\".",
+      "byMember": "By member",
+      "poolDeductHint": "Generation tasks are charged here",
+      "memberPricing": "Generation is billed at member rates",
+      "creditPool": "Credit pool",
+      "joinDesc": "Enter the invite code from the team owner. After you join, generation is charged to the team credit pool at member rates.",
+      "last30Days": "Last 30 days",
+      "canInvite": "Can invite",
+      "noTeam": "No team yet",
+      "usageEmpty": "No member usage in this period",
+      "invite": "Invite"
+    },
+    "teamRecharge": {
+      "payHint": "Credits go to the team credit pool. Face-to-face pay uses a QR code; website payment redirects to Alipay."
     }
   },
   "author": {
@@ -4713,7 +5044,16 @@
     "dramaFileType": "This format can't be read yet. Use txt or md",
     "dramaTrimmed": "The script is over {n} characters, so it was cut to what the film flow can take",
     "dramaPlaceholder": "Paste this episode's script here",
-    "dramaNeed": "Paste or upload a script first"
+    "dramaNeed": "Paste or upload a script first",
+    "index": {
+      "canvasDesc": "Connect your ideas and create freely with nodes",
+      "chatDesc": "From a one-line idea to a plan, storyboard and finished video",
+      "skillDesc": "Reuse official skills and recreate a look in one click",
+      "chatCreate": "Create with chat",
+      "infiniteCanvas": "Infinite canvas",
+      "moreSkills": "More skills",
+      "canvasCreate": "Create on canvas"
+    }
   },
   "guides": {
     "name": "Guides",
@@ -4742,6 +5082,88 @@
       "models": "Choosing models",
       "cases": "Case breakdowns",
       "billing": "Credits & account"
+    }
+  },
+  "common": {
+    "shared": {
+      "uploadsEmptyHint": "Images, videos, and audio you upload show up here.",
+      "selectAll": "Select all",
+      "deselectAll": "Deselect all",
+      "generatedEmptyHint": "Images, videos, and audio you generate on the canvas will show up here.",
+      "purged": "Permanently deleted",
+      "purge": "Delete permanently",
+      "purgeConfirm": "Permanently delete \"{name}\"? This cannot be undone.",
+      "myUploads": "My uploads",
+      "myProjects": "My projects",
+      "localUpload": "Upload from device",
+      "noMatch": "No matching results",
+      "generationHistory": "Generation history",
+      "shortDrama": "Short drama",
+      "generatedEmpty": "Nothing generated yet"
+    }
+  },
+  "studio": {
+    "skill": {
+      "addedToLibrary": "Added to your library. Find it under \"My favorites\".",
+      "source": "Source",
+      "preview": "Preview"
+    },
+    "header": {
+      "inviteReward": "Invite & earn"
+    },
+    "skillEditor": {
+      "canvasSaveHint": "The {n} nodes on the current canvas will be saved with it. Next time, \"Add to Studio\" recreates the whole canvas.",
+      "namePlaceholder": "e.g. Short drama director storyboard",
+      "instructionIntro": "Write it as a manual for the Agent: when to use it, what steps to follow, and what to deliver",
+      "coverHint": "Shown on the skill card",
+      "nameLabel": "Skill name",
+      "createTitle": "New skill",
+      "instructionPlaceholder": "Use Markdown to describe the role, constraints, workflow and output. e.g. confirm duration and aspect ratio first, then output the shot list",
+      "instructionHint": "When a user picks this skill in chat, this text is passed to the Agent as instructions",
+      "editTitle": "Edit skill",
+      "descPlaceholder": "Describe when to use it, the required inputs and the final output",
+      "nameRequired": "Enter a skill name",
+      "instructionRequired": "Enter the skill instructions",
+      "descRequired": "Enter a skill description",
+      "categoryRequired": "Select a skill category",
+      "videoHint": "Optional, plays on the detail page",
+      "pickVideo": "Choose demo video"
+    },
+    "shared": {
+      "skillInstruction": "Skill instructions",
+      "skillDesc": "Skill description",
+      "notLoggedIn": "Not signed in",
+      "demoVideo": "Demo video"
+    },
+    "sidebar": {
+      "viewOnGithub": "View the open-source repository on GitHub"
+    },
+    "homeCanvas": {
+      "dateMonthDay": "{m}/{d}",
+      "editedMinutesAgo": "Edited {n} min ago",
+      "editedHoursAgo": "Edited {n} h ago",
+      "dateFull": "{m}/{d}/{y}",
+      "editedJustNow": "Edited just now",
+      "newCanvas": "Create on a new canvas"
+    }
+  },
+  "legal": {
+    "doc": {
+      "signUpLogin": "Sign up / Log in",
+      "updatedAt": "Updated: "
+    }
+  },
+  "assets": {
+    "page": {
+      "deleteFailCount": "{n} failed to delete",
+      "goCanvasGenerate": "Generate on canvas",
+      "purgeConfirm": "Permanently delete the {n} selected items? This cannot be undone."
+    }
+  },
+  "projects": {
+    "page": {
+      "deleteFailCount": "{n} projects failed to delete",
+      "purgeConfirm": "Permanently delete the {n} selected projects? This cannot be undone."
     }
   }
 }

@@ -93,8 +93,8 @@ const HANDLE_CURSORS: Record<BoxHandle, string> = {
 const DEFAULT_BRUSH = 2
 const paintNote = ref('')
 const linePlaceholder = computed(() => editIntent.value === 'move'
-  ? t('描述要把选区移到哪里')
-  : t('描述要改的地方，例如把衣服换成红色'))
+  ? t('canvas.smartEdit.movePlaceholder')
+  : t('canvas.smartEdit.editPlaceholder'))
 const tool = ref<'paint' | 'box'>('box')
 const paintMode = ref<'brush' | 'erase'>('brush')
 const brush = ref(DEFAULT_BRUSH)
@@ -1180,7 +1180,7 @@ onUnmounted(() => {
           @pointerup="onHitUp"
           @pointercancel="onHitUp"
         />
-        <p v-if="!regions.length && !paintBox && !draft" class="canvas-smart__hint">{{ t('标记你想要修改的对象') }}</p>
+        <p v-if="!regions.length && !paintBox && !draft" class="canvas-smart__hint">{{ t('canvas.smartEdit.markHint') }}</p>
         <div
           v-for="item in regions"
           :key="item.id"
@@ -1225,11 +1225,11 @@ onUnmounted(() => {
             <i class="canvas-smart__chip-shot">
               <img :src="src" alt="" :style="shotStyle(markChip)">
             </i>
-            {{ t('选区') }}
+            {{ t('canvas.smartEdit.region') }}
           </span>
           <button type="button" @pointerdown.stop @click="openEdit('edit')">
             <UIcon name="i-lucide-pen-line" class="size-3.5" />
-            {{ t('修改') }}
+            {{ t('canvas.smartEdit.edit') }}
           </button>
           <button v-if="tool === 'box'" type="button" @pointerdown.stop @click="openEdit('move')">
             <UIcon name="i-lucide-move" class="size-3.5" />
@@ -1247,21 +1247,21 @@ onUnmounted(() => {
       >
         <button v-if="!hasMarks" type="button" class="canvas-smart__pending" @click="openEdit('edit')">
           <UIcon name="i-lucide-pen-line" class="size-3.5" />
-          <span>{{ t('编辑内容') }}</span>
-          <em>{{ t('待添加') }}</em>
+          <span>{{ t('canvas.smartEdit.editsLabel') }}</span>
+          <em>{{ t('canvas.smartEdit.pending') }}</em>
         </button>
         <template v-else>
           <div class="canvas-smart__dock-head">
             <UIcon name="i-lucide-list" class="size-3.5" />
-            <span>{{ t('编辑内容') }}</span>
-            <em>{{ placeCount }}{{ t('处') }}</em>
-            <button type="button" :aria-label="t('引用图片')" @click="emit('cite')">
+            <span>{{ t('canvas.smartEdit.editsLabel') }}</span>
+            <em>{{ placeCount }}{{ t('canvas.smartEdit.placeUnit') }}</em>
+            <button type="button" :aria-label="t('canvas.smartEdit.citeImage')" @click="emit('cite')">
               <UIcon name="i-lucide-image-plus" class="size-3.5" />
-              <span class="canvas-tip canvas-tip--down">{{ t('引用图片') }}</span>
+              <span class="canvas-tip canvas-tip--down">{{ t('canvas.smartEdit.citeImage') }}</span>
             </button>
-            <button type="button" :disabled="uploading" :aria-label="t('上传图片')" @click="fileInput?.click()">
+            <button type="button" :disabled="uploading" :aria-label="t('canvas.smartEdit.uploadImage')" @click="fileInput?.click()">
               <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-plus'" class="size-3.5" :class="{ 'animate-spin': uploading }" />
-              <span v-if="!uploading" class="canvas-tip canvas-tip--down">{{ t('上传图片') }}</span>
+              <span v-if="!uploading" class="canvas-tip canvas-tip--down">{{ t('canvas.smartEdit.uploadImage') }}</span>
             </button>
             <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFilesChosen">
           </div>
@@ -1275,7 +1275,7 @@ onUnmounted(() => {
               <i class="canvas-smart__chip-shot">
                 <img :src="src" alt="" :style="shotStyle(item)">
               </i>
-              <span>{{ t('选区') }}</span>
+              <span>{{ t('canvas.smartEdit.region') }}</span>
               <input
                 v-model="item.note"
                 type="text"
@@ -1288,7 +1288,7 @@ onUnmounted(() => {
               <i class="canvas-smart__chip-shot">
                 <img :src="src" alt="" :style="shotStyle(paintBox)">
               </i>
-              <span>{{ t('选区') }}</span>
+              <span>{{ t('canvas.smartEdit.region') }}</span>
               <input
                 v-model="paintNote"
                 type="text"

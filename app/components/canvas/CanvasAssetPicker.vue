@@ -383,7 +383,7 @@ onUnmounted(() => {
         <header class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成的图片、视频和音频会集中出现在这里。') }}</p>
+            <p>{{ sourceFilter === 'upload' ? t('common.shared.uploadsEmptyHint') : t('canvas.assetPicker.generatedHint') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -392,8 +392,8 @@ onUnmounted(() => {
 
         <div class="asset-picker__bar">
           <div class="asset-picker__tabs">
-            <button type="button" :class="{ 'is-on': sourceFilter === 'generated' }" @click="sourceFilter = 'generated'">{{ t('生成历史') }}</button>
-            <button type="button" :class="{ 'is-on': sourceFilter === 'upload' }" @click="sourceFilter = 'upload'">{{ t('我上传的') }}</button>
+            <button type="button" :class="{ 'is-on': sourceFilter === 'generated' }" @click="sourceFilter = 'generated'">{{ t('common.shared.generationHistory') }}</button>
+            <button type="button" :class="{ 'is-on': sourceFilter === 'upload' }" @click="sourceFilter = 'upload'">{{ t('common.shared.myUploads') }}</button>
           </div>
           <div v-if="tabs.length" class="asset-picker__tabs">
             <button
@@ -438,8 +438,8 @@ onUnmounted(() => {
             <span class="asset-picker__empty-mark">
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
-            <strong>{{ keyword.trim() ? t('没有匹配的结果') : (sourceFilter === 'upload' ? t('还没有可用资产') : t('还没有生成内容')) }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('你上传的图片、视频和音频会集中出现在这里。') : t('在画布里生成图片、视频或音频后，会出现在这里。')) }}</p>
+            <strong>{{ keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'upload' ? t('还没有可用资产') : t('common.shared.generatedEmpty')) }}</strong>
+            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('common.shared.uploadsEmptyHint') : t('common.shared.generatedEmptyHint')) }}</p>
             <button v-if="sourceFilter === 'upload' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}

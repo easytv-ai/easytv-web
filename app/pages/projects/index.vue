@@ -11,7 +11,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('我的项目') })
+useHead({ title: t('common.shared.myProjects') })
 
 const toast = useToast()
 const localePath = useLocalePath()
@@ -332,12 +332,12 @@ async function purgeTrash() {
   const picked = trashItems.value.filter(item => ids.includes(item.id))
   const only = picked.length === 1 ? picked[0] : undefined
   const message = only
-    ? t('彻底删除「{name}」？删除后无法恢复。', { name: only.name })
-    : t('彻底删除选中的 {n} 个项目？删除后无法恢复。', { n: ids.length })
+    ? t('common.shared.purgeConfirm', { name: only.name })
+    : t('projects.page.purgeConfirm', { n: ids.length })
   if (!(await confirm({
-    title: t('彻底删除'),
+    title: t('common.shared.purge'),
     message,
-    confirmText: t('彻底删除'),
+    confirmText: t('common.shared.purge'),
     danger: true,
   })))
     return
@@ -346,9 +346,9 @@ async function purgeTrash() {
     const results = await Promise.all(ids.map(id => projectApi.purge(id)))
     const failed = results.filter(r => !r?.success).length
     if (failed)
-      notify(t('{n} 个项目删除失败', { n: failed }), 'error')
+      notify(t('projects.page.deleteFailCount', { n: failed }), 'error')
     else
-      notify(t('已彻底删除'))
+      notify(t('common.shared.purged'))
     selectedTrash.value = []
     await reloadTrash()
   }
@@ -438,7 +438,7 @@ watch(keyword, () => {
       <div class="projects-stick">
       <header class="projects-toolbar">
       <div class="projects-toolbar__left">
-        <h1 class="sr-only">{{ t('我的项目') }}</h1>
+        <h1 class="sr-only">{{ t('common.shared.myProjects') }}</h1>
         <nav class="section-tabs" :aria-label="t('项目')">
           <button
             type="button"
@@ -488,7 +488,7 @@ watch(keyword, () => {
       :loading-more="loadingMore"
       :has-more="hasMore"
       :count="projects.length"
-      :empty-title="keyword.trim() ? t('没有匹配的结果') : (isTeam ? t('团队里还没有项目') : t('暂无项目'))"
+      :empty-title="keyword.trim() ? t('common.shared.noMatch') : (isTeam ? t('团队里还没有项目') : t('暂无项目'))"
       :empty-description="keyword.trim()
         ? t('换个关键词试试')
         : (isTeam
@@ -523,7 +523,7 @@ watch(keyword, () => {
         <StudioEmpty
           v-else
           compact
-          :title="keyword.trim() ? t('没有匹配的结果') : (isTeam ? t('团队里还没有项目') : t('暂无项目'))"
+          :title="keyword.trim() ? t('common.shared.noMatch') : (isTeam ? t('团队里还没有项目') : t('暂无项目'))"
           :description="keyword.trim()
             ? t('换个关键词试试')
             : (isTeam
@@ -686,7 +686,7 @@ watch(keyword, () => {
           class="projects-trash__all"
           @click="toggleAllTrash"
         >
-          {{ allTrashSelected ? t('取消全选') : t('全选') }}
+          {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
         </button>
       </div>
       <StudioPaging
@@ -746,7 +746,7 @@ watch(keyword, () => {
             {{ t('取消') }}
           </button>
           <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
-            {{ purging ? t('删除中…') : t('彻底删除') }}
+            {{ purging ? t('删除中…') : t('common.shared.purge') }}
           </button>
           <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">
             {{ restoring ? t('恢复中…') : t('恢复') }}

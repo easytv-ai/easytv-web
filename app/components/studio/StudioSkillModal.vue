@@ -139,7 +139,7 @@ async function onSave() {
     starsCount.value = res.data.stars
     emit('favorite', props.skill.id, res.data.favorited, res.data.stars)
     notify(
-      res.data.favorited ? t('已加入技能库，可在「我的收藏」中查看') : t('已移出技能库'),
+      res.data.favorited ? t('studio.skill.addedToLibrary') : t('已移出技能库'),
       'success',
     )
   }
@@ -314,20 +314,20 @@ function onAdd() {
 
             <div class="skill-modal__intro" :class="{ 'is-bare': !coverSrc }">
               <section class="skill-modal__block">
-                <h3>{{ t('技能简介') }}</h3>
+                <h3>{{ t('studio.shared.skillDesc') }}</h3>
                 <p>{{ skill.desc || t('暂无介绍') }}</p>
               </section>
               <section v-if="instruction" class="skill-modal__block">
                 <div class="skill-modal__block-head">
-                  <h3>{{ t('技能指令') }}</h3>
+                  <h3>{{ t('studio.shared.skillInstruction') }}</h3>
                   <div class="skill-modal__view" role="tablist">
                     <button type="button" role="tab" :class="{ 'is-on': guideView === 'preview' }" :aria-selected="guideView === 'preview'" @click="guideView = 'preview'">
                       <UIcon name="i-lucide-file-text" class="size-3.5" />
-                      {{ t('预览') }}
+                      {{ t('studio.skill.preview') }}
                     </button>
                     <button type="button" role="tab" :class="{ 'is-on': guideView === 'source' }" :aria-selected="guideView === 'source'" @click="guideView = 'source'">
                       <UIcon name="i-lucide-code-xml" class="size-3.5" />
-                      {{ t('源码') }}
+                      {{ t('studio.skill.source') }}
                     </button>
                   </div>
                 </div>
@@ -339,7 +339,7 @@ function onAdd() {
                 <div class="skill-modal__sheet">{{ legacyPrompt }}</div>
               </section>
               <section v-if="videoSrc" class="skill-modal__block">
-                <h3>{{ t('示例视频') }}</h3>
+                <h3>{{ t('studio.shared.demoVideo') }}</h3>
                 <video :src="videoSrc" controls preload="metadata" class="skill-modal__video" />
               </section>
               <section v-if="canManage && reviewStatus === 3 && skill.reviewRemark" class="skill-modal__block">

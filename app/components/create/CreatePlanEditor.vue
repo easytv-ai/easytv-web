@@ -547,7 +547,7 @@ function selectShot(index: number) {
                 role="button"
                 tabindex="0"
                 :aria-current="item.index === shotIndex ? 'true' : undefined"
-                :title="t('拖拽排序')"
+                :title="t('create.plan.dragSort')"
                 @click="selectShot(item.index)"
                 @keydown.enter.prevent="selectShot(item.index)"
                 @keydown.space.prevent="selectShot(item.index)"
@@ -561,7 +561,7 @@ function selectShot(index: number) {
                 </span>
                 <span class="plan-reel__no num">{{ shotNo(item.shot) }}</span>
                 <span class="plan-reel__body">
-                  <span class="plan-reel__line" :class="{ 'is-empty': !shotBlurb(item.shot) }">{{ shotBlurb(item.shot) || t('还没有画面') }}</span>
+                  <span class="plan-reel__line" :class="{ 'is-empty': !shotBlurb(item.shot) }">{{ shotBlurb(item.shot) || t('create.plan.noVisual') }}</span>
                   <span class="plan-reel__sub">
                     <span class="num">{{ item.shot.seconds }}{{ t('秒') }}</span>
                     <span v-if="item.shot.characters.length" class="plan-reel__cast">
@@ -607,7 +607,7 @@ function selectShot(index: number) {
               @update:model-value="setShotScene(openShot, $event)"
             />
             <label class="plan-shot__seconds">
-              <input type="number" :min="MIN_SHOT_SECONDS" :max="MAX_SHOT_SECONDS" :value="openShot.seconds" :disabled="disabled" :title="t('每镜 {min}–{max} 秒', { min: MIN_SHOT_SECONDS, max: MAX_SHOT_SECONDS })" @wheel="holdNumberWheel" @change="onSeconds(openShot, $event)">
+              <input type="number" :min="MIN_SHOT_SECONDS" :max="MAX_SHOT_SECONDS" :value="openShot.seconds" :disabled="disabled" :title="t('create.plan.secondsRange', { min: MIN_SHOT_SECONDS, max: MAX_SHOT_SECONDS })" @wheel="holdNumberWheel" @change="onSeconds(openShot, $event)">
               <span>{{ t('秒') }}</span>
             </label>
             <span class="plan-shot__spacer" />
@@ -618,7 +618,7 @@ function selectShot(index: number) {
 
           <label class="publish-field plan-shot-page__prompt">
             <span>{{ t('画面提示词') }}</span>
-            <textarea v-model="openShot.prompt" rows="4" maxlength="800" :disabled="disabled" :placeholder="t('这一镜里看得见什么')" @input="touch" />
+            <textarea v-model="openShot.prompt" rows="4" maxlength="800" :disabled="disabled" :placeholder="t('create.plan.visualPlaceholder')" @input="touch" />
           </label>
           <label class="publish-field">
             <span>{{ t('镜头运动') }}</span>
@@ -645,7 +645,7 @@ function selectShot(index: number) {
           <div v-if="openShot.characters.length" class="plan-states-fold">
             <button type="button" class="plan-states-fold__toggle" :aria-expanded="statesOpen" @click="statesOpen = !statesOpen">
               <UIcon :name="statesOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
-              {{ t('本镜状态') }}
+              {{ t('create.plan.shotState') }}
             </button>
             <div v-if="statesOpen" class="plan-states">
               <label v-for="key in openShot.characters" :key="key" class="plan-state">
@@ -748,7 +748,7 @@ function selectShot(index: number) {
       </section>
 
       <section v-else class="plan-people">
-        <p v-if="!plan.scenes.length" class="plan-editor__empty">{{ t('还没有场景') }}</p>
+        <p v-if="!plan.scenes.length" class="plan-editor__empty">{{ t('create.plan.noScenes') }}</p>
         <article v-for="(s, i) in plan.scenes" :key="s.key" class="plan-card">
           <header class="plan-card__bar">
             <span class="plan-card__key num">{{ String(i + 1).padStart(2, '0') }}</span>

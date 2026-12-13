@@ -24,7 +24,7 @@ export function useStudioNav() {
   ] as const
 
   /**
-   * 资产顶部标签，顺序对齐 LibTV 选择器：生成历史、我保存的（这里是主体库）、我上传的。
+   * 资产顶部标签，顺序：生成历史、我保存的（这里是主体库）、我上传的。
    * 生成历史和我上传的都在资产页，用 source 区分。回收站是最后一项，不走独立路由。
    */
   const libraryTabs = [

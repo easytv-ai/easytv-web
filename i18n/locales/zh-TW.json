@@ -3661,6 +3661,14 @@
           "text": "一瓶冰鎮汽水，從清晨的便利商店到夏夜的天台，陪伴城市青年的一天"
         }
       }
+    },
+    "plan": {
+      "dragSort": "拖曳排序",
+      "shotState": "本鏡狀態",
+      "secondsRange": "每鏡 {min}–{max} 秒",
+      "noScenes": "還沒有場景",
+      "noVisual": "還沒有畫面",
+      "visualPlaceholder": "這一鏡裡看得見什麼"
     }
   },
   "bible": {
@@ -3671,7 +3679,16 @@
     "recordsCost": "用文字模型把該集企劃案總結成連續性記錄並併入上面的設定（新人物 / 揭示的事實 / 未解的線索 / 道具換手），按文字模型單價扣一次點數。",
     "recordsEmpty": "還沒有每集記錄。策劃案生成之後，用 AI 把這一集的人物、事實和線索併進設定。",
     "impact": {
-      "unsaved": "查影響用的是已儲存的設定。有未儲存的修改請先儲存。"
+      "unsaved": "查影響用的是已儲存的設定。有未儲存的修改請先儲存。",
+      "switchToTextHint": "也可以改成文字，查一段原文。",
+      "affected": "受影響",
+      "episodesChecked": "查過的集",
+      "notMentioned": "沒有寫到",
+      "planFailed": "企劃案沒有產生成功，沒有場和鏡可查",
+      "noneYet": "還沒有{name}。先在這一頁新增並儲存，再查它寫進了哪些集。",
+      "episodeNoShots": "這一集還沒有鏡頭",
+      "noEpisodes": "這個專案還沒有集。先產生一集企劃案，才查得到影響。",
+      "pickThenCheck": "選好之後點查影響。下面是要掃的集。"
     },
     "character": {
       "remove": "刪除「{name}」？道具持有、知情和關係裡對這個人的引用會一併清掉。"
@@ -3693,6 +3710,23 @@
       "line": "台詞",
       "noPicture": "這一鏡還沒有畫面",
       "noShots": "這一集還沒有鏡頭。"
+    },
+    "spine": {
+      "title": "季軸",
+      "notResolved": "沒接上",
+      "legend": "線越粗，這一集裡這個人的鏡頭越多。線斷開，是後面沒有再出場。線索來自劇集設定，關係說明不畫成交叉。",
+      "emptyHint": "這幾集的企劃案裡還沒有人物出場，線畫不出來。",
+      "exit": "退場"
+    },
+    "spineBoard": {
+      "backToCanvas": "回到畫布",
+      "noCanvasYet": "尚未建立畫布",
+      "openEpisodeCanvas": "開啟這一集的畫布",
+      "noDialogue": "這一鏡沒有台詞",
+      "emptyHint": "這個專案還沒有集數。先生成一集企劃案，畫布才排得出來。"
+    },
+    "shared": {
+      "loadingPlans": "正在讀取各集企劃案…"
     }
   },
   "canvas": {
@@ -4018,7 +4052,98 @@
         "schemeGridHint": "先出分鏡圖，再逐步生成",
         "soundLead": "音效總監已接收到分鏡方案。是否將分鏡與配樂合成為成片？",
         "finishLead": "角色、場景和分鏡已經確認。可以繼續在畫布上製作成片。"
-      }
+      },
+      "shotLine": "Shot-{n} {'|'} 時長：{seconds}s\n{text}",
+      "step2Breakdown": "【Step 2 拉片結果】",
+      "step3Script": "【Step 3 改寫後腳本】",
+      "step4MergePlan": "【Step 4 合併方案】",
+      "refVideoNoFrames": "【參考影片】這次沒能抽到畫面，不要編造鏡頭內容。",
+      "inputHint": "一句話描述你的需求或創意，Agent 幫你完成",
+      "breakdownStarting": "三項齊了，開始拉片…",
+      "contextLeft": "上下文剩餘 {n}%",
+      "noCostEditHint": "不產生任何消耗。你可以在畫布上改這條提示詞，或直接告訴我怎麼改。",
+      "holdingOff": "先不生成…",
+      "oneClipConfirm": "共 1 個片段。確認後我就把這個片段掛到畫布上，這時還不會出片。要改神態、替換範圍或聲音，直接說。說「開始生成」我才提交。",
+      "clipsCountHint": "共 {n} 個片段。說「開始生成」我就逐鏡提交。要改畫面直接說。",
+      "askOtherPlaceholder": "其他，請直接輸入（品種、毛色也可以寫上）",
+      "agentAutoSpend": "創作 Agent 可直接消耗積分",
+      "agentAskFirst": "創作 Agent 每次生成前詢問",
+      "paceLabel": "創作偏好",
+      "modeLabel": "創作模式",
+      "breakdownDone": "原片拉片完成（{spec}，{n} 個鏡頭）。下面是改寫後的腳本與合併方案。",
+      "sourceRatio": "原片比例",
+      "sourceClarity": "原片清晰度",
+      "imageVideoModels": "圖片和影片模型",
+      "imageGen": "圖片生成",
+      "askRatio": "復刻後的影片比例選哪個？16:9 橫向、9:16 直向、1:1、4:3、3:4、21:9。",
+      "holdOffWithNode": "好的，先不生成。{node}",
+      "holdOffNodeKept": "好的，先不生成。節點還在畫布上，不產生消耗。說「開始生成」我就提交。",
+      "submittedCount": "已提交 {n} 條。",
+      "editedNoRender": "已改好，沒有出片。{line}",
+      "asked": "已詢問",
+      "emptyHintMention": "開始你的創作，或者 {'@'} 引用工作流/節點/資源",
+      "startByShots": "開始按分鏡出影片。確認積分後，每個鏡頭會單獨一條。",
+      "submitStarting": "開始提交…",
+      "submitClipStart": "開始提交片段「{label}」（{spec}）。確認積分後才會出片。",
+      "modelUnsupported": "目前的文字模型不支援{name}",
+      "notSubmittedYet": "目前還沒有提交生成。",
+      "paceFast": "快速",
+      "ignore": "忽略",
+      "thinking": "思考過程",
+      "mergeWithin15s": "總時長 {duration}s ≤ 15s，合併為一條，嚴格復刻原片時長。",
+      "splitOver15s": "總時長 {duration}s，超過 15 秒，按鏡頭分別出片，不併成一條。",
+      "sayStartWhenReady": "想什麼時候出片，說一句「開始生成」我就提交。",
+      "askReplaceIntro": "我先把替換要求、畫幅和清晰度問齊，再開始拉片。\n\n你想把這段影片裡的什麼，替換成什麼？例如把「咖啡杯」換成「我們的礦泉水瓶」，或把「男主角」換成「一隻柴犬」。音樂和環境音沒特別說，就按原片保留。",
+      "paceManual": "手動",
+      "manualGen": "手動生成",
+      "manualGenDesc": "手動生成：先放上畫布，你點生成才出片",
+      "pickModelManual": "手動選擇模型",
+      "specFromBreakdown": "按拉片結果",
+      "emptyHintStart": "描述想法、上傳參考圖或輸入 / 呼叫技能，讓 Agent 幫你開始畫布創作",
+      "promptUpdated": "提示詞已按你的補充改過。",
+      "allThreeReceived": "收到，三項已齊：{replace}、{ratio}、{clarity}。現在開始拉片。",
+      "durationUnmarked": "時長未標",
+      "smartMatch": "智慧匹配",
+      "replaceNote": "替換說明：{extra}",
+      "smartMatchDesc": "根據你的任務，智慧匹配模型",
+      "placingClip": "正在把片段掛到畫布上…",
+      "arrangingCanvas": "正在按你的話安排畫布…",
+      "editingClip": "正在改這條片段…",
+      "watchingRef": "正在看參考影片…",
+      "noSkillMatch": "沒有符合的技能",
+      "noMentionTargets": "沒有可引用的節點、工作流或資源",
+      "addAttachment": "新增附件",
+      "askClarity": "清晰度選哪個？720p（推薦）、1080p、480p。",
+      "clipAHeader": "片段 A {'|'} 總時長：{duration}s {'|'} {ratio} {'|'} {clarity}",
+      "clipA": "片段A",
+      "clipReadyNotRun": "片段「{label}」已就緒但未執行（{spec}）。",
+      "clipNodeBuilt": "片段節點已建好（{label}，{spec}）。提交生成前需要你確認一下。",
+      "submittedNoCancel": "生成已經提交，不能取消，積分不會退回",
+      "genModelSettings": "生成模型設定",
+      "paceQualityDesc": "畫質優先，用更好的模型",
+      "otherReplaceable": "畫面裡可換的還有：{names}。",
+      "addFromLibrary": "從素材庫新增",
+      "autoGen": "自動生成",
+      "autoGenDesc": "自動生成：寫上畫布後直接出片",
+      "nodeBuiltHint": "節點已建好，還沒提交，不產生消耗。說「開始生成」我就提交。也可以在節點上點生成。",
+      "sayStartOrEdit": "要出片就說「開始生成」。要改替換、畫幅或清晰度，直接說。",
+      "specNotSubmitted": "規格：{spec}。還沒提交，不產生消耗。想出片時說一聲「開始生成」。",
+      "videoGen": "影片生成",
+      "videoPromptLine": "影片生成提示詞：{prompt}",
+      "asking": "詢問中",
+      "startOrHoldHint": "說「開始生成」我就提交。說「先不生成」就先掛在畫布上，不產生消耗。",
+      "saveCanvasFirst": "請先儲存畫布再開始",
+      "needRefVideo": "請先附上一條參考影片，或在畫布上選取一條影片。",
+      "paceQuality": "品質",
+      "resources": "資源",
+      "noFavSkills": "還沒有收藏的技能",
+      "adjustInPrompt": "這條已經寫進提示詞：{adjust}",
+      "over15sSplitHint": "這條超過 15 秒，會按 {n} 個鏡頭分別出片，我先不掛節點。說「開始生成」我就逐鏡提交。要改畫面直接說。",
+      "noShotsFound": "這次沒有拆出具體鏡頭。",
+      "submitFailedHint": "這次沒能提交。可以在節點上點生成。",
+      "continueFailedHint": "這次沒能繼續。可以在影片節點上再點一次爆款復刻。",
+      "pickTextModel": "選擇文字模型",
+      "paceFastDesc": "速度優先，用更省的模型"
     },
     "mark": {
       "label": "標記 {n}",
@@ -4324,6 +4449,188 @@
       "adminDesc": "到營運後台填寫閘道並匯入模型後即可使用",
       "adminToast": "還沒有開通模型，請到營運後台設定閘道並匯入模型",
       "adminLink": "去後台設定"
+    },
+    "inspector": {
+      "noLastFrame": "不支援尾幀",
+      "noFirstFrame": "不支援首幀",
+      "useAsFirstFrame": "以目前圖片為首幀",
+      "presetNameRequired": "先寫一個預設名稱",
+      "extendNeedsVideo": "先接一段影片，再續寫",
+      "omniAudioOnly": "全能參考不能只有音訊，再接一張圖或一段影片",
+      "presetTitle": "創作預設",
+      "refImageMax": "參考圖最多 {n} 張",
+      "imageRef": "圖片參考",
+      "imageRefNeedsImage": "圖片參考至少接一張圖",
+      "imageToVideo": "圖生影片",
+      "imageToVideoOneImage": "圖生影片只能用一張圖",
+      "size": "尺寸",
+      "presetSaved": "已儲存「{name}」",
+      "presetApplied": "已套用「{name}」",
+      "presetUpdated": "已更新「{name}」",
+      "modelNoLastFrame": "目前模型不支援尾幀",
+      "modelNoFirstFrame": "目前模型不支援首幀",
+      "presetNothingToSave": "目前沒有可儲存的參數",
+      "tuneHint": "依目前模型和素材調校提示詞",
+      "smartRewrite": "智慧改寫",
+      "refUnsupportedMixed": "有參考素材目前模型不支援，已打叉，生成時不會帶上",
+      "outputSize": "本次輸出",
+      "watermark": "浮水印",
+      "noPanoramaSize": "沒有 2:1 尺寸",
+      "refLeftOut": "生成時不會帶上",
+      "generateAudio": "生成音訊",
+      "emptyForAuto": "留空則自動",
+      "seed": "種子",
+      "videoModeTitle": "影片生成模式",
+      "videoExtend": "影片續寫",
+      "presetHint": "記在目前模型上。換回來後點一下就套上比例、時長和解析度。",
+      "tune": "調校",
+      "modelNoPanoramaSize": "這個模型沒有 2:1 尺寸，換一個圖片模型再生成全景",
+      "framesNeedImages": "需要連接 1～2 張圖，尾幀可以不接",
+      "presetName": "預設名稱",
+      "advanced": "進階參數"
+    },
+    "imageEdit": {
+      "splitFail": "切分失敗，請重試",
+      "remakeSubmitted": "已依 {n} 個鏡頭提交複刻，後一鏡會接上一段的尾幀。關掉頁面也會繼續",
+      "imageCreated": "已生成新圖片",
+      "stitchFail": "拼接失敗，請重試",
+      "remakeCanvasUnsaved": "畫布還沒保存，這次沒有提交複刻",
+      "cropFail": "裁剪失敗，請重試",
+      "hdNeedsImage": "請先把高清節點連到一張圖片上",
+      "remakeNoFirstFrame": "這個模型不收首幀，多鏡頭接不上，請換一個能圖生影片的模型",
+      "remakeBatchRunning": "這張畫布上還有批次在跑，等它結束或取消後再複刻"
+    },
+    "workspace": {
+      "refVideo": "參考影片",
+      "annotationAdded": "已新增標註",
+      "tunedPromptApplied": "已採用調校後的提示詞",
+      "modelNoRefImage": "目前模型不支援參考圖",
+      "reshootPrompt": "依原畫面重拍這一段，保持主體、場景和光影",
+      "annotation": "標註"
+    },
+    "assetPicker": {
+      "generatedHint": "在畫布裡生成的圖片、影片和音訊會集中出現在這裡。"
+    },
+    "node": {
+      "hdHint": "設定參數以生成高清圖像"
+    },
+    "videoTune": {
+      "genMode": "生成形式",
+      "issuePlaceholder": "例如：第 4 秒人物手部變形",
+      "issueRequired": "請先寫下成片哪裡有問題",
+      "analyzeHint": "先分析已連接的圖片或影片。沒有可分析的素材時，只按提示詞調優。",
+      "domain": "內容場景",
+      "originalPrompt": "原始提示詞",
+      "outputFull": "完整分析",
+      "start": "開始優化",
+      "currentVideoModel": "目前影片模型",
+      "outputQuick": "快速優化",
+      "issueLabel": "成片問題",
+      "noTextModel": "暫無文字模型",
+      "busyHint": "正在調優，一般需要十幾秒",
+      "domainEcommerce": "電商",
+      "subtitle": "結合素材和參數改寫提示詞，原文先保留，確認後再套用",
+      "title": "影片提示詞調優",
+      "modeV2v": "影片編輯",
+      "tuning": "調優中",
+      "tuneFail": "調優失敗",
+      "outputLabel": "調優方式",
+      "tuneModel": "調優模型",
+      "result": "調優結果",
+      "badRefSyntax": "調優結果使用了此模型不支援的引用寫法，請再試一次",
+      "timeout": "調優逾時，請稍後再試",
+      "apply": "採用結果",
+      "outputDiagnose": "問題診斷"
+    },
+    "smartEdit": {
+      "uploadImage": "上傳圖片",
+      "edit": "修改",
+      "placeUnit": "處",
+      "citeImage": "引用圖片",
+      "pending": "待新增",
+      "movePlaceholder": "描述要把選取區移到哪裡",
+      "editPlaceholder": "描述要修改的地方，例如把衣服換成紅色",
+      "markHint": "標記你想要修改的物件",
+      "editsLabel": "編輯內容",
+      "region": "選取區"
+    },
+    "page": {
+      "createProject": "創建新專案",
+      "deleteProject": "刪除專案",
+      "deleteOwnOnly": "只能刪除自己的專案",
+      "episodeCanvases": "各集畫布",
+      "backHome": "回到主頁",
+      "saveBeforeDelete": "請先保存畫布，再刪除專案"
+    },
+    "gridSplit": {
+      "skipCell": "不切這一格",
+      "cutCell": "切出這一格",
+      "selectedCount": "已選 {n} 片"
+    },
+    "textPick": {
+      "skillHint": "選一個技能，對話會依它的指令進行",
+      "promptHint": "選一條提示詞，插入目前節點的提示詞"
+    },
+    "groupNode": {
+      "groupName": "群組名稱"
+    },
+    "videoOps": {
+      "extendPrompt": "承接上一段畫面，自然延續鏡頭與動作"
+    },
+    "styleLibrary": {
+      "uploadRefsHint": "上傳幾張參考圖，存成自己的風格",
+      "allModels": "全部模型",
+      "allStyles": "全部風格",
+      "deselect": "取消選擇",
+      "recentEmptyHint": "套用過的風格會出現在這裡",
+      "official": "官方",
+      "selected": "已選擇",
+      "myStyles": "我的風格",
+      "tryOtherKeyword": "換個關鍵字或模型試試",
+      "tryOtherCategory": "換個分類或模型試試",
+      "recommended": "推薦",
+      "searchImageModel": "搜尋圖片模型",
+      "favoritesLoadFail": "收藏載入失敗",
+      "favoriteFail": "收藏失敗",
+      "recent": "最近使用",
+      "recentLoadFail": "最近使用載入失敗",
+      "noModelMatch": "沒有符合的模型",
+      "favoritesEmptyHint": "點封面右上角的星號，收進這裡",
+      "loginForFavorites": "登入後查看收藏",
+      "loginForRecent": "登入後查看最近使用",
+      "favoritesEmpty": "還沒有收藏風格",
+      "recentEmpty": "還沒有用過風格",
+      "select": "選擇"
+    },
+    "shared": {
+      "dblClickRename": "按兩下改名",
+      "myFavorites": "我的收藏",
+      "textToVideo": "文生影片",
+      "noRefVideoModel": "暫無支援參考影片的模型",
+      "strokeExportFail": "筆跡匯出失敗，請重試",
+      "adaptive": "自適應",
+      "videoReadFail": "讀不到這段影片，請重試",
+      "modelNoVideoInput": "這個模型不能接影片，請換一個支援參考影片的模型"
+    },
+    "styleEdit": {
+      "refCountHint": "1 到 20 張。模型能接收參考圖時，套用風格會把這些圖一起提交",
+      "uploadRefs": "上傳參考圖",
+      "intro": "上傳參考圖作為視覺範本，提示詞是補充。只有你自己可見，也可以投稿進官方風格庫",
+      "notSet": "不設定",
+      "refImages": "參考圖",
+      "refUploadFail": "參考圖上傳失敗"
+    },
+    "extendStudio": {
+      "editPromptPlaceholder": "寫下這一段要改成什麼，例如：黑色西裝換成白色，人物和機位保持不變",
+      "loadingParams": "正在讀取這個模型的參數",
+      "paramUnsupported": "這個模型沒有這項參數"
+    },
+    "imageHd": {
+      "scaleFactor": "放大倍數",
+      "title": "高畫質放大"
+    },
+    "matrix": {
+      "stopConfirmDesc": "還沒提交的會停掉。已經提交給模型的會繼續生成，積分不退。派生出來的節點會從畫布拿走，包括已經生成完的版本。"
     }
   },
   "settings": {
@@ -4359,6 +4666,30 @@
       "account": "帳號",
       "earn": "收益",
       "billing": "帳單"
+    },
+    "team": {
+      "peopleUnit": "人",
+      "joining": "加入中…",
+      "noTeamDesc": "加入已有團隊，或開通團隊版新建一個。",
+      "teamQuota": "團隊額度",
+      "seatsFull": "席位已滿，新成員要等有人退出",
+      "seatsEqualPlan": "席位數即會員席位",
+      "subscribeHint": "開通團隊版會員就會有自己的團隊。",
+      "sharedPool": "成員共享一個積分池",
+      "inviteHowTo": "成員在「設定 · 團隊」輸入邀請碼即可加入。",
+      "byMember": "按成員統計",
+      "poolDeductHint": "生成任務從這裡扣",
+      "memberPricing": "生成按會員價計費",
+      "creditPool": "積分池",
+      "joinDesc": "輸入團隊擁有者給你的邀請碼。加入後，生成從團隊積分池扣，並按會員價計費。",
+      "last30Days": "近 30 天",
+      "canInvite": "還可邀請",
+      "noTeam": "還沒有團隊",
+      "usageEmpty": "這段時間還沒有成員用量",
+      "invite": "邀請"
+    },
+    "teamRecharge": {
+      "payHint": "到帳進入團隊積分池。當面付掃碼，電腦網站支付會跳轉支付寶。"
     }
   },
   "author": {
@@ -4686,6 +5017,131 @@
       "models": "模型選用",
       "cases": "案例拆解",
       "billing": "積分與帳號"
+    }
+  },
+  "common": {
+    "shared": {
+      "uploadsEmptyHint": "你上傳的圖片、影片和音訊會集中出現在這裡。",
+      "selectAll": "全選",
+      "deselectAll": "取消全選",
+      "generatedEmptyHint": "在畫布裡生成圖片、影片或音訊後，會出現在這裡。",
+      "purged": "已徹底刪除",
+      "purge": "徹底刪除",
+      "purgeConfirm": "徹底刪除「{name}」？刪除後無法復原。",
+      "myUploads": "我上傳的",
+      "myProjects": "我的專案",
+      "localUpload": "本機上傳",
+      "noMatch": "沒有符合的結果",
+      "generationHistory": "生成歷史",
+      "shortDrama": "短劇",
+      "generatedEmpty": "還沒有生成內容"
+    }
+  },
+  "studio": {
+    "skill": {
+      "addedToLibrary": "已加入技能庫，可在「我的收藏」中檢視",
+      "source": "原始碼",
+      "preview": "預覽"
+    },
+    "header": {
+      "inviteReward": "邀請有禮"
+    },
+    "skillEditor": {
+      "canvasSaveHint": "會把目前畫布的 {n} 個節點一起儲存，下次「加入創作台」直接產生整塊畫布",
+      "namePlaceholder": "例如：短劇導演分鏡",
+      "instructionIntro": "寫成一份給 Agent 的手冊：什麼時候用、按什麼步驟做、最後交出什麼",
+      "coverHint": "顯示在技能卡片上",
+      "nameLabel": "技能名稱",
+      "createTitle": "新增技能",
+      "instructionPlaceholder": "用 Markdown 寫角色、限制、流程和產出。例如：先確認時長和畫幅，再輸出分鏡表",
+      "instructionHint": "使用者在對話中選取這個技能後，這段內容會作為指令交給 Agent",
+      "editTitle": "編輯技能",
+      "descPlaceholder": "說明適用場景、輸入條件和最終產出",
+      "nameRequired": "請填寫技能名稱",
+      "instructionRequired": "請填寫技能指令",
+      "descRequired": "請填寫技能簡介",
+      "categoryRequired": "請選擇技能分類",
+      "videoHint": "選填，在詳情中播放",
+      "pickVideo": "選擇範例影片"
+    },
+    "shared": {
+      "skillInstruction": "技能指令",
+      "skillDesc": "技能簡介",
+      "notLoggedIn": "未登入",
+      "demoVideo": "範例影片"
+    },
+    "sidebar": {
+      "viewOnGithub": "在 GitHub 查看開源儲存庫"
+    },
+    "homeCanvas": {
+      "dateMonthDay": "{m}月{d}日",
+      "editedMinutesAgo": "{n}分鐘前編輯",
+      "editedHoursAgo": "{n}小時前編輯",
+      "dateFull": "{y}年{m}月{d}日",
+      "editedJustNow": "剛剛編輯",
+      "newCanvas": "新建畫布創作"
+    }
+  },
+  "legal": {
+    "doc": {
+      "signUpLogin": "免費註冊 / 登入",
+      "updatedAt": "更新日期："
+    }
+  },
+  "home": {
+    "index": {
+      "canvasDesc": "串聯靈感，節點式自由創作",
+      "chatDesc": "從一句靈感到企劃案、分鏡和成片",
+      "skillDesc": "複用官方技能，一鍵同款",
+      "chatCreate": "對話創作",
+      "infiniteCanvas": "無限畫布",
+      "moreSkills": "更多技能",
+      "canvasCreate": "畫布創作"
+    },
+    "sceneLabel": "創作方向",
+    "creator": "個人/自媒體",
+    "commerce": "電商",
+    "brand": "品牌廣告",
+    "game": "遊戲",
+    "creatorHint1": "描述你的創作需求，也可以點下面的技能接著做",
+    "creatorHint2": "滑到想復刻的片子，把想法直接傳過來",
+    "creatorHint3": "輸入 {'@'} 可以引用資產庫裡的素材",
+    "dramaHint1": "寫一集短劇：人物、衝突，和你想要的結局",
+    "dramaHint2": "有現成劇本的話，貼進來，我照這一集往下做",
+    "dramaHint3": "先定角色和場景，再往下寫這一集",
+    "commerceHint1": "想給這季新品做一整套素材？給我商品圖，剩下的交給我",
+    "commerceHint2": "說一個賣點，我幫你出種草和帶貨影片",
+    "commerceHint3": "想把貨賣到更多地方，告訴我產品和受眾",
+    "brandHint1": "給這個品牌做一支廣告：產品、受眾，和要傳遞的感覺",
+    "brandHint2": "滑到想復刻的廣告，把參考和要換的產品傳過來",
+    "brandHint3": "做一支能投放的短片：時長、賣點和品牌調性",
+    "gameHint1": "做一段遊戲預告：玩法、角色，和想要的鏡頭",
+    "gameHint2": "有參考的買量影片的話，告訴我要換成哪個角色",
+    "gameHint3": "先出角色和場景，再做成一支能發出去的影片",
+    "mvHint1": "給這首歌做一支 MV：情緒、場景和歌手",
+    "mvHint2": "說一下歌曲的情緒和畫面，我來編排這一支",
+    "mvHint3": "想做成劇情、表演還是視覺向，直接說",
+    "empty": "這個方向還沒有技能",
+    "dramaFilm": "一鍵成劇",
+    "dramaPaste": "貼上文字",
+    "dramaUpload": "上傳劇本",
+    "dramaFileHint": "支援 txt、md，最多 {n} 字",
+    "dramaFileType": "這個格式還讀不了，請用 txt 或 md",
+    "dramaTrimmed": "劇本超過 {n} 字，已截到成片流程能收的長度",
+    "dramaPlaceholder": "把這一集的劇本貼在這裡",
+    "dramaNeed": "先貼上或上傳劇本"
+  },
+  "assets": {
+    "page": {
+      "deleteFailCount": "{n} 個刪除失敗",
+      "goCanvasGenerate": "去畫布生成",
+      "purgeConfirm": "徹底刪除選取的 {n} 項？刪除後無法復原。"
+    }
+  },
+  "projects": {
+    "page": {
+      "deleteFailCount": "{n} 個專案刪除失敗",
+      "purgeConfirm": "徹底刪除選取的 {n} 個專案？刪除後無法復原。"
     }
   }
 }

@@ -245,8 +245,8 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   <section class="agent-page">
     <div class="agent-hero" :class="{ 'is-canvas': homeMode === 'canvas' }">
       <div class="agent-modes" role="tablist">
-        <button type="button" role="tab" :aria-selected="homeMode === 'canvas'" :class="{ 'is-on': homeMode === 'canvas' }" @click="homeMode = 'canvas'">{{ t('画布创作') }}</button>
-        <button type="button" role="tab" :aria-selected="homeMode === 'dialogue'" :class="{ 'is-on': homeMode === 'dialogue' }" @click="homeMode = 'dialogue'">{{ t('对话创作') }}</button>
+        <button type="button" role="tab" :aria-selected="homeMode === 'canvas'" :class="{ 'is-on': homeMode === 'canvas' }" @click="homeMode = 'canvas'">{{ t('home.index.canvasCreate') }}</button>
+        <button type="button" role="tab" :aria-selected="homeMode === 'dialogue'" :class="{ 'is-on': homeMode === 'dialogue' }" @click="homeMode = 'dialogue'">{{ t('home.index.chatCreate') }}</button>
       </div>
       <div v-if="homeMode === 'dialogue'" class="agent-scenes" role="tablist" :aria-label="t('home.sceneLabel')">
         <button
@@ -284,7 +284,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
           <span>{{ skill.title }}</span>
         </button>
         <NuxtLink :to="localePath('/skills')">
-          {{ t('更多技能') }}
+          {{ t('home.index.moreSkills') }}
           <UIcon name="i-lucide-chevron-right" class="size-3.5" />
         </NuxtLink>
       </div>
@@ -294,21 +294,21 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       <button type="button" class="agent-entry agent-entry--film" @click="goAuth('/create')">
         <span>
           <b>{{ t('一句话成片') }}</b>
-          <small>{{ t('从一句灵感到策划案、分镜和成片') }}</small>
+          <small>{{ t('home.index.chatDesc') }}</small>
         </span>
         <UIcon name="i-lucide-clapperboard" class="size-8" />
       </button>
       <button type="button" class="agent-entry agent-entry--canvas" @click="goAuth('/canvas')">
         <span>
-          <b>{{ t('无限画布') }}</b>
-          <small>{{ t('串联灵感，节点式自由创作') }}</small>
+          <b>{{ t('home.index.infiniteCanvas') }}</b>
+          <small>{{ t('home.index.canvasDesc') }}</small>
         </span>
         <UIcon name="i-lucide-layout-grid" class="size-7" />
       </button>
       <NuxtLink :to="localePath('/skills')" class="agent-entry agent-entry--skill">
         <span>
           <b>{{ t('技能广场') }}</b>
-          <small>{{ t('复用官方技能，一键同款') }}</small>
+          <small>{{ t('home.index.skillDesc') }}</small>
         </span>
         <UIcon name="i-lucide-sparkles" class="size-7" />
       </NuxtLink>

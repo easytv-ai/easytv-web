@@ -120,7 +120,7 @@ const sectionTitle = computed(() => {
 
 const emptyTitle = computed(() => {
   if (keyword.value.trim())
-    return t('没有匹配的结果')
+    return t('common.shared.noMatch')
   if (activeTab.value === 'fav')
     return t('还没有收藏的 Skill')
   if (activeTab.value === 'mine')

@@ -116,7 +116,7 @@ const MASK_TINT = 'rgba(225, 29, 119, 0.62)'
 const DEFAULT_BRUSH = 12
 
 /**
- * 画笔画在节点内部，和图片同一层（LibTV 的标注也是这样）。
+ * 画笔画在节点内部，和图片同一层。
  * 不在屏幕上另盖一块：那块盒子和卡片对不齐时，右边会裁出另一张图。
  */
 const paintStyle = ref<Record<string, string>>({})
@@ -867,7 +867,7 @@ async function confirm() {
   }
   const ink = await exportInk(src)
   if (!ink) {
-    toast.add({ title: t('笔迹导出失败，请重试'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
+    toast.add({ title: t('canvas.shared.strokeExportFail'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
     return
   }
   emit('confirm', ink, undefined, ink)

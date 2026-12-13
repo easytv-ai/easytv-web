@@ -931,7 +931,7 @@ onMounted(() => {
       <span
         class="cnode__tag-name nodrag nopan nowheel"
         :class="{ 'is-editing': titleEditing }"
-        :title="titleEditing ? undefined : t('双击改名')"
+        :title="titleEditing ? undefined : t('canvas.shared.dblClickRename')"
         @pointerdown.stop
         @dblclick.stop.prevent="startTitleEdit"
       >
@@ -1093,7 +1093,7 @@ onMounted(() => {
         </div>
         <template v-else>
           <span v-if="isImageHd && !taskBusy" class="cnode__hd-hint">
-            {{ t('配置参数生成高清图像') }}
+            {{ t('canvas.node.hdHint') }}
           </span>
           <span v-else-if="isHd && !taskBusy" class="cnode__hd-hint">
             {{ t('配置参数生成高清视频') }}
@@ -1304,7 +1304,7 @@ onMounted(() => {
         </span>
         <strong
           class="nodrag nopan nowheel"
-          :title="titleEditing ? undefined : t('双击改名')"
+          :title="titleEditing ? undefined : t('canvas.shared.dblClickRename')"
           @pointerdown.stop
           @dblclick.stop.prevent="startTitleEdit"
         >

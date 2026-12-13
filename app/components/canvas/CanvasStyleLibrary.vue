@@ -77,10 +77,10 @@ let recentSeq = 0
 let favSeq = 0
 
 const tabs = computed(() => [
-  { id: ALL, label: t('全部风格') },
-  { id: FAV, label: t('我的收藏') },
-  { id: RECENT, label: t('最近使用') },
-  { id: MINE, label: t('我的风格') },
+  { id: ALL, label: t('canvas.styleLibrary.allStyles') },
+  { id: FAV, label: t('canvas.shared.myFavorites') },
+  { id: RECENT, label: t('canvas.styleLibrary.recent') },
+  { id: MINE, label: t('canvas.styleLibrary.myStyles') },
 ])
 
 const imageModels = computed(() => generationModels.value.filter(item => item.type === 'image'))
@@ -95,7 +95,7 @@ const modelChoices = computed(() => {
   })
 })
 
-const modelLabel = computed(() => modelId.value ? displayName(modelId.value) : t('全部模型'))
+const modelLabel = computed(() => modelId.value ? displayName(modelId.value) : t('canvas.styleLibrary.allModels'))
 const currentModel = computed(() => imageModels.value.find(item => item.model === modelId.value) || null)
 
 function closeModelMenu() {
@@ -161,21 +161,21 @@ const emptyTitle = computed(() => {
   }
   if (onRecent.value) {
     if (!isLoggedIn.value)
-      return t('登录后查看最近使用')
+      return t('canvas.styleLibrary.loginForRecent')
     if (recentFailed.value)
-      return t('最近使用加载失败')
+      return t('canvas.styleLibrary.recentLoadFail')
     if (keyword.value.trim() || modelId.value)
       return t('没有匹配的风格')
-    return t('还没有用过风格')
+    return t('canvas.styleLibrary.recentEmpty')
   }
   if (onFav.value) {
     if (!isLoggedIn.value)
-      return t('登录后查看收藏')
+      return t('canvas.styleLibrary.loginForFavorites')
     if (favFailed.value)
-      return t('收藏加载失败')
+      return t('canvas.styleLibrary.favoritesLoadFail')
     if (keyword.value.trim() || modelId.value)
       return t('没有匹配的风格')
-    return t('还没有收藏风格')
+    return t('canvas.styleLibrary.favoritesEmpty')
   }
   if (failed.value)
     return t('风格库加载失败')
@@ -187,31 +187,31 @@ const emptyTitle = computed(() => {
 const emptyDesc = computed(() => {
   if (onMine.value) {
     if (!isLoggedIn.value)
-      return t('上传几张参考图，存成自己的风格')
+      return t('canvas.styleLibrary.uploadRefsHint')
     if (mineFailed.value)
       return t('稍后再试')
     if (keyword.value.trim() || modelId.value)
-      return t('换个关键词或模型试试')
+      return t('canvas.styleLibrary.tryOtherKeyword')
     return t('新建一个，或从当前图定风格')
   }
   if (onRecent.value) {
     if (!isLoggedIn.value)
-      return t('套用过的风格会出现在这里')
+      return t('canvas.styleLibrary.recentEmptyHint')
     if (recentFailed.value)
       return t('稍后再试')
-    return t('套用过的风格会出现在这里')
+    return t('canvas.styleLibrary.recentEmptyHint')
   }
   if (onFav.value) {
     if (!isLoggedIn.value)
-      return t('点封面右上角的星标，收进这里')
+      return t('canvas.styleLibrary.favoritesEmptyHint')
     if (favFailed.value)
       return t('稍后再试')
-    return t('点封面右上角的星标，收进这里')
+    return t('canvas.styleLibrary.favoritesEmptyHint')
   }
   if (failed.value)
     return t('稍后再试')
   if (keyword.value.trim() || scene.value || modelId.value)
-    return t('换个分类或模型试试')
+    return t('canvas.styleLibrary.tryOtherCategory')
   return t('运营还没有配置风格')
 })
 
@@ -492,14 +492,14 @@ async function onFavorite(item: Style) {
     const res = await styleApi.favorite(item.id)
     if (!res?.success || !res.data) {
       patchFavorited(item.id, !next)
-      fail(res?.message || t('收藏失败'))
+      fail(res?.message || t('canvas.styleLibrary.favoriteFail'))
       return
     }
     patchFavorited(item.id, !!res.data.favorited)
   }
   catch (error) {
     patchFavorited(item.id, !next)
-    fail(error instanceof Error ? error.message : t('收藏失败'))
+    fail(error instanceof Error ? error.message : t('canvas.styleLibrary.favoriteFail'))
   }
   finally {
     busyId.value = 0
@@ -533,7 +533,7 @@ function statusLabel(item: Style) {
 }
 
 function authorOf(item: Style) {
-  return item.author || (item.user_id ? '' : t('官方'))
+  return item.author || (item.user_id ? '' : t('canvas.styleLibrary.official'))
 }
 
 watch(() => props.open, (open) => {
@@ -607,7 +607,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
             <div v-if="modelMenu" class="style-lib__models nowheel" @wheel.stop>
               <label class="style-lib__model-search">
                 <UIcon name="i-lucide-search" class="size-3.5" />
-                <input v-model="modelQuery" type="search" :placeholder="t('搜索图片模型')">
+                <input v-model="modelQuery" type="search" :placeholder="t('canvas.styleLibrary.searchImageModel')">
               </label>
               <div class="style-lib__model-list">
                 <p>{{ t('图片模型') }}</p>
@@ -625,16 +625,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                   </span>
                   <UIcon v-if="modelId === item.model" name="i-lucide-check" class="size-4" />
                 </button>
-                <p v-if="!modelChoices.length" class="style-lib__model-empty">{{ t('没有匹配的模型') }}</p>
+                <p v-if="!modelChoices.length" class="style-lib__model-empty">{{ t('canvas.styleLibrary.noModelMatch') }}</p>
               </div>
               <button type="button" class="style-lib__model-all" @click="pickModel('')">
                 <UIcon name="i-lucide-layout-grid" class="size-3.5" />
-                <span>{{ t('全部模型') }}</span>
+                <span>{{ t('canvas.styleLibrary.allModels') }}</span>
               </button>
             </div>
           </div>
           <div v-if="shelf === ALL" class="style-lib__cats">
-            <button type="button" :class="{ 'is-on': scene === '' }" @click="scene = ''">{{ t('推荐') }}</button>
+            <button type="button" :class="{ 'is-on': scene === '' }" @click="scene = ''">{{ t('canvas.styleLibrary.recommended') }}</button>
             <button
               v-for="item in STYLE_CATEGORIES"
               :key="item"
@@ -713,7 +713,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                 </span>
                 <span v-if="isPicked(item)" class="style-lib__picked" />
                 <span v-else class="style-lib__hover" aria-hidden="true">
-                  <span class="style-lib__hover-label">{{ t('选择') }}</span>
+                  <span class="style-lib__hover-label">{{ t('canvas.styleLibrary.select') }}</span>
                 </span>
                 <button
                   v-if="isPicked(item)"
@@ -722,8 +722,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                   @pointerdown.stop
                   @click.stop="emit('clear')"
                 >
-                  <span class="style-lib__picked-hold">{{ t('已选择') }}</span>
-                  <span class="style-lib__picked-clear">{{ t('取消选择') }}</span>
+                  <span class="style-lib__picked-hold">{{ t('canvas.styleLibrary.selected') }}</span>
+                  <span class="style-lib__picked-clear">{{ t('canvas.styleLibrary.deselect') }}</span>
                 </button>
                 <button
                   type="button"

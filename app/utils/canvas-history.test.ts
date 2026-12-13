@@ -57,3 +57,80 @@ describe('useCanvasHistory', () => {
     expect(history.historySnaps.value).toHaveLength(1)
   })
 })
+
+describe('协作时保住撤销栈', () => {
+  function textNode(id: string, label = id, x = 0): CanvasFlowNode {
+    return { id, type: 'easytv', position: { x, y: 0 }, data: { kind: 'text', label } } as CanvasFlowNode
+  }
+
+  it('队友加了节点后撤销，只退自己的操作，队友的节点还在', async () => {
+    const nodes = ref<CanvasFlowNode[]>([textNode('a')])
+    const edges = ref<Edge[]>([])
+    const history = useCanvasHistory({ nodes, edges, emitChange: () => {} })
+    history.gate.suppress = false
+    history.resetHistory()
+    nodes.value = [textNode('a'), textNode('mine')]
+    history.pushHistory()
+    // 队友保存：多了一个节点 peer
+    const before = history.snapshot()
+    nodes.value = [textNode('a'), textNode('mine'), textNode('peer')]
+    history.rebaseHistory(before)
+    expect(history.canUndo.value).toBe(true)
+    history.undo()
+    await nextTick()
+    expect(nodes.value.map(node => node.id)).toEqual(['a', 'peer'])
+    history.redo()
+    await nextTick()
+    expect(nodes.value.map(node => node.id)).toEqual(['a', 'mine', 'peer'])
+  })
+
+  it('队友删掉的节点不会被撤销带回来，连着它的线也一起收掉', async () => {
+    const nodes = ref<CanvasFlowNode[]>([textNode('a'), textNode('b')])
+    const edges = ref<Edge[]>([{ id: 'e', source: 'a', target: 'b' } as Edge])
+    const history = useCanvasHistory({ nodes, edges, emitChange: () => {} })
+    history.gate.suppress = false
+    history.resetHistory()
+    nodes.value = [textNode('a', '改过'), textNode('b')]
+    history.pushHistory()
+    const before = history.snapshot()
+    nodes.value = [textNode('a', '改过')]
+    edges.value = []
+    history.rebaseHistory(before)
+    history.undo()
+    await nextTick()
+    expect(nodes.value.map(node => node.id)).toEqual(['a'])
+    expect(nodes.value[0]!.data?.label).toBe('a')
+    expect(edges.value).toEqual([])
+  })
+
+  it('队友改了别的字段，撤销自己的移动不会把它改回去；同一字段以队友为准', async () => {
+    const nodes = ref<CanvasFlowNode[]>([textNode('a', '原文', 0)])
+    const edges = ref<Edge[]>([])
+    const history = useCanvasHistory({ nodes, edges, emitChange: () => {} })
+    history.gate.suppress = false
+    history.resetHistory()
+    nodes.value = [textNode('a', '原文', 100)]
+    history.pushHistory()
+    const before = history.snapshot()
+    nodes.value = [textNode('a', '队友改的', 100)]
+    history.rebaseHistory(before)
+    history.undo()
+    await nextTick()
+    expect(nodes.value[0]!.position.x).toBe(0)
+    expect(nodes.value[0]!.data?.label).toBe('队友改的')
+  })
+
+  it('换图没有带来差异时栈原样保留', () => {
+    const nodes = ref<CanvasFlowNode[]>([textNode('a')])
+    const edges = ref<Edge[]>([])
+    const history = useCanvasHistory({ nodes, edges, emitChange: () => {} })
+    history.gate.suppress = false
+    history.resetHistory()
+    nodes.value = [textNode('a'), textNode('b')]
+    history.pushHistory()
+    const first = history.historySnaps.value[0]
+    history.rebaseHistory(history.snapshot())
+    expect(history.historySnaps.value).toHaveLength(2)
+    expect(history.historySnaps.value[0]).toEqual(first)
+  })
+})

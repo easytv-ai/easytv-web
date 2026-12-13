@@ -133,7 +133,7 @@ async function onRefFiles(event: Event) {
       const res = await assetApi.upload(file)
       const url = res?.data?.url?.trim()
       if (!res?.success || !url) {
-        error.value = res?.message || t('参考图上传失败')
+        error.value = res?.message || t('canvas.styleEdit.refUploadFail')
         break
       }
       if (!form.ref_urls.includes(url))
@@ -143,7 +143,7 @@ async function onRefFiles(event: Event) {
     }
   }
   catch (err) {
-    error.value = err instanceof Error ? err.message : t('参考图上传失败')
+    error.value = err instanceof Error ? err.message : t('canvas.styleEdit.refUploadFail')
   }
   finally {
     uploadingRefs.value = false
@@ -242,7 +242,7 @@ async function submit() {
           <div>
             <h2 id="style-editor-title">{{ editing ? t('编辑风格') : t('新建风格') }}</h2>
             <p v-if="editing && editing.status === 4">{{ t('这个风格已收录进官方风格库，改动后会重新送审') }}</p>
-            <p v-else>{{ t('上传参考图作为视觉模板，提示词是补充。只有你自己可见，也可以投稿进官方风格库') }}</p>
+            <p v-else>{{ t('canvas.styleEdit.intro') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -270,7 +270,7 @@ async function submit() {
           <label class="publish-field">
             <span>{{ t('分类') }}</span>
             <select v-model="form.category">
-              <option value="">{{ t('不设置') }}</option>
+              <option value="">{{ t('canvas.styleEdit.notSet') }}</option>
               <option v-for="item in STYLE_CATEGORIES" :key="item" :value="item">{{ t(item) }}</option>
             </select>
           </label>
@@ -303,7 +303,7 @@ async function submit() {
             <small v-if="!form.cover_url" class="skill-editor__hint">{{ t('没有封面时显示纯文字卡片；投稿需要一张封面') }}</small>
           </div>
           <div class="publish-field">
-            <span>{{ t('参考图') }} <small>{{ form.ref_urls.length }} / {{ REF_MAX }}</small></span>
+            <span>{{ t('canvas.styleEdit.refImages') }} <small>{{ form.ref_urls.length }} / {{ REF_MAX }}</small></span>
             <div class="style-editor__refs">
               <figure v-for="url in form.ref_urls" :key="url">
                 <img :src="resolveMediaUrl(url)" alt="">
@@ -311,10 +311,10 @@ async function submit() {
               </figure>
             </div>
             <label class="plan-btn plan-btn--ghost style-editor__ref-add">
-              {{ uploadingRefs ? t('上传中…') : t('上传参考图') }}
+              {{ uploadingRefs ? t('上传中…') : t('canvas.styleEdit.uploadRefs') }}
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple :disabled="submitting || uploadingRefs || form.ref_urls.length >= REF_MAX" @change="onRefFiles">
             </label>
-            <small class="skill-editor__hint">{{ t('1 到 20 张。模型能接收参考图时，套用风格会把这些图一起提交') }}</small>
+            <small class="skill-editor__hint">{{ t('canvas.styleEdit.refCountHint') }}</small>
           </div>
           <p v-if="error" class="publish-error">{{ error }}</p>
         </div>

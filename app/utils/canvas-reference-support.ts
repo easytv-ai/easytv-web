@@ -269,7 +269,7 @@ export function filterUnsupportedRefInputs<T extends { role?: string }>(inputs: 
  * 图片参考：只有参考图，没有参考视频 / 音频。
  * 全能参考：参考图、视频、音频里至少两类，不能只挂音频。
  * 视频续写：能收参考视频。
- * 口播：能力位 native_audio，不在 LibTV 的模式条里，能出声才多出一项。
+ * 口播：能力位 native_audio，不在常规模式条里，能出声才多出一项。
  * 详情还没到时不猜首尾帧和图生视频。
  */
 export const CANVAS_VIDEO_MODE_IDS = ['t2v', 'reference', 'imageRef', 'i2v', 'fl2v', 'extend', 'talking'] as const

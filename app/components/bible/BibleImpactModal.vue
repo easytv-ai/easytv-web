@@ -43,10 +43,10 @@ function hitOf(id: number) {
 
 function quietReason(ep: Episode) {
   if (ep.status === -1)
-    return t('策划案没有生成成功，没有场和镜可查')
+    return t('bible.impact.planFailed')
   if (!ep.shots)
-    return t('这一集还没有镜头')
-  return t('没有写到')
+    return t('bible.impact.episodeNoShots')
+  return t('bible.impact.notMentioned')
 }
 
 const emit = defineEmits<{
@@ -122,19 +122,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
         </div>
         <div class="bible-impact__result">
           <div v-if="!rows" class="bible-impact__wait">
-            <p v-if="needsEntry">{{ t('还没有{name}。先在这一页添加并保存，再查它写进了哪些集。', { name: kindName }) }}</p>
-            <p v-else-if="!checked.length">{{ t('这个项目还没有集。先生成一集策划案，才查得到影响。') }}</p>
-            <p v-else>{{ t('选好之后点查影响。下面是要扫的集。') }}</p>
-            <p v-if="needsEntry" class="bible-impact__note">{{ t('也可以改成文本，查一段原文。') }}</p>
+            <p v-if="needsEntry">{{ t('bible.impact.noneYet', { name: kindName }) }}</p>
+            <p v-else-if="!checked.length">{{ t('bible.impact.noEpisodes') }}</p>
+            <p v-else>{{ t('bible.impact.pickThenCheck') }}</p>
+            <p v-if="needsEntry" class="bible-impact__note">{{ t('bible.impact.switchToTextHint') }}</p>
           </div>
           <div v-if="rows" class="bible-impact__stats">
             <div>
               <strong>{{ total }}</strong>
-              <span>{{ t('查过的集') }}</span>
+              <span>{{ t('bible.impact.episodesChecked') }}</span>
             </div>
             <div :class="{ 'is-hit': rows.length > 0 }">
               <strong>{{ rows.length }}</strong>
-              <span>{{ t('受影响') }}</span>
+              <span>{{ t('bible.impact.affected') }}</span>
             </div>
           </div>
           <ul v-if="checked.length" class="bible-impact__list">

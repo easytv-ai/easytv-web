@@ -238,7 +238,7 @@ onUnmounted(() => {
               <template v-else>
                 <span class="settings-modal__avatar"><UIcon name="i-lucide-user" class="size-5" /></span>
                 <span class="settings-modal__name">
-                  <strong>{{ t('未登录') }}</strong>
+                  <strong>{{ t('studio.shared.notLoggedIn') }}</strong>
                 </span>
               </template>
             </div>

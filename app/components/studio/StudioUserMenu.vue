@@ -228,7 +228,7 @@ const menuItems = computed(() => {
             <UIcon name="i-lucide-user" class="size-5" />
           </span>
           <div class="user-menu__who">
-            <strong>{{ t('未登录') }}</strong>
+            <strong>{{ t('studio.shared.notLoggedIn') }}</strong>
           </div>
           <button type="button" class="user-menu__pill" @click="onLogin">{{ t('登录') }}</button>
         </section>
