@@ -30,10 +30,6 @@ const hasMore = computed(() => {
   return !!data && data.items.length < data.total
 })
 const shown = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
-const onProjects = computed(() => {
-  const path = localePath('/projects')
-  return route.path === path || route.path.startsWith(`${path}/`)
-})
 const loading = ref(snap.value == null)
 const loadingMore = ref(false)
 const menuFor = ref<number | null>(null)
@@ -395,17 +391,6 @@ function onPageVisible() {
     :aria-label="t('common.shared.myProjects')"
     :aria-busy="loading && !projects.length"
   >
-    <NuxtLink
-      :to="localePath('/projects')"
-      class="studio-side-recents__head"
-      :class="{ 'is-on': onProjects }"
-    >
-      <span>
-        <UIcon name="i-lucide-folder" class="size-4" />
-        {{ t('common.shared.myProjects') }}
-      </span>
-      <UIcon name="i-lucide-chevron-right" class="size-4" />
-    </NuxtLink>
     <div class="studio-side-recents__list" @scroll="preview = null">
     <template v-if="loading && !projects.length">
       <div v-for="n in PAGE" :key="n" class="studio-side-recents__skel" aria-hidden="true">

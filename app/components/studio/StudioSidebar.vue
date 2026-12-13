@@ -5,6 +5,10 @@ import { WORKSPACE_STORAGE_KEY } from '~/utils/workspace'
 const { t } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
+const onProjects = computed(() => {
+  const path = localePath('/projects')
+  return route.path === path || route.path.startsWith(`${path}/`)
+})
 const { resourceLinks } = useStudioNav()
 const { requireLogin } = useRequireLogin()
 const { openLogin } = useLoginModal()
@@ -215,70 +219,6 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
-      <USkeleton class="studio-space__skel-mark" />
-      <USkeleton class="studio-space__skel-name" />
-    </div>
-    <ClientOnly>
-      <div v-show="!showUser || teamsSettled" class="studio-space-live">
-      <UPopover
-        v-if="showUser"
-        v-model:open="switcherOpen"
-        :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
-        :ui="{ content: 'user-menu-pop space-switcher-pop' }"
-      >
-        <button type="button" class="studio-space" :aria-expanded="switcherOpen" :aria-label="t('切换空间')">
-          <img v-if="isTeam ? false : avatar" :src="avatar" alt="" class="studio-space__mark">
-          <span v-else class="studio-space__mark" :class="{ 'is-team': isTeam }">{{ isTeam ? spaceName.slice(0, 1) : initial }}</span>
-          <span class="studio-space__meta">
-            <b>{{ spaceName }}</b>
-          </span>
-          <UIcon name="i-lucide-chevrons-up-down" class="studio-space__swap size-3.5" />
-          <span class="studio-sidebar__tip">{{ spaceName }}</span>
-        </button>
-        <template #content>
-          <div class="space-switcher">
-            <p class="space-switcher__group">{{ t('个人空间') }}</p>
-            <button type="button" class="space-switcher__item" :class="{ 'is-on': !isTeam }" @click="onSwitch(0)">
-              <img v-if="avatar" :src="avatar" alt="" class="user-menu__avatar">
-              <span v-else class="user-menu__avatar user-menu__avatar--letter">{{ initial }}</span>
-              <span class="space-switcher__text">
-                <b>{{ nickname }}</b>
-              </span>
-              <UIcon v-if="!isTeam" name="i-lucide-check" class="size-4" />
-            </button>
-            <p class="space-switcher__group">{{ t('团队空间') }}</p>
-            <button
-              v-for="item in teams"
-              :key="item.id"
-              type="button"
-              class="space-switcher__item"
-              :class="{ 'is-on': isTeam && currentTeam?.id === item.id }"
-              @click="onSwitch(item.id)"
-            >
-              <span class="user-menu__avatar user-menu__avatar--letter user-menu__avatar--team">{{ item.name.slice(0, 1) }}</span>
-              <span class="space-switcher__text">
-                <b>{{ item.name }} <em>{{ teamRoleText(item) }}</em></b>
-                <small>{{ t('{n} 位成员', { n: item.member_count }) }}</small>
-              </span>
-              <UIcon v-if="isTeam && currentTeam?.id === item.id" name="i-lucide-check" class="size-4" />
-            </button>
-            <p v-if="teamsFailed && !teams.length" class="space-switcher__empty">{{ t('加载失败，请稍后重试') }}</p>
-            <p v-else-if="!teams.length" class="space-switcher__empty">{{ t('还没有加入团队') }}</p>
-            <button type="button" class="space-switcher__item space-switcher__create" @click="switcherOpen = false; openSettings('team')">
-              <UIcon :name="teams.length ? 'i-lucide-settings-2' : 'i-lucide-plus'" class="size-4" />
-              <span class="space-switcher__text"><b>{{ teams.length ? t('团队管理') : t('创建或加入团队') }}</b></span>
-            </button>
-          </div>
-        </template>
-      </UPopover>
-      <button v-else type="button" class="studio-space" @click="onSpaceGuest">
-        <span class="studio-space__mark">E</span>
-        <span class="studio-space__meta"><b>{{ t('个人空间') }}</b></span>
-      </button>
-      </div>
-    </ClientOnly>
-
     <nav ref="navRef" class="studio-nav">
       <span
         class="studio-nav__indicator"
@@ -304,6 +244,84 @@ onBeforeUnmount(() => {
         </a>
       </NuxtLink>
     </nav>
+
+    <!-- 空间切换放在全局导航下面：上面是与空间无关的入口，下面的项目列表跟着所选空间走 -->
+    <div class="studio-space-zone">
+      <div v-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
+        <USkeleton class="studio-space__skel-mark" />
+        <USkeleton class="studio-space__skel-name" />
+      </div>
+      <ClientOnly>
+        <div v-show="!showUser || teamsSettled" class="studio-space-live">
+        <UPopover
+          v-if="showUser"
+          v-model:open="switcherOpen"
+          :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
+          :ui="{ content: 'user-menu-pop space-switcher-pop' }"
+        >
+          <button type="button" class="studio-space" :aria-expanded="switcherOpen" :aria-label="t('切换空间')">
+            <img v-if="isTeam ? false : avatar" :src="avatar" alt="" class="studio-space__mark">
+            <span v-else class="studio-space__mark" :class="{ 'is-team': isTeam }">{{ isTeam ? spaceName.slice(0, 1) : initial }}</span>
+            <span class="studio-space__meta">
+              <b>{{ spaceName }}</b>
+            </span>
+            <UIcon name="i-lucide-chevron-down" class="studio-space__swap size-3.5" />
+            <span class="studio-sidebar__tip">{{ spaceName }}</span>
+          </button>
+          <template #content>
+            <div class="space-switcher">
+              <p class="space-switcher__group">{{ t('个人空间') }}</p>
+              <button type="button" class="space-switcher__item" :class="{ 'is-on': !isTeam }" @click="onSwitch(0)">
+                <img v-if="avatar" :src="avatar" alt="" class="user-menu__avatar">
+                <span v-else class="user-menu__avatar user-menu__avatar--letter">{{ initial }}</span>
+                <span class="space-switcher__text">
+                  <b>{{ nickname }}</b>
+                </span>
+                <UIcon v-if="!isTeam" name="i-lucide-check" class="size-4" />
+              </button>
+              <p class="space-switcher__group">{{ t('团队空间') }}</p>
+              <button
+                v-for="item in teams"
+                :key="item.id"
+                type="button"
+                class="space-switcher__item"
+                :class="{ 'is-on': isTeam && currentTeam?.id === item.id }"
+                @click="onSwitch(item.id)"
+              >
+                <span class="user-menu__avatar user-menu__avatar--letter user-menu__avatar--team">{{ item.name.slice(0, 1) }}</span>
+                <span class="space-switcher__text">
+                  <b>{{ item.name }} <em>{{ teamRoleText(item) }}</em></b>
+                  <small>{{ t('{n} 位成员', { n: item.member_count }) }}</small>
+                </span>
+                <UIcon v-if="isTeam && currentTeam?.id === item.id" name="i-lucide-check" class="size-4" />
+              </button>
+              <p v-if="teamsFailed && !teams.length" class="space-switcher__empty">{{ t('加载失败，请稍后重试') }}</p>
+              <p v-else-if="!teams.length" class="space-switcher__empty">{{ t('还没有加入团队') }}</p>
+              <button type="button" class="space-switcher__item space-switcher__create" @click="switcherOpen = false; openSettings('team')">
+                <UIcon :name="teams.length ? 'i-lucide-settings-2' : 'i-lucide-plus'" class="size-4" />
+                <span class="space-switcher__text"><b>{{ teams.length ? t('团队管理') : t('创建或加入团队') }}</b></span>
+              </button>
+            </div>
+          </template>
+        </UPopover>
+        <!-- 全部项目的入口并到空间这一行：下面直接就是这个空间的项目，不再单独占一行表头 -->
+        <NuxtLink
+          v-if="showUser"
+          :to="localePath('/projects')"
+          class="studio-space__all"
+          :class="{ 'is-on': onProjects }"
+          :aria-label="t('common.shared.myProjects')"
+        >
+          <UIcon name="i-lucide-layout-grid" class="size-4" />
+          <span class="studio-sidebar__tip">{{ t('common.shared.myProjects') }}</span>
+        </NuxtLink>
+        <button v-else type="button" class="studio-space" @click="onSpaceGuest">
+          <span class="studio-space__mark">E</span>
+          <span class="studio-space__meta"><b>{{ t('个人空间') }}</b></span>
+        </button>
+        </div>
+      </ClientOnly>
+    </div>
 
     <StudioSidebarRecents />
 

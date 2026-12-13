@@ -334,21 +334,74 @@ html.dark .studio-sidebar {
   color: var(--ea-brand);
 }
 
+/* 空间切换区：和上面的全局导航用一条线隔开 */
+.studio-space-zone {
+  flex: none;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--st-border);
+}
+
 .studio-space {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: calc(100% - 20px);
-  margin: 4px 10px 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--st-border);
-  border-radius: 10px;
-  background: var(--st-chip-bg);
+  min-width: 0;
+  flex: 0 1 auto;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--st-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* 空间这一行：左边是当前空间（点开切换），右边是进全部项目的入口 */
+.studio-space-live,
+.studio-space-boot {
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 2px;
+}
+
+.studio-space-live {
+  display: flex;
+  justify-content: space-between;
+}
+
+.studio-space__all {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--st-muted);
+  text-decoration: none;
+}
+
+.studio-space__all:hover,
+.studio-space__all.is-on {
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
+.studio-space__all:hover .studio-sidebar__tip {
+  display: block;
+}
+
+.studio-sidebar.is-collapsed .studio-space-live {
+  flex-direction: column;
+  margin-inline: 0;
+}
+
+.studio-sidebar.is-collapsed .studio-space__all {
+  width: 40px;
+  height: 36px;
 }
 
 .studio-space:hover {
@@ -376,13 +429,13 @@ html.dark .studio-sidebar {
 
 .studio-space__meta {
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
 }
 
 .studio-space__meta b {
   display: block;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -408,7 +461,7 @@ html.has-team-space .studio-space-boot {
 }
 
 .studio-space--skeleton:hover {
-  background: var(--st-chip-bg);
+  background: transparent;
 }
 
 .studio-space__skel-mark {
@@ -459,53 +512,6 @@ html.has-team-space .studio-space-boot {
 
 .studio-side-recents__list::-webkit-scrollbar {
   display: none;
-}
-
-.studio-side-recents__head {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 0 4px;
-  padding: 9px 10px;
-  border-radius: 10px;
-  color: var(--st-text-soft);
-  font-size: 14px;
-  line-height: 1.25;
-  text-decoration: none;
-}
-
-.studio-side-recents__head span {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.studio-side-recents__head:hover {
-  background: var(--st-hover);
-  color: var(--st-text);
-}
-
-.studio-side-recents__head.is-on {
-  color: var(--st-text);
-}
-
-.studio-side-recents__head.is-on::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--ea-brand);
-}
-
-.studio-side-recents__head.is-on span :is(svg, [class*="icon"]) {
-  color: var(--ea-brand);
 }
 
 .studio-side-recents__create {
