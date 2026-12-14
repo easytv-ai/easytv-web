@@ -37,7 +37,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  /** 加入 / 移出技能库（即收藏）状态变化，父组件同步列表 */
+  /** 收藏 / 取消收藏状态变化，父组件同步列表 */
   favorite: [id: number, favorited: boolean, stars: number]
   edit: [id: number]
   /** 提交上架 / 撤回成功，父组件刷新「我的」列表 */
@@ -139,7 +139,7 @@ async function onSave() {
     starsCount.value = res.data.stars
     emit('favorite', props.skill.id, res.data.favorited, res.data.stars)
     notify(
-      res.data.favorited ? t('studio.skill.addedToLibrary') : t('已移出技能库'),
+      res.data.favorited ? t('studio.skill.addedToLibrary') : t('skill.library.removed'),
       'success',
     )
   }
@@ -290,12 +290,12 @@ function onAdd() {
                   type="button"
                   class="studio-icon-btn"
                   :class="{ 'is-on': saved }"
-                  :aria-label="saved ? t('移出技能库') : t('加入技能库')"
+                  :aria-label="saved ? t('skill.library.leave') : t('skill.library.add')"
                   :disabled="favoriting"
                   @click="onSave"
                 >
                   <UIcon :name="saved ? 'i-lucide-check' : 'i-lucide-plus'" class="size-4" />
-                  <span class="canvas-tip canvas-tip--down">{{ saved ? t('移出技能库') : t('加入技能库') }}</span>
+                  <span class="canvas-tip canvas-tip--down">{{ saved ? t('skill.library.leave') : t('skill.library.add') }}</span>
                 </button>
                 <button type="button" class="skill-modal__add" @click="onAdd">
                   {{ t('加入创作台') }}

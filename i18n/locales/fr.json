@@ -4633,7 +4633,10 @@
   },
   "skill": {
     "library": {
-      "leave": "Retirer"
+      "add": "Favori",
+      "added": "Enregistré",
+      "leave": "Retirer",
+      "removed": "Retiré des favoris"
     }
   },
   "account": {
@@ -4954,7 +4957,7 @@
   },
   "studio": {
     "skill": {
-      "addedToLibrary": "Ajouté à votre bibliothèque. Retrouvez-le dans « Mes favoris ».",
+      "addedToLibrary": "Enregistré. Retrouvez-le dans « Mes favoris ».",
       "source": "Code source",
       "preview": "Aperçu"
     },

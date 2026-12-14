@@ -4633,7 +4633,10 @@
   },
   "skill": {
     "library": {
-      "leave": "Gỡ bỏ"
+      "add": "Lưu",
+      "added": "Đã lưu",
+      "leave": "Bỏ lưu",
+      "removed": "Đã bỏ yêu thích"
     }
   },
   "account": {
@@ -4954,7 +4957,7 @@
   },
   "studio": {
     "skill": {
-      "addedToLibrary": "Đã thêm vào thư viện. Xem trong \"Mục yêu thích của tôi\".",
+      "addedToLibrary": "Đã lưu. Xem trong \"Mục yêu thích của tôi\".",
       "source": "Mã nguồn",
       "preview": "Xem trước"
     },

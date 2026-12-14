@@ -6375,17 +6375,59 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::before {
   content: "";
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   margin-right: 10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 30%, #4a4a52 0%, #242428 46%, #121214 100%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+  background-image:
+    radial-gradient(ellipse 22% 11% at 32% 20%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(circle at 68% 80%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 12%),
+    radial-gradient(circle 6px at 50% 50%, rgba(255, 255, 255, 0.85) 0%, rgba(167, 139, 250, 0.35) 42%, transparent 70%),
+    radial-gradient(circle at 34% 30%, #f3eeff 0%, #c4b5fd 20%, #7c5cff 48%, #5b21b6 76%, #3b0764 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%, 100% 100%, 200% 200%, 100% 100%;
+  background-position: 0 0, 0 0, 14% 80%, 0 0;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -7px 8px rgba(59, 7, 100, 0.38),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 2px 6px rgba(124, 92, 255, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.65);
+  transform: scale(1);
+  transform-origin: center;
+  animation: canvas-orb-flow 5.4s ease-in-out infinite;
   transition:
     width var(--home-morph),
+    height var(--home-morph),
     margin-right var(--home-morph),
-    opacity 0.28s ease;
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+
+.canvas-chat.is-entry.is-canvas-home .canvas-chat__field::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 9px);
+  left: 6px;
+  width: 6px;
+  height: 2px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff 0%, rgba(255, 255, 255, 0.15) 100%);
+  transform: rotate(-28deg);
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+@keyframes canvas-orb-flow {
+  0%,
+  100% {
+    background-position: 0 0, 0 0, 8% 86%, 0 0;
+  }
+
+  50% {
+    background-position: 0 0, 0 0, 82% 10%, 0 0;
+  }
 }
 
 /* 收起时整条是可点的胶囊。文字光标会贴在圆点边上，位置对不齐，改用手型，也不画出插入光标。 */
@@ -6473,7 +6515,13 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__field::before {
   width: 0;
+  height: 0;
   margin-right: 0;
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__field::after {
   opacity: 0;
 }
 
@@ -6624,7 +6672,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   flex: none;
   align-self: flex-start;
   width: 100%;
-  height: 64px;
+  height: 90px;
   min-height: 0;
   padding: 0;
   overflow: hidden;
@@ -6648,8 +6696,16 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::before {
-  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #ececef 48%, #d4d4d8 100%);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+  background-image:
+    radial-gradient(ellipse 22% 11% at 32% 20%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(circle at 68% 80%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 12%),
+    radial-gradient(circle 6px at 50% 50%, rgba(255, 255, 255, 0.7) 0%, rgba(167, 139, 250, 0.28) 42%, transparent 70%),
+    radial-gradient(circle at 34% 30%, #ddd6fe 0%, #a78bfa 22%, #7c5cff 50%, #4c1d95 78%, #2e1065 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.6),
+    inset 0 -7px 8px rgba(24, 8, 48, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 0 12px rgba(167, 139, 250, 0.4);
 }
 
 html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input {
@@ -6662,6 +6718,13 @@ html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input textarea::pla
   color: rgba(255, 255, 255, 0.42);
 }
 
+.canvas-chat.is-entry.is-canvas-home .canvas-chat__input:focus-within {
+  border-color: rgba(24, 24, 27, 0.08);
+  box-shadow:
+    0 1px 2px rgba(24, 24, 27, 0.04),
+    0 10px 28px rgba(24, 24, 27, 0.06);
+}
+
 html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input:focus-within {
   border-color: rgba(255, 255, 255, 0.1);
   box-shadow: none;
@@ -6671,10 +6734,15 @@ html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input:focus-within 
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__input,
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__field,
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::before,
+  .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::after,
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__input textarea,
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__input-bar,
   .canvas-chat.is-entry.is-canvas-home .canvas-chat__tools-wrap {
     transition: none;
+  }
+
+  .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::before {
+    animation: none;
   }
 }
 

@@ -4660,7 +4660,10 @@
   },
   "skill": {
     "library": {
-      "leave": "Remove"
+      "add": "Favorite",
+      "added": "Saved",
+      "leave": "Unfavorite",
+      "removed": "Removed from favorites"
     }
   },
   "account": {
@@ -4989,7 +4992,7 @@
   },
   "studio": {
     "skill": {
-      "addedToLibrary": "Added to your library. Find it under \"My favorites\".",
+      "addedToLibrary": "Saved. Find it under \"My favorites\".",
       "source": "Source",
       "preview": "Preview"
     },

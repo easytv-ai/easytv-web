@@ -7,7 +7,7 @@ import { formatCount, resolveMediaUrl } from '~/utils/media'
 const { t, locale } = useI18n()
 
 /**
- * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（加入技能库，GET /user/skill/favorites）/
+ * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（收藏，GET /user/skill/favorites）/
  * 我创建的（GET /user/skill）。后两个需要登录；加入、新建、编辑、删除也要登录。
  */
 definePageMeta({
@@ -255,7 +255,7 @@ watch(keyword, () => {
   }, 320)
 })
 
-// ---- 加入 / 移出技能库（POST /user/skill/:id/favorite，切换） ----
+// ---- 收藏 / 取消收藏（POST /user/skill/:id/favorite，切换） ----
 function patchCard(items: SkillCard[], id: number, favorited: boolean, stars: number) {
   const item = items.find(s => s.id === id)
   if (!item)
@@ -303,7 +303,7 @@ async function toggleLibrary(item: SkillCard) {
       return
     }
     onFavorite(item.id, res.data.favorited, res.data.stars)
-    notify(res.data.favorited ? t('已加入技能库') : t('已移出技能库'), 'success')
+    notify(res.data.favorited ? t('skill.library.added') : t('skill.library.removed'), 'success')
   }
   catch {
     notify(t('操作失败'), 'error')
@@ -629,12 +629,6 @@ onBeforeUnmount(() => {
           <template #skeleton>
             <article v-for="n in 8" :key="n" class="skill-lib-card skill-lib-card--skeleton" aria-hidden="true">
               <USkeleton class="skill-lib-card__cover" />
-              <div class="skill-lib-card__body">
-                <USkeleton class="h-4 w-2/3" />
-                <USkeleton class="mt-2 h-3 w-full" />
-                <USkeleton class="mt-2 h-3 w-4/5" />
-                <USkeleton class="mt-4 h-9 w-28 rounded-lg" />
-              </div>
             </article>
           </template>
           <div class="skill-lib__grid">
@@ -657,59 +651,34 @@ onBeforeUnmount(() => {
                   :class="reviewBadge(item).cls"
                   :title="item.reviewStatus === 3 && item.reviewRemark ? item.reviewRemark : undefined"
                 >{{ reviewBadge(item).label }}</em>
-                <em v-else-if="item.tag" class="skill-lib-card__tag">{{ t(item.tag) }}</em>
-                <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
-                  {{ t('试一试') }}
-                </button>
-              </div>
-              <div class="skill-lib-card__body">
-                <h3>{{ item.title }}</h3>
-                <p class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
-                <div class="skill-lib-card__meta">
-                  <span class="skill-lib-card__author">{{ item.author }}</span>
-                  <span><UIcon name="i-lucide-heart" class="size-3.5" />{{ item.stars }}</span>
-                </div>
-              <div class="skill-lib-card__foot">
-                <template v-if="activeTab === 'mine' && item.mine && !item.teamShared">
-                  <button type="button" class="skill-lib-card__btn" @click.stop="openEdit(item.id)">
+                <div v-if="activeTab === 'mine' && item.mine && !item.teamShared" class="skill-lib-card__tools">
+                  <button type="button" class="skill-lib-card__star" :aria-label="t('编辑')" @click.stop="openEdit(item.id)">
                     <UIcon name="i-lucide-pencil" class="size-4" />
-                    {{ t('编辑') }}
                   </button>
-                  <button type="button" class="skill-lib-card__btn is-danger" :disabled="deleting === item.id" @click.stop="removeMine(item)">
-                    <UIcon name="i-lucide-trash-2" class="size-4" />
-                    {{ deleting === item.id ? t('删除中…') : t('删除') }}
+                  <button type="button" class="skill-lib-card__star is-danger" :disabled="deleting === item.id" :aria-label="deleting === item.id ? t('删除中…') : t('删除')" @click.stop="removeMine(item)">
+                    <UIcon :name="deleting === item.id ? 'i-lucide-loader-circle' : 'i-lucide-trash-2'" class="size-4" :class="{ 'animate-spin': deleting === item.id }" />
                   </button>
-                </template>
+                </div>
                 <button
                   v-else
                   type="button"
-                  class="skill-lib-card__btn"
+                  class="skill-lib-card__star"
                   :class="{ 'is-on': item.favorited }"
                   :disabled="favoriting === item.id"
-                  :aria-label="item.favorited ? t('移出技能库') : t('加入技能库')"
+                  :aria-label="item.favorited ? t('skill.library.leave') : t('skill.library.add')"
                   @click.stop="toggleLibrary(item)"
                 >
-                  <template v-if="favoriting === item.id">
-                    <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-                    {{ item.favorited ? t('已加入') : t('加入技能库') }}
-                  </template>
-                  <template v-else-if="item.favorited">
-                    <span class="skill-lib-card__btn-on">
-                      <UIcon name="i-lucide-check" class="size-4" />
-                      {{ t('已加入') }}
-                    </span>
-                    <span class="skill-lib-card__btn-off">
-                      <UIcon name="i-lucide-minus" class="size-4" />
-                      {{ t('skill.library.leave') }}
-                    </span>
-                  </template>
-                  <template v-else>
-                    <UIcon name="i-lucide-plus" class="size-4" />
-                    {{ t('加入技能库') }}
-                  </template>
+                  <UIcon :name="favoriting === item.id ? 'i-lucide-loader-circle' : 'i-lucide-star'" class="size-4" :class="{ 'animate-spin': favoriting === item.id }" />
                 </button>
-                <small><UIcon name="i-lucide-users" class="size-3.5" />{{ item.uses }}</small>
-              </div>
+                <div class="skill-lib-card__shade">
+                  <div class="skill-lib-card__copy">
+                    <h3>{{ item.title }}</h3>
+                    <p v-if="item.desc || item.prompt" class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
+                  </div>
+                  <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
+                    {{ t('试一试') }}
+                  </button>
+                </div>
               </div>
             </article>
           </div>
@@ -765,4 +734,5 @@ onBeforeUnmount(() => {
 @import '~/assets/css/studio-parts/panels.css';
 @import '~/assets/css/studio-parts/growth-pages.css';
 @import '~/assets/css/studio-parts/canvas.css';
+@import '~/assets/css/studio-parts/features.css';
 </style>

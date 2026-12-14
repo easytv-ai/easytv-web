@@ -1150,7 +1150,8 @@ html.dark .canvas-presets__meta {
   background: rgba(255, 255, 255, 0.08);
 }
 
-.camera-lib-mask {
+/* 基础弹窗蒙层后加载，单类名会被它的 z-index 盖回去 */
+.studio-modal-mask.camera-lib-mask {
   z-index: 90;
   background: rgba(0, 0, 0, 0.38);
   backdrop-filter: blur(8px);
@@ -3492,12 +3493,14 @@ html.dark .camera-lib__search {
 }
 
 /* ===== 风格库（API.md 34）：复用运镜库的壳，弹窗皮跟版本历史对齐 ===== */
-.style-lib-mask {
+/* 技能库刷新时，通用 .studio-modal 的样式表排在后面，单类名会被收成 560px */
+.studio-modal-mask.style-lib-mask {
+  z-index: 120;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: none;
 }
 
-.style-lib {
+.studio-modal.style-lib {
   width: min(94vw, 980px);
   height: min(84vh, 860px);
   border-radius: 20px;
@@ -4282,7 +4285,7 @@ html.dark .style-lib__text small {
 }
 
 @media (max-width: 560px) {
-  .style-lib {
+  .studio-modal.style-lib {
     width: min(100vw - 24px, 880px);
   }
 

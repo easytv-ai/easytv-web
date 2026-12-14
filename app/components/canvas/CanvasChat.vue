@@ -1102,10 +1102,25 @@ function fitEntryInput() {
   const el = inputRef.value
   if (!homeCapsule() || !el)
     return
+  // 收起是单行胶囊：发送按钮用负边距叠在这一行上。这里若按展开高度撑到 64px，圆点、文字和箭头会上下错开。
+  if (props.skillDock && !homeOpen.value) {
+    el.style.height = '34px'
+    el.style.overflowY = 'hidden'
+    return
+  }
   if (props.skillDock) {
     const cap = 160
+    // 试一试的长占位在胶囊还没拉宽时会折成好几行，scrollHeight 会把空框撑高。
+    // 空着时固定同一高度，和手动点开对齐；写了字再按内容增高。
+    if (!prompt.value.trim()) {
+      el.style.height = '90px'
+      el.style.overflowY = 'hidden'
+      syncSkillDockLine()
+      nextTick(syncSkillDockLine)
+      return
+    }
     el.style.height = '26px'
-    const content = Math.max(el.scrollHeight, 64)
+    const content = Math.max(el.scrollHeight, 90)
     const next = Math.min(content, cap)
     el.style.height = `${next}px`
     el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
@@ -1136,10 +1151,15 @@ function fitEntryInput() {
   el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
 }
 
+/** 刚展开的这几百毫秒里，焦点滚进视口会触发滚动，不能据此把胶囊收回去 */
+let homeOpenedAt = 0
+
 function setHomeOpen(open: boolean) {
   if (!homeCapsule() || homeOpen.value === open)
     return
   homeOpen.value = open
+  if (open)
+    homeOpenedAt = Date.now()
   nextTick(fitEntryInput)
 }
 
@@ -1261,7 +1281,9 @@ function focusEntryField(event: PointerEvent) {
   const target = event.target
   if (target instanceof Element && target.closest('button, a, textarea, input'))
     return
-  inputRef.value?.focus()
+  // 小球和技能芯片本身不能聚焦。不取消这次按下，浏览器会在随后的 mousedown 里把刚放进输入框的焦点收走，胶囊刚展开又被收回。
+  event.preventDefault()
+  inputRef.value?.focus({ preventScroll: true })
 }
 
 watch(prompt, () => nextTick(fitEntryInput))
@@ -1671,6 +1693,8 @@ function offerSkill(skill: ChatSkill) {
 /** 技能页滚动、且还没开始写：收回成一行，技能芯片留着 */
 function foldDock() {
   if (!props.skillDock || !homeOpen.value || skillDockHeld())
+    return
+  if (Date.now() - homeOpenedAt < 500)
     return
   if (prompt.value.trim() || attachments.value.length || popover.value)
     return

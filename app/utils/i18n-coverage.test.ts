@@ -72,7 +72,7 @@ describe('创作台文案译文覆盖', () => {
   })
 
   it('structured key 在每种语言里都能解析，占位符和中文一致', () => {
-    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'create.plan.', 'watch.', 'inbox.', 'auth.passwordToggle.', 'home.', 'studio.', 'settings.', 'assets.', 'projects.', 'legal.', 'common.']
+    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'create.plan.', 'watch.', 'inbox.', 'auth.passwordToggle.', 'home.', 'studio.', 'skill.', 'settings.', 'assets.', 'projects.', 'legal.', 'common.']
     const keys = new Set<string>()
     for (const file of walk('app')) {
       for (const match of readFileSync(file, 'utf8').matchAll(T_PATTERN)) {
