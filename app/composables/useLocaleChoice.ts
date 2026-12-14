@@ -35,15 +35,27 @@ export function useLocaleSwitch() {
         return
       const previous = locale.value
       const destination = switchLocalePath(code)
+      const routeChanged = router.currentRoute.value.fullPath !== destination
+      let finishPage: () => void = () => {}
+      const pageReady = new Promise<void>((resolve) => { finishPage = resolve })
+      const removePageHook = app.hook('page:finish', () => {
+        if (router.currentRoute.value.fullPath === destination)
+          finishPage()
+      })
       try {
         await setLocale(code)
         if (destination && router.currentRoute.value.fullPath !== destination)
           throw new Error('Locale navigation did not complete')
+        if (routeChanged)
+          await pageReady
       }
       catch (error) {
         if (sequence === state.sequence && locale.value !== previous)
           await setLocale(previous)
         throw error
+      }
+      finally {
+        removePageHook()
       }
     }).catch(() => {
       if (sequence === state.sequence)
@@ -51,7 +63,7 @@ export function useLocaleSwitch() {
     }).finally(() => {
       if (sequence === state.sequence) {
         pending.value = null
-        indicator.finish()
+        indicator.finish({ force: true })
       }
     })
   }

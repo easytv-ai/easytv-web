@@ -1397,7 +1397,8 @@ html.dark .studio-chip--gold.is-on {
   display: none;
 }
 
-html.is-switching-space .space-switch-veil {
+html.is-switching-space .space-switch-veil,
+.space-switch-veil.is-switching-language {
   display: block;
   position: absolute;
   z-index: 30;
@@ -1413,11 +1414,13 @@ html.is-switching-space .space-switch-veil {
   pointer-events: none;
 }
 
-html.is-switching-space .studio-content {
+html.is-switching-space .studio-content,
+.studio-content.is-switching-language {
   overflow: hidden;
 }
 
-html.is-switching-space .studio-content > :not(.space-switch-veil) {
+html.is-switching-space .studio-content > :not(.space-switch-veil),
+.studio-content.is-switching-language > :not(.space-switch-veil) {
   visibility: hidden;
 }
 
