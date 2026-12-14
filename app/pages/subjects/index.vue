@@ -20,7 +20,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('主体库') })
+useHead(() => ({ title: t('主体库') }))
 
 const toast = useToast()
 const { confirm } = useConfirm()

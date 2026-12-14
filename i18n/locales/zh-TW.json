@@ -4634,6 +4634,11 @@
     "scanVisit": "掃碼訪問"
   },
   "skill": {
+    "entry": {
+      "tryIt": "試一試",
+      "prompt": "描述你的創作需求",
+      "example": "按下 Tab 鍵填入以下參考範例：{example}"
+    },
     "library": {
       "add": "收藏",
       "added": "已收藏",

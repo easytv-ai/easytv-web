@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { AUTH_SESSION_COOKIE } from '~/utils/auth-session-cookie'
 import { WORKSPACE_STORAGE_KEY } from '~/utils/workspace'
+import { useStudioNavigation } from '~/composables/useStudioNavigation'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
+const { displayRoute, navigate: navigateWithFeedback } = useStudioNavigation()
 const onProjects = computed(() => {
   const path = localePath('/projects')
   return route.path === path || route.path.startsWith(`${path}/`)
@@ -55,17 +57,17 @@ let navObserver: ResizeObserver | null = null
 
 function matchesPath(path: string) {
   const resolved = localePath(path)
-  return route.path === resolved || route.path.startsWith(`${resolved}/`)
+  return displayRoute.value.path === resolved || displayRoute.value.path.startsWith(`${resolved}/`)
 }
 
 function isActive(item: { to: string, match: readonly string[] }) {
   // 首页是 /，前缀匹配会把所有语言页都算成首页
   if (item.to === '/')
-    return route.path === localePath('/')
+    return displayRoute.value.path === localePath('/')
   if (item.match.some(matchesPath))
     return true
   if (item.to === '/studio')
-    return route.path === localePath('/studio')
+    return displayRoute.value.path === localePath('/studio')
   return matchesPath(item.to)
 }
 
@@ -100,7 +102,7 @@ function gotoNav(event: MouseEvent, item: typeof resourceLinks[number], navigate
     event.preventDefault()
     return
   }
-  void navigate(event)
+  void navigateWithFeedback(event, localePath(item.to), navigate)
 }
 
 function toggleCollapsed() {

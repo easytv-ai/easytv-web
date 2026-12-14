@@ -422,6 +422,8 @@ export type WorkStatus = -1 | 0 | 1 | 2
 
 export type Work = {
   id: number
+  /** 发布投放地区，兼容尚未返回该字段的旧数据。 */
+  lang?: string
   user_id: number
   project_id: number
   asset_id: number

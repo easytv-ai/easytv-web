@@ -5,6 +5,7 @@
  * 摆在这里让游客先了解产品，最后才是登录。
  */
 const { t } = useI18n()
+const languageLabel = useLocaleRowLabel()
 const localePath = useLocalePath()
 const { openLogin } = useLoginModal()
 const { gotoPricing } = usePricingModal()
@@ -45,7 +46,7 @@ const items = computed(() => [
       </a>
       <div class="studio-guest__item studio-guest__item--static">
         <UIcon name="i-lucide-languages" class="size-4" />
-        <span class="studio-guest__label">{{ t('语言') }}</span>
+        <span class="studio-guest__label">{{ languageLabel }}</span>
         <SiteLocaleSwitcher variant="menu-row" />
       </div>
     </nav>

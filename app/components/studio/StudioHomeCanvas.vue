@@ -59,6 +59,9 @@ const { data, status, refresh, execute } = useFetch<BoardPayload>('/user/project
 
 const projects = ref<Project[]>([])
 watch(data, (body) => {
+  // 刷新还没回来时 data 会空一拍，不能把已经知道的项目清掉，否则又会闪回整块骨架
+  if (!body)
+    return
   projects.value = readItems(body)
 })
 
@@ -275,9 +278,7 @@ onActivated(() => {
       </NuxtLink>
     </div>
 
-    <div v-if="authed && (status === 'idle' || status === 'pending')" class="home-board home-board--empty home-board--skel" aria-hidden="true" />
-
-    <div v-else-if="projects.length" class="home-boards__row">
+    <div v-if="projects.length" class="home-boards__row">
       <button type="button" class="home-board home-board--new" @click="createCanvas">
         <span class="home-board__plus" aria-hidden="true">
           <UIcon name="i-lucide-plus" class="size-5" />
@@ -340,6 +341,10 @@ onActivated(() => {
         </UPopover>
         </div>
       </div>
+    </div>
+
+    <div v-else-if="authed && (status === 'idle' || status === 'pending')" class="home-boards__row" aria-hidden="true">
+      <div v-for="n in 3" :key="n" class="home-board home-board--skel" />
     </div>
 
     <button v-else type="button" class="home-board home-board--empty" @click="createCanvas">

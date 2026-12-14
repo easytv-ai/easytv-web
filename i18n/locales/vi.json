@@ -4632,6 +4632,11 @@
     "scanVisit": "Quét để truy cập"
   },
   "skill": {
+    "entry": {
+      "tryIt": "Thử ngay",
+      "prompt": "Mô tả nội dung bạn muốn tạo",
+      "example": "Nhấn Tab để điền ví dụ sau: {example}"
+    },
     "library": {
       "add": "Lưu",
       "added": "Đã lưu",

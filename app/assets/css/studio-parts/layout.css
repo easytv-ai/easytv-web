@@ -1425,6 +1425,36 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   max-width: var(--st-page-max);
 }
 
+.space-switch-veil .home-boards__row {
+  margin: 8px 0 28px;
+}
+
+.space-switch-veil__bar {
+  display: block;
+  width: 96px;
+  height: 14px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--st-text) 12%, transparent);
+}
+
+.space-switch-veil__feed {
+  display: grid;
+  gap: 16px;
+}
+
+.space-switch-veil__feed > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.space-switch-veil__feed > div span {
+  display: block;
+  height: 180px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+}
+
 .studio-content.is-scroll-locked {
   overflow: hidden;
 }

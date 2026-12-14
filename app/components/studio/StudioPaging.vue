@@ -81,7 +81,8 @@ watch(() => [props.loadingMore, props.hasMore, props.count], async () => {
 </script>
 
 <template>
-  <div class="studio-paging">
+  <div class="studio-paging" :aria-busy="loading || loadingMore">
+    <StudioLoading v-if="loading && count > 0" :text="t('加载中…')" role="status" />
     <div v-if="loading && count <= 0" :class="gridClass" role="status" aria-busy="true">
       <slot name="skeleton">
         <div v-for="n in 6" :key="n" class="skill-card skill-card--skeleton">

@@ -2338,6 +2338,11 @@
     "scanVisit": "扫码访问"
   },
   "skill": {
+    "entry": {
+      "tryIt": "试一试",
+      "prompt": "描述你的创作需求",
+      "example": "按下 Tab 键填入以下参考示例：{example}"
+    },
     "library": {
       "add": "收藏",
       "added": "已收藏",

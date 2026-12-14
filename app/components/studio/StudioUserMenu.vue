@@ -6,7 +6,8 @@
 import usageApi, { type UsageView } from '~/api/usage'
 import type { SettingsTab } from '~/composables/useSettingsModal'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const languageLabel = useLocaleRowLabel()
 const localePath = useLocalePath()
 const route = useRoute()
 const { user, isLoggedIn, logout } = useAuth()
@@ -27,14 +28,16 @@ const practiceScript = useState('canvas-practice-script', () => '')
 /** 跟练目录的开关放在共享状态里：侧栏底部的游客入口也要能打开它 */
 const practicePickOpen = useState('studio-practice-pick-open', () => false)
 
-const PERMISSION_LABEL: Record<string, string> = {
-  admin: t('管理员'),
-  editor: t('编辑者'),
-  viewer: t('查看者'),
-}
-
 function teamRoleText(item: { role: string, permission: string }) {
-  return item.role === 'owner' ? t('负责人') : (PERMISSION_LABEL[item.permission] || '')
+  if (item.role === 'owner')
+    return t('负责人')
+  if (item.permission === 'admin')
+    return t('管理员')
+  if (item.permission === 'editor')
+    return t('编辑者')
+  if (item.permission === 'viewer')
+    return t('查看者')
+  return ''
 }
 
 function onSwitch(id: number) {
@@ -191,6 +194,8 @@ async function onLogout() {
 }
 
 const menuItems = computed(() => {
+  // 读一次当前语言，切换后这份列表必须重算，不能停在打开弹框时的文案上
+  void locale.value
   const items = [
     { key: 'guide', guest: true, label: t('新手跟练'), icon: 'i-lucide-list', action: startGuide },
     { key: 'profile', guest: false, label: t('个人中心'), icon: 'i-lucide-user-round', action: () => onSettings('profile') },
@@ -356,7 +361,7 @@ const menuItems = computed(() => {
         <div class="user-menu__list">
           <div class="user-menu__item user-menu__item--static">
             <UIcon name="i-lucide-languages" class="size-4" />
-            <span class="user-menu__label">{{ t('语言') }}</span>
+            <span class="user-menu__label">{{ languageLabel }}</span>
             <SiteLocaleSwitcher variant="menu-row" />
           </div>
           <div class="user-menu__item user-menu__item--static">

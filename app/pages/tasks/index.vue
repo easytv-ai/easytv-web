@@ -13,7 +13,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('任务中心') })
+useHead(() => ({ title: t('任务中心') }))
 
 const toast = useToast()
 const localePath = useLocalePath()

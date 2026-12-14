@@ -14,7 +14,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('common.shared.myProjects') })
+useHead(() => ({ title: t('common.shared.myProjects') }))
 
 const toast = useToast()
 const localePath = useLocalePath()

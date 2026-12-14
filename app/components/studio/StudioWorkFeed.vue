@@ -59,6 +59,7 @@ const {
   total,
   loaded,
   busy,
+  loading,
   failed,
   loadingMore,
   hasMore,
@@ -180,9 +181,38 @@ watch(() => props.category, (value) => {
   activeTag.value = next
 })
 
-watch(activeTag, () => {
+let restoredTag: string | null = null
+let committedTag = activeTag.value
+let filterSequence = 0
+async function reloadFeed(restoreOnFailure = false) {
+  const tag = activeTag.value
+  const sequence = ++filterSequence
+  let success = false
+  try {
+    success = await reload()
+  }
+  catch {
+    if (sequence === filterSequence)
+      toast.add({ title: t('成片加载失败'), color: 'error' })
+  }
+  finally {
+    if (sequence === filterSequence && success)
+      committedTag = tag
+    if (sequence === filterSequence && !success && restoreOnFailure && activeTag.value === tag) {
+      restoredTag = committedTag
+      activeTag.value = committedTag
+      persistView()
+    }
+  }
+}
+
+watch(activeTag, (tag) => {
+  if (tag === restoredTag) {
+    restoredTag = null
+    return
+  }
   persistView()
-  void reload()
+  void reloadFeed(true)
 })
 
 watch(feedLang, () => {
@@ -202,14 +232,14 @@ watch(feedLang, () => {
   hotRows.value = hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : []
   if (props.hot)
     void loadHot()
-  void reload()
+  void reloadFeed()
 })
 
 watch(keyword, () => {
   persistView()
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
-    void reload()
+    void reloadFeed()
   }, 320)
 })
 
@@ -217,7 +247,7 @@ onMounted(() => {
   void loadCategories()
   if (props.hot)
     void loadHot()
-  void reload()
+  void reloadFeed()
 })
 
 onBeforeUnmount(() => {
@@ -282,7 +312,7 @@ onBeforeUnmount(() => {
   <div class="show-page__inner">
     <StudioPaging
       grid-class="show-grid"
-      :loading="busy"
+      :loading="busy || loading"
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"

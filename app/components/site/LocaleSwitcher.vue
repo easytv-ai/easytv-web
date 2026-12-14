@@ -3,6 +3,7 @@
  * 语言切换：与创作台浮层同一套圆角 / 阴影。
  */
 import { canonicalI18nLocaleCode } from '~/utils/i18nLocaleCode'
+import { useLocaleSwitch } from '~/composables/useLocaleChoice'
 
 withDefaults(
   defineProps<{
@@ -12,7 +13,9 @@ withDefaults(
   { compact: false, variant: 'button' },
 )
 
-const { locale, locales, setLocale, t } = useI18n()
+const { locale, locales, t } = useI18n()
+const { selectLocale, preloadLocale } = useLocaleSwitch()
+const pendingCode = usePendingLocaleCode()
 
 const LOCALE_ORDER = ['zh', 'zh-tw', 'en', 'fr', 'ja', 'ru', 'vi'] as const
 
@@ -34,18 +37,21 @@ const activeLocaleCode = computed(() =>
   ),
 )
 
+/** 点下去立刻显示目标语言，不等语言包下载完才改 locale。 */
+const shownCode = computed(() => pendingCode.value || activeLocaleCode.value)
+
 const activeLocaleName = computed(() => {
-  const found = localeList.value.find(l => l.code === activeLocaleCode.value)
-  return found?.name ?? activeLocaleCode.value
+  const found = localeList.value.find(l => l.code === shownCode.value)
+  return found?.name ?? shownCode.value
 })
 
 const menuOpen = ref(false)
 
 function onSelect(code: LocaleCode) {
   menuOpen.value = false
-  if (code === activeLocaleCode.value)
+  if (code === shownCode.value)
     return
-  void setLocale(code)
+  selectLocale(code)
 }
 </script>
 
@@ -122,12 +128,14 @@ function onSelect(code: LocaleCode) {
           :key="String(item.code)"
           type="button"
           class="studio-lang-pop__item"
-          :class="{ 'is-on': String(item.code) === activeLocaleCode }"
+          :class="{ 'is-on': String(item.code) === shownCode }"
           @click="onSelect(item.code as LocaleCode)"
+          @pointerenter="preloadLocale(item.code)"
+          @focus="preloadLocale(item.code)"
         >
           <span>{{ item.name ?? item.code }}</span>
           <UIcon
-            v-if="String(item.code) === activeLocaleCode"
+            v-if="String(item.code) === shownCode"
             name="i-lucide-check"
             class="size-4"
           />

@@ -16,7 +16,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('提示词库') })
+useHead(() => ({ title: t('提示词库') }))
 
 const toast = useToast()
 

@@ -66,7 +66,7 @@ async function fetchRows(next: Tab, nextPeriod: RankPeriod): Promise<RankRows | 
   return res.data.items ?? []
 }
 
-useHead({ title: t('榜单') })
+useHead(() => ({ title: t('榜单') }))
 useSeoMeta({
   description: t('EasyTV 作品榜、作者榜与技能榜，看看这周大家在创作什么'),
 })

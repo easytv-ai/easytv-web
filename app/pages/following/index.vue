@@ -14,7 +14,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('关注') })
+useHead(() => ({ title: t('关注') }))
 
 const localePath = useLocalePath()
 const toast = useToast()

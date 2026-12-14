@@ -44,12 +44,16 @@ const tabSwitch = useState('studio-tab-switch', () => false)
 const fromLayout = useState<unknown>('studio-from-layout', () => 'studio')
 const fromImmersive = useState('studio-from-immersive', () => false)
 const router = useRouter()
+const getRouteBaseName = useRouteBaseName()
+const pageKey = (page: ReturnType<typeof useRoute>) => `${String(getRouteBaseName(page))}:${JSON.stringify(page.params)}`
+
 router.beforeEach((_to, from) => {
   fromLayout.value = from.matched.length ? (from.meta.layout ?? false) : 'studio'
   fromImmersive.value = Boolean(from.meta.immersive)
 })
 const pageTransition = computed(() => {
-  if (tabSwitch.value || route.meta.pageTransition === false || route.meta.immersive || fromImmersive.value)
+  // 缓存页再套淡入，语言切换会把 KeepAlive 的页面卸掉，父组件上没有 deactivate。
+  if (route.meta.keepalive || tabSwitch.value || route.meta.pageTransition === false || route.meta.immersive || fromImmersive.value)
     return false
   if (route.meta.layout === 'studio' && fromLayout.value === 'studio')
     return { name: 'studio-page' }
@@ -97,6 +101,7 @@ useSeoMeta({
 
 <template>
   <UApp :toaster="{ position: 'top-center', progress: false, duration: 2500, class: 'ea-compact-toaster' }">
+    <NuxtLoadingIndicator :throttle="0" :height="2" />
     <div class="sr-only" aria-hidden="true">
       <UIcon name="i-lucide-circle-check" />
       <UIcon name="i-lucide-circle-alert" />
@@ -107,7 +112,7 @@ useSeoMeta({
     <StudioConfirmModal />
     <AuthLoginModal />
     <NuxtLayout>
-      <NuxtPage :transition="pageTransition" />
+      <NuxtPage :page-key="pageKey" :transition="pageTransition" />
     </NuxtLayout>
   </UApp>
 </template>

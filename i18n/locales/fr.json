@@ -4632,6 +4632,11 @@
     "scanVisit": "Scanner pour visiter"
   },
   "skill": {
+    "entry": {
+      "tryIt": "Essayer",
+      "prompt": "Décrivez ce que vous souhaitez créer",
+      "example": "Appuyez sur Tab pour insérer cet exemple : {example}"
+    },
     "library": {
       "add": "Favori",
       "added": "Enregistré",

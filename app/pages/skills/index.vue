@@ -16,7 +16,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('技能库') })
+useHead(() => ({ title: t('技能库') }))
 
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -676,7 +676,7 @@ onBeforeUnmount(() => {
                     <p v-if="item.desc || item.prompt" class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
                   </div>
                   <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
-                    {{ t('试一试') }}
+                    {{ t('skill.entry.tryIt') }}
                   </button>
                 </div>
               </div>

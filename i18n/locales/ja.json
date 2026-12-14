@@ -4633,6 +4633,11 @@
     "scanVisit": "スキャンして見る"
   },
   "skill": {
+    "entry": {
+      "tryIt": "試してみる",
+      "prompt": "作りたい内容を入力してください",
+      "example": "Tab キーで次の例を入力：{example}"
+    },
     "library": {
       "add": "お気に入り",
       "added": "保存済み",

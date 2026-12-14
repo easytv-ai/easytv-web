@@ -5,7 +5,29 @@ const { load: loadAppConfig } = useStudioAppConfig()
 const { settingsMounted } = useSettingsModal()
 const mobileNavOpen = useState('studio-mobile-nav', () => false)
 const route = useRoute()
+const localePath = useLocalePath()
+const { exploreTabs, libraryTabs } = useStudioNav()
 const nuxtApp = useNuxtApp()
+
+function onPath(path: string) {
+  const resolved = localePath(path)
+  return route.path === resolved || route.path.startsWith(`${resolved}/`)
+}
+
+/** 切换空间的遮罩必须是当前页的加载态。写死成项目页时，会先闪到项目再回到原来的页面。 */
+const spaceVeil = computed(() => {
+  if (onPath('/projects'))
+    return 'projects'
+  if (route.path === localePath('/'))
+    return 'home'
+  if (onPath('/explore') || onPath('/following') || onPath('/rank'))
+    return 'explore'
+  if (onPath('/assets') || onPath('/subjects') || onPath('/prompts'))
+    return 'library'
+  if (onPath('/skills'))
+    return 'skills'
+  return 'plain'
+})
 /**
  * 画布等全屏页：侧栏还在 DOM 里，只是藏起来，回首页不用重新挂菜单。
  * 不能跟着路由或 page:finish 马上加上。内容区一切 overflow:hidden，浏览器会把滚动清零，
@@ -73,17 +95,28 @@ onMounted(() => {
       <StudioHeader :inert="immersive" />
       <main class="studio-content">
         <slot />
-        <div class="space-switch-veil" aria-hidden="true">
+        <div class="space-switch-veil" aria-hidden="true" inert>
           <div class="show-page__inner">
-            <div class="projects-stick">
+            <div v-if="spaceVeil === 'home'" class="home-boards__row">
+              <div v-for="n in 3" :key="n" class="home-board home-board--skel" />
+            </div>
+            <div v-else class="projects-stick">
               <header class="projects-toolbar">
                 <div class="projects-toolbar__left">
-                  <nav class="section-tabs" :aria-label="$t('项目')">
+                  <nav v-if="spaceVeil === 'projects'" class="section-tabs" :aria-label="$t('项目')">
                     <span class="section-tabs__item is-on">{{ $t('项目') }}</span>
                     <span class="section-tabs__item">{{ $t('回收站') }}</span>
                   </nav>
+                  <StudioSectionTabs v-else-if="spaceVeil === 'explore'" :items="exploreTabs" :label="$t('探索')" />
+                  <StudioSectionTabs v-else-if="spaceVeil === 'library'" :items="libraryTabs" :label="$t('资产')" />
+                  <nav v-else-if="spaceVeil === 'skills'" class="section-tabs" :aria-label="$t('技能库')">
+                    <span class="section-tabs__item is-on">{{ $t('技能广场') }}</span>
+                    <span class="section-tabs__item">{{ $t('canvas.shared.myFavorites') }}</span>
+                    <span class="section-tabs__item">{{ $t('我创建的') }}</span>
+                  </nav>
+                  <span v-else class="space-switch-veil__bar" />
                 </div>
-                <div class="projects-toolbar__right">
+                <div v-if="spaceVeil === 'projects'" class="projects-toolbar__right">
                   <label class="projects-search">
                     <UIcon name="i-lucide-search" class="size-4" />
                     <input type="search" tabindex="-1" readonly :placeholder="$t('搜索项目')">
@@ -91,7 +124,13 @@ onMounted(() => {
                 </div>
               </header>
             </div>
-            <div class="projects-grid">
+            <div v-if="spaceVeil === 'home'" class="space-switch-veil__feed">
+              <span class="space-switch-veil__bar" />
+              <div>
+                <span v-for="n in 6" :key="n" />
+              </div>
+            </div>
+            <div v-else class="projects-grid">
               <article v-for="n in 8" :key="n" class="projects-card projects-card--skeleton">
                 <USkeleton class="projects-card__thumb" />
                 <div class="projects-card__meta">

@@ -10,18 +10,11 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead({ title: t('首页') })
+useHead(() => ({ title: t('首页') }))
 
 const route = useRoute()
 const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
-
-function goAuth(path: string) {
-  const to = localePath(path)
-  if (!requireLogin(to))
-    return
-  void navigateTo(to)
-}
 
 /** Skill 详情搬到了技能库，旧链接 /?skill=:id（以及 /agent?skill=:id）转过去 */
 function gotoSkillFromQuery() {
@@ -93,30 +86,6 @@ watch(() => route.query.skill, gotoSkillFromQuery)
         @pick-asset="openAssets"
         @create-skill="openCreate"
       />
-    </div>
-
-    <div class="agent-entries">
-      <button type="button" class="agent-entry agent-entry--film" @click="goAuth('/create')">
-        <span>
-          <b>{{ t('一句话成片') }}</b>
-          <small>{{ t('home.index.chatDesc') }}</small>
-        </span>
-        <UIcon name="i-lucide-clapperboard" class="size-8" />
-      </button>
-      <button type="button" class="agent-entry agent-entry--canvas" @click="goAuth('/canvas')">
-        <span>
-          <b>{{ t('home.index.infiniteCanvas') }}</b>
-          <small>{{ t('home.index.canvasDesc') }}</small>
-        </span>
-        <UIcon name="i-lucide-layout-grid" class="size-7" />
-      </button>
-      <NuxtLink :to="localePath('/skills')" class="agent-entry agent-entry--skill">
-        <span>
-          <b>{{ t('技能广场') }}</b>
-          <small>{{ t('home.index.skillDesc') }}</small>
-        </span>
-        <UIcon name="i-lucide-sparkles" class="size-7" />
-      </NuxtLink>
     </div>
 
     <div class="agent-feed">

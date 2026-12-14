@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useStudioNavigation } from '~/composables/useStudioNavigation'
 /**
  * 页面顶部的一级标签（探索：全部 / 关注 / 榜单；资产：生成历史 / 主体库 / 我上传的 / 提示词库 / 回收站）。
  * 各页面仍是独立路由，方便分享与刷新；同一页用 source 区分的标签走查询参数。
@@ -19,10 +20,11 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const localePath = useLocalePath()
-const route = useRoute()
+const { displayRoute, navigate: navigateWithFeedback } = useStudioNavigation()
 const { requireLogin } = useRequireLogin()
 
 function isOn(item: SectionTab) {
+  const route = displayRoute.value
   const resolved = localePath(item.to)
   const pathOn = route.path === resolved || route.path.startsWith(`${resolved}/`)
   if (!pathOn)
@@ -42,12 +44,12 @@ function tabTo(item: SectionTab) {
 }
 
 function gotoTab(event: MouseEvent, item: SectionTab, navigate: (event?: MouseEvent) => unknown) {
-  emit('select', item)
   if (item.auth && !requireLogin(localePath(item.to))) {
     event.preventDefault()
     return
   }
-  void navigate(event)
+  emit('select', item)
+  void navigateWithFeedback(event, tabTo(item), navigate)
 }
 </script>
 
