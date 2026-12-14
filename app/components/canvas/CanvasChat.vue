@@ -15,7 +15,7 @@ import type { GenerationModel, Skill, Asset } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/canvas-video-frame'
 import { glanceVideo } from '~/utils/canvas-video-glance'
-import { CHAT_CREATE_RATIOS, SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, pickPaceModel, replaceComposerToken, type ChatCreateMode, type ChatCreatePace, type ChatCreateRatio, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
+import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
 import { promptTemplates } from '~/utils/canvas-templates'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
@@ -126,18 +126,12 @@ const props = withDefaults(defineProps<{
   briefQuote?: (groups?: string[], models?: BriefMediaModels) => { count: number, points: number }
   /** 新手跟练进行中：对话栏照常可见，但不能发送、不建任务、不存会话（跟练不扣点、不写真实数据） */
   practice?: boolean
-  /** 首页两个入口：画布创作走导演搭节点，对话创作可以只出一条视频或一张图 */
-  homeMode?: 'canvas' | 'dialogue'
-  /** 首页按场景换例句；空则用画布 / 对话各自的默认占位 */
-  entryPlaceholder?: string
 }>(), {
   assist: null,
   selection: () => [],
   entry: false,
   briefQuote: undefined,
   practice: false,
-  homeMode: 'canvas',
-  entryPlaceholder: '',
 })
 
 // 对话栏建任务的路径很多（提问 / 剧本流水线 / 结合画布），跟练期间统一在接口这层拦住；查询与取消照常
@@ -1041,10 +1035,6 @@ function attachmentSummary(list: ChatAttachment[]) {
 // ---- 会话与历史 ----
 // 已保存的画布走账号接口；草稿和 Agent 入口没有画布 id，仍写在本机。
 const prompt = ref('')
-const pendingCreateNote = ref('')
-const createMode = ref<ChatCreateMode>('agent')
-const createPace = ref<ChatCreatePace>('fast')
-const createRatio = ref<ChatCreateRatio>('auto')
 
 type ComposeHit = {
   key: string
@@ -1083,17 +1073,12 @@ const sessions = ref<ChatSession[]>([])
 const openTabIds = ref<string[]>([])
 const sessionId = ref('')
 const inputRef = ref<HTMLTextAreaElement | null>(null)
-/** 首页两个入口共用同一条胶囊：点进去展开，空着点到外面再收回。 */
+/** 首页入口共用这一条胶囊：点进去展开，空着点到外面再收回。 */
 const homeOpen = ref(false)
 
 /** 首页入口，画布和对话用同一条输入框。 */
 function homeCapsule() {
   return props.entry
-}
-
-/** 画布创作发送时新开画布；对话创作仍在当前页进入。 */
-function canvasHomeEntry() {
-  return props.entry && props.homeMode === 'canvas'
 }
 
 /** 首页输入框按内容增高。空着时收成一行，聚焦后展开。 */
@@ -1188,11 +1173,6 @@ function focusEntryField(event: PointerEvent) {
 }
 
 watch(prompt, () => nextTick(fitEntryInput))
-watch(() => props.homeMode, () => {
-  if (!homeComposerBusy())
-    homeOpen.value = false
-  nextTick(fitEntryInput)
-})
 
 function addComposerNode(node: { id: string, label: string, url?: string, kind?: string }) {
   const id = node.id.trim()
@@ -1904,7 +1884,7 @@ onUnmounted(() => {
 })
 
 // ---- 顶部弹层 ----
-type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' | 'auto' | 'mode' | 'pace'
+type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' | 'auto'
 const popover = ref<Popover | null>(null)
 const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
@@ -4319,9 +4299,6 @@ function entryDraft(raw: string): ChatEntryDraft {
     skill: activeSkill.value,
     agentAuto: agentAutoModel.value,
     model: pickedModelId.value || chatModel.value,
-    createMode: props.homeMode === 'dialogue' ? createMode.value : 'agent',
-    createPace: props.homeMode === 'dialogue' ? createPace.value : 'manual',
-    createRatio: props.homeMode === 'dialogue' ? createRatio.value : 'auto',
     styleId: activeStyleId.value,
     styleName: activeStyleName.value,
     stylePrompt: activeStylePrompt.value,
@@ -4371,14 +4348,9 @@ function send(text?: string) {
       return
     }
     const draft = entryDraft(raw)
-    if (canvasHomeEntry()) {
-      if (!requireLogin())
-        return
-      openCanvasWindow(draft)
+    if (!requireLogin())
       return
-    }
-    writeChatEntry(draft)
-    void navigateTo(localePath({ path: '/canvas', query: { from: 'agent' } }))
+    openCanvasWindow(draft)
     return
   }
   if (props.practice) {
@@ -4422,10 +4394,8 @@ function send(text?: string) {
   ]
   const cited = composerNodes.value.map(item => `@节点「${item.label}」`).join(' ')
   const visible = [attachText, raw].filter(Boolean).join('\n')
-  const note = pendingCreateNote.value.trim()
-  pendingCreateNote.value = ''
   const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
-  const value = note ? `${spoken}\n\n${note}` : spoken
+  const value = spoken
   messages.value.push({ id: ++seq, role: 'user', text: visible, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
@@ -4576,22 +4546,6 @@ function startSkillDraft(skill: ChatSkill) {
 }
 
 function applyEntryDraft(draft: ChatEntryDraft) {
-  const pace = draft.createPace || 'manual'
-  const mode = draft.createMode === 'video' || draft.createMode === 'image' ? draft.createMode : 'agent'
-  const ratio = draft.createRatio || 'auto'
-  if (pace === 'fast' || pace === 'quality') {
-    const picked = pickPaceModel(models.value, mode === 'image' ? 'image' : 'video', pace)
-    if (picked && mode !== 'agent') {
-      draft = { ...draft, model: picked, agentAuto: false }
-    }
-  }
-  const modelName = (draft.model && models.value.find(item => item.model === draft.model)?.label) || draft.model
-  pendingCreateNote.value = entryCreateNote({
-    mode,
-    pace,
-    ratio,
-    model: mode !== 'agent' ? modelName : '',
-  })
   prompt.value = draft.prompt || ''
   pickSkill(draft.skill ? { ...draft.skill, category: '' } : null)
   agentAutoModel.value = draft.skill ? true : Boolean(draft.agentAuto)
@@ -5240,10 +5194,6 @@ function onPromptKey(event: KeyboardEvent) {
 const inputPlaceholder = computed(() => {
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
-  if (props.entry && props.entryPlaceholder)
-    return props.entryPlaceholder
-  if (props.entry && props.homeMode === 'dialogue')
-    return t('canvas.chat.inputHint')
   if (props.entry)
     return t('canvas.chat.emptyHintStart')
   if (props.assist)
@@ -6016,51 +5966,8 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
-            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
-              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'mode' }" :aria-label="t('canvas.chat.modeLabel')" @click="togglePopover('mode')">
-                <UIcon name="i-lucide-bot" class="size-4" />
-                <span class="canvas-chat__model-name">{{ createMode === 'video' ? t('canvas.chat.videoGen') : createMode === 'image' ? t('canvas.chat.imageGen') : 'Agent' }}</span>
-                <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              </button>
-              <div v-if="popover === 'mode'" class="canvas-chat__pop canvas-chat__pop--bottom">
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'agent' }" @click="createMode = 'agent'; popover = null">Agent</button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'video' }" @click="createMode = 'video'; popover = null">{{ t('canvas.chat.videoGen') }}</button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createMode === 'image' }" @click="createMode = 'image'; popover = null">{{ t('canvas.chat.imageGen') }}</button>
-              </div>
-            </div>
-            <div v-if="entry && homeMode === 'dialogue'" class="canvas-chat__pop-wrap canvas-chat__home-dial">
-              <button type="button" class="canvas-chat__pop-trigger canvas-chat__tool" :class="{ 'is-on': popover === 'pace' }" :aria-label="t('canvas.chat.paceLabel')" @click="togglePopover('pace')">
-                <UIcon name="i-lucide-zap" class="size-4" />
-                <span class="canvas-chat__model-name">{{ createPace === 'quality' ? t('canvas.chat.paceQuality') : createPace === 'manual' ? t('canvas.chat.paceManual') : t('canvas.chat.paceFast') }}</span>
-                <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              </button>
-              <div v-if="popover === 'pace'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pace">
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'fast' }" @click="createPace = 'fast'">
-                  <strong>{{ t('canvas.chat.paceFast') }}</strong>
-                  <small>{{ t('canvas.chat.paceFastDesc') }}</small>
-                </button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'quality' }" @click="createPace = 'quality'">
-                  <strong>{{ t('canvas.chat.paceQuality') }}</strong>
-                  <small>{{ t('canvas.chat.paceQualityDesc') }}</small>
-                </button>
-                <button type="button" class="canvas-chat__compose-pick" :class="{ 'is-on': createPace === 'manual' }" @click="createPace = 'manual'; popover = 'model'">
-                  <strong>{{ t('canvas.chat.pickModelManual') }}</strong>
-                </button>
-                <div class="canvas-chat__pace-ratios" role="group" :aria-label="t('比例')">
-                  <button
-                    v-for="item in CHAT_CREATE_RATIOS"
-                    :key="item"
-                    type="button"
-                    :class="{ 'is-on': createRatio === item }"
-                    @click="createRatio = item"
-                  >
-                    {{ item === 'auto' ? t('自动') : item }}
-                  </button>
-                </div>
-              </div>
-            </div>
             <div class="canvas-chat__pop-wrap">
-            <button v-if="!(entry && homeMode === 'dialogue')" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="t('技能')" @click="togglePopover('skill')">
+            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="t('技能')" @click="togglePopover('skill')">
               <UIcon name="i-lucide-sparkles" class="size-5" />
               <template v-if="entry">
                 <span class="canvas-chat__model-name">{{ activeSkill?.title || t('技能') }}</span>
@@ -6159,7 +6066,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <div v-if="!entry || homeMode === 'canvas'" class="canvas-chat__pop-wrap canvas-chat__home-agent">
+            <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !genMatch }" :aria-label="t('选择模型')" @click="openGenModels">
               <UIcon name="i-lucide-box" class="size-5" />
               <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.imageVideoModels') }}</span>
@@ -6205,13 +6112,7 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap">
-            <button v-if="entry && homeMode !== 'canvas' && !agentAutoModel && displayModel" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="shortModelName(displayModel)" @click="togglePopover('model')">
-              <CanvasModelIcon :icon="modelIconKey(displayModel)" :fallback="modelMark(displayModel)" />
-              <span v-if="entry" class="canvas-chat__model-name">{{ shortModelName(displayModel) }}</span>
-              <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              <span v-else class="canvas-tip canvas-tip--up">{{ shortModelName(displayModel) }}</span>
-            </button>
-            <button v-else-if="entry && agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
+            <button v-if="entry && agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
               <UIcon name="i-lucide-bot" class="size-5" />
               <template v-if="entry">
                 <span>Auto</span>
@@ -6287,7 +6188,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <button v-if="!(entry && homeMode === 'dialogue')" type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'canvas-chat__tool': entry && homeMode !== 'canvas', 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="emit('openStyle')">
+            <button type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="emit('openStyle')">
               <img v-if="styleCoverSrc && !styleCoverBroken" :src="styleCoverSrc" alt="" class="canvas-chat__style-cover" @error="styleCoverBroken = true">
               <UIcon v-else name="i-lucide-palette" class="size-5" />
               <span v-if="entry" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
@@ -6301,7 +6202,7 @@ function promoOf(item: GenerationModel) {
               <span v-else class="canvas-tip canvas-tip--up">{{ t('资产') }}</span>
             </button>
             <div class="canvas-chat__pop-wrap">
-            <button v-if="!(entry && homeMode === 'dialogue')" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'template' }" :aria-label="t('canvas.chat.skill.template')" @click="togglePopover('template')">
+            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'template' }" :aria-label="t('canvas.chat.skill.template')" @click="togglePopover('template')">
               <UIcon name="i-lucide-lightbulb" class="size-5" />
               <span v-if="entry">{{ t('canvas.chat.skill.template') }}</span>
               <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
@@ -6321,7 +6222,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <div v-if="(!entry && assist) || (entry && homeMode === 'canvas')" class="canvas-chat__pop-wrap canvas-chat__home-agent">
+            <div v-if="entry || assist" class="canvas-chat__pop-wrap canvas-chat__home-agent">
               <button
                 type="button"
                 class="canvas-chat__pop-trigger"

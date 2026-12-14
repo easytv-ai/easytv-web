@@ -6332,7 +6332,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   overflow: visible;
 }
 
-.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__home-dial):not(.canvas-chat__bar-split) {
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__bar-split) {
   display: none !important;
 }
 
@@ -6355,16 +6355,6 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger {
   border: 0;
   background: transparent;
-}
-
-.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__home-dial > .canvas-chat__pop-trigger {
-  width: auto;
-  height: 30px;
-  padding: 0 8px 0 7px;
-  border: 1px solid var(--st-chip-border);
-  border-radius: 999px;
-  background: var(--st-elevated);
-  color: var(--st-text-soft);
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__bar-split {
@@ -8760,31 +8750,6 @@ button.canvas-chat__skill-chip {
 .canvas-chat__genmode > .iconify:last-child {
   margin-top: 2px;
   color: var(--st-text);
-}
-
-.canvas-chat__pace-ratios {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 10px 4px;
-}
-
-.canvas-chat__pace-ratios button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--st-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--st-muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.canvas-chat__pace-ratios button.is-on {
-  border-color: transparent;
-  background: var(--st-on);
-  color: var(--st-on-text);
 }
 
 /* 工具栏带文字的按钮：自由创作 / 模型 / 技能 / 风格 / 资产 / 模版 / 参数 */

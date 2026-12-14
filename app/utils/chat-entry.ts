@@ -1,4 +1,4 @@
-/** Agent 页把一次对话交给画布侧边栏：先记下草稿，进画布后再按画布自己的发送走一遍 */
+/** 首页把一次对话交给画布侧边栏：先记下草稿，进画布后再按画布自己的发送走一遍 */
 export const CHAT_ENTRY_KEY = 'easytv-chat-entry'
 
 export type ChatEntryAttachment = {
@@ -31,11 +31,6 @@ export type ChatEntryDraft = {
   stylePrompt: string
   styleCover?: string
   attachments: ChatEntryAttachment[]
-  /** 首页「对话创作」：Agent / 只出视频 / 只出图片 */
-  createMode?: 'agent' | 'video' | 'image'
-  /** 快速取更省的模型，质量取画质更好的，手动沿用用户选的模型 */
-  createPace?: 'fast' | 'quality' | 'manual'
-  createRatio?: 'auto' | '16:9' | '4:3' | '1:1' | '3:4' | '9:16' | '21:9'
 }
 
 function entryKey(id: string) {
@@ -51,7 +46,7 @@ function parseEntry(raw: string | null): ChatEntryDraft | null {
   return data
 }
 
-/** 同一标签页里交给画布（对话创作）。新窗口读不到 sessionStorage。 */
+/** 同一标签页里交给画布。新窗口读不到 sessionStorage。 */
 export function writeChatEntry(draft: ChatEntryDraft) {
   try {
     sessionStorage.setItem(CHAT_ENTRY_KEY, JSON.stringify(draft))

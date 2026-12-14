@@ -9,12 +9,6 @@ export type ComposerTrigger = {
   end: number
 }
 
-export type ChatCreateMode = 'agent' | 'video' | 'image'
-export type ChatCreatePace = 'fast' | 'quality' | 'manual'
-export type ChatCreateRatio = 'auto' | '16:9' | '4:3' | '1:1' | '3:4' | '9:16' | '21:9'
-
-export const CHAT_CREATE_RATIOS: ChatCreateRatio[] = ['auto', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9']
-
 /** 光标前若是 @ 或 / 开头的一段，就打开对应菜单。中间已有空格则不算 */
 export function composerTrigger(text: string, caret: number): ComposerTrigger | null {
   const end = Math.max(0, Math.min(text.length, caret))
@@ -497,31 +491,4 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
     lines.push(t('canvas.chat.clipsCountHint', { n: shots.length }))
   }
   return lines.filter(Boolean).join('\n\n')
-}
-
-/** 首页「对话创作」交给导演的补充说明。不写进用户看见的那一句 */
-export function entryCreateNote(input: { mode: ChatCreateMode, pace: ChatCreatePace, ratio: ChatCreateRatio, model?: string }) {
-  const lines: string[] = []
-  if (input.mode === 'video')
-    lines.push('【创作模式】只做一条视频，不要拆成整部短片。')
-  else if (input.mode === 'image')
-    lines.push('【创作模式】只做一张图片，不要拆成整部短片。')
-  if (input.pace === 'fast')
-    lines.push('【偏好】速度优先，模型选生成更快、更省的那档。')
-  else if (input.pace === 'quality')
-    lines.push('【偏好】质量优先，模型选画质更好的那档。')
-  if (input.model)
-    lines.push(`【模型】请用 ${input.model}。`)
-  if (input.ratio !== 'auto')
-    lines.push(`【画幅】${input.ratio}`)
-  return lines.join('\n')
-}
-
-/** 快速取单价更低的已定价模型，质量取单价更高的。没有定价就返回空 */
-export function pickPaceModel(models: Array<{ model: string, type: string, points_per_unit: number, priced: boolean }>, type: 'video' | 'image', pace: 'fast' | 'quality') {
-  const list = models.filter(item => item.type === type && item.priced && item.points_per_unit > 0)
-  if (!list.length)
-    return ''
-  const sorted = [...list].sort((a, b) => a.points_per_unit - b.points_per_unit)
-  return pace === 'quality' ? sorted[sorted.length - 1]!.model : sorted[0]!.model
 }

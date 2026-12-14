@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { citedNodeNames, composerTrigger, entryCreateNote, foldViralIntake, formatViralChatReply, nextViralAsk, pickPaceModel, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
+import { citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, replaceComposerToken, stripNodeCites, viralAskKind, viralDirection, viralIntakeStarted, viralNote, viralOutcomeFromPlan, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, wantsViralStart } from './canvas-chat-compose'
 import type { ViralPlan } from './canvas-viral'
 
 const zh = JSON.parse(readFileSync('i18n/locales/zh.json', 'utf8')) as Record<string, unknown>
@@ -205,32 +205,6 @@ describe('viralRoute', () => {
     expect(viralRoute('先不生成', planned)).toBe('viral')
     expect(viralRoute('金毛改成坐着歪头', planned)).toBe('viral')
     expect(viralRoute('这个视频为什么失败', planned)).toBe('agent')
-  })
-})
-
-describe('entryCreateNote', () => {
-  it('视频模式带上偏好和画幅', () => {
-    const note = entryCreateNote({ mode: 'video', pace: 'fast', ratio: '9:16' })
-    expect(note).toContain('只做一条视频')
-    expect(note).toContain('速度优先')
-    expect(note).toContain('【画幅】9:16')
-  })
-
-  it('Agent 且画幅自动时不额外加说明', () => {
-    expect(entryCreateNote({ mode: 'agent', pace: 'manual', ratio: 'auto' })).toBe('')
-  })
-})
-
-describe('pickPaceModel', () => {
-  const models = [
-    { model: 'cheap', type: 'video', points_per_unit: 7, priced: true },
-    { model: 'rich', type: 'video', points_per_unit: 20, priced: true },
-    { model: 'pic', type: 'image', points_per_unit: 4, priced: true },
-  ]
-
-  it('快速取更便宜的视频模型，质量取更贵的', () => {
-    expect(pickPaceModel(models, 'video', 'fast')).toBe('cheap')
-    expect(pickPaceModel(models, 'video', 'quality')).toBe('rich')
   })
 })
 
