@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { LOGIN_MODAL_REQUIRED, OPEN_LOGIN_COOKIE, type LoginModalTab } from '~/utils/login-modal'
-import { studioPageKey } from '~/utils/studio-page-key'
 
 const { t } = useI18n()
 const config = useRuntimeConfig()
@@ -46,7 +45,14 @@ const fromLayout = useState<unknown>('studio-from-layout', () => 'studio')
 const fromImmersive = useState('studio-from-immersive', () => false)
 const router = useRouter()
 const getRouteBaseName = useRouteBaseName()
-const pageKey = (page: ReturnType<typeof useRoute>) => studioPageKey(page, String(getRouteBaseName(page)))
+// NuxtPage 的 KeepAlive 按语言隔离，避免返回旧语言时激活到错误的父组件。
+// 使用已提交的路由后缀，语言包加载期间继续保留当前页面。
+const pageCacheLocale = computed(() => {
+  const current = router.currentRoute.value
+  const routeName = String(current.name ?? '')
+  const baseName = String(getRouteBaseName(current) ?? '')
+  return routeName.slice(baseName.length)
+})
 
 router.beforeEach((_to, from) => {
   fromLayout.value = from.matched.length ? (from.meta.layout ?? false) : 'studio'
@@ -113,7 +119,7 @@ useSeoMeta({
     <StudioConfirmModal />
     <AuthLoginModal />
     <NuxtLayout>
-      <NuxtPage :page-key="pageKey" :transition="pageTransition" />
+      <NuxtPage :key="pageCacheLocale" :transition="pageTransition" />
     </NuxtLayout>
   </UApp>
 </template>

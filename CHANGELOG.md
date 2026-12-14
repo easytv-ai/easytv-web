@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Studio navigation immediately highlights the target and shows loading feedback. Language changes preserve page instances, preload hovered languages, and settle loading after cancellation or failure. Work category refreshes show loading and restore the prior category on failure.
+- Studio navigation immediately highlights the target and shows loading feedback. Language changes preload hovered languages, isolate page caches by locale, and settle loading after cancellation or failure. Work category refreshes show loading and restore the prior category on failure.
 - Server-side media proxies build their allow-list from runtime configuration instead of hard-coded easytv.ai / easyapi.com hosts.
 - Legal pages read the contact address from configuration instead of a hard-coded mailbox.
 - Single package manager (pnpm, `pnpm-lock.yaml`); removed the stale `package-lock.json` and `yarn.lock`, editor configs, build output and the hosted site's search-engine verification file from git.
