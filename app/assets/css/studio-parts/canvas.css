@@ -8647,8 +8647,8 @@ html.dark .canvas-brief {
 }
 
 .canvas-chat:not(.is-entry) .canvas-chat__ctx svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .canvas-chat:not(.is-entry) .canvas-chat__tools::-webkit-scrollbar {
@@ -8751,23 +8751,27 @@ html.dark .canvas-brief {
 }
 
 .canvas-chat__ctx svg {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   transform: rotate(-90deg);
 }
 
 .canvas-chat__ctx circle {
   fill: none;
-  stroke: color-mix(in srgb, var(--st-text) 28%, transparent);
-  stroke-width: 2.4;
+  stroke-width: 1.6;
 }
 
-.canvas-chat__ctx circle:last-child {
-  stroke: var(--st-text);
+.canvas-chat__ctx-track {
+  stroke: color-mix(in srgb, var(--st-text) 18%, transparent);
+}
+
+.canvas-chat__ctx-used {
+  stroke: color-mix(in srgb, var(--st-text) 72%, transparent);
   stroke-linecap: round;
+  transition: stroke-dasharray 0.25s ease, stroke 0.2s ease;
 }
 
-.canvas-chat__ctx circle.is-low {
+.canvas-chat__ctx-used.is-full {
   stroke: #e11d48;
 }
 

@@ -4020,7 +4020,7 @@
       "step4MergePlan": "[Step 4: Merge plan]",
       "refVideoNoFrames": "[Reference video] No frames could be extracted this time. Do not invent shot content.",
       "breakdownStarting": "All three set, starting the shot breakdown…",
-      "contextLeft": "{n}% context left",
+      "contextUsed": "{n}% context used",
       "noCostEditHint": "Nothing has been spent. You can edit this prompt on the canvas, or just tell me what to change.",
       "holdingOff": "Holding off on generation…",
       "oneClipConfirm": "1 clip in total. Once you confirm, I'll place it on the canvas; nothing is generated yet. To change expressions, the replacement scope, or the audio, just say so. I'll only submit when you say \"Start generating\".",

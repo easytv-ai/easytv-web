@@ -3993,7 +3993,7 @@
       "step4MergePlan": "[Step 4 : plan de fusion]",
       "refVideoNoFrames": "[Vidéo de référence] Aucune image n'a pu être extraite cette fois. N'invente pas le contenu des plans.",
       "breakdownStarting": "Les trois éléments sont là, analyse des plans en cours…",
-      "contextLeft": "Contexte restant : {n} %",
+      "contextUsed": "Contexte utilisé : {n} %",
       "noCostEditHint": "Rien n'est consommé. Vous pouvez modifier ce prompt sur le canevas ou me dire directement quoi changer.",
       "holdingOff": "Génération en attente…",
       "oneClipConfirm": "1 séquence au total. Après confirmation, je la place sur le canevas ; rien n'est encore généré. Pour modifier les expressions, la portée du remplacement ou le son, dites-le simplement. Je n'envoie que si vous dites « Lancer la génération ».",

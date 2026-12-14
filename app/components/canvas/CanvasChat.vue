@@ -1067,8 +1067,8 @@ const composeIndex = ref(0)
 const composeTrigger = ref<ComposerTrigger | null>(null)
 let composeToken = 0
 const messages = ref<ChatMsg[]>([])
-const contextCirc = 2 * Math.PI * 8
-const contextLeft = computed(() => {
+const contextCirc = 2 * Math.PI * 6
+const contextUsed = computed(() => {
   const chunks = [prompt.value]
   for (const item of messages.value)
     chunks.push(item.text || '', ...(item.trace || []))
@@ -1077,9 +1077,9 @@ const contextLeft = computed(() => {
   const tokens = Math.ceil(chunks.join('').length / 1.6)
   const id = (agentAutoModel.value ? '' : (displayModel.value?.model || '')).toLowerCase()
   const budget = /1m|1000k|long/.test(id) ? 1_000_000 : 128_000
-  return Math.max(0, Math.min(100, Math.round((1 - tokens / budget) * 100)))
+  return Math.max(0, Math.min(100, Math.round((tokens / budget) * 100)))
 })
-const contextArc = computed(() => (contextCirc * contextLeft.value) / 100)
+const contextArc = computed(() => (contextCirc * contextUsed.value) / 100)
 const briefAuto = ref(false)
 const sessions = ref<ChatSession[]>([])
 const openTabIds = ref<string[]>([])
@@ -6603,19 +6603,21 @@ function promoOf(item: GenerationModel) {
               v-if="!entry"
               type="button"
               class="canvas-chat__ctx"
-              :aria-label="t('canvas.chat.contextLeft', { n: contextLeft })"
+              :aria-label="t('canvas.chat.contextUsed', { n: contextUsed })"
             >
-              <svg viewBox="0 0 22 22" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" />
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle class="canvas-chat__ctx-track" cx="8" cy="8" r="6" />
                 <circle
-                  cx="11"
-                  cy="11"
-                  r="8"
+                  v-if="contextUsed > 0"
+                  class="canvas-chat__ctx-used"
+                  cx="8"
+                  cy="8"
+                  r="6"
                   :stroke-dasharray="`${contextArc} ${contextCirc}`"
-                  :class="{ 'is-low': contextLeft < 20 }"
+                  :class="{ 'is-full': contextUsed >= 80 }"
                 />
               </svg>
-              <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.contextLeft', { n: contextLeft }) }}</span>
+              <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.contextUsed', { n: contextUsed }) }}</span>
             </button>
             <div v-if="!entry" class="canvas-chat__pop-wrap">
               <button

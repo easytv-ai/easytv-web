@@ -1699,7 +1699,7 @@
       "step4MergePlan": "【Step 4 合并方案】",
       "refVideoNoFrames": "【参考视频】这次没能抽到画面，不要编造镜头内容。",
       "breakdownStarting": "三项齐了，开始拉片…",
-      "contextLeft": "上下文剩余 {n}%",
+      "contextUsed": "上下文已用 {n}%",
       "noCostEditHint": "不产生任何消耗。你可以在画布上改这条提示词，或直接告诉我怎么改。",
       "holdingOff": "先不生成…",
       "oneClipConfirm": "共 1 个片段。确认后我就把这个片段挂到画布上，这时还不会出片。要改神态、替换范围或声音，直接说。说「开始生成」我才提交。",

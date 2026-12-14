@@ -3993,7 +3993,7 @@
       "step4MergePlan": "[Step 4: Phương án gộp]",
       "refVideoNoFrames": "[Video tham chiếu] Lần này không trích được khung hình. Không được bịa nội dung cảnh quay.",
       "breakdownStarting": "Đã đủ ba mục, bắt đầu phân tích cảnh…",
-      "contextLeft": "Ngữ cảnh còn lại {n}%",
+      "contextUsed": "Ngữ cảnh đã dùng {n}%",
       "noCostEditHint": "Chưa tốn gì cả. Bạn có thể sửa prompt này trên canvas hoặc nói thẳng với tôi cần sửa thế nào.",
       "holdingOff": "Tạm chưa tạo…",
       "oneClipConfirm": "Tổng cộng 1 đoạn. Sau khi bạn xác nhận, tôi sẽ đặt đoạn này lên canvas, lúc này vẫn chưa tạo video. Muốn sửa thần thái, phạm vi thay thế hay âm thanh, cứ nói. Khi bạn nói \"Bắt đầu tạo\" tôi mới gửi.",
