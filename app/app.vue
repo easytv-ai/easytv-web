@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { LOGIN_MODAL_REQUIRED, OPEN_LOGIN_COOKIE, type LoginModalTab } from '~/utils/login-modal'
+import { studioPageKey } from '~/utils/studio-page-key'
 
 const { t } = useI18n()
 const config = useRuntimeConfig()
@@ -45,7 +46,7 @@ const fromLayout = useState<unknown>('studio-from-layout', () => 'studio')
 const fromImmersive = useState('studio-from-immersive', () => false)
 const router = useRouter()
 const getRouteBaseName = useRouteBaseName()
-const pageKey = (page: ReturnType<typeof useRoute>) => `${String(getRouteBaseName(page))}:${JSON.stringify(page.params)}`
+const pageKey = (page: ReturnType<typeof useRoute>) => studioPageKey(page, String(getRouteBaseName(page)))
 
 router.beforeEach((_to, from) => {
   fromLayout.value = from.matched.length ? (from.meta.layout ?? false) : 'studio'
