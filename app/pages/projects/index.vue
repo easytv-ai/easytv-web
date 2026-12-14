@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
+import { authUserHeaders } from '~/utils/auth-user'
+import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
+import { handleTeamForbidden } from '~/utils/workspace'
 
 const { t } = useI18n()
 
@@ -33,11 +36,13 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 const keyword = ref('')
 const menuFor = ref<number | null>(null)
 const PAGE_SIZE = 24
+const projectListQuery = { page: 1, page_size: PAGE_SIZE }
 const TRASH_PAGE_SIZE = 18
 let keywordTimer: number | undefined
 
 const {
   items: projects,
+  total: projectTotal,
   busy,
   failed,
   loaded: projectsLoaded,
@@ -45,6 +50,8 @@ const {
   hasMore,
   reload,
   loadMore,
+  adopt,
+  fail: failProjects,
 } = useStudioPaged<Project>({
   pageSize: PAGE_SIZE,
   cacheKey: 'projects',
@@ -406,16 +413,81 @@ async function openCommentsFromQuery() {
     openComments(res.data.project)
 }
 
+type ProjectListBody = {
+  success?: boolean
+  data?: { items?: Project[], total?: number }
+} | null
+
+/** useFetch 在卡片渲染前把第一页交过来。页签不在这次等待里。 */
+function adoptProjectPage(body: unknown) {
+  const page = body as ProjectListBody
+  const data = page?.success ? page.data : null
+  if (!data) {
+    failProjects()
+    return
+  }
+  adopt(data.items ?? [], Number(data.total ?? data.items?.length ?? 0))
+}
+
+function apiBase() {
+  const raw = String(useRuntimeConfig().public.apiBaseUrl || '').trim().replace(/\/$/, '')
+  if (!raw)
+    return ''
+  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`
+}
+
+const projectHeaders = computed(() => authUserHeaders({
+  'Accept-Language': resolveAcceptLanguageHeader(),
+}))
+
+const { data: projectPage, status: projectStatus, execute: executeProjects } = useFetch<ProjectListBody>('/user/project', {
+  key: 'projects-page',
+  baseURL: apiBase(),
+  query: projectListQuery,
+  headers: projectHeaders,
+  server: false,
+  lazy: true,
+  immediate: false,
+  timeout: 120000,
+  getCachedData() {
+    if (!projectsLoaded.value)
+      return
+    return {
+      success: true,
+      data: { items: projects.value, total: projectTotal.value },
+    }
+  },
+  onResponse({ response }) {
+    const body = response._data as { success?: boolean } | null
+    if (body && body.success === false)
+      handleTeamForbidden(body)
+  },
+})
+
+watch(projectPage, (body) => {
+  if (projectStatus.value === 'success')
+    adoptProjectPage(body)
+})
+
+watch(projectStatus, (value) => {
+  if (value === 'error' && !projectsLoaded.value)
+    failProjects()
+})
+
+if (import.meta.client)
+  void executeProjects()
+
 onMounted(() => {
   void loadTeams()
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onRenameKeydown, true)
-  // 画布会拆掉 keepalive。快照里已经有滚出来的多页时再 reload，会先把列表缩成第 1 页，
-  // 滚到底又立刻补拉第 2 页，高度一缩一长就抖。有缓存就接着用，只在第一次进来拉数据。
   if (projectsLoaded.value)
     void openCommentsFromQuery()
-  else
-    void reload().then(() => openCommentsFromQuery())
+})
+
+watch(projectsLoaded, (on) => {
+  if (on)
+    void openCommentsFromQuery()
 })
 
 onBeforeUnmount(() => {
@@ -480,8 +552,9 @@ watch(keyword, () => {
     </header>
       </div>
 
+    <ProjectsGridSkeleton v-if="tab === 'list' && !projectsLoaded && projectStatus !== 'error'" />
     <StudioPaging
-      v-if="tab === 'list'"
+      v-else-if="tab === 'list'"
       grid-class="projects-grid"
       :loading="busy"
       :error="failed"

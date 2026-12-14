@@ -2478,6 +2478,9 @@
     "header": {
       "inviteReward": "邀请有礼"
     },
+    "publish": {
+      "region": "投放到"
+    },
     "skillEditor": {
       "canvasSaveHint": "会把当前画布的 {n} 个节点一起保存，下次「加入创作台」直接生成整块画布",
       "namePlaceholder": "例如：短剧导演分镜",

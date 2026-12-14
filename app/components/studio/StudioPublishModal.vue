@@ -4,7 +4,7 @@ import workApi from '~/api/work'
 import type { Asset, Work } from '~/types/creative'
 import { useCampaign } from '~/composables/useCampaign'
 import { resolveMediaUrl } from '~/utils/media'
-import { workLangForLocale, workLangUsesChinesePlaza } from '~/utils/work-lang'
+import { WORK_REGIONS, workFeedLang, workRegionCode } from '~/utils/work-lang'
 
 const { t, locale } = useI18n()
 const { growth } = useStudioAppConfig()
@@ -37,7 +37,7 @@ const { openSettings } = useSettingsModal()
 const submitting = ref(false)
 const pickerOpen = ref(false)
 const { names: categories, load: loadCategories } = useContentCategories('work')
-const form = reactive({ title: '', description: '', category: categories.value[0] ?? '', cover: '', showProcess: true, openSource: true })
+const form = reactive({ title: '', description: '', category: categories.value[0] ?? '', cover: '', showProcess: true, openSource: true, region: workFeedLang(locale.value) })
 const error = ref('')
 const coverFrame = ref<{ width: number, height: number } | null>(null)
 const { running: runningCampaign, loadList: loadCampaigns } = useCampaign()
@@ -68,6 +68,7 @@ watch(() => props.open, (open) => {
   coverFrame.value = null
   form.showProcess = true
   form.openSource = true
+  form.region = workFeedLang(locale.value)
   error.value = ''
   // 发布成功后要给「投稿到活动」入口，提前把活动列表拉好（无活动就不出现）
   void loadCampaigns()
@@ -126,8 +127,8 @@ async function submit() {
       // 开源创作过程（API.md 7.1）：观众可「做同款」，来源画布即发布时所在画布
       source_canvas_id: props.canvasId && form.openSource ? props.canvasId : undefined,
       open_source: props.canvasId ? (form.openSource ? 1 : 0) : undefined,
-      // 作品语种（API.md 10.7）：后端要求前端按界面语言传，英文界面发 en
-      lang: workLangForLocale(locale.value),
+      // 投放地区：默认当前界面，作者可在弹窗里改
+      lang: workRegionCode(form.region),
     })
     if (!res?.success || !res.data) {
       error.value = res?.message || t('发布失败，请稍后重试')
@@ -210,6 +211,20 @@ async function submit() {
               </div>
             </label>
             <label class="publish-field">
+              <span>{{ t('studio.publish.region') }}</span>
+              <div class="publish-tags" role="group" :aria-label="t('studio.publish.region')">
+                <button
+                  v-for="item in WORK_REGIONS"
+                  :key="item.code"
+                  type="button"
+                  :class="{ 'is-on': form.region === item.code }"
+                  @click="form.region = item.code"
+                >
+                  {{ item.name }}
+                </button>
+              </div>
+            </label>
+            <label class="publish-field">
               <span>{{ t('简介') }}</span>
               <textarea v-model="form.description" rows="3" maxlength="300" :placeholder="t('一句话介绍这部作品（选填）')" />
             </label>
@@ -253,7 +268,6 @@ async function submit() {
                 <small>{{ openSourceHint }}</small>
               </span>
             </label>
-            <p v-if="workLangUsesChinesePlaza(locale)" class="publish-note">{{ t('当前界面语言发布后会进中文广场') }}</p>
             <p v-if="error" class="publish-error">{{ error }}</p>
           </div>
         </div>

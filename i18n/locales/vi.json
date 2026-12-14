@@ -4961,6 +4961,9 @@
     "header": {
       "inviteReward": "Mời bạn nhận quà"
     },
+    "publish": {
+      "region": "Đăng lên"
+    },
     "skillEditor": {
       "canvasSaveHint": "{n} nút trên canvas hiện tại sẽ được lưu cùng. Lần sau \"Thêm vào studio\" sẽ tạo lại toàn bộ canvas.",
       "namePlaceholder": "Ví dụ: Phân cảnh đạo diễn phim ngắn",

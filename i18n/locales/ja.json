@@ -4962,6 +4962,9 @@
     "header": {
       "inviteReward": "招待特典"
     },
+    "publish": {
+      "region": "公開先"
+    },
     "skillEditor": {
       "canvasSaveHint": "現在のキャンバスの {n} 個のノードも一緒に保存され、次回「スタジオに追加」でキャンバス全体をそのまま生成します",
       "namePlaceholder": "例：ショートドラマ監督の絵コンテ",

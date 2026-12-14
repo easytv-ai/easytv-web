@@ -4996,6 +4996,9 @@
     "header": {
       "inviteReward": "Invite & earn"
     },
+    "publish": {
+      "region": "Publish to"
+    },
     "skillEditor": {
       "canvasSaveHint": "The {n} nodes on the current canvas will be saved with it. Next time, \"Add to Studio\" recreates the whole canvas.",
       "namePlaceholder": "e.g. Short drama director storyboard",

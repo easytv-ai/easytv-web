@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import workApi from '~/api/work'
 import rankApi from '~/api/rank'
+import type { PagedSnap } from '~/composables/useStudioPaged'
 import type { RankWorkItem, Work } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { workFeedLang } from '~/utils/work-lang'
 
-/** 成片信息流：分类 / 语言 / 搜索 + 本周热门 + 成片网格（GET /work、GET /rank/works） */
+/** 成片信息流：分类 / 搜索 + 本周热门 + 成片网格。按当前界面对应的投放地区取片（GET /work?lang=、GET /rank/works?lang=） */
 const props = withDefaults(defineProps<{
   /** 只看运营精选（GET /work?featured=1），首页用；探索页看全部已发布 */
   featured?: boolean
@@ -23,17 +25,16 @@ const props = withDefaults(defineProps<{
   category: '',
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const toast = useToast()
 
 const ALL_TAG = '全部'
 const feedScope = props.featured ? 'featured' : 'all'
+const feedLang = computed(() => workFeedLang(locale.value))
 const viewSnap = useState(`studio-work-feed-view:${feedScope}`, () => ({
   keyword: '',
   tag: ALL_TAG,
-  lang: '',
-  hot: [] as RankWorkItem[],
 }))
 const keyword = ref(viewSnap.value.keyword)
 const activeTag = ref(viewSnap.value.tag || ALL_TAG)
@@ -41,18 +42,22 @@ const { names: baseTags, load: loadCategories } = useContentCategories('work')
 const PAGE_SIZE = 24
 let keywordTimer: number | undefined
 
-/** 作品语言过滤（GET /work?lang=，API.md 10.7）：'' = 全部 */
-const LANG_FILTERS = ['', 'zh', 'en']
-const activeLang = ref(viewSnap.value.lang)
-
-function langLabel(value: string) {
-  if (!value)
-    return t('全部')
-  return value === 'zh' ? t('中文') : 'English'
+/** 每种界面语言各留一份列表，切回来先画出这门语言的成片 */
+const pagedBags = useState<Record<string, PagedSnap<Work> | null>>(`studio-paged-bags:work-feed:${feedScope}`, () => ({}))
+const pagedCache = {
+  get value() {
+    return pagedBags.value[feedLang.value] ?? null
+  },
+  set value(next: PagedSnap<Work> | null) {
+    pagedBags.value = { ...pagedBags.value, [feedLang.value]: next }
+  },
 }
 
 const {
   items,
+  page,
+  total,
+  loaded,
   busy,
   failed,
   loadingMore,
@@ -61,7 +66,7 @@ const {
   loadMore,
 } = useStudioPaged<Work>({
   pageSize: PAGE_SIZE,
-  cacheKey: `work-feed:${feedScope}`,
+  cache: pagedCache,
   async fetch(page, pageSize) {
     const q = keyword.value.trim()
     const res = await workApi.feed({
@@ -69,7 +74,7 @@ const {
       page_size: pageSize,
       keyword: q || undefined,
       category: activeTag.value === ALL_TAG ? undefined : activeTag.value,
-      lang: activeLang.value || undefined,
+      lang: feedLang.value,
       featured: props.featured ? 1 : undefined,
     })
     if (!res?.success || !res.data) {
@@ -82,15 +87,18 @@ const {
 
 // ---- 本周热门（GET /rank/works?period=week，API.md 9.2）：只取前 5，不足 3 条不展示 ----
 const HOT_LIMIT = 5
-const hotRows = ref<RankWorkItem[]>(viewSnap.value.hot.slice())
+const hotSnap = useState(`studio-work-feed-hot:${feedScope}`, () => ({
+  lang: '',
+  items: [] as RankWorkItem[],
+}))
+const hotRows = ref<RankWorkItem[]>(hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : [])
 
 function persistView() {
   viewSnap.value = {
     keyword: keyword.value,
     tag: activeTag.value,
-    lang: activeLang.value,
-    hot: hotRows.value.slice(),
   }
+  hotSnap.value = { lang: feedLang.value, items: hotRows.value.slice() }
 }
 const showHot = computed(() => props.hot && hotRows.value.length >= 3)
 const heading = computed(() => props.title || t('精选成片'))
@@ -106,15 +114,17 @@ const emptyDescription = computed(() => {
 })
 
 async function loadHot() {
+  const lang = feedLang.value
   try {
-    const res = await rankApi.works('week')
-    if (!res?.success || !res.data)
+    const res = await rankApi.works('week', lang)
+    if (!res?.success || !res.data || feedLang.value !== lang)
       return
     hotRows.value = (res.data.items ?? []).slice(0, HOT_LIMIT)
     persistView()
   }
   catch {
-    hotRows.value = []
+    if (feedLang.value === lang)
+      hotRows.value = []
   }
 }
 
@@ -170,8 +180,28 @@ watch(() => props.category, (value) => {
   activeTag.value = next
 })
 
-watch([activeTag, activeLang], () => {
+watch(activeTag, () => {
   persistView()
+  void reload()
+})
+
+watch(feedLang, () => {
+  const snap = pagedCache.value
+  if (snap?.loaded) {
+    items.value = snap.items.slice()
+    page.value = snap.page
+    total.value = snap.total
+    loaded.value = true
+  }
+  else {
+    items.value = []
+    page.value = 1
+    total.value = 0
+    loaded.value = false
+  }
+  hotRows.value = hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : []
+  if (props.hot)
+    void loadHot()
   void reload()
 })
 
@@ -235,19 +265,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <div class="show-feed-bar__tools">
-          <div class="show-lang-tags" role="group" :aria-label="t('作品语言')">
-            <div class="show-lang-tags__pills">
-              <button
-                v-for="lg in LANG_FILTERS"
-                :key="lg || 'all'"
-                type="button"
-                :class="{ 'is-on': activeLang === lg }"
-                @click="activeLang = lg"
-              >
-                {{ langLabel(lg) }}
-              </button>
-            </div>
-          </div>
           <label class="projects-search">
             <UIcon name="i-lucide-search" class="size-4" />
             <input

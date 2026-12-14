@@ -4961,6 +4961,9 @@
     "header": {
       "inviteReward": "Inviter et gagner"
     },
+    "publish": {
+      "region": "Publier vers"
+    },
     "skillEditor": {
       "canvasSaveHint": "Les {n} nœuds du canevas actuel seront enregistrés avec la compétence. La prochaine fois, « Ajouter au studio » recréera tout le canevas.",
       "namePlaceholder": "Ex. : storyboard de réalisateur de mini-série",

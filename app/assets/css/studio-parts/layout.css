@@ -423,8 +423,8 @@ html.dark .studio-sidebar {
 }
 
 .studio-space__mark.is-team {
-  background: var(--ea-brand);
-  color: #ffffff;
+  background: #10b981;
+  color: #fff;
 }
 
 .studio-space__meta {
@@ -744,6 +744,18 @@ html.dark .studio-side-menu-pop button.is-danger {
 .studio-side-recents__skel-name {
   height: 12px;
   border-radius: 6px;
+}
+
+.studio-side-recents__switch-skel {
+  display: none;
+}
+
+html.is-switching-space .studio-side-recents__switch-skel {
+  display: flex;
+}
+
+html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__switch-skel) {
+  display: none !important;
 }
 
 .studio-sidebar.is-collapsed .studio-side-recents {
@@ -1378,6 +1390,39 @@ html.dark .studio-chip--gold.is-on {
   scrollbar-gutter: stable;
   scrollbar-color: transparent transparent;
   scrollbar-width: thin;
+}
+
+/* 切换空间：整页重载前先盖住旧项目，避免上一空间的卡片还停一会儿 */
+.space-switch-veil {
+  display: none;
+}
+
+html.is-switching-space .space-switch-veil {
+  display: block;
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  padding: 0 var(--studio-content-pad-x) 48px;
+  background: var(--st-bg);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.space-switch-veil .section-tabs__item,
+.space-switch-veil .projects-search {
+  pointer-events: none;
+}
+
+html.is-switching-space .studio-content {
+  overflow: hidden;
+}
+
+html.is-switching-space .studio-content > :not(.space-switch-veil) {
+  visibility: hidden;
+}
+
+.space-switch-veil .show-page__inner {
+  max-width: var(--st-page-max);
 }
 
 .studio-content.is-scroll-locked {
