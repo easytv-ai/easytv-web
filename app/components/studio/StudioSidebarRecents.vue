@@ -392,6 +392,10 @@ function onPageVisible() {
     :aria-busy="loading && !projects.length"
   >
     <div class="studio-side-recents__list" @scroll="preview = null">
+    <div v-for="n in PAGE" :key="`switch-${n}`" class="studio-side-recents__skel studio-side-recents__switch-skel" aria-hidden="true">
+      <USkeleton class="studio-side-recents__skel-cover" />
+      <USkeleton class="studio-side-recents__skel-name" :style="{ width: skelWidths[n - 1] }" />
+    </div>
     <template v-if="loading && !projects.length">
       <div v-for="n in PAGE" :key="n" class="studio-side-recents__skel" aria-hidden="true">
         <USkeleton class="studio-side-recents__skel-cover" />

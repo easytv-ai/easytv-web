@@ -13,7 +13,7 @@ const { resourceLinks } = useStudioNav()
 const { requireLogin } = useRequireLogin()
 const { isLoggedIn, user } = useAuth()
 const { openSettings } = useSettingsModal()
-const { teams, teamsFailed, teamsSettled, isTeam, currentTeam, loadTeams, switchTo } = useWorkspace()
+const { teams, teamsFailed, teamsSettled, isTeam, currentTeam, spaceHint, loadTeams, switchTo } = useWorkspace()
 const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
 const repoUrl = String(useRuntimeConfig().public.repoUrl || '').trim()
 const showUser = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
@@ -242,7 +242,27 @@ onBeforeUnmount(() => {
 
     <!-- 空间切换放在全局导航下面：上面是与空间无关的入口，下面的项目列表跟着所选空间走 -->
     <div v-if="showUser" class="studio-space-zone">
-      <div v-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
+      <!-- 切换目标已知：直接画出那个空间。冷刷新进团队、名字还不知道时才用骨架。 -->
+      <div v-if="showUser && !teamsSettled && spaceHint" class="studio-space-live">
+        <span class="studio-space">
+          <img v-if="spaceHint.id === 0 && spaceHint.avatar" :src="spaceHint.avatar" alt="" class="studio-space__mark">
+          <span v-else class="studio-space__mark" :class="{ 'is-team': spaceHint.id > 0 }">{{ spaceHint.letter }}</span>
+          <span class="studio-space__meta">
+            <b>{{ spaceHint.name }}</b>
+          </span>
+          <UIcon name="i-lucide-chevron-down" class="studio-space__swap size-3.5" />
+        </span>
+        <NuxtLink
+          :to="localePath('/projects')"
+          class="studio-space__all"
+          :class="{ 'is-on': onProjects }"
+          :aria-label="t('common.shared.myProjects')"
+        >
+          <UIcon name="i-lucide-layout-grid" class="size-4" />
+          <span class="studio-sidebar__tip">{{ t('common.shared.myProjects') }}</span>
+        </NuxtLink>
+      </div>
+      <div v-else-if="showUser && !teamsSettled" class="studio-space studio-space--skeleton studio-space-boot" aria-hidden="true">
         <USkeleton class="studio-space__skel-mark" />
         <USkeleton class="studio-space__skel-name" />
       </div>

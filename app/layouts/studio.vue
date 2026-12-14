@@ -73,6 +73,37 @@ onMounted(() => {
       <StudioHeader :inert="immersive" />
       <main class="studio-content">
         <slot />
+        <div class="space-switch-veil" aria-hidden="true">
+          <div class="show-page__inner">
+            <div class="projects-stick">
+              <header class="projects-toolbar">
+                <div class="projects-toolbar__left">
+                  <nav class="section-tabs" :aria-label="$t('项目')">
+                    <span class="section-tabs__item is-on">{{ $t('项目') }}</span>
+                    <span class="section-tabs__item">{{ $t('回收站') }}</span>
+                  </nav>
+                </div>
+                <div class="projects-toolbar__right">
+                  <label class="projects-search">
+                    <UIcon name="i-lucide-search" class="size-4" />
+                    <input type="search" tabindex="-1" readonly :placeholder="$t('搜索项目')">
+                  </label>
+                </div>
+              </header>
+            </div>
+            <div class="projects-grid">
+              <article v-for="n in 8" :key="n" class="projects-card projects-card--skeleton">
+                <USkeleton class="projects-card__thumb" />
+                <div class="projects-card__meta">
+                  <div class="projects-card__text">
+                    <USkeleton class="h-3.5 w-3/5" />
+                    <USkeleton class="mt-1.5 h-3 w-2/5" />
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
     <StudioInbox />

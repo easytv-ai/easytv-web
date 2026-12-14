@@ -146,6 +146,27 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     }
   }
 
+  /** useFetch 已经拿到第一页时直接灌进来，列表组件不必再先画一版猜测骨架 */
+  function adopt(nextItems: T[], nextTotal: number) {
+    seq += 1
+    items.value = nextItems.slice()
+    total.value = nextTotal
+    page.value = 1
+    loaded.value = true
+    failed.value = false
+    loading.value = false
+    loadingMore.value = false
+    persist()
+  }
+
+  function fail() {
+    seq += 1
+    loading.value = false
+    loadingMore.value = false
+    failed.value = true
+    loaded.value = items.value.length > 0
+  }
+
   function prepend(item: T) {
     const existed = items.value.some(row => row.id === item.id)
     items.value = [item, ...items.value.filter(row => row.id !== item.id)]
@@ -168,6 +189,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     reload,
     loadMore,
     removeById,
+    adopt,
+    fail,
     prepend,
   }
 }

@@ -2,6 +2,7 @@
 import workApi from '~/api/work'
 import type { Asset, Work } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { WORK_REGIONS, workRegionCode } from '~/utils/work-lang'
 
 const { t } = useI18n()
 const { growth } = useStudioAppConfig()
@@ -29,7 +30,7 @@ const submitting = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
 const coverFrame = ref<{ width: number, height: number } | null>(null)
-const form = reactive({ title: '', description: '', category: '', cover: '', showProcess: true, openSource: false })
+const form = reactive({ title: '', description: '', category: '', cover: '', showProcess: true, openSource: false, region: 'zh' as string })
 
 /** 封面框跟着原图比例走，最长边 220，避免竖图被塞进横框裁掉两边 */
 function onCoverLoad(event: Event) {
@@ -58,6 +59,7 @@ watch(() => props.open, (open) => {
     cover: props.work.cover_url || '',
     showProcess: props.work.show_process !== false,
     openSource: props.work.open_source === 1,
+    region: workRegionCode(props.work.lang || 'zh'),
   })
 })
 
@@ -98,6 +100,7 @@ async function submit() {
       show_process: form.showProcess,
       // 开源做同款（API.md 7.1）：来源画布缺省用发布时所在画布
       open_source: props.work.canvas_id ? (form.openSource ? 1 : 0) as 0 | 1 : undefined,
+      lang: workRegionCode(form.region),
       source_canvas_id: props.work.canvas_id && form.openSource ? (props.work.source_canvas_id || props.work.canvas_id) : undefined,
     }
     const res = await workApi.update(props.work.id, payload)
@@ -106,7 +109,7 @@ async function submit() {
       return
     }
     toast.add({ title: t('作品已更新'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-    emit('saved', { ...props.work, title, description: payload.description, category: form.category, cover_url: payload.cover_url, show_process: form.showProcess, open_source: payload.open_source ?? props.work.open_source })
+    emit('saved', { ...props.work, title, description: payload.description, category: form.category, cover_url: payload.cover_url, show_process: form.showProcess, open_source: payload.open_source ?? props.work.open_source, lang: payload.lang })
     emit('close')
   }
   finally {
@@ -145,6 +148,20 @@ async function submit() {
                 @click="form.category = c"
               >
                 {{ t(c) }}
+              </button>
+            </div>
+          </label>
+          <label class="publish-field">
+            <span>{{ t('studio.publish.region') }}</span>
+            <div class="publish-tags" role="group" :aria-label="t('studio.publish.region')">
+              <button
+                v-for="item in WORK_REGIONS"
+                :key="item.code"
+                type="button"
+                :class="{ 'is-on': form.region === item.code }"
+                @click="form.region = item.code"
+              >
+                {{ item.name }}
               </button>
             </div>
           </label>

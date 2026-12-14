@@ -3,7 +3,7 @@ import workApi from '~/api/work'
 import type { ClonePreview, Work, WorkProcess } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
-import { workLangForLocale } from '~/utils/work-lang'
+import { workFeedLang } from '~/utils/work-lang'
 import { classifyPublicWorkResponse } from '~/utils/watch-load'
 import { useTrack } from '~/composables/useTrack'
 
@@ -140,8 +140,10 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 }
 
 async function loadRail() {
-  // 推荐栏按界面语言过滤（API.md 10.7）：英文界面只推英文作品；中文不传，兼容历史空 lang 数据
-  const res = await workApi.feed({ page: 1, page_size: 30, lang: workLangForLocale(locale.value) })
+  const lang = workFeedLang(locale.value)
+  const res = await workApi.feed({ page: 1, page_size: 30, lang })
+  if (workFeedLang(locale.value) !== lang)
+    return
   if (res?.success && res.data)
     rail.value = res.data.items
 }
@@ -617,6 +619,10 @@ function goBack() {
   else
     void router.push(localePath('/'))
 }
+
+watch(locale, () => {
+  void loadRail()
+})
 
 onMounted(() => {
   void loadRail()

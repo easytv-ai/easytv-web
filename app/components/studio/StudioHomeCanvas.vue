@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
+import { authUserHeaders } from '~/utils/auth-user'
 import { AUTH_SESSION_COOKIE, hasAuthSessionMarker } from '~/utils/auth-session-cookie'
+import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
 import { resolveMediaUrl } from '~/utils/media'
+import { handleTeamForbidden } from '~/utils/workspace'
+
+type BoardPayload = {
+  success?: boolean
+  data?: { items?: Project[] }
+} | null
 
 /** 首页「画布创作」：没有画布时是一整块新建，有画布时是新建卡片 + 最近几张。 */
 const LIMIT = 8
@@ -15,10 +23,57 @@ const { isLoggedIn } = useAuth()
 const { requireLogin } = useRequireLogin()
 const { openNewProject, openProject } = useStudioNav()
 const { isTeam, teams } = useWorkspace()
+const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
+const authed = computed(() => isLoggedIn.value || hasAuthSessionMarker(sessionCookie.value))
+
+function apiBase() {
+  const raw = String(useRuntimeConfig().public.apiBaseUrl || '').trim().replace(/\/$/, '')
+  if (!raw)
+    return ''
+  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`
+}
+
+function readItems(body: BoardPayload | undefined) {
+  return body?.success && body.data?.items ? body.data.items : []
+}
+
+const boardHeaders = computed(() => authUserHeaders({
+  'Accept-Language': resolveAcceptLanguageHeader(),
+}))
+
+const { data, status, refresh, execute } = useFetch<BoardPayload>('/user/project', {
+  key: 'home-boards',
+  baseURL: apiBase(),
+  query: { page: 1, page_size: LIMIT },
+  headers: boardHeaders,
+  server: false,
+  lazy: true,
+  immediate: false,
+  timeout: 120000,
+  onResponse({ response }) {
+    const body = response._data as { success?: boolean } | null
+    if (body && body.success === false)
+      handleTeamForbidden(body)
+  },
+})
 
 const projects = ref<Project[]>([])
-const loaded = ref(false)
-const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
+watch(data, (body) => {
+  projects.value = readItems(body)
+})
+
+function loadBoards() {
+  if (authed.value)
+    void execute()
+}
+
+if (import.meta.client)
+  loadBoards()
+
+watch(authed, (on) => {
+  if (on)
+    loadBoards()
+})
 /** 侧栏删除、改名、移动，以及画布新建项目，都会把这两处加一 */
 const projectsRev = useState('studio-projects-rev', () => 0)
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
@@ -30,8 +85,6 @@ const renameName = ref('')
 const renaming = ref(false)
 const renameInput = ref<HTMLInputElement | null>(null)
 const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
-
-const awaiting = computed(() => !loaded.value && (isLoggedIn.value || hasAuthSessionMarker(sessionCookie.value)))
 
 function fmtEdited(ts: number) {
   if (!ts)
@@ -48,24 +101,6 @@ function fmtEdited(ts: number) {
   if (d.getFullYear() === now.getFullYear())
     return t('studio.homeCanvas.dateMonthDay', { m: d.getMonth() + 1, d: d.getDate() })
   return t('studio.homeCanvas.dateFull', { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() })
-}
-
-async function load() {
-  if (!isLoggedIn.value) {
-    projects.value = []
-    loaded.value = true
-    return
-  }
-  try {
-    const res = await projectApi.list({ page: 1, page_size: LIMIT })
-    projects.value = res?.success && res.data ? res.data.items : []
-  }
-  catch {
-    projects.value = []
-  }
-  finally {
-    loaded.value = true
-  }
 }
 
 function createCanvas() {
@@ -199,21 +234,17 @@ async function moveProject(item: Project) {
   }
 }
 
-function refreshIfLoggedIn() {
-  if (isLoggedIn.value)
-    void load()
+function refreshBoards() {
+  if (authed.value)
+    void refresh()
 }
 
 function onPageVisible() {
   if (document.visibilityState === 'visible')
-    refreshIfLoggedIn()
+    refreshBoards()
 }
 
 onMounted(() => {
-  if (isLoggedIn.value || hasAuthSessionMarker(sessionCookie.value))
-    void load()
-  else
-    loaded.value = true
   document.addEventListener('visibilitychange', onPageVisible)
 })
 
@@ -221,23 +252,17 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onPageVisible)
 })
 
-watch(isLoggedIn, (on) => {
-  if (on) {
-    loaded.value = false
-    void load()
-  }
-  else {
-    projects.value = []
-    loaded.value = true
-  }
-})
-
 watch([projectsRev, sidebarProjectsRev], () => {
-  refreshIfLoggedIn()
+  refreshBoards()
 })
 
+let activated = false
 onActivated(() => {
-  refreshIfLoggedIn()
+  if (!activated) {
+    activated = true
+    return
+  }
+  refreshBoards()
 })
 </script>
 
@@ -250,9 +275,7 @@ onActivated(() => {
       </NuxtLink>
     </div>
 
-    <div v-if="awaiting" class="home-boards__row" aria-hidden="true">
-      <span v-for="n in 3" :key="n" class="home-board home-board--skel" />
-    </div>
+    <div v-if="authed && (status === 'idle' || status === 'pending')" class="home-board home-board--empty home-board--skel" aria-hidden="true" />
 
     <div v-else-if="projects.length" class="home-boards__row">
       <button type="button" class="home-board home-board--new" @click="createCanvas">

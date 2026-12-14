@@ -3,8 +3,9 @@ import rankApi from '~/api/rank'
 import type { RankAuthorItem, RankPeriod, RankSkillItem, RankWorkItem } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { createLatestGuard, createRankCache, rankCacheKey } from '~/utils/rank-cache'
+import { workFeedLang } from '~/utils/work-lang'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { exploreTabs } = useStudioNav()
 
 /** 榜单（API.md 9.2）：作品 / 作者 / 技能三榜，周月切换，匿名可看。 */
@@ -49,9 +50,14 @@ function rowCount(next: Tab) {
       : skillRows.value.length
 }
 
+function cacheKeyFor(next: Tab, nextPeriod: RankPeriod) {
+  const base = rankCacheKey(next, nextPeriod)
+  return next === 'works' ? `${base}-${workFeedLang(locale.value)}` : base
+}
+
 async function fetchRows(next: Tab, nextPeriod: RankPeriod): Promise<RankRows | null> {
   const res = next === 'works'
-    ? await rankApi.works(nextPeriod)
+    ? await rankApi.works(nextPeriod, workFeedLang(locale.value))
     : next === 'authors'
       ? await rankApi.authors(nextPeriod)
       : await rankApi.skills(nextPeriod)
@@ -66,7 +72,7 @@ useSeoMeta({
 })
 
 async function load(next: Tab, nextPeriod: RankPeriod, force = false) {
-  const key = rankCacheKey(next, nextPeriod)
+  const key = cacheKeyFor(next, nextPeriod)
   // 每次切换都领一个新序号：命中缓存时也要让还在路上的旧请求作废
   const token = guard.begin()
   const cached = force ? undefined : cache.get(key)
@@ -156,6 +162,11 @@ function onAuthorFollowChange(row: RankAuthorItem, following: boolean, followers
   row.is_following = following
   row.followers = followers
 }
+
+watch(locale, () => {
+  if (tab.value === 'works')
+    void load('works', period.value)
+})
 
 onMounted(() => {
   void load(tab.value, period.value)
