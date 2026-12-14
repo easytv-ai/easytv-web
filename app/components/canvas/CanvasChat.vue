@@ -126,12 +126,15 @@ const props = withDefaults(defineProps<{
   briefQuote?: (groups?: string[], models?: BriefMediaModels) => { count: number, points: number }
   /** 新手跟练进行中：对话栏照常可见，但不能发送、不建任务、不存会话（跟练不扣点、不写真实数据） */
   practice?: boolean
+  /** 技能页底栏：试一试只挂技能和示例，发送后新开画布并直接把这句话发出去 */
+  skillDock?: boolean
 }>(), {
   assist: null,
   selection: () => [],
   entry: false,
   briefQuote: undefined,
   practice: false,
+  skillDock: false,
 })
 
 // 对话栏建任务的路径很多（提问 / 剧本流水线 / 结合画布），跟练期间统一在接口这层拦住；查询与取消照常
@@ -537,6 +540,7 @@ async function loadModels() {
     if (!res?.success || !res.data)
       return
     models.value = res.data
+    await seedEntryGenModels()
     const saved = readStorage<{ model?: string }>(CANVAS_AGENT_SETTINGS_KEY, {})
     const want = String(saved.model || '')
     if (want && textModels.value.some(item => item.model === want))
@@ -876,11 +880,14 @@ function rejectUnsupported(kind: 'image' | 'video' | 'audio') {
 function pickLocalFile() {
   popover.value = null
   nextTick(() => {
-    document.querySelector<HTMLInputElement>('.canvas-chat__attach-file[data-kind="any"]')?.click()
+    const input = rootEl.value?.querySelector<HTMLInputElement>('.canvas-chat__attach-file[data-kind="any"]') ?? null
+    beginHomeFilePick(input)
+    input?.click()
   })
 }
 
 async function onAnyAttachFile(event: Event) {
+  endHomeFilePick()
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -902,7 +909,9 @@ async function onAnyAttachFile(event: Event) {
 function pickAttachFile(kind: AttachMenuKind) {
   popover.value = null
   nextTick(() => {
-    document.querySelector<HTMLInputElement>(`.canvas-chat__attach-file[data-kind="${kind}"]`)?.click()
+    const input = rootEl.value?.querySelector<HTMLInputElement>(`.canvas-chat__attach-file[data-kind="${kind}"]`) ?? null
+    beginHomeFilePick(input)
+    input?.click()
   })
 }
 
@@ -958,6 +967,7 @@ async function placeScriptFile(file: File) {
 }
 
 async function onAttachFile(event: Event, kind: AttachMenuKind) {
+  endHomeFilePick()
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -1024,6 +1034,8 @@ function addAssetAttachments(assets: Asset[]) {
     fillAttachMedia(next, asset)
     attachments.value.push(next)
   }
+  if (attachments.value.length)
+    keepHomeComposer()
 }
 
 function attachmentSummary(list: ChatAttachment[]) {
@@ -1075,6 +1087,10 @@ const sessionId = ref('')
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 /** 首页入口共用这一条胶囊：点进去展开，空着点到外面再收回。 */
 const homeOpen = ref(false)
+/** 技能页「试一试」带上的参考例句。空着按 Tab 才填进输入框 */
+const skillExample = ref('')
+/** 刚点了试一试：这几百毫秒里不要被失焦或滚动收回去 */
+let dockHoldUntil = 0
 
 /** 首页入口，画布和对话用同一条输入框。 */
 function homeCapsule() {
@@ -1086,13 +1102,35 @@ function fitEntryInput() {
   const el = inputRef.value
   if (!homeCapsule() || !el)
     return
-  if (!prompt.value.includes('\n')) {
-    el.style.height = homeOpen.value ? '64px' : '34px'
+  if (props.skillDock) {
+    const cap = 160
+    el.style.height = '26px'
+    const content = Math.max(el.scrollHeight, 64)
+    const next = Math.min(content, cap)
+    el.style.height = `${next}px`
+    el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
+    syncSkillDockLine()
+    nextTick(syncSkillDockLine)
+    return
+  }
+  if (!prompt.value.includes('\n') && !homeOpen.value) {
+    el.style.height = '34px'
     el.style.overflowY = 'hidden'
     return
   }
+  if (homeOpen.value) {
+    const cap = 160
+    el.style.height = '26px'
+    const content = Math.max(el.scrollHeight, 64)
+    const next = Math.min(content, cap)
+    el.style.height = `${next}px`
+    el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
+    syncSkillDockLine()
+    nextTick(syncSkillDockLine)
+    return
+  }
   el.style.height = 'auto'
-  const cap = 160
+  const cap = props.skillDock ? 72 : 160
   const next = Math.min(el.scrollHeight, cap)
   el.style.height = `${Math.max(next, 0)}px`
   el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
@@ -1106,11 +1144,20 @@ function setHomeOpen(open: boolean) {
 }
 
 function homeComposerBusy() {
-  return Boolean(prompt.value.trim() || attachments.value.length || activeSkills.value.length || composerNodes.value.length || popover.value)
+  // 技能页选中技能后仍要能收回成一行，芯片留在胶囊上
+  const pinned = props.skillDock ? 0 : activeSkills.value.length
+  return Boolean(prompt.value.trim() || attachments.value.length || pinned || composerNodes.value.length || popover.value)
+}
+
+function skillDockHeld() {
+  return props.skillDock && Date.now() < dockHoldUntil
 }
 
 /** 刷新时浏览器会把焦点还给输入框，这时还不能展开，否则胶囊会带着左侧圆点变成大块。 */
 const homeBooted = ref(false)
+/** 系统文件框开着时，失焦不要把胶囊收回去 */
+let homePickingFile = false
+let homeFilePickCleanup: (() => void) | null = null
 
 function settleHomeEntry() {
   if (!homeCapsule())
@@ -1140,7 +1187,7 @@ function onHomeFocusOut(event: FocusEvent) {
     const active = document.activeElement
     if (active && rootEl.value?.contains(active))
       return
-    if (homeComposerBusy())
+    if (homePickingFile || skillDockHeld() || homeComposerBusy())
       return
     if (document.querySelector('.studio-modal-mask'))
       return
@@ -1150,6 +1197,8 @@ function onHomeFocusOut(event: FocusEvent) {
 }
 
 function onHomePointerDown(event: PointerEvent) {
+  if (homePickingFile)
+    endHomeFilePick(false)
   if (!homeOpen.value || !homeCapsule())
     return
   const target = event.target
@@ -1157,10 +1206,53 @@ function onHomePointerDown(event: PointerEvent) {
     return
   if (target instanceof Element && target.closest('.studio-modal-mask, .canvas-chat__pop'))
     return
-  if (homeComposerBusy())
+  if (skillDockHeld() || homeComposerBusy())
     return
   homeOpen.value = false
   nextTick(fitEntryInput)
+}
+
+/** 菜单里切选项、选完素材后，输入框继续留在展开态。 */
+function keepHomeComposer() {
+  if (!homeCapsule())
+    return
+  setHomeOpen(true)
+  nextTick(() => {
+    if (homePickingFile)
+      return
+    inputRef.value?.focus()
+  })
+}
+
+function endHomeFilePick(refocus = true) {
+  if (!homePickingFile)
+    return
+  homePickingFile = false
+  homeFilePickCleanup?.()
+  homeFilePickCleanup = null
+  if (refocus)
+    keepHomeComposer()
+}
+
+function beginHomeFilePick(input: HTMLInputElement | null) {
+  if (!homeCapsule())
+    return
+  homePickingFile = true
+  setHomeOpen(true)
+  if (!input) {
+    endHomeFilePick()
+    return
+  }
+  const finish = () => endHomeFilePick()
+  homeFilePickCleanup = () => {
+    input.removeEventListener('cancel', finish)
+    window.removeEventListener('focus', finish)
+  }
+  input.addEventListener('cancel', finish, { once: true })
+  window.setTimeout(() => {
+    if (homePickingFile)
+      window.addEventListener('focus', finish, { once: true })
+  }, 400)
 }
 
 function focusEntryField(event: PointerEvent) {
@@ -1312,7 +1404,7 @@ const localToServer = new Map<string, string>()
 let chatQueue: Promise<void> = Promise.resolve()
 let syncToken = 0
 
-const storageScope = computed(() => props.entry ? 'entry' : (props.canvasId || 'draft'))
+const storageScope = computed(() => props.skillDock ? 'skill-dock' : (props.entry ? 'entry' : (props.canvasId || 'draft')))
 const storageKey = computed(() => `easytv-chat-${storageScope.value}`)
 const openTabsKey = computed(() => `easytv-chat-open-${storageScope.value}`)
 const activeTabKey = computed(() => `easytv-chat-active-${storageScope.value}`)
@@ -1340,6 +1432,22 @@ function measureChips() {
   const oneLine = node.offsetHeight <= 32
   chipIndent.value = oneLine ? `${node.offsetWidth + 8}px` : '0px'
   chipPad.value = oneLine ? '0px' : `${node.offsetHeight + 6}px`
+  syncSkillDockLine()
+}
+
+/** 展开后标签跟着输入框第一行走，避免标签和文字各算各的垂直位置。 */
+function syncSkillDockLine() {
+  const chips = chipsEl.value
+  const ta = inputRef.value
+  if (!props.entry || !chips || !ta)
+    return
+  if (!homeOpen.value) {
+    chips.style.top = ''
+    chips.style.transform = ''
+    return
+  }
+  chips.style.top = `${ta.offsetTop - ta.scrollTop}px`
+  chips.style.transform = 'none'
 }
 
 let chipObserver: ResizeObserver | undefined
@@ -1532,9 +1640,46 @@ function ensureOpenTab(id: string) {
   persistOpenTabs()
 }
 
+function skillSample(skill: ChatSkill) {
+  const prompt = (skill.prompt || '').replaceAll('{{prompt}}', '').replace(/\s+/g, ' ').trim()
+  if (prompt && prompt.length <= 80)
+    return prompt
+  return (skill.description || '').replace(/\s+/g, ' ').trim()
+}
+
 function setSkills(items: ChatSkill[]) {
   activeSkills.value = items
   writeStorage(skillKey.value, items)
+  if (!props.skillDock)
+    return
+  const last = items[items.length - 1]
+  skillExample.value = last ? skillSample(last) : ''
+}
+
+/** 技能页点「试一试」：挂上这个技能并展开，例句先当提示，Tab 再填进去 */
+function offerSkill(skill: ChatSkill) {
+  dockHoldUntil = Date.now() + 500
+  pickSkill(skill)
+  agentAutoModel.value = true
+  writeStorage(AGENT_AUTO_MODEL_KEY, true)
+  prompt.value = ''
+  popover.value = null
+  setHomeOpen(true)
+  nextTick(() => inputRef.value?.focus())
+}
+
+/** 技能页滚动、且还没开始写：收回成一行，技能芯片留着 */
+function foldDock() {
+  if (!props.skillDock || !homeOpen.value || skillDockHeld())
+    return
+  if (prompt.value.trim() || attachments.value.length || popover.value)
+    return
+  if (document.querySelector('.studio-modal-mask'))
+    return
+  homeOpen.value = false
+  if (inputRef.value && document.activeElement === inputRef.value)
+    inputRef.value.blur()
+  nextTick(fitEntryInput)
 }
 
 function addSkill(item: ChatSkill) {
@@ -2011,13 +2156,93 @@ function onSettingsKeydown(event: KeyboardEvent) {
   }
 }
 
+/** 首页选模型：贴在立方体右侧，和按钮垂直居中。 */
+function placeEntryGenPop(retry = 0) {
+  if (!props.entry || popover.value !== 'genmodel')
+    return
+  const pop = rootEl.value?.querySelector('.canvas-chat__pop--gen') as HTMLElement | null
+  const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
+  if (!pop || !trigger) {
+    if (retry < 8)
+      requestAnimationFrame(() => placeEntryGenPop(retry + 1))
+    return
+  }
+  pop.style.left = '0px'
+  pop.style.top = '0px'
+  pop.style.maxHeight = ''
+  const origin = pop.getBoundingClientRect()
+  const triggerRect = trigger.getBoundingClientRect()
+  const pad = 12
+  const gap = 10
+  const width = origin.width || pop.offsetWidth || 360
+  const height = origin.height || pop.offsetHeight || 440
+  const maxLeft = Math.max(pad, window.innerWidth - width - pad)
+  let viewLeft = triggerRect.right + gap
+  if (viewLeft > maxLeft)
+    viewLeft = maxLeft
+  const maxTop = Math.max(pad, window.innerHeight - height - pad)
+  let viewTop = triggerRect.top + triggerRect.height / 2 - height / 2
+  viewTop = Math.min(Math.max(pad, viewTop), maxTop)
+  pop.style.left = `${Math.round(viewLeft - origin.left)}px`
+  pop.style.top = `${Math.round(viewTop - origin.top)}px`
+}
+
+function clearEntrySkillSlot() {
+  const field = rootEl.value?.querySelector('.canvas-chat__field') as HTMLElement | null
+  field?.style.removeProperty('min-height')
+}
+
+/** 首页技能面板叠在输入文字下面，不撑高输入框。 */
+function placeEntrySkillPop(retry = 0) {
+  if (!props.entry || popover.value !== 'skill')
+    return
+  const pop = rootEl.value?.querySelector('.canvas-chat__pop--skill') as HTMLElement | null
+  const field = rootEl.value?.querySelector('.canvas-chat__field') as HTMLElement | null
+  if (!pop || !field) {
+    if (retry < 8)
+      requestAnimationFrame(() => placeEntrySkillPop(retry + 1))
+    return
+  }
+  clearEntrySkillSlot()
+  const fieldRect = field.getBoundingClientRect()
+  const line = 24
+  const viewTop = fieldRect.top + line
+  const viewLeft = fieldRect.left
+  const width = Math.max(320, fieldRect.width)
+  const height = Math.min(448, Math.max(280, window.innerHeight - viewTop - 16))
+  pop.style.width = `${Math.round(width)}px`
+  pop.style.height = `${height}px`
+  pop.style.maxHeight = `${height}px`
+  pop.style.left = '0px'
+  pop.style.top = '0px'
+  const origin = pop.getBoundingClientRect()
+  pop.style.left = `${Math.round(viewLeft - origin.left)}px`
+  pop.style.top = `${Math.round(viewTop - origin.top)}px`
+}
+
+function onEntryGenLayout() {
+  if (props.entry && popover.value === 'genmodel')
+    placeEntryGenPop()
+  if (props.entry && popover.value === 'skill')
+    placeEntrySkillPop()
+}
+
 watch(popover, async (name) => {
+  if (props.entry && name !== 'skill')
+    clearEntrySkillSlot()
   if (!name || name === 'history')
     return
-  if (props.entry && name !== 'skill')
+  if (props.entry && name !== 'skill' && name !== 'genmodel')
     return
   await nextTick()
-  requestAnimationFrame(placeChatPop)
+  if (props.entry && name === 'genmodel')
+    placeEntryGenPop()
+  else if (props.entry && name === 'skill') {
+    placeEntrySkillPop()
+    window.setTimeout(() => placeEntrySkillPop(), 480)
+  }
+  else
+    placeChatPop()
 })
 
 function placeToolTip(event: Event) {
@@ -2093,6 +2318,7 @@ function onToolsScroll() {
 
 function onToolsResize() {
   placeChatPop()
+  placeEntryGenPop()
   syncToolsOverflow()
 }
 
@@ -2124,12 +2350,14 @@ onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onSettingsKeydown, true)
   window.addEventListener('resize', onToolsResize)
+  window.addEventListener('scroll', onEntryGenLayout, true)
   bindTools()
 })
 onUnmounted(() => {
   document.removeEventListener('click', onDocumentClick)
   window.removeEventListener('keydown', onSettingsKeydown, true)
   window.removeEventListener('resize', onToolsResize)
+  window.removeEventListener('scroll', onEntryGenLayout, true)
   unbindTools()
 })
 
@@ -4313,6 +4541,7 @@ function entryDraft(raw: string): ChatEntryDraft {
         url: item.url,
         src: item.src,
       })),
+    autoSend: props.skillDock || undefined,
   }
 }
 
@@ -4339,9 +4568,11 @@ function openCanvasWindow(draft: ChatEntryDraft) {
 }
 
 function send(text?: string) {
-  const raw = (text ?? prompt.value).trim()
+  let raw = (text ?? prompt.value).trim()
   if (props.entry) {
-    if (!raw && !attachments.value.length)
+    if (!raw && props.skillDock && skillExample.value)
+      raw = skillExample.value
+    if (!raw && !attachments.value.length && !(props.skillDock && activeSkills.value.length))
       return
     if (attachments.value.some(item => item.pending)) {
       notify(t('上传中…'))
@@ -4595,6 +4826,8 @@ async function acceptEntry(draft: ChatEntryDraft) {
   finally {
     holdingEntry.value = false
   }
+  if (draft.autoSend)
+    send()
 }
 
 // ---- 结合画布（API.md 16 / 32）----
@@ -4923,7 +5156,7 @@ function focusAssist() {
   nextTick(() => inputRef.value?.focus())
 }
 
-defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, applyStyle, acceptEntry, activeStyleId, activeStyleName })
+defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -4951,9 +5184,42 @@ function resolvedGenModel(kind: string) {
 }
 
 const genMediaTab = ref<'image' | 'video'>('video')
+/** 外面按钮跟最近一次手选的类型走，智能匹配时仍显示立方体。 */
+const genTriggerKind = ref<'image' | 'video'>('video')
 const genMediaList = computed(() => models.value.filter(item => item.type === genMediaTab.value && item.priced))
 /** 两个都没手选就是智能匹配，出图、出视频用向导默认。 */
 const genMatch = computed(() => !chosenGenModel('image') && !chosenGenModel('video'))
+
+const genTriggerModel = computed(() => {
+  if (genMatch.value)
+    return null
+  const order: Array<'image' | 'video'> = genTriggerKind.value === 'image' ? ['image', 'video'] : ['video', 'image']
+  for (const kind of order) {
+    const id = chosenGenModel(kind)
+    if (!id)
+      continue
+    const row = models.value.find(item => item.model === id && item.type === kind)
+    if (row)
+      return row
+  }
+  return null
+})
+
+watch(genTriggerModel, (row) => {
+  if (row)
+    void ensureModelIcon(row.model)
+}, { immediate: true })
+
+const genModelTip = computed(() => {
+  if (genMatch.value)
+    return t('canvas.chat.imageVideoModels')
+  const name = (kind: 'image' | 'video') => {
+    const id = chosenGenModel(kind)
+    const row = models.value.find(item => item.model === id && item.type === kind)
+    return row ? shortModelName(row) : ''
+  }
+  return [name('video'), name('image')].filter(Boolean).join(' · ') || t('canvas.chat.imageVideoModels')
+})
 
 function openGenModels() {
   if (popover.value === 'genmodel') {
@@ -4962,23 +5228,44 @@ function openGenModels() {
   }
   void warmModelIcons(genMediaTab.value)
   popover.value = 'genmodel'
+  nextTick(() => placeEntryGenPop())
+  window.setTimeout(() => placeEntryGenPop(), 480)
 }
 
 function toggleGenMatch() {
   if (genMatch.value) {
+    settings.value.genAuto = false
     settings.value.imageModel = wizardGenModel('image')
     settings.value.videoModel = wizardGenModel('video')
   }
   else {
+    settings.value.genAuto = true
     settings.value.imageModel = ''
     settings.value.videoModel = ''
   }
   saveSettings()
 }
 
+/** 首页还没选手动模型、也没开过智能匹配时，先落后台默认的出图和出视频模型。 */
+async function seedEntryGenModels() {
+  if (!props.entry || settings.value.genAuto)
+    return
+  if (settings.value.imageModel || settings.value.videoModel)
+    return
+  await loadAppConfig()
+  const image = wizardGenModel('image')
+  const video = wizardGenModel('video')
+  if (!image && !video)
+    return
+  settings.value.imageModel = image
+  settings.value.videoModel = video
+  saveSettings()
+}
+
 function pickGenModel(item: GenerationModel) {
   if (item.type !== 'image' && item.type !== 'video')
     return
+  settings.value.genAuto = false
   if (!settings.value.imageModel)
     settings.value.imageModel = wizardGenModel('image')
   if (!settings.value.videoModel)
@@ -4987,7 +5274,10 @@ function pickGenModel(item: GenerationModel) {
     settings.value.imageModel = item.model
   else
     settings.value.videoModel = item.model
+  genTriggerKind.value = item.type
   saveSettings()
+  popover.value = null
+  keepHomeComposer()
 }
 
 function pinGenModels<T extends { action: string, kind?: string, model?: string, graph?: { nodes: { kind: string, data: Record<string, unknown> }[] } }>(changes: T[]) {
@@ -5012,6 +5302,7 @@ function setAutoGenerate(on: boolean) {
   settings.value.autoGenerate = on
   saveSettings()
   popover.value = null
+  keepHomeComposer()
 }
 
 function closeCompose() {
@@ -5032,10 +5323,15 @@ function onPromptInput() {
   const caret = inputRef.value?.selectionStart ?? prompt.value.length
   const trigger = composerTrigger(prompt.value, caret)
   if (trigger?.kind === 'slash') {
+    if (props.skillDock) {
+      closeCompose()
+      return
+    }
     const nextCaret = trigger.start
     prompt.value = replaceComposerToken(prompt.value, trigger, '')
     closeCompose()
     openSkillPicker()
+    keepHomeComposer()
     nextTick(() => {
       const el = inputRef.value
       if (!el)
@@ -5179,7 +5475,13 @@ function onPromptKey(event: KeyboardEvent) {
       return
     }
   }
-  if (event.key === 'Backspace' && !composeMenu.value && !prompt.value && (composerNodes.value.length || activeSkills.value.length)) {
+  if (event.key === 'Tab' && !event.shiftKey && props.entry && !prompt.value.trim() && skillExample.value && !composeMenu.value) {
+    event.preventDefault()
+    prompt.value = skillExample.value
+    nextTick(fitEntryInput)
+    return
+  }
+  if ((event.key === 'Backspace' || event.key === 'Delete') && !composeMenu.value && !prompt.value && (composerNodes.value.length || activeSkills.value.length)) {
     event.preventDefault()
     if (composerNodes.value.length)
       composerNodes.value = composerNodes.value.slice(0, -1)
@@ -5194,6 +5496,10 @@ function onPromptKey(event: KeyboardEvent) {
 const inputPlaceholder = computed(() => {
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
+  if (props.skillDock && homeOpen.value && skillExample.value && !prompt.value.trim())
+    return t('按下 Tab 键填入以下参考示例：{example}', { example: skillExample.value })
+  if (props.skillDock)
+    return t('描述你的创作需求')
   if (props.entry)
     return t('canvas.chat.emptyHintStart')
   if (props.assist)
@@ -5270,7 +5576,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header v-if="!entry" class="canvas-chat__bar">
       <div class="canvas-chat__tabs">
         <div class="canvas-chat__tab-list">
@@ -5889,9 +6195,6 @@ function promoOf(item: GenerationModel) {
               >
               <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
               <span>{{ item.title }}</span>
-              <button type="button" :aria-label="t('canvas.chat.skill.clear')" @click="removeSkill(item.id)">
-                <UIcon name="i-lucide-x" class="size-3" />
-              </button>
             </div>
             <button
               v-for="item in composerNodes"
@@ -5916,12 +6219,13 @@ function promoOf(item: GenerationModel) {
             v-model="prompt"
             rows="3"
             :disabled="practice"
-            :placeholder="activeSkills.length || composerNodes.length ? '' : inputPlaceholder"
+            :placeholder="skillDock && !prompt.trim() ? inputPlaceholder : ((activeSkills.length || composerNodes.length) ? '' : inputPlaceholder)"
             :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
             @input="onPromptInput"
             @keydown="onPromptKey"
             @click="onPromptInput"
             @focus="onHomeFocusIn"
+            @scroll="syncSkillDockLine"
           />
         </div>
         <div class="canvas-chat__input-bar">
@@ -6067,9 +6371,12 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
-            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !genMatch }" :aria-label="t('选择模型')" @click="openGenModels">
-              <UIcon name="i-lucide-box" class="size-5" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.imageVideoModels') }}</span>
+            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
+              <CanvasModelIcon v-if="genTriggerModel" :icon="modelIconKey(genTriggerModel)" :fallback="modelMark(genTriggerModel)" />
+              <UIcon v-else name="i-lucide-box" class="size-5" />
+              <span v-if="genTriggerModel" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
+              <UIcon v-if="entry && genTriggerModel" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
             </button>
             <Teleport to="body" :disabled="entry">
             <div v-if="popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen" :class="{ 'canvas-chat__pop--float': !entry }">
@@ -6193,7 +6500,7 @@ function promoOf(item: GenerationModel) {
               <UIcon v-else name="i-lucide-palette" class="size-5" />
               <span v-if="entry" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
               <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              <span v-else class="canvas-tip canvas-tip--up">{{ activeStyleName || t('风格') }}</span>
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ activeStyleName || t('风格') }}</span>
             </button>
             <button v-if="entry" type="button" :class="{ 'canvas-chat__tool': entry }" :aria-label="t('资产')" @click="emit('pickAsset', false)">
               <UIcon name="i-lucide-images" class="size-5" />

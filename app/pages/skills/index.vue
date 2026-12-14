@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import skillApi from '~/api/skill'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
-import type { Skill, SkillReviewStatus } from '~/types/creative'
+import type { Asset, Skill, SkillReviewStatus, Style } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 
 const { t, locale } = useI18n()
@@ -328,6 +328,91 @@ function openCreate() {
   editorOpen.value = true
 }
 
+type SkillDock = {
+  offerSkill: (skill: {
+    id: number
+    title: string
+    slug: string
+    cover: string
+    description: string
+    category: string
+    hasGuide: boolean
+    prompt?: string
+  }) => void
+  foldDock: () => void
+  addAssetAttachments: (assets: Asset[]) => void
+  applyStyle: (style: { id?: number, name?: string, prompt?: string, cover_url?: string } | null) => void
+  activeStyleId?: number
+  activeStyleName?: string
+}
+
+const pageEl = ref<HTMLElement | null>(null)
+const entryChat = ref<SkillDock | null>(null)
+const styleOpen = ref(false)
+const styleEditOpen = ref(false)
+const styleEditTarget = ref<Style | null>(null)
+const styleMineVersion = ref(0)
+const pickerOpen = ref(false)
+let dockScroller: HTMLElement | null = null
+
+function trySkill(item: SkillCard) {
+  entryChat.value?.offerSkill({
+    id: item.id,
+    title: item.title,
+    slug: item.raw.slug || `/skill/${item.id}`,
+    cover: item.raw.cover_url ? item.cover : '',
+    description: item.desc || '',
+    category: item.tag || '',
+    hasGuide: Boolean(item.guide || item.raw.output_format),
+    prompt: item.prompt,
+  })
+}
+
+function onDockScroll() {
+  entryChat.value?.foldDock()
+}
+
+function bindDockScroll() {
+  const next = pageEl.value?.closest('.studio-content')
+  if (!(next instanceof HTMLElement) || next === dockScroller)
+    return
+  dockScroller?.removeEventListener('scroll', onDockScroll)
+  dockScroller = next
+  dockScroller.addEventListener('scroll', onDockScroll, { passive: true })
+}
+
+function openAssets() {
+  if (!requireLogin())
+    return
+  pickerOpen.value = true
+}
+
+function onStylePick(style: Style) {
+  entryChat.value?.applyStyle({ id: style.id, name: style.name, prompt: style.prompt || style.name, cover_url: style.cover_url })
+}
+
+function onStyleCreate() {
+  styleEditTarget.value = null
+  styleEditOpen.value = true
+}
+
+function onStyleEdit(style: Style) {
+  styleEditTarget.value = style
+  styleEditOpen.value = true
+}
+
+function onStyleSaved() {
+  styleMineVersion.value++
+  styleEditOpen.value = false
+}
+
+function onAssetPicked(assets: Asset[]) {
+  pickerOpen.value = false
+  if (!assets?.length)
+    return
+  entryChat.value?.addAssetAttachments(assets)
+}
+
 function openEdit(id: number) {
   const item = lists.mine.items.find(s => s.id === id) ?? (selectedSkill.value?.id === id ? selectedSkill.value : null)
   // 共享来的技能只读，入口已隐藏，这里兜一层防止 URL / 弹窗路径漏进来
@@ -444,13 +529,17 @@ watch([activeTab, locale], async () => {
 onMounted(() => {
   void plazaBoot.then(openSkillFromQuery)
   syncTabIndicator()
+  bindDockScroll()
   if (tabsEl.value) {
     tabsObserver = new ResizeObserver(syncTabIndicator)
     tabsObserver.observe(tabsEl.value)
   }
 })
 
-onActivated(syncTabIndicator)
+onActivated(() => {
+  syncTabIndicator()
+  bindDockScroll()
+})
 
 watch(() => route.query.skill, () => {
   void openSkillFromQuery()
@@ -459,11 +548,13 @@ watch(() => route.query.skill, () => {
 onBeforeUnmount(() => {
   window.clearTimeout(keywordTimer)
   tabsObserver?.disconnect()
+  dockScroller?.removeEventListener('scroll', onDockScroll)
+  dockScroller = null
 })
 </script>
 
 <template>
-  <section class="skill-lib">
+  <section ref="pageEl" class="skill-lib">
     <header class="skill-lib__head">
       <div>
         <h1>{{ t('技能库') }}</h1>
@@ -501,29 +592,26 @@ onBeforeUnmount(() => {
       </label>
     </div>
 
-    <div class="skill-lib__body" :class="{ 'has-side': activeTab === 'plaza' }">
-      <aside v-if="activeTab === 'plaza'" class="skill-lib__side">
-        <h2>{{ t('技能广场分类') }}</h2>
-        <nav>
-          <button
-            v-for="tag in tags"
-            :key="tag"
-            type="button"
-            :class="{ 'is-on': activeTag === tag }"
-            @click="selectTag(tag)"
-          >
-            <UIcon :name="tag === ALL_TAG ? 'i-lucide-layout-grid' : 'i-lucide-folder'" class="size-4" />
-            <span class="skill-lib__tag-name">{{ t(tag) }}</span>
-          </button>
-        </nav>
-      </aside>
-
+    <div class="skill-lib__body">
       <div class="skill-lib__main">
-        <div class="skill-lib__section">
-          <h2>
-            <UIcon name="i-lucide-folder" class="size-4" />
-            {{ sectionTitle }}
-          </h2>
+        <div v-if="activeTab === 'plaza'" class="skill-lib__filters">
+          <div class="skill-lib__chips" role="tablist" :aria-label="t('技能广场分类')">
+            <button
+              v-for="tag in tags"
+              :key="tag"
+              type="button"
+              role="tab"
+              :aria-selected="activeTag === tag"
+              :class="{ 'is-on': activeTag === tag }"
+              @click="selectTag(tag)"
+            >
+              {{ t(tag) }}
+            </button>
+          </div>
+          <span v-if="currentState.loaded">{{ t('{n} 个', { n: currentState.total }) }}</span>
+        </div>
+        <div v-else class="skill-lib__section">
+          <h2>{{ sectionTitle }}</h2>
           <span v-if="currentState.loaded">{{ t('{n} 个', { n: currentState.total }) }}</span>
         </div>
 
@@ -539,14 +627,14 @@ onBeforeUnmount(() => {
           :load-more="loadMoreCurrent"
         >
           <template #skeleton>
-            <article v-for="n in 9" :key="n" class="skill-lib-card skill-lib-card--skeleton" aria-hidden="true">
-              <div class="skill-lib-card__top">
-                <USkeleton class="size-9 rounded-lg" />
-                <USkeleton class="h-4 w-1/2" />
+            <article v-for="n in 8" :key="n" class="skill-lib-card skill-lib-card--skeleton" aria-hidden="true">
+              <USkeleton class="skill-lib-card__cover" />
+              <div class="skill-lib-card__body">
+                <USkeleton class="h-4 w-2/3" />
+                <USkeleton class="mt-2 h-3 w-full" />
+                <USkeleton class="mt-2 h-3 w-4/5" />
+                <USkeleton class="mt-4 h-9 w-28 rounded-lg" />
               </div>
-              <USkeleton class="mt-3 h-3 w-full" />
-              <USkeleton class="mt-2 h-3 w-4/5" />
-              <USkeleton class="mt-4 h-9 w-32 rounded-lg" />
             </article>
           </template>
           <div class="skill-lib__grid">
@@ -559,17 +647,9 @@ onBeforeUnmount(() => {
               @click="openSkill(item)"
               @keydown.enter="openSkill(item)"
             >
-              <div class="skill-lib-card__top">
-                <span class="skill-lib-card__icon">
-                  <img v-if="item.raw.cover_url" :src="item.cover" :alt="item.title" loading="lazy">
-                  <UIcon v-else name="i-lucide-clapperboard" class="size-5" />
-                </span>
-                <h3>{{ item.title }}</h3>
-              </div>
-              <p class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
-              <div class="skill-lib-card__meta">
-                <span><UIcon name="i-lucide-heart" class="size-3.5" />{{ item.stars }}</span>
-                <span class="skill-lib-card__author">{{ item.author }}</span>
+              <div class="skill-lib-card__cover">
+                <img v-if="item.raw.cover_url" :src="item.cover" :alt="item.title" loading="lazy">
+                <UIcon v-else name="i-lucide-clapperboard" class="size-7" />
                 <em v-if="item.teamShared" class="skill-review-badge is-team">{{ t('团队共享 · {name}', { name: item.sharedAuthor || t('团队成员') }) }}</em>
                 <em
                   v-else-if="activeTab === 'mine' && item.mine"
@@ -578,7 +658,17 @@ onBeforeUnmount(() => {
                   :title="item.reviewStatus === 3 && item.reviewRemark ? item.reviewRemark : undefined"
                 >{{ reviewBadge(item).label }}</em>
                 <em v-else-if="item.tag" class="skill-lib-card__tag">{{ t(item.tag) }}</em>
+                <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
+                  {{ t('试一试') }}
+                </button>
               </div>
+              <div class="skill-lib-card__body">
+                <h3>{{ item.title }}</h3>
+                <p class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
+                <div class="skill-lib-card__meta">
+                  <span class="skill-lib-card__author">{{ item.author }}</span>
+                  <span><UIcon name="i-lucide-heart" class="size-3.5" />{{ item.stars }}</span>
+                </div>
               <div class="skill-lib-card__foot">
                 <template v-if="activeTab === 'mine' && item.mine && !item.teamShared">
                   <button type="button" class="skill-lib-card__btn" @click.stop="openEdit(item.id)">
@@ -620,6 +710,7 @@ onBeforeUnmount(() => {
                 </button>
                 <small><UIcon name="i-lucide-users" class="size-3.5" />{{ item.uses }}</small>
               </div>
+              </div>
             </article>
           </div>
         </StudioPaging>
@@ -628,10 +719,50 @@ onBeforeUnmount(() => {
 
     <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" />
     <StudioSkillEditor :open="editorOpen" :skill="editing" @close="editorOpen = false" @saved="onSaved" />
+    <div class="skill-dock">
+      <CanvasChat
+        ref="entryChat"
+        entry
+        skill-dock
+        :canvas-id="0"
+        @open-style="styleOpen = true"
+        @pick-asset="openAssets"
+        @create-skill="openCreate"
+      />
+    </div>
+    <ClientOnly>
+      <CanvasAssetPicker
+        :open="pickerOpen"
+        :title="t('从资产库选择')"
+        @close="pickerOpen = false"
+        @pick="onAssetPicked"
+      />
+      <CanvasStyleLibrary
+        v-if="styleOpen"
+        :open="styleOpen"
+        :value="entryChat?.activeStyleId || 0"
+        :selected-name="entryChat?.activeStyleName || ''"
+        :locked="styleEditOpen"
+        :mine-version="styleMineVersion"
+        @close="styleOpen = false"
+        @pick="onStylePick"
+        @clear="entryChat?.applyStyle(null)"
+        @create="onStyleCreate"
+        @edit="onStyleEdit"
+      />
+      <CanvasStyleEditModal
+        v-if="styleEditOpen"
+        :open="styleEditOpen"
+        :editing="styleEditTarget"
+        @close="styleEditOpen = false"
+        @saved="onStyleSaved"
+      />
+    </ClientOnly>
   </section>
 </template>
 
 <style>
 @import '~/assets/css/studio-parts/panels.css';
 @import '~/assets/css/studio-parts/growth-pages.css';
+@import '~/assets/css/studio-parts/canvas.css';
 </style>

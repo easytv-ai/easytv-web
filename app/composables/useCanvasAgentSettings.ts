@@ -14,6 +14,8 @@ export type CanvasAgentSettings = {
   imageModel: string
   /** 出视频模型。空字符串表示 Auto，用后台向导默认视频模型 */
   videoModel: string
+  /** 用户打开了智能匹配。没记过这个字段、又没选手动模型时，首页会先落一个默认模型 */
+  genAuto: boolean
 }
 
 export const CANVAS_AGENT_SETTINGS_KEY = 'easytv-chat-settings'
@@ -58,6 +60,7 @@ export function useCanvasAgentSettings() {
     pointsThreshold: DEFAULT_POINTS_THRESHOLD,
     imageModel: '',
     videoModel: '',
+    genAuto: false,
   }))
   const loaded = useState('canvas-agent-settings-loaded', () => false)
 
@@ -76,6 +79,7 @@ export function useCanvasAgentSettings() {
         pointsThreshold: settings.value.pointsThreshold,
         imageModel: settings.value.imageModel,
         videoModel: settings.value.videoModel,
+        genAuto: settings.value.genAuto,
       }))
     }
     catch {
@@ -97,6 +101,7 @@ export function useCanvasAgentSettings() {
       pointsThreshold: clampThreshold(saved.pointsThreshold ?? DEFAULT_POINTS_THRESHOLD),
       imageModel: typeof saved.imageModel === 'string' ? saved.imageModel : '',
       videoModel: typeof saved.videoModel === 'string' ? saved.videoModel : '',
+      genAuto: saved.genAuto === true,
     }
   }
 

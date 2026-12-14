@@ -6035,13 +6035,145 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   }
 }
 
-.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--bottom {
-  top: calc(100% + 8px);
+/* 首页上传、手势从输入框上方展开。模型面板贴在立方体按钮右侧。 */
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--bottom:not(.canvas-chat__pop--gen):not(.canvas-chat__pop--skill) {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop:has(.canvas-chat__add-list) {
+  width: 280px;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 16px;
+}
+
+.canvas-chat.is-entry .canvas-chat__add-list {
+  gap: 2px;
+}
+
+.canvas-chat.is-entry .canvas-chat__add-list button {
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.canvas-chat.is-entry .canvas-chat__add-list button > span {
+  gap: 2px;
+}
+
+.canvas-chat.is-entry .canvas-chat__add-list strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.canvas-chat.is-entry .canvas-chat__add-list small {
+  font-size: 12px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--genmode {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 300px;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 16px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--genmode .canvas-chat__genmode {
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--genmode .canvas-chat__genmode strong {
+  font-size: 13px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--genmode .canvas-chat__genmode small {
+  font-size: 12px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--gen {
+  position: fixed;
+  top: -9999px;
+  right: auto;
   bottom: auto;
+  z-index: 80;
+  width: 360px;
+  min-width: 320px;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: min(440px, calc(100vh - 48px));
+  padding: 14px 14px 10px;
+  border-radius: 16px;
+  font-size: 13px;
+  transform: none;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__pop-head {
+  margin-bottom: 10px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__pop-head > strong {
+  font-size: 15px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__switch {
+  font-size: 13px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-tabs {
+  margin-bottom: 8px;
+  padding: 3px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-tabs button,
+.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__pop--gen .canvas-chat__model-tabs button {
+  height: 32px;
+  font-size: 13px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-list {
+  gap: 2px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-row {
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-row strong {
+  font-size: 13px;
+}
+
+.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-side {
+  font-size: 12px;
+}
+
+.canvas-chat.is-entry .canvas-chat__input:has(.canvas-chat__pop),
+.canvas-chat.is-entry.is-canvas-home .canvas-chat__input:has(.canvas-chat__pop),
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input:has(.canvas-chat__pop) {
+  overflow: visible;
 }
 
 .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
-  left: var(--chat-pop-x, 0px);
+  position: fixed;
+  top: -9999px;
+  right: auto;
+  bottom: auto;
+  left: 0;
+  z-index: 80;
+  transform: none;
 }
 
 .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--tpl,
@@ -6159,8 +6291,30 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   color: var(--st-plan);
 }
 
-.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__tool.is-picked {
-  color: var(--st-text);
+.canvas-chat__input-bar .canvas-chat__pop-trigger > .canvas-chat__model-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.canvas-chat__gen-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.canvas-chat__gen-caret {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  margin-right: -2px;
+  opacity: 0.55;
 }
 
 .canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__send {
@@ -6206,6 +6360,11 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   transition: padding var(--home-morph);
 }
 
+/* 收起后「发送」提示长在按钮下面。整块裁切会把气泡挡住，只剩一个小箭头。 */
+.canvas-chat.is-entry.is-canvas-home:not(.is-open) .canvas-chat__input {
+  overflow: visible;
+}
+
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__field {
   display: flex;
   min-width: 0;
@@ -6227,6 +6386,16 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
     width var(--home-morph),
     margin-right var(--home-morph),
     opacity 0.28s ease;
+}
+
+/* 收起时整条是可点的胶囊。文字光标会贴在圆点边上，位置对不齐，改用手型，也不画出插入光标。 */
+.canvas-chat.is-entry.is-canvas-home:not(.is-open) .canvas-chat__field,
+.canvas-chat.is-entry.is-canvas-home:not(.is-open) .canvas-chat__input textarea {
+  cursor: pointer;
+}
+
+.canvas-chat.is-entry.is-canvas-home:not(.is-open) .canvas-chat__input textarea {
+  caret-color: transparent;
 }
 
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__input textarea {
@@ -6297,7 +6466,9 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__field {
+  align-items: flex-start;
   padding-right: 0;
+  overflow: hidden;
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__field::before {
@@ -6307,8 +6478,13 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input textarea {
+  flex: none;
+  align-self: flex-start;
+  width: 100%;
   height: 64px;
-  line-height: 22px;
+  min-height: 0;
+  line-height: 26px;
+  transition: none;
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar {
@@ -6332,7 +6508,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   overflow: visible;
 }
 
-.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__bar-split) {
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > :not(.canvas-chat__home-agent):not(.canvas-chat__bar-split):not(:has(.canvas-chat__pop)) {
   display: none !important;
 }
 
@@ -6352,9 +6528,50 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   color: var(--st-muted);
 }
 
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked {
+  width: auto;
+  max-width: 180px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  color: var(--st-text);
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__home-agent.is-picked .canvas-chat__model-name {
+  display: block;
+  max-width: 96px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__home-agent.is-picked .canvas-chat__style-cover {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-text) 14%, transparent);
+}
+
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger {
   border: 0;
   background: transparent;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger:hover,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger:focus-visible,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-on,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > button:hover,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > button:focus-visible,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > button.is-on,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger:hover,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger:focus-visible,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__tools > .canvas-chat__pop-wrap:first-child > .canvas-chat__pop-trigger.is-on {
+  background: var(--st-hover);
+  color: var(--st-text);
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__bar-split {
@@ -6367,6 +6584,68 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   height: 18px;
 }
 
+
+/* 技能页底栏收起后，技能名留在这一行里，不跟加号圆点叠在一起 */
+.canvas-chat.is-skill-dock:not(.is-open) .canvas-chat__skill-chips {
+  position: static;
+  flex: none;
+  max-width: 42%;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.canvas-chat.is-skill-dock:not(.is-open) .canvas-chat__skill-chip {
+  max-width: 100%;
+}
+
+.canvas-chat.is-skill-dock:not(.is-open) .canvas-chat__skill-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-chat.is-skill-dock:not(.is-open) .canvas-chat__input textarea {
+  padding-top: 0 !important;
+  text-indent: 0 !important;
+}
+
+/* 技能页展开后文字从顶部起排，和首页同一条。标签跟第一行，多出来的行在框里滚动。 */
+.canvas-chat.is-skill-dock.is-open .canvas-chat__input {
+  padding: 14px 12px 10px 14px;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-skill-dock.is-open .canvas-chat__field {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-skill-dock.is-open .canvas-chat__input textarea {
+  flex: none;
+  align-self: flex-start;
+  width: 100%;
+  height: 64px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 26px;
+  transition: none;
+}
+
+.canvas-chat.is-skill-dock.is-open .canvas-chat__skill-chips {
+  top: 0;
+  transform: none;
+}
+
+.canvas-chat.is-skill-dock.is-open .canvas-chat__input-bar {
+  margin-top: 2px;
+}
+
+.canvas-chat.is-skill-dock.is-open .canvas-chat__input-bar .canvas-chat__send {
+  width: 32px;
+  height: 32px;
+}
 
 html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__field::before {
   background: radial-gradient(circle at 32% 30%, #ffffff 0%, #ececef 48%, #d4d4d8 100%);
@@ -8265,6 +8544,14 @@ html.dark .canvas-brief {
   flex-shrink: 0;
 }
 
+.canvas-chat:not(.is-entry) .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked:not(.canvas-chat__text-model) {
+  width: auto;
+  max-width: 168px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  color: var(--st-text);
+}
+
 .canvas-chat:not(.is-entry) .canvas-chat__input-bar .canvas-chat__pop-trigger:not(.canvas-chat__text-model),
 .canvas-chat:not(.is-entry) .canvas-chat__tools > button,
 .canvas-chat:not(.is-entry) .canvas-chat__ctx {
@@ -8456,11 +8743,12 @@ html.dark .canvas-brief {
 }
 
 .canvas-chat__pop--gen .canvas-chat__switch button.is-on {
-  background: #fff;
+  background: var(--st-text);
+  box-shadow: none;
 }
 
 .canvas-chat__pop--gen .canvas-chat__switch button.is-on i {
-  background: #111;
+  background: var(--st-pop);
   transform: translateX(16px);
 }
 
@@ -8695,6 +8983,7 @@ button.canvas-chat__skill-chip {
   font-size: 13px;
 }
 
+
 .canvas-chat__hand {
   display: block;
   width: 18px;
@@ -8772,7 +9061,8 @@ button.canvas-chat__skill-chip {
   color: var(--st-plan);
 }
 
-.canvas-chat__input-bar .canvas-chat__tool.is-on > .canvas-tip {
+.canvas-chat__input-bar .canvas-chat__tool.is-on > .canvas-tip,
+.canvas-chat__pop-trigger.is-on > .canvas-tip {
   opacity: 0;
 }
 

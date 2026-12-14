@@ -6248,7 +6248,7 @@ html.dark .prompt-card:focus-visible {
 .skill-lib {
   max-width: var(--st-page-max, 1480px);
   margin: 0 auto;
-  padding: 28px 0 48px;
+  padding: 28px 0 96px;
 }
 
 .skill-lib__head {
@@ -6393,81 +6393,56 @@ html.dark .skill-lib__tabs.is-ready button.is-on {
 }
 
 .skill-lib__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+  display: block;
 }
 
-.skill-lib__body.has-side {
-  grid-template-columns: 220px minmax(0, 1fr);
-}
-
-.skill-lib__side {
-  position: sticky;
-  top: 12px;
-  padding: 16px 12px;
-  border: 1px solid var(--st-border);
-  border-radius: 16px;
-  background: var(--st-card);
-}
-
-.skill-lib__side h2 {
-  margin: 0 8px 10px;
-  color: var(--st-text);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.skill-lib__side nav {
+.skill-lib__filters {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.skill-lib__side button {
-  display: flex;
-  width: 100%;
-  height: 38px;
   align-items: center;
-  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.skill-lib__filters > span {
+  flex-shrink: 0;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.skill-lib__chips {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   gap: 8px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.skill-lib__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.skill-lib__chips button {
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--st-hover);
   color: var(--st-text-soft, var(--st-muted));
   font: inherit;
   font-size: 13px;
-  text-align: left;
   cursor: pointer;
 }
 
-.skill-lib__side button .iconify {
-  flex: none;
-}
-
-.skill-lib__side .skill-lib__tag-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.skill-lib__side button:hover {
-  background: var(--st-hover);
-}
-
-.skill-lib__side button.is-on {
-  background: var(--st-hover);
+.skill-lib__chips button:hover {
   color: var(--st-text);
-  font-weight: 600;
 }
 
-html.dark .skill-lib__side button.is-on {
-  background: var(--st-nav-active);
+.skill-lib__chips button.is-on {
+  background: var(--st-on);
+  color: var(--st-on-text);
+  font-weight: 600;
 }
 
 .skill-lib__section {
@@ -6494,7 +6469,7 @@ html.dark .skill-lib__side button.is-on {
 
 .skill-lib__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 16px;
 }
 
@@ -6502,18 +6477,17 @@ html.dark .skill-lib__side button.is-on {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 16px;
+  overflow: hidden;
   border: 1px solid var(--st-border);
   border-radius: 16px;
   background: var(--st-card);
   cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
 .skill-lib-card:hover,
 .skill-lib-card:focus-visible {
   border-color: color-mix(in srgb, var(--st-text) 18%, var(--st-border));
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
   outline: none;
 }
 
@@ -6522,33 +6496,102 @@ html.dark .skill-lib__side button.is-on {
   pointer-events: none;
 }
 
-.skill-lib-card__top {
+.skill-lib-card__cover {
+  position: relative;
   display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.skill-lib-card__icon {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
+  aspect-ratio: 16 / 10;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 10px;
   background: var(--st-hover);
-  color: var(--st-text);
+  color: var(--st-muted);
 }
 
-.skill-lib-card__icon img {
+.skill-lib-card__cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.skill-lib-card__top h3 {
+.skill-lib-card__cover .skill-review-badge,
+.skill-lib-card__cover .skill-lib-card__tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+}
+
+.skill-lib-card__try {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #18181b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 28%);
+}
+
+@media (hover: hover) {
+  .skill-lib-card__try {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .skill-lib-card:hover .skill-lib-card__try,
+  .skill-lib-card:focus-within .skill-lib-card__try {
+    opacity: 1;
+  }
+}
+
+.skill-dock {
+  position: fixed;
+  z-index: 36;
+  right: 28px;
+  bottom: 22px;
+  left: calc(232px + 28px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.skill-dock > .canvas-chat.is-entry {
+  width: min(300px, 100%);
+  pointer-events: auto;
+  transition: width 0.46s cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+.skill-dock > .canvas-chat.is-entry.is-open {
+  width: min(760px, 100%);
+}
+
+.studio-shell:has(.studio-sidebar.is-collapsed) .skill-dock {
+  left: calc(72px + 28px);
+}
+
+@media (max-width: 860px) {
+  .skill-dock,
+  .studio-shell:has(.studio-sidebar.is-collapsed) .skill-dock {
+    right: 16px;
+    left: 16px;
+  }
+}
+
+.skill-lib-card__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+}
+
+.skill-lib-card__body h3 {
   margin: 0;
   overflow: hidden;
   color: var(--st-text);
@@ -6560,14 +6603,14 @@ html.dark .skill-lib__side button.is-on {
 
 .skill-lib-card__desc {
   display: -webkit-box;
-  min-height: calc(13px * 1.6 * 3);
-  margin: 12px 0 0;
+  min-height: calc(13px * 1.55 * 2);
+  margin: 6px 0 0;
   overflow: hidden;
   color: var(--st-muted);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.55;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .skill-lib-card__meta {
@@ -6575,7 +6618,7 @@ html.dark .skill-lib__side button.is-on {
   min-width: 0;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 10px;
   color: var(--st-muted);
   font-size: 12px;
 }
@@ -6588,21 +6631,17 @@ html.dark .skill-lib__side button.is-on {
 
 .skill-lib-card__author {
   min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.skill-lib-card__meta > em {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
 .skill-lib-card__tag {
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--st-hover);
-  color: var(--st-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
   font-size: 11px;
   font-style: normal;
 }
@@ -6611,7 +6650,8 @@ html.dark .skill-lib__side button.is-on {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 14px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
 .skill-lib-card__foot small {
@@ -6687,26 +6727,9 @@ html.dark .skill-lib__side button.is-on {
   opacity: 0.6;
 }
 
-@media (max-width: 900px) {
-  .skill-lib__body.has-side {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .skill-lib__side {
-    position: static;
-  }
-
-  .skill-lib__side nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .skill-lib__side button {
-    width: auto;
-  }
-
-  .skill-lib__side .skill-lib__tag-name {
-    flex: none;
+@media (max-width: 720px) {
+  .skill-lib__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

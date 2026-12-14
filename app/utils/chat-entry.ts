@@ -31,6 +31,8 @@ export type ChatEntryDraft = {
   stylePrompt: string
   styleCover?: string
   attachments: ChatEntryAttachment[]
+  /** 技能页发出去的：进画布后直接发送，不再等用户点一次 */
+  autoSend?: boolean
 }
 
 function entryKey(id: string) {
