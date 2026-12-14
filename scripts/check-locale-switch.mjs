@@ -57,6 +57,7 @@ async function wait(expression) {
 try {
   await send('Runtime.enable');
   await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: baseUrl + '/' });
   await wait("!!document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$nuxt && document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt.isHydrating === false");
   await evaluate("window.reviewApp = document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt; true");
@@ -80,6 +81,53 @@ try {
   const restored = await evaluate("document.querySelector('.agent-page') === window.reviewHome");
   assert.ok(restored, 'Ordinary navigation lost the cached home page');
   console.log('Same-language home cache restored', restored);
+  async function selectLanguage(name) {
+    await evaluate("document.querySelector('.studio-lang-pop__trigger').click()");
+    await wait("!!document.querySelector('.studio-lang-pop__item')");
+    await evaluate("[...document.querySelectorAll('.studio-lang-pop__item')].find(item => item.textContent.trim().startsWith(" + JSON.stringify(name) + ")).click()");
+  }
+  await evaluate(`window.removeLocaleDelay = window.reviewApp.hook('i18n:beforeLocaleSwitch', () =>
+    new Promise(resolve => setTimeout(resolve, 700))); true`);
+  await evaluate(`(() => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '3000px';
+    document.querySelector('.agent-page').appendChild(spacer);
+    document.querySelector('.studio-content').scrollTop = 900;
+  })()`);
+  await selectLanguage('English');
+  await sleep(100);
+  const loading = await evaluate(`({
+    busy: document.querySelector('.studio-content').getAttribute('aria-busy'),
+    skeleton: getComputedStyle(document.querySelector('.space-switch-veil')).display,
+    content: getComputedStyle(document.querySelector('.agent-page')).visibility,
+    progressBar: getComputedStyle(document.querySelector('.nuxt-loading-indicator')).display,
+    skeletonTop: document.querySelector('.space-switch-veil').getBoundingClientRect().top,
+    contentTop: document.querySelector('.studio-content').getBoundingClientRect().top,
+    skeletonPadding: getComputedStyle(document.querySelector('.space-switch-veil')).paddingLeft,
+    contentPadding: getComputedStyle(document.querySelector('.studio-content')).paddingLeft
+  })`);
+  assert.equal(loading.busy, 'true');
+  assert.equal(loading.skeleton, 'block');
+  assert.equal(loading.content, 'hidden');
+  assert.equal(loading.progressBar, 'none');
+  assert.ok(Math.abs(loading.skeletonTop - loading.contentTop) < 1, 'Skeleton must cover the viewport even on a scrolled page');
+  assert.equal(loading.skeletonPadding, loading.contentPadding);
+  await wait("location.pathname === '/en' && document.querySelector('.studio-content').getAttribute('aria-busy') === 'false'");
+  await evaluate('window.removeLocaleDelay(); true');
+  console.log('Language skeleton appears immediately and settles after rendering');
+
+  await evaluate(`window.removeLocaleGuard = window.reviewApp.$router.beforeEach(async to => {
+    if (to.path === '/fr') {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return false;
+    }
+  }); true`);
+  await selectLanguage('Français');
+  await wait("document.querySelector('.studio-content').getAttribute('aria-busy') === 'false'");
+  assert.equal(await evaluate('location.pathname'), '/en');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.agent-page')).visibility"), 'visible');
+  await evaluate('window.removeLocaleGuard(); true');
+  console.log('Cancelled language switch restores the previous content');
   console.log('Errors', errors);
   assert.deepEqual(errors, [], 'Navigation caused a browser error');
 } finally {

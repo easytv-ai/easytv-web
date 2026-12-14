@@ -5,6 +5,7 @@ import { useLocaleSwitch } from './useLocaleChoice'
 describe('language switching', () => {
   let app: object
   let states: Map<string, ReturnType<typeof ref>>
+  let pageHooks: Set<() => void>
   const setLocale = vi.fn<(code: string) => Promise<void>>()
   const loadMessages = vi.fn<(code: string) => Promise<void>>()
   const indicator = { start: vi.fn(), finish: vi.fn() }
@@ -14,13 +15,20 @@ describe('language switching', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    app = {}
+    pageHooks = new Set()
+    app = {
+      hook: (_event: string, callback: () => void) => {
+        pageHooks.add(callback)
+        return () => pageHooks.delete(callback)
+      },
+    }
     states = new Map()
     locale.value = 'zh'
     currentRoute.value = { fullPath: '/zh' }
     setLocale.mockImplementation(async (code) => {
       locale.value = code
       currentRoute.value = { fullPath: `/${code}` }
+      queueMicrotask(() => pageHooks.forEach(callback => callback()))
     })
     loadMessages.mockResolvedValue(undefined)
     vi.stubGlobal('useNuxtApp', () => app)
@@ -81,5 +89,24 @@ describe('language switching', () => {
     expect(locale.value).toBe('zh')
     expect(currentRoute.value.fullPath).toBe('/zh')
     expect(toast.add).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the skeleton visible until the target page finishes rendering', async () => {
+    setLocale.mockImplementationOnce(async (code) => {
+      locale.value = code
+      currentRoute.value = { fullPath: `/${code}` }
+    })
+    useLocaleSwitch().selectLocale('en')
+    await vi.waitFor(() => expect(setLocale).toHaveBeenCalledTimes(1))
+    expect(states.get('easytv-pending-locale')?.value).toBe('en')
+    expect(indicator.finish).not.toHaveBeenCalled()
+    currentRoute.value = { fullPath: '/zh' }
+    pageHooks.forEach(callback => callback())
+    expect(indicator.finish).not.toHaveBeenCalled()
+    currentRoute.value = { fullPath: '/en' }
+    pageHooks.forEach(callback => callback())
+    await vi.waitFor(() => expect(indicator.finish).toHaveBeenCalledOnce())
+    expect(states.get('easytv-pending-locale')?.value).toBe(null)
+    expect(pageHooks.size).toBe(0)
   })
 })

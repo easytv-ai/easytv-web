@@ -4,6 +4,7 @@ import { LOGIN_MODAL_REQUIRED, OPEN_LOGIN_COOKIE, type LoginModalTab } from '~/u
 const { t } = useI18n()
 const config = useRuntimeConfig()
 const route = useRoute()
+const pendingLocale = usePendingLocaleCode()
 const { hydrate, isLoggedIn } = useAuth()
 const { open, openLogin } = useLoginModal()
 const openLoginCookie = useCookie<string | null>(OPEN_LOGIN_COOKIE, { path: '/', maxAge: 60 })
@@ -108,7 +109,7 @@ useSeoMeta({
 
 <template>
   <UApp :toaster="{ position: 'top-center', progress: false, duration: 2500, class: 'ea-compact-toaster' }">
-    <NuxtLoadingIndicator :throttle="0" :height="2" />
+    <NuxtLoadingIndicator v-show="pendingLocale === null || route.meta.layout !== 'studio'" :throttle="0" :height="2" />
     <div class="sr-only" aria-hidden="true">
       <UIcon name="i-lucide-circle-check" />
       <UIcon name="i-lucide-circle-alert" />
