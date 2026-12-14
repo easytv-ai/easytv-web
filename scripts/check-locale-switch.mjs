@@ -88,30 +88,24 @@ try {
   }
   await evaluate(`window.removeLocaleDelay = window.reviewApp.hook('i18n:beforeLocaleSwitch', () =>
     new Promise(resolve => setTimeout(resolve, 700))); true`);
-  await evaluate(`(() => {
-    const spacer = document.createElement('div');
-    spacer.style.height = '3000px';
-    document.querySelector('.agent-page').appendChild(spacer);
-    document.querySelector('.studio-content').scrollTop = 900;
-  })()`);
   await selectLanguage('English');
   await sleep(100);
   const loading = await evaluate(`({
     busy: document.querySelector('.studio-content').getAttribute('aria-busy'),
-    skeleton: getComputedStyle(document.querySelector('.space-switch-veil')).display,
+    overlay: getComputedStyle(document.querySelector('.space-switch-veil')).display,
+    skeletons: document.querySelectorAll('.studio-paging .show-card--skeleton').length,
+    avatars: document.querySelectorAll('.studio-paging .show-card--skeleton .show-card__avatar').length,
     content: getComputedStyle(document.querySelector('.agent-page')).visibility,
     progressBar: getComputedStyle(document.querySelector('.nuxt-loading-indicator')).display,
-    skeletonTop: document.querySelector('.space-switch-veil').getBoundingClientRect().top,
-    contentTop: document.querySelector('.studio-content').getBoundingClientRect().top,
-    skeletonPadding: getComputedStyle(document.querySelector('.space-switch-veil')).paddingLeft,
-    contentPadding: getComputedStyle(document.querySelector('.studio-content')).paddingLeft
+    gridClass: document.querySelector('.studio-paging > [role="status"]').className
   })`);
   assert.equal(loading.busy, 'true');
-  assert.equal(loading.skeleton, 'block');
-  assert.equal(loading.content, 'hidden');
+  assert.equal(loading.overlay, 'none');
+  assert.equal(loading.skeletons, 8);
+  assert.equal(loading.avatars, 8);
+  assert.equal(loading.gridClass, 'show-grid');
+  assert.equal(loading.content, 'visible');
   assert.equal(loading.progressBar, 'none');
-  assert.ok(Math.abs(loading.skeletonTop - loading.contentTop) < 1, 'Skeleton must cover the viewport even on a scrolled page');
-  assert.equal(loading.skeletonPadding, loading.contentPadding);
   await wait("location.pathname === '/en' && document.querySelector('.studio-content').getAttribute('aria-busy') === 'false'");
   await evaluate('window.removeLocaleDelay(); true');
   console.log('Language skeleton appears immediately and settles after rendering');

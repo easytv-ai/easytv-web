@@ -37,12 +37,15 @@ const props = withDefaults(defineProps<{
 })
 
 const { t } = useI18n()
+const pendingLocale = usePendingLocaleCode()
+const switchingLanguage = computed(() => pendingLocale.value !== null)
+const showSkeleton = computed(() => switchingLanguage.value || (props.loading && props.count <= 0))
 const scrollRoot = shallowRef<HTMLElement | null>(null)
 
 const showEmpty = computed(() => !props.loading && !props.error && props.count <= 0)
 
 function canLoadMore() {
-  return props.hasMore && !props.loading && !props.loadingMore
+  return !switchingLanguage.value && props.hasMore && !props.loading && !props.loadingMore
 }
 
 async function onLoadMore() {
@@ -73,7 +76,7 @@ const { reset } = useInfiniteScroll(scrollRoot, onLoadMore, {
   canLoadMore: () => canLoadMore(),
 })
 
-watch(() => [props.loadingMore, props.hasMore, props.count], async () => {
+watch(() => [props.loadingMore, props.hasMore, props.count, switchingLanguage.value], async () => {
   await nextTick()
   if (canLoadMore())
     reset()
@@ -81,9 +84,9 @@ watch(() => [props.loadingMore, props.hasMore, props.count], async () => {
 </script>
 
 <template>
-  <div class="studio-paging" :aria-busy="loading || loadingMore">
-    <StudioLoading v-if="loading && count > 0" :text="t('加载中…')" role="status" />
-    <div v-if="loading && count <= 0" :class="gridClass" role="status" aria-busy="true">
+  <div class="studio-paging" :aria-busy="showSkeleton || loading || loadingMore">
+    <StudioLoading v-if="loading && count > 0 && !switchingLanguage" :text="t('加载中…')" role="status" />
+    <div v-if="showSkeleton" :class="gridClass" role="status" aria-busy="true">
       <slot name="skeleton">
         <div v-for="n in 6" :key="n" class="skill-card skill-card--skeleton">
           <USkeleton class="h-[84px] w-[112px] shrink-0 rounded-[10px]" />

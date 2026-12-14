@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Language selection immediately shows the current page's skeleton until the destination page finishes rendering.
+- Language selection uses the page's normal refresh skeleton and responsive grid until the destination page finishes rendering.
 - Studio navigation immediately highlights the target and shows loading feedback. Language changes preload hovered languages, isolate page caches by locale, and settle loading after cancellation or failure. Work category refreshes show loading and restore the prior category on failure.
 - Server-side media proxies build their allow-list from runtime configuration instead of hard-coded easytv.ai / easyapi.com hosts.
 - Legal pages read the contact address from configuration instead of a hard-coded mailbox.
