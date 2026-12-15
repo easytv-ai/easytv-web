@@ -1,5 +1,5 @@
 import type { Connection } from '@vue-flow/core'
-import { nextTick, type Ref } from 'vue'
+import { computed, nextTick, type Ref } from 'vue'
 import { isContentNode, isNodeLocked, type CanvasFlowNode } from '~/utils/canvas-group'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
 
@@ -55,15 +55,26 @@ export function useCanvasConnect(opts: {
   /** 连线把上游文本追加进了提示词（连接选中等无自己提示入口的路径用）：提示可撤销 */
   onPromptAppended?: () => void
 }) {
-  function neighborIds(id: string) {
-    const ids: string[] = []
-    for (const edge of opts.edges.value) {
-      if (edge.target === id)
-        ids.push(edge.source)
-      else if (edge.source === id)
-        ids.push(edge.target)
+  // 按连线顺序建立双向邻接表，批量同步提示词和参考图时只扫一次全图。
+  const neighbors = computed(() => {
+    const byId = new Map<string, string[]>()
+    function append(id: string, other: string) {
+      const ids = byId.get(id)
+      if (ids)
+        ids.push(other)
+      else
+        byId.set(id, [other])
     }
-    return ids
+    for (const { source, target } of opts.edges.value) {
+      append(target, source)
+      if (source !== target)
+        append(source, target)
+    }
+    return byId
+  })
+
+  function neighborIds(id: string) {
+    return neighbors.value.get(id)?.slice() ?? []
   }
 
   function connectedImageNodes(mediaId: string) {

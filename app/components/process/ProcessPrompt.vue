@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import type { WorkProcess } from '~/types/creative'
 import type { ProcessNode } from '~/utils/process-directory'
+import { resolveCatalogModelId } from '~/utils/canvas-catalog-model'
 import { processPromptParts, processReferences } from '~/utils/process-preview'
-import { prettyModelSlug } from '~/utils/model-name'
+import CanvasModelIcon from '~/components/canvas/CanvasModelIcon.vue'
 
 const props = defineProps<{ node: ProcessNode, graph: WorkProcess }>()
 const { t } = useI18n()
 const { open } = useShareMediaPreview()
+const { models, ensure, displayName } = useModelDisplayName()
+watch(() => props.node.model, (id) => {
+  if (id)
+    void ensure()
+}, { immediate: true })
+const modelIcon = computed(() => {
+  const { kind, model } = props.node
+  const type = kind === 'panorama' ? 'image' : kind === 'director' ? 'video' : kind
+  const id = resolveCatalogModelId(model, models.value, { type })
+  return models.value.find(item => item.model === id)?.icon
+})
 const references = computed(() => processReferences(props.node, props.graph))
 const prompt = computed(() => (props.node.kind === 'text' ? props.node.content : props.node.prompt)?.trim() || '')
 const parts = computed(() => processPromptParts(prompt.value, references.value))
@@ -64,7 +76,10 @@ const specs = computed(() => {
     </div>
     <div v-if="prompt" class="process-preview__count">{{ t('watch.process.characters', { n: characters }) }}</div>
     <footer v-if="node.model || mode || specs || node.spec?.audio != null">
-      <span v-if="node.model" :title="node.model"><UIcon name="i-lucide-audio-lines" />{{ prettyModelSlug(node.model) }}</span>
+      <span v-if="node.model" :title="node.model">
+        <CanvasModelIcon :key="node.model" :icon="modelIcon" :fallback="displayName(node.model)" aria-hidden="true" />
+        {{ displayName(node.model) }}
+      </span>
       <span v-if="mode"><UIcon name="i-lucide-square-plus" />{{ mode }}</span>
       <span v-if="specs || node.spec?.audio != null" class="process-preview__spec">
         <UIcon v-if="specs" :name="node.ratio?.startsWith('9:') ? 'i-lucide-rectangle-vertical' : 'i-lucide-rectangle-horizontal'" />
@@ -163,7 +178,8 @@ button.process-preview__token { cursor: pointer; }
 button.process-preview__token:hover { background: #ffffff15; }
 .process-preview__token .process-thumb { width: 16px; height: 16px; border-radius: 3px; }
 .process-preview footer { gap: 22px; margin: 14px 4px 0; font-size: 13px; line-height: 22px; }
-.process-preview footer span { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.process-preview footer > span { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.process-preview .canvas-chat__model-logo { width: 18px; height: 18px; border-radius: 4px; }
 .process-preview footer .iconify { font-size: 15px; }
 .process-preview__spec:not(:first-child) { padding-left: 13px; border-left: 1px solid #ffffff38; margin-left: -9px; line-height: 14px; }
 @media (max-width: 760px) {

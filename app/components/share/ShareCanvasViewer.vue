@@ -4,12 +4,14 @@ import { Background } from '@vue-flow/background'
 import type { Edge, Node, NodeMouseEvent, VueFlowStore } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import ShareCanvasNode from '~/components/share/ShareCanvasNode.vue'
+import CanvasEdgeLayer from '~/components/canvas/CanvasEdgeLayer.vue'
+import type { CanvasFlowNode } from '~/utils/canvas-group'
 import CanvasMediaPreview from '~/components/canvas/CanvasMediaPreview.vue'
 import { canvasPublicMediaSize, canvasStageSize, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 import type { WorkProcess } from '~/types/creative'
 import ProcessNodePreview from '~/components/process/ProcessNodePreview.vue'
-import { processDockSpace } from '~/utils/process-preview'
+import { processFocusZoom } from '~/utils/process-preview'
 import { useEventListener } from '@vueuse/core'
 import { canvasViewportAtFlowPoint, canvasWheelZoomDelta, clampCanvasZoom } from '~/utils/canvas-wheel-zoom'
 
@@ -59,16 +61,12 @@ let focusRequest = 0
 async function focusNode(id: string) {
   const view = flow.value
   const node = view?.findNode(id)
-  if (!view || !node)
+  const target = props.process?.nodes.find(n => n.id === id)
+  if (!view || !node || !props.process || !target)
     return
   const request = ++focusRequest
   selected.value = ''
-  // 预留节点名称、详情和底栏，避免竖视频定位后标题被顶栏裁掉。
-  const reserved = (node.data.kind === 'video' ? 244 : 216) + processDockSpace + 42
-  const available = view.dimensions.value.height - reserved
-  const maxZoom = available >= 100 && node.type !== 'group'
-    ? Math.min(1.25, available / Math.max(1, node.dimensions.height))
-    : 1.25
+  const maxZoom = processFocusZoom(target, props.process.nodes, node.dimensions.height, view.dimensions.value.height)
   await view.fitView({ nodes: [id], padding: 0.18, maxZoom, duration: 240 })
   if (props.active && request === focusRequest && !selected.value && node.type !== 'group')
     selected.value = id
@@ -112,8 +110,6 @@ function onShareNodeClick(payload: NodeMouseEvent) {
     openShareMedia('image', nodeMediaSrc(data, 'image'), caption)
 }
 
-const nodeTypes = { group: markRaw(ShareCanvasNode) }
-
 function sizeOf(value: unknown) {
   const n = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''))
   return Number.isFinite(n) && n > 0 ? n : 0
@@ -149,28 +145,24 @@ const nodes = computed<Node[]>(() => {
   }) as Node[]
 })
 
-const edges = computed<Edge[]>(() => {
-  if (hideEdges.value)
-    return []
-  const list = (props.graph.edges ?? []) as Array<Record<string, any>>
-  return list.map(e => ({
-    id: String(e.id ?? `${e.source}-${e.target}`),
-    source: String(e.source),
-    target: String(e.target),
-    animated: false,
-    selectable: false,
-    style: processView.value
-      ? { stroke: selected.value && [e.source, e.target].includes(selected.value) ? '#80b8ee' : 'var(--st-muted)', strokeWidth: 1.4, opacity: 0.55, vectorEffect: 'non-scaling-stroke' }
-      : { stroke: '#c4c4c8', strokeWidth: 1 },
-  }))
-})
+const edges = computed<Edge[]>(() => (props.graph.edges ?? []).map(e => ({
+  id: String(e.id ?? `${e.source}-${e.target}`),
+  source: String(e.source),
+  target: String(e.target),
+  animated: false,
+  selectable: false,
+  style: { stroke: '#c4c4c8', strokeWidth: 1 },
+})))
+// 媒体加载后节点会按真实宽高重排。使用 Vue Flow 实测的位置和端点，不修改只读节点的选中状态。
+const edgeNodes = computed(() => (flow.value?.getNodes.value ?? []).map(node =>
+  node.id === selected.value && node.type !== 'group' ? { ...node, selected: true } : node,
+) as CanvasFlowNode[])
 </script>
 
 <template>
   <VueFlow
     :nodes="nodes"
-    :edges="edges"
-    :node-types="nodeTypes"
+    :edges="processView ? undefined : edges"
     :nodes-draggable="false"
     :nodes-connectable="false"
     :elements-selectable="false"
@@ -191,6 +183,15 @@ const edges = computed<Edge[]>(() => {
     @pane-click="focusRequest++; selected = ''"
     @init="flow = $event"
   >
+    <template v-if="processView" #zoom-pane>
+      <CanvasEdgeLayer
+        v-if="active" viewer :nodes="edgeNodes" :edges="edges"
+        :hide-edges="hideEdges" :can-cut="false"
+      />
+    </template>
+    <template #node-group="nodeProps">
+      <ShareCanvasNode v-bind="nodeProps" :process-view="processView" />
+    </template>
     <template #node-easytv="nodeProps">
       <ShareCanvasNode
         v-bind="nodeProps"

@@ -170,14 +170,17 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
 
 <template>
   <div v-if="isGroup" class="share-group">
-    <span class="share-group__label">{{ data.label }}</span>
+    <span v-if="processView" class="cgroup__name" :title="data.label">
+      <span class="process-label">{{ data.label }}</span>
+    </span>
+    <span v-else class="share-group__label">{{ data.label }}</span>
   </div>
   <div
     v-else
     class="cnode is-stage nodrag"
     @click="inspectNode"
     :class="{
-      'is-inspected': inspected,
+      'is-on': inspected,
       'nopan': !processView,
       'is-text': kind === 'text',
       'is-image': kind === 'image' || kind === 'panorama',
@@ -192,7 +195,8 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
     <p class="cnode__tag">
       <span class="cnode__tag-name">
         <UIcon :name="tagIcon" class="size-3.5" />
-        {{ tagText }}
+        <span v-if="processView" class="process-label" :title="tagText">{{ tagText }}</span>
+        <template v-else>{{ tagText }}</template>
       </span>
       <span v-if="processView" class="process-node-size">{{ node?.sizeLabel || measuredSize }}</span>
       <button
@@ -306,7 +310,11 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
         <span class="share-node__empty">{{ t('尚未生成') }}</span>
       </template>
     </div>
-    <Handle type="source" :position="Position.Right" :connectable="false" />
+    <Handle type="source" :position="Position.Right" :connectable="false">
+      <span v-if="processView" class="cnode__port" aria-hidden="true">
+        <UIcon name="i-lucide-plus" class="size-3.5" />
+      </span>
+    </Handle>
 
     <Teleport to="body">
       <div

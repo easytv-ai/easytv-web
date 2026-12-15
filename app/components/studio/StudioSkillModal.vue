@@ -181,7 +181,7 @@ async function onSubmitReview() {
   if (!props.skill?.id || reviewing.value || !requireLogin())
     return
   if (!coverSrc.value) {
-    notify(t('上架前请上传封面'), 'error')
+    notify(t('studio.skillEditor.uploadBeforeListing'), 'error')
     emit('edit', props.skill.id)
     return
   }
@@ -315,7 +315,7 @@ function onAdd() {
                   :disabled="reviewing"
                   @click="onSubmitReview"
                 >
-                  {{ reviewing ? t('studio.skillEditor.submittingPlaza') : t('发布到技能广场') }}
+                  {{ reviewing ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.publishToPlaza') }}
                 </button>
                 <button
                   v-else-if="canManage && canWithdrawReview"
@@ -324,7 +324,7 @@ function onAdd() {
                   :disabled="reviewing"
                   @click="onWithdrawReview"
                 >
-                  {{ reviewing ? t('处理中…') : (reviewStatus === 2 ? t('从广场撤回') : t('撤回审核')) }}
+                  {{ reviewing ? t('studio.skillEditor.processing') : (reviewStatus === 2 ? t('studio.skillEditor.removeFromPlaza') : t('studio.skillEditor.withdrawReview')) }}
                 </button>
                 <button type="button" class="skill-modal__add" @click="onAdd">
                   {{ t('加入创作台') }}

@@ -140,7 +140,7 @@ describe('创作台样式入口', () => {
   it('模型列表面板横向不出滚动条，名称可换行', () => {
     const css = readFileSync(resolve(cssDir, 'studio-parts/panels.css'), 'utf8')
     expect(css).toMatch(/\.canvas-chat__pop--wide \{[\s\S]*?overflow-x: hidden;/)
-    expect(css).toMatch(/\.canvas-chat__model-list,[\s\S]*?overflow-x: hidden;/)
+    expect(css).toMatch(/\.canvas-chat__model-list\b[^{}]*\{[^}]*overflow-x: hidden;/)
     expect(css).toMatch(/\.canvas-chat__model-row strong \{[\s\S]*?white-space: normal;/)
   })
 })

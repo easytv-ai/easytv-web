@@ -2940,17 +2940,17 @@ html:not(.dark) .home-board--item {
 }
 
 .agent-entry--film::before {
-  background-image: url('/images/skills/cinema-lens.jpg');
+  background-image: url('https://tv-oss.easyapi.com/easytv/2026/12/15/1797317908757wFBFXE.jpg');
   background-position: 58% bottom;
 }
 
 .agent-entry--canvas::before {
-  background-image: url('/images/skills/cinematic-still.jpg');
+  background-image: url('https://tv-oss.easyapi.com/easytv/2026/12/15/1797317909705xrrEw5.jpg');
   background-position: right 68%;
 }
 
 .agent-entry--skill::before {
-  background-image: url('/images/skills/viral-remake.jpg');
+  background-image: url('https://tv-oss.easyapi.com/easytv/2026/12/15/1797317907827LDQCm0.jpg');
   background-position: 64% 72%;
 }
 

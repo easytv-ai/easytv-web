@@ -1,6 +1,6 @@
 /**
  * 画布提示词结构模板：分镜脚本 / 角色小传等骨架。
- * CanvasTextPickModal（节点提示词）与 CanvasChat（对话输入）共用。
+ * 用于 CanvasTextPickModal 的节点提示词插入。
  * 正文逐行翻译再拼：词条 key 不能带换行（见 scripts/i18n-keys.txt 一行一个 key）。
  */
 export type PromptTemplate = { id: string, icon: string, title: string, text: string }

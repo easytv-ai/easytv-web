@@ -145,7 +145,7 @@ import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
 import { dispatchCanvasSelAction } from '~/utils/canvas-sel-actions'
 import { dispatchCanvasShortcut } from '~/utils/canvas-shortcuts'
-import { filterFindableNodes, findKindLabel, stepFindableIndex, type CanvasFindItem } from '~/utils/canvas-find'
+import { filterFindableNodes, findKindLabel, stepFindableIndex } from '~/utils/canvas-find'
 import { canvasNodePlainText } from '~/utils/canvas-node-text'
 import {
   CANVAS_ATTACH_FIELD,
@@ -182,7 +182,6 @@ import {
   canvasCullNeedsReveal,
   canvasFlowViewRect,
   revealCanvasCullDom,
-  type CanvasCullEdge,
   type CanvasCullElements,
   type CanvasCullInput,
   type CanvasCullPlan,
@@ -195,6 +194,7 @@ import {
 } from '~/utils/canvas-spatial-index'
 import CanvasEmpty from '~/components/canvas/CanvasEmpty.vue'
 import CanvasToolsRail from '~/components/canvas/CanvasToolsRail.vue'
+import CanvasNodeAtlas from '~/components/canvas/CanvasNodeAtlas.vue'
 import CanvasDock from '~/components/canvas/CanvasDock.vue'
 import CanvasMergeToast from '~/components/canvas/CanvasMergeToast.vue'
 import {
@@ -552,10 +552,14 @@ watch(
       if (!seen.has(id))
         lastTextPlain.delete(id)
     }
+    // 软同步一次就会读取该节点的全部邻居，按首次出现的顺序去重。
+    const connected = new Set<string>()
     for (const edge of edges.value) {
-      laterConnect.syncConnectedPrompt(edge.target)
-      laterConnect.syncConnectedPrompt(edge.source)
+      connected.add(edge.target)
+      connected.add(edge.source)
     }
+    for (const id of connected)
+      laterConnect.syncConnectedPrompt(id)
   },
   { flush: 'post', immediate: true },
 )
@@ -804,16 +808,20 @@ async function backfillRefNames(nodeId: string) {
     updateNodeData(nodeId, { refItems: items })
 }
 const showHelp = ref(false)
+const atlasOpen = ref(false)
 const findOpen = ref(false)
 const findQuery = ref('')
-const findItems = computed<CanvasFindItem[]>(() => nodes.value.map((node) => {
+const findItems = computed(() => nodes.value.map((node) => {
   const kind = isContentNode(node) ? node.data.kind : isGroupNode(node) ? 'group' : ''
+  const text = kind === 'text' ? canvasNodePlainText(node) : ''
   return {
+    node,
     id: node.id,
-    label: String(node.data?.label || node.id),
+    label: isContentNode(node) ? shownNodeName(node) : node.data?.label || t('组'),
+    alias: node.data?.label,
     kind,
     kindLabel: findKindLabel(kind, t),
-    prompt: isContentNode(node) ? String(node.data.prompt || node.data.content || '') : '',
+    prompt: isContentNode(node) ? [node.data.prompt, text].filter(Boolean).join(' ') : '',
   }
 }))
 const {
@@ -998,7 +1006,6 @@ type CullLayout = {
   stamp: string
   index: CanvasSpatialIndex
   boxes: ReturnType<typeof canvasAbsBoxes>
-  edges: CanvasCullEdge[]
   sizes: Map<string, { w: number, h: number }>
   nodeById: Map<string, CanvasFlowNode>
 }
@@ -1007,7 +1014,6 @@ type CullJob = {
   plan: CanvasCullPlan
   rect: CanvasCullRect
   shownNodes: Set<string>
-  shownEdges: Set<string>
   sizes: Map<string, { w: number, h: number }>
   applied: boolean
 }
@@ -1090,14 +1096,11 @@ function ensureLayout() {
     })
   }
   const boxes = canvasAbsBoxes(inputs)
-  const edgeList: CanvasCullEdge[] = []
-  for (const edge of edges.value)
-    edgeList.push({ id: edge.id, source: edge.source, target: edge.target })
+  // 连线由 CanvasEdgeLayer 做可见性判断。这里只索引和裁剪节点 DOM。
   layoutCache = {
     stamp,
-    index: buildCanvasSpatialIndex(boxes, edgeList),
+    index: buildCanvasSpatialIndex(boxes, []),
     boxes,
-    edges: edgeList,
     sizes: new Map(boxes.map(box => [box.id, { w: box.w, h: box.h }])),
     nodeById,
   }
@@ -1147,7 +1150,6 @@ function ensureCullJob(vp: CanvasLiveViewport) {
       plan: { hiddenNodes: new Set(), hiddenEdges: new Set() },
       rect,
       shownNodes: new Set(nodes.value.map((node: { id: string }) => node.id)),
-      shownEdges: new Set(edges.value.map((edge: { id: string }) => edge.id)),
       sizes: layout.sizes,
       applied: false,
     }
@@ -1159,17 +1161,11 @@ function ensureCullJob(vp: CanvasLiveViewport) {
     if (!built.plan.hiddenNodes.has(box.id))
       shownNodes.add(box.id)
   }
-  const shownEdges = new Set<string>()
-  for (const edge of layout.edges) {
-    if (!built.plan.hiddenEdges.has(edge.id))
-      shownEdges.add(edge.id)
-  }
   cullJob = {
     key,
     plan: built.plan,
     rect: built.rect,
     shownNodes,
-    shownEdges,
     sizes: layout.sizes,
     applied: false,
   }
@@ -1182,12 +1178,12 @@ function elementsFor(root: ParentNode, stamp: string): CanvasCullElements | unde
   const ready = Boolean(cullElements && cullElements.stamp === stamp && first?.isConnected && cullElements.nodes.length >= expect)
   if (!ready) {
     const nodes = [...root.querySelectorAll<HTMLElement>('.vue-flow__node')]
-    const edges = [...root.querySelectorAll<SVGElement>('.vue-flow__edge')]
+    const edges: SVGElement[] = []
     if (nodes.length >= expect)
       cullElements = { stamp, nodes, edges }
     else
       cullElements = null
-    if (!nodes.length && !edges.length)
+    if (!nodes.length)
       return undefined
     return { nodes, edges }
   }
@@ -1214,7 +1210,7 @@ function revealCull(vp: CanvasLiveViewport) {
   const status = revealCanvasCullDom(
     root,
     job.shownNodes,
-    job.shownEdges,
+    new Set<string>(),
     CANVAS_CULL_FRAME_BUDGET,
     els,
   )
@@ -1802,6 +1798,8 @@ const defaultEdgeOptions = {
   type: 'easytv',
   animated: false,
 }
+// 保留 Vue Flow 的连接管理，跳过其 SVG 边的端点测量、坐标回写和绘制。
+const flowEdgeOptions = { ...defaultEdgeOptions, hidden: true }
 
 function clampMenu(x: number, y: number, width = 248, height = 460) {
   return canvasClampMenu(x, y, width, height)
@@ -1854,7 +1852,7 @@ function openMenuAtAdd(event?: MouseEvent) {
   }
   const width = 248
   const x = Math.min(btn.right + 12, window.innerWidth - width - 12)
-  const y = Math.min(Math.max(12, btn.top - 72), window.innerHeight - 360)
+  const y = Math.max(12, Math.min(btn.top - 72, window.innerHeight - 360))
   const flow = screenToFlowCoordinate({
     x: btn.right + 80,
     y: btn.top + btn.height / 2,
@@ -2785,7 +2783,10 @@ function onFlowElementsChange(changes: Array<NodeChange | EdgeChange>) {
   if (removalCommitQueued)
     return
   removalCommitQueued = true
-  nextTick(() => {
+  // remove 事件早于 Vue Flow 更新 store。先等这一轮同步删除落地，再等 v-model 回写，
+  // 否则剪线后的快照仍含旧边，撤销后再重做会把线留在画布上。
+  nextTick(async () => {
+    await nextTick()
     removalCommitQueued = false
     pushHistory()
   })
@@ -4941,6 +4942,7 @@ function dismissMenus() {
 function onPaneClick() {
   if (ignorePaneClick)
     return
+  atlasOpen.value = false
   dismissMenus()
 }
 
@@ -4996,6 +4998,11 @@ function onNodeClick({ event, node }: NodeMouseEvent) {
   }
   if (canvasLocked.value || isPanning.value)
     return
+  // 从星图回到舞台编辑时，保留刚刚定位到的节点选区。
+  if (atlasOpen.value) {
+    atlasOpen.value = false
+    return
+  }
   if (!('clientX' in event))
     return
   const el = event.target as HTMLElement
@@ -5198,6 +5205,10 @@ function practiceBlocksShortcut(event: KeyboardEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (atlasOpen.value && event.key === 'Escape') {
+    atlasOpen.value = false
+    return
+  }
   if (practiceBlocksShortcut(event)) {
     if (event.key !== 'Tab')
       event.preventDefault()
@@ -8382,8 +8393,28 @@ function onRunQueueLocate(task: GenerationTask) {
     locateNode(task.node_id)
 }
 
-/** 批注点过来：选中节点并居中，缩得太远时至少拉到能看见 */
-function locateNode(nodeId: string) {
+function toggleAtlas() {
+  dismissMenus()
+  atlasOpen.value = !atlasOpen.value
+}
+
+watch(
+  [menu, paneMenu, nodeMenu, toolMenu, zoomMenu, findOpen, showHelp, workflowPanelOpen, matrixPanelOpen, runQueueOpen, () => picker.open, () => props.readonly],
+  (panels) => {
+    if (panels.some(Boolean))
+      atlasOpen.value = false
+  },
+)
+
+function locateFromAtlas(id: string, inset: number) {
+  // 剩余空间放不下一张普通节点卡片时，点选后让出整个画布。
+  if (dimensions.value.width - inset < 360)
+    atlasOpen.value = false
+  locateNode(id, atlasOpen.value ? inset : 0)
+}
+
+/** 选中节点并在可见区域居中，缩得太远时至少拉到能看见。 */
+function locateNode(nodeId: string, leftInset = 0) {
   const node = findNode(nodeId) as CanvasFlowNode | undefined
   if (!node)
     return
@@ -8395,7 +8426,7 @@ function locateNode(nodeId: string) {
   const abs = absPosition(node, nodes.value)
   const box = nodeSize(node)
   const zoom = clampCanvasZoom(Math.max(viewport.value.zoom || 1, 0.5))
-  setCenter(abs.x + box.w / 2, abs.y + box.h / 2, { zoom })
+  setCenter(abs.x + box.w / 2 - leftInset / (2 * zoom), abs.y + box.h / 2, { zoom })
   if (expanded)
     pushHistory()
 }
@@ -8762,7 +8793,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       v-model:edges="edges"
       :node-types="nodeTypes"
       :edge-types="edgeTypes"
-      :default-edge-options="defaultEdgeOptions"
+      :default-edge-options="flowEdgeOptions"
       :min-zoom="CANVAS_MIN_ZOOM"
       :max-zoom="CANVAS_MAX_ZOOM"
       :connection-radius="36"
@@ -8865,7 +8896,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     <CanvasShortcutsModal :open="showHelp" @close="showHelp = false" />
     <CanvasFind
       :open="findOpen"
-      :items="findItems"
+      :items="findOpen ? findItems : []"
       :query="findQuery"
       :active-id="selected?.id"
       @close="findOpen = false"
@@ -8875,6 +8906,9 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
 
     <CanvasToolsRail
       v-if="!readonly"
+      :is-mac="isMac"
+      :atlas-open="atlasOpen"
+      :node-count="nodes.length"
       :menu-from-add="Boolean(menu?.fromAdd)"
       :picker-open="picker.open"
       :tool-menu="toolMenu"
@@ -8887,6 +8921,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :queue-open="runQueueOpen"
       :queue-active="runQueueActive"
       :queue-badge="queueBadge"
+      @atlas="toggleAtlas"
       @add="openMenuAtAdd"
       @assets="openAssetPicker({ mode: 'add', title: t('从资产库选择') })"
       @practice="practiceSession.active ? exitPractice() : startPractice()"
@@ -8899,6 +8934,16 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       @shortcuts="toggleHelp"
       @find="openFind"
       @help="onHelp"
+    />
+
+    <CanvasNodeAtlas
+      v-if="atlasOpen && !readonly"
+      :items="findItems"
+      :edges="edges"
+      :active-id="selectedId || selectedGroup?.id"
+      @pick="locateFromAtlas"
+      @close="atlasOpen = false"
+      @add="openMenuAtAdd()"
     />
 
     <CanvasWorkflowPanel
@@ -8978,7 +9023,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
 
     <div ref="liveHudRef" class="canvas-live-hud">
     <CanvasInspector
-      v-if="showInspector && inspectorStyle && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen && !splitStripOpen"
+      v-if="!atlasOpen && showInspector && inspectorStyle && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen && !splitStripOpen"
       :key="selected?.id"
       ref="inspectorRef"
       :prompt="(selected && isContentNode(selected) ? selected.data.prompt : '') ?? ''"

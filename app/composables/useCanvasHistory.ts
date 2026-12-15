@@ -7,6 +7,14 @@ const HISTORY_LIMIT = 40
 
 type SnapList = { value: unknown }
 
+/** Vue Flow 会按两端 id 重建引用，别把整张节点按连线数重复写进历史。 */
+function snapshotEdge(edge: Record<string, unknown>) {
+  if (!edge || typeof edge !== 'object' || !('sourceNode' in edge || 'targetNode' in edge))
+    return edge
+  const { sourceNode: _source, targetNode: _target, ...rest } = edge
+  return rest
+}
+
 /**
  * 画布撤销栈。lock：程序写节点时不要入栈；suppress：载入期间不要通知父页保存。
  */
@@ -28,9 +36,10 @@ export function useCanvasHistory(opts: {
   const suspended = ref(false)
 
   function snapshot(): CanvasHistorySnap {
+    const edges = opts.edges.value
     return {
       nodes: JSON.stringify(opts.nodes.value),
-      edges: JSON.stringify(opts.edges.value),
+      edges: JSON.stringify(Array.isArray(edges) ? edges.map(snapshotEdge) : edges),
     }
   }
 

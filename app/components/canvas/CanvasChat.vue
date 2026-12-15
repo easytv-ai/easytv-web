@@ -16,7 +16,6 @@ import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/canvas-video-frame'
 import { glanceVideo } from '~/utils/canvas-video-glance'
 import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
-import { promptTemplates } from '~/utils/canvas-templates'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
@@ -314,7 +313,7 @@ const skillPrimaryNav = computed(() => [
   { key: MINE_NAV, label: t('我的') },
 ])
 const skillCategoryNav = computed(() =>
-  skillCats.value.filter(name => name && name !== '发现').map(name => ({ key: name, label: t(name) })),
+  skillCats.value.map(name => ({ key: name, label: t(name) })),
 )
 const skillPreview = computed(() => skillPanel.value.find(item => item.id === skillPreviewId.value) || null)
 const skillPanelEmpty = computed(() => {
@@ -766,15 +765,6 @@ function applyStyle(style: { id?: number, name?: string, prompt?: string, cover_
     writeActiveStyle(0, '', '', '')
   else
     writeActiveStyle(id, name, style?.prompt || name, style?.cover_url || '')
-}
-
-// ---- 提示词结构模板（与节点模板弹窗共用一份定义）----
-const promptTemplateList = computed(() => promptTemplates(t))
-
-function usePromptTemplate(item: { text: string }) {
-  prompt.value = prompt.value ? `${prompt.value}\n${item.text}` : item.text
-  popover.value = null
-  nextTick(() => inputRef.value?.focus())
 }
 
 // ---- 附件：+ 菜单按当前模式给出图片 / 视频 / 音频 / 剧本。剧本读 txt 落到文本节点；其余缩略图放在输入框上方，随消息一起发送 ----
@@ -2053,7 +2043,7 @@ onUnmounted(() => {
 })
 
 // ---- 顶部弹层 ----
-type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'template' | 'auto'
+type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'auto'
 const popover = ref<Popover | null>(null)
 const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
@@ -6532,27 +6522,6 @@ function promoOf(item: GenerationModel) {
               <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
               <span v-else class="canvas-tip canvas-tip--up">{{ t('资产') }}</span>
             </button>
-            <div class="canvas-chat__pop-wrap">
-            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'template' }" :aria-label="t('canvas.chat.skill.template')" @click="togglePopover('template')">
-              <UIcon name="i-lucide-lightbulb" class="size-5" />
-              <span v-if="entry">{{ t('canvas.chat.skill.template') }}</span>
-              <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              <span v-else class="canvas-tip canvas-tip--up">{{ t('canvas.chat.skill.template') }}</span>
-            </button>
-            <Teleport to="body" :disabled="entry">
-            <div v-if="popover === 'template'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--tpl" :class="{ 'canvas-chat__pop--float': !entry }">
-              <div class="canvas-chat__pop-head">
-                <strong>{{ t('提示词模板') }}</strong>
-              </div>
-              <div class="canvas-chat__tpl-list">
-                <button v-for="item in promptTemplateList" :key="item.id" type="button" @click="usePromptTemplate(item)">
-                  <UIcon :name="item.icon" class="size-4" />
-                  <span>{{ item.title }}</span>
-                </button>
-              </div>
-            </div>
-            </Teleport>
-            </div>
             <div v-if="entry || assist" class="canvas-chat__pop-wrap canvas-chat__home-agent">
               <button
                 type="button"

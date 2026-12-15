@@ -42,6 +42,20 @@ export function processPromptParts(prompt: string, references: ReturnType<typeof
 // 卡片会随视口平移到左下角，始终给底部工具条留出空间。
 export const processDockSpace = 60
 
+/** 首排节点聚焦后组名也要留在视口内。节点坐标已经转换为画布绝对坐标。 */
+export function processFocusZoom(node: ProcessNode, nodes: ProcessNode[], height: number, viewHeight: number) {
+  if (node.kind === 'group')
+    return 1.25
+  const reserved = (node.kind === 'video' ? 244 : 216) + processDockSpace + 42
+  const available = viewHeight - reserved
+  if (available < 100)
+    return 1.25
+  const parent = node.parent_id && nodes.find(n => n.id === node.parent_id)
+  const firstRow = parent && !nodes.some(n => n.parent_id === parent.id && n.y < node.y)
+  const inset = firstRow ? Math.max(0, node.y - parent.y) : 0
+  return Math.min(1.25, available / Math.max(1, height + inset))
+}
+
 export function processPreviewPosition(
   rect: { x: number, y: number, width: number, height: number },
   area: { width: number, height: number },

@@ -1391,7 +1391,6 @@
         "agentHint": "与综合助手对话，支持多种能力…",
         "free": "自由创作",
         "agentModel": "Auto 自动选择模型",
-        "template": "模版",
         "params": "参数",
         "freeLead": "自由创作图片或视频内容，可根据你的文字、参考图或画布素材，直接调用合适的生成模型完成创作。",
         "clear": "取消选择",
@@ -1885,6 +1884,17 @@
       "canvasUnlock": "解锁整张画布"
     },
     "nudge": "微移",
+    "atlas": {
+      "title": "节点星图",
+      "entry": "节点",
+      "related": "仅看关联",
+      "upstream": "上游",
+      "downstream": "下游",
+      "current": "当前",
+      "empty": "添加节点后，在这里查看它们的连接",
+      "reset": "重置筛选",
+      "connections": "{n} 条连线"
+    },
     "find": {
       "title": "查找节点",
       "placeholder": "按名称、类型或提示词查找",
@@ -2532,6 +2542,13 @@
       "coverRequired": "上架到技能广场需要封面",
       "coverHintPlaza": "展示在技能卡片上；提交到广场时必填",
       "submitPlaza": "提交到技能广场",
+      "uploadBeforeListing": "上架前请上传封面",
+      "removeFromPlaza": "从广场撤回",
+      "publishToPlaza": "发布到技能广场",
+      "processing": "处理中…",
+      "coverUploaded": "封面已上传",
+      "withdrawReview": "撤回审核",
+      "videoUploaded": "示例视频已上传",
       "submittingPlaza": "提交中…",
       "plazaHint": "保存后只有自己能用。要出现在技能广场，点「提交到技能广场」，运营审核通过后才会公开展示。"
     },

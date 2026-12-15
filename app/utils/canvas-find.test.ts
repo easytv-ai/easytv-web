@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterFindableNodes, findKindLabel, stepFindableIndex, type CanvasFindItem } from './canvas-find'
+import { filterFindableNodes, findKindLabel, matchingNodes, stepFindableIndex, type CanvasFindItem } from './canvas-find'
 
 const items: CanvasFindItem[] = [
   { id: 'video-1', label: '开场镜头', kind: 'video', prompt: '黄昏公路' },
@@ -8,6 +8,13 @@ const items: CanvasFindItem[] = [
 ]
 
 describe('filterFindableNodes', () => {
+  it('星图检索全部节点和原名，快捷查找仍只显示前 20 条', () => {
+    const nodes = Array.from({ length: 25 }, (_, i) => ({ ...items[0]!, id: String(i), alias: '片段-' + i }))
+    expect(matchingNodes(nodes, '开场')).toHaveLength(25)
+    expect(matchingNodes(nodes, '片段-24').map(item => item.id)).toEqual(['24'])
+    expect(filterFindableNodes(nodes, '开场')).toHaveLength(20)
+  })
+
   it('空查询返回前 20 条', () => {
     expect(filterFindableNodes(items, '  ').map(item => item.id)).toEqual(['video-1', 'image-2', 'text-3'])
   })

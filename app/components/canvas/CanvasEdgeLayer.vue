@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { useVueFlow } from '@vue-flow/core'
+import { useTimeoutFn } from '@vueuse/core'
+import { CANVAS_WHEEL_IDLE_MS } from '~/utils/canvas-wheel-zoom'
 import { absPosition, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
 import {
   bindCanvasEdgeDrawer,
-  canvasEdgeCamera,
+  canvasEdgeCamera as editorCamera,
+  canvasEdgeFrame,
+  canReuseEdgeFrame,
   publishCanvasEdgeCamera,
   type CanvasEdgeCamera,
 } from '~/utils/canvas-edge-camera'
@@ -20,13 +24,13 @@ import {
 } from '~/utils/canvas-edge-flow'
 import {
   buildCanvasEdgeGeoms,
+  canvasEdgeCubicPoint,
   canvasEdgeInView,
   canvasEdgeScreenWidth,
   pickCanvasEdge,
   type CanvasEdgeGeom,
   type CanvasEdgeHandle,
   type CanvasEdgeNodeBox,
-  type CanvasEdgeView,
 } from '~/utils/canvas-edge-geometry'
 
 const props = defineProps<{
@@ -34,12 +38,19 @@ const props = defineProps<{
   edges: Array<{ id: string, source: string, target: string, sourceHandle?: string | null, targetHandle?: string | null }>
   hideEdges: boolean
   canCut: boolean
+  viewer?: boolean
 }>()
 
 const { t } = useI18n()
-const { viewport, removeEdges } = useVueFlow('easytv-canvas')
+// 只读预览挂在自己的 Vue Flow 变换层内，不接管编辑器的全局相机和绘制回调。
+const { viewport, viewportRef, paneDragging, removeEdges } = useVueFlow(props.viewer ? undefined : 'easytv-canvas')
+const moving = ref(false)
+const canvasEdgeCamera = props.viewer
+  ? computed(() => ({ ...viewport.value, moving: moving.value || paneDragging.value }))
+  : editorCamera
 
 type MeasuredNode = CanvasFlowNode & {
+  dragging?: boolean
   computedPosition?: { x: number, y: number }
   handleBounds?: { source?: CanvasEdgeHandle[], target?: CanvasEdgeHandle[] }
 }
@@ -51,6 +62,10 @@ const wrapRef = ref<HTMLElement | null>(null)
 const cut = reactive({ show: false, x: 0, y: 0, id: '' })
 
 let geoms: CanvasEdgeGeom[] = []
+let frame: ReturnType<typeof canvasEdgeFrame> | null = null
+let flowEdges: CanvasEdgeGeom[] = []
+let flowPainted = false
+let colors = palette()
 let hoverId = ''
 let flowRaf = 0
 let hitRaf = 0
@@ -82,11 +97,23 @@ function boxSize(node: CanvasFlowNode) {
   return nodeSize(node)
 }
 
+// 拖动只改变坐标。连接关系单独缓存，不让每帧的几何计算反复读取 Vue Flow 的响应式边和端口。
+const endpoints = computed(() => props.edges.map(({ id, source, target, sourceHandle, targetHandle }) =>
+  ({ id, source, target, sourceHandle, targetHandle }),
+))
+
+function copyHandles(handles?: CanvasEdgeHandle[]) {
+  return handles?.map(({ id, x, y, width, height, position }) => ({ id, x, y, width, height, position }))
+}
+
 const model = computed(() => {
   const boxes: CanvasEdgeNodeBox[] = []
   const list = props.nodes
+  let dragging = false
   for (const node of list) {
     const measured = node as MeasuredNode
+    if (measured.dragging)
+      dragging = true
     const size = boxSize(node)
     const pos = measured.computedPosition
     const origin = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)
@@ -100,33 +127,23 @@ const model = computed(() => {
       h: size.h,
       hidden: node.hidden,
       selected: node.selected,
-      source: measured.handleBounds?.source,
-      target: measured.handleBounds?.target,
+      source: copyHandles(measured.handleBounds?.source),
+      target: copyHandles(measured.handleBounds?.target),
     })
   }
-  return buildCanvasEdgeGeoms(boxes, props.edges)
+  return { ...buildCanvasEdgeGeoms(boxes, endpoints.value), dragging }
 })
 
 function palette() {
-  const dark = document.documentElement.classList.contains('dark')
+  const dark = import.meta.client && document.documentElement.classList.contains('dark')
   return dark
     ? { base: '#6e6e76', live: '#8a8a92', flow: canvasEdgeFlowColor() }
     : { base: '#c4c4c8', live: '#a1a1aa', flow: canvasEdgeFlowColor() }
 }
 
-function viewOf(camera: CanvasEdgeCamera, host: HTMLElement): CanvasEdgeView {
-  const zoom = camera.zoom || 1
-  const left = -camera.x / zoom
-  const top = -camera.y / zoom
-  return {
-    left,
-    top,
-    right: left + host.clientWidth / zoom,
-    bottom: top + host.clientHeight / zoom,
-  }
-}
-
 function flowHost() {
+  if (props.viewer)
+    return viewportRef.value
   if (!import.meta.client)
     return null
   if (viewportEl?.isConnected)
@@ -139,32 +156,34 @@ function flowHost() {
  * 画布盖住当前这一屏，挂在世界层里。
  * 父层再 scale 一次，所以位图像素按屏幕算，线宽按画布坐标算。
  */
-function place(camera: CanvasEdgeCamera, resizeBitmaps: boolean) {
+function place(camera: CanvasEdgeCamera) {
   const host = flowHost()
   const wrap = wrapRef.value
   if (!host || !wrap)
     return null
-  const viewW = host.clientWidth
-  const viewH = host.clientHeight
+  // 尺寸由 ResizeObserver 失效。节点刚写完位置时读布局会强制浏览器同步排版。
+  const cached = resizeObserver && frame
+  const viewW = cached?.width ?? host.clientWidth
+  const viewH = cached?.height ?? host.clientHeight
   if (viewW < 2 || viewH < 2)
     return null
-  const zoom = camera.zoom || 1
   const dpr = Math.min(2, window.devicePixelRatio || 1)
-  const flowLeft = -camera.x / zoom
-  const flowTop = -camera.y / zoom
-  const size = `${viewW / zoom}px ${viewH / zoom}px`
-  const transform = `translate(${flowLeft}px, ${flowTop}px)`
+  const next = canvasEdgeFrame(camera, viewW, viewH, dpr, geoms.length >= 96)
+  const width = next.view.right - next.view.left
+  const height = next.view.bottom - next.view.top
+  const size = `${width}px ${height}px`
+  const transform = `translate(${next.flowLeft}px, ${next.flowTop}px)`
   if (wrapSize !== size) {
     wrapSize = size
-    wrap.style.width = `${viewW / zoom}px`
-    wrap.style.height = `${viewH / zoom}px`
+    wrap.style.width = `${width}px`
+    wrap.style.height = `${height}px`
   }
   if (wrapTransform !== transform) {
     wrapTransform = transform
     wrap.style.transform = transform
   }
   const key = `${viewW}x${viewH}@${dpr}`
-  if (resizeBitmaps && placedKey !== key) {
+  if (placedKey !== key) {
     placedKey = key
     const bw = Math.max(1, Math.round(viewW * dpr))
     const bh = Math.max(1, Math.round(viewH * dpr))
@@ -175,7 +194,7 @@ function place(camera: CanvasEdgeCamera, resizeBitmaps: boolean) {
       canvas.height = bh
     }
   }
-  return { zoom, dpr, flowLeft, flowTop, view: viewOf(camera, host) }
+  return next
 }
 
 function prepare(ctx: CanvasRenderingContext2D, frame: NonNullable<ReturnType<typeof place>>) {
@@ -187,18 +206,6 @@ function prepare(ctx: CanvasRenderingContext2D, frame: NonNullable<ReturnType<ty
   ctx.lineJoin = 'round'
   ctx.globalAlpha = 1
   ctx.setLineDash([])
-}
-
-function drawnGeoms(view: CanvasEdgeView) {
-  const list: CanvasEdgeGeom[] = []
-  for (const geom of geoms) {
-    if (props.hideEdges && !geom.live)
-      continue
-    if (!canvasEdgeInView(geom, view))
-      continue
-    list.push(geom)
-  }
-  return list
 }
 
 function strokeBundle(ctx: CanvasRenderingContext2D, list: CanvasEdgeGeom[], color: string, width: number) {
@@ -215,7 +222,8 @@ function strokeBundle(ctx: CanvasRenderingContext2D, list: CanvasEdgeGeom[], col
 }
 
 function paintBase(camera = canvasEdgeCamera.value) {
-  const frame = place(camera, true)
+  frame = place(camera)
+  flowEdges = []
   const canvas = baseRef.value
   if (!frame || !canvas)
     return
@@ -223,12 +231,15 @@ function paintBase(camera = canvasEdgeCamera.value) {
   if (!ctx)
     return
   prepare(ctx, frame)
-  const colors = palette()
-  const width = canvasEdgeScreenWidth(frame.zoom)
   const plain: CanvasEdgeGeom[] = []
   const live: CanvasEdgeGeom[] = []
   let hover: CanvasEdgeGeom | null = null
-  for (const geom of drawnGeoms(frame.view)) {
+  const hidden = props.hideEdges
+  for (const geom of geoms) {
+    if ((hidden && !geom.live) || !canvasEdgeInView(geom, frame.view))
+      continue
+    if (geom.flow && geom.length > 0)
+      flowEdges.push(geom)
     if (geom.id === hoverId)
       hover = geom
     else if (geom.live)
@@ -236,31 +247,53 @@ function paintBase(camera = canvasEdgeCamera.value) {
     else
       plain.push(geom)
   }
-  strokeBundle(ctx, plain, colors.base, width)
+  // 同层只描一次，线多时降低底线对比度，鼠标指向的线始终清晰。
+  const density = Math.min(1, Math.max(0, (plain.length - 48) / 220))
+  const width = canvasEdgeScreenWidth(frame.zoom)
+  ctx.globalAlpha = 1 - density * 0.56
+  strokeBundle(ctx, plain, colors.base, canvasEdgeScreenWidth(frame.zoom, 1.25, 1 - density * 0.25))
+  ctx.globalAlpha = live.length > 16 ? 0.75 : 1
   strokeBundle(ctx, live, colors.live, width)
+  ctx.globalAlpha = 1
   if (hover)
-    strokeBundle(ctx, [hover], colors.live, width)
+    strokeBundle(ctx, [hover], colors.flow, width * 1.5)
+}
+
+/** 大量连线同时高亮时，按曲线位置合并描出短光迹，避免每条线反复计算虚线。 */
+function paintDenseFlow(ctx: CanvasRenderingContext2D, phase: number) {
+  ctx.strokeStyle = colors.flow
+  ctx.lineWidth = CANVAS_EDGE_THICKNESS
+  ctx.globalAlpha = 0.78
+  ctx.beginPath()
+  for (const geom of flowEdges) {
+    for (let i = 0; i < CANVAS_EDGE_FLOW_COUNT; i++) {
+      const t = (phase + i / CANVAS_EDGE_FLOW_COUNT) % 1
+      const from = canvasEdgeCubicPoint(geom, t)
+      const mid = canvasEdgeCubicPoint(geom, Math.min(1, t + 0.025))
+      const end = canvasEdgeCubicPoint(geom, Math.min(1, t + 0.05))
+      ctx.moveTo(from.x, from.y)
+      ctx.lineTo(mid.x, mid.y)
+      ctx.lineTo(end.x, end.y)
+    }
+  }
+  ctx.stroke()
 }
 
 function paintFlow(now: number) {
-  const camera = canvasEdgeCamera.value
   const canvas = flowRef.value
-  const frame = place(camera, false)
   if (!frame || !canvas)
     return
   const ctx = canvas.getContext('2d')
   if (!ctx)
     return
   prepare(ctx, frame)
-  if (camera.moving || reducedMotion) {
-    stopFlow()
+  flowPainted = true
+  const phase = ((now / 1000) % CANVAS_EDGE_FLOW_PERIOD) / CANVAS_EDGE_FLOW_PERIOD
+  if (flowEdges.length > 12) {
+    paintDenseFlow(ctx, phase)
     return
   }
-  const phase = ((now / 1000) % CANVAS_EDGE_FLOW_PERIOD) / CANVAS_EDGE_FLOW_PERIOD
-  const colors = palette()
-  for (const geom of drawnGeoms(frame.view)) {
-    if (!geom.flow || geom.length <= 0)
-      continue
+  for (const geom of flowEdges) {
     ctx.beginPath()
     ctx.moveTo(geom.x0, geom.y0)
     ctx.bezierCurveTo(geom.c1x, geom.c1y, geom.c2x, geom.c2y, geom.x1, geom.y1)
@@ -297,6 +330,9 @@ function stopFlow() {
 }
 
 function clearFlow() {
+  if (!flowPainted)
+    return
+  flowPainted = false
   const canvas = flowRef.value
   const ctx = canvas?.getContext('2d')
   if (!canvas || !ctx)
@@ -306,14 +342,15 @@ function clearFlow() {
 }
 
 function ensureFlow() {
-  if (flowRaf || reducedMotion || canvasEdgeCamera.value.moving)
-    return
-  if (!geoms.some(geom => geom.flow)) {
+  if (reducedMotion || canvasEdgeCamera.value.moving || model.value.dragging || !flowEdges.length) {
+    stopFlow()
     clearFlow()
     return
   }
+  if (flowRaf)
+    return
   const loop = (now: number) => {
-    if (canvasEdgeCamera.value.moving || !geoms.some(geom => geom.flow)) {
+    if (canvasEdgeCamera.value.moving || !flowEdges.length) {
       flowRaf = 0
       clearFlow()
       return
@@ -325,24 +362,28 @@ function ensureFlow() {
 }
 
 function paintAll(camera: CanvasEdgeCamera) {
+  if (camera.moving && hoverId)
+    hideCut(false)
   paintBase(camera)
-  if (camera.moving) {
-    stopFlow()
-    clearFlow()
-    hideCut()
-    return
-  }
   ensureFlow()
 }
 
-function hideCut() {
+// 只有相机在动且画面仍在缓存范围内才复用。节点、连线、尺寸、主题变化始终重绘。
+function paintCamera(camera: CanvasEdgeCamera) {
+  if (frame && canReuseEdgeFrame(frame, camera))
+    return
+  paintAll(camera)
+}
+
+function hideCut(repaint = true) {
   window.clearTimeout(cutTimer)
   window.clearTimeout(leaveTimer)
   cut.show = false
   cut.id = ''
   if (hoverId) {
     hoverId = ''
-    paintBase()
+    if (repaint)
+      paintBase()
   }
 }
 
@@ -405,6 +446,11 @@ function scheduleLeave() {
 }
 
 function onPointerMove(event: PointerEvent) {
+  if (event.buttons || !props.canCut || canvasEdgeCamera.value.moving) {
+    if (hoverId)
+      hideCut()
+    return
+  }
   hitEvent = event
   if (hitRaf)
     return
@@ -433,14 +479,19 @@ function onCut(event: MouseEvent) {
   hideCut()
 }
 
-function onCamera(camera: CanvasEdgeCamera) {
-  paintAll(camera)
+if (props.viewer) {
+  const idle = useTimeoutFn(() => { moving.value = false }, CANVAS_WHEEL_IDLE_MS, { immediate: false })
+  watch(viewport, () => {
+    moving.value = true
+    idle.start()
+  }, { deep: true })
+  watch(canvasEdgeCamera, paintCamera, { flush: 'post' })
 }
 
 watch(model, (next) => {
   geoms = next.geoms
   if (hoverId && !geoms.some(geom => geom.id === hoverId))
-    hideCut()
+    hideCut(false)
   paintAll(canvasEdgeCamera.value)
 }, { flush: 'post' })
 
@@ -450,25 +501,40 @@ watch(() => props.hideEdges, () => {
 
 onMounted(() => {
   ready.value = true
-  if (!canvasEdgeCamera.value.moving)
-    publishCanvasEdgeCamera(viewport.value, false)
-  bindCanvasEdgeDrawer(onCamera)
+  if (!props.viewer) {
+    if (!canvasEdgeCamera.value.moving)
+      publishCanvasEdgeCamera(viewport.value, false)
+    bindCanvasEdgeDrawer(paintCamera)
+  }
   nextTick(() => {
     geoms = model.value.geoms
     const host = flowHost()
     if (host && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => paintAll(canvasEdgeCamera.value))
+      resizeObserver = new ResizeObserver(() => {
+        frame = null
+        paintAll(canvasEdgeCamera.value)
+      })
       resizeObserver.observe(host)
     }
-    themeObserver = new MutationObserver(() => paintBase())
+    let dark = document.documentElement.classList.contains('dark')
+    themeObserver = new MutationObserver(() => {
+      const next = document.documentElement.classList.contains('dark')
+      if (dark === next)
+        return
+      dark = next
+      colors = palette()
+      paintAll(canvasEdgeCamera.value)
+    })
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    host?.addEventListener('pointermove', onPointerMove)
+    if (!props.viewer)
+      host?.addEventListener('pointermove', onPointerMove)
     paintAll(canvasEdgeCamera.value)
   })
 })
 
 onUnmounted(() => {
-  bindCanvasEdgeDrawer(null)
+  if (!props.viewer)
+    bindCanvasEdgeDrawer(null)
   stopFlow()
   resizeObserver?.disconnect()
   themeObserver?.disconnect()
@@ -481,13 +547,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Teleport v-if="ready" to=".canvas-workspace .vue-flow__transformationpane">
+  <Teleport v-if="ready" :disabled="viewer" to=".canvas-workspace .vue-flow__transformationpane">
     <div ref="wrapRef" class="canvas-edge-bitmaps">
       <canvas ref="baseRef" class="canvas-edge-bitmap" />
       <canvas ref="flowRef" class="canvas-edge-bitmap canvas-edge-bitmap--flow" />
     </div>
   </Teleport>
   <div
+    v-if="!viewer"
     v-show="cut.show"
     class="canvas-edge__cut is-layer"
     :style="{ transform: `translate(${cut.x}px, ${cut.y}px) translate(-50%, -50%)` }"

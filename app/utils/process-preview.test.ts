@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { processPreviewPosition, processPromptParts, processReferences } from './process-preview'
+import { processFocusZoom, processPreviewPosition, processPromptParts, processReferences } from './process-preview'
 import type { ProcessNode } from './process-directory'
 
 function node(id: string, kind: string, content: string): ProcessNode {
@@ -7,6 +7,15 @@ function node(id: string, kind: string, content: string): ProcessNode {
 }
 
 describe('创作过程节点预览', () => {
+  it('定位首排图片时为组名留出上方间距，后续行保持单节点缩放', () => {
+    const group = { ...node('g', 'group', ''), y: 243.45 }
+    const top = { ...node('a', 'image', ''), parent_id: group.id, y: 271.45 }
+    const next = { ...top, id: 'b', y: 618.74 }
+    const nodes = [next, group, top]
+    expect(processFocusZoom(top, nodes, 320, 670)).toBeCloseTo(352 / 348)
+    expect(processFocusZoom(next, nodes, 320, 670)).toBeCloseTo(352 / 320)
+  })
+
   it('按连线顺序展示，忽略无素材、文本、反向连线及重复的参考图', () => {
     const video = node('v', 'video', '')
     video.ref_url = 'https://cdn.test/a.png'

@@ -142,6 +142,10 @@
 .process-empty { margin: 32px auto; color: var(--st-muted); text-align: center; }
 
 .process-flow .vue-flow__pane, .process-flow .cnode.is-stage { cursor: grab; }
+.process-flow .vue-flow__node-easytv:has(.cnode.is-on) { z-index: 3 !important; }
+.process-flow .vue-flow__node:hover .cnode__port { pointer-events: none; }
+.process-flow .share-group .cgroup__name { cursor: grab; }
+.process-flow .cnode__tag-name .iconify { flex: none; }
 .process-video-seek { flex: 1; width: 0; min-width: 0; height: 4px; cursor: pointer; accent-color: #fff; }
 .process-flow .cnode-player__bar:has(.process-video-seek) { padding-inline: 6px; gap: 4px; }
 .process-flow .vue-flow__pane.dragging, .process-flow .cnode.is-stage:active { cursor: grabbing; }

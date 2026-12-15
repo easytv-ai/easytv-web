@@ -54,7 +54,6 @@ const position = computed(() => {
 </template>
 
 <style>
-.process-workspace .cnode.is-inspected .cnode__stage { outline: 2px solid #90bff2; }
 .process-workspace .share-flow .cnode.is-stage .cnode-player__tools { opacity: 0; pointer-events: none; }
 .process-workspace .share-flow .cnode:is(:hover, :focus-within) .cnode-player__tools { opacity: 1; pointer-events: auto; }
 .process-preview-floating { position: absolute; z-index: 8; }

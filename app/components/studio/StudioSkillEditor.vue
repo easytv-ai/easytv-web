@@ -140,7 +140,7 @@ function onPicked(assets: Asset[]) {
   else
     form.cover_url = asset.url
   toast.add({
-    title: pickerKind.value === 'video' ? t('示例视频已上传') : t('封面已上传'),
+    title: pickerKind.value === 'video' ? t('studio.skillEditor.videoUploaded') : t('studio.skillEditor.coverUploaded'),
     color: 'success',
     close: false,
     progress: false,

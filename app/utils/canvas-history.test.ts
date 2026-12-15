@@ -9,6 +9,34 @@ function node(id: string): CanvasFlowNode {
 }
 
 describe('useCanvasHistory', () => {
+  it('边快照只省去两端节点引用，撤销和重做保留业务数据', async () => {
+    const nodes = ref<CanvasFlowNode[]>([node('a'), node('b')])
+    const edge = {
+      id: 'e',
+      source: 'a',
+      target: 'b',
+      sourceHandle: 'out',
+      targetHandle: 'in',
+      data: { sourceNode: '原始素材', extra: { targetNode: '分镜' } },
+    }
+    const live = { ...edge, sourceNode: nodes.value[0], targetNode: nodes.value[1] }
+    const edges = ref<Edge[]>([live])
+    const history = useCanvasHistory({ nodes, edges, emitChange: () => {} })
+    history.resetHistory()
+    expect(JSON.parse(history.snapshot().edges)).toEqual([edge])
+    expect(live.sourceNode).toBe(nodes.value[0])
+    expect(live.targetNode).toBe(nodes.value[1])
+
+    edges.value = []
+    history.pushHistory()
+    history.undo()
+    await nextTick()
+    expect(edges.value).toEqual([edge])
+    history.redo()
+    await nextTick()
+    expect(edges.value).toEqual([])
+  })
+
   it('相同快照不重复入栈，内容变了才新增', () => {
     const nodes = ref<CanvasFlowNode[]>([node('a')])
     const edges = ref<Edge[]>([])

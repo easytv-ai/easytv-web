@@ -36,10 +36,56 @@ function makeStore(prompt: string, upstreamText = '一段上游文本') {
     nodePlainText: node => String((node.data as any).content || ''),
   })
   const promptOf = () => String((nodes.value[1]!.data as any).prompt)
-  return { connect, promptOf, nodes }
+  return { connect, promptOf, nodes, edges }
 }
 
 const link = { source: 'text-1', target: 'image-1', sourceHandle: 'out', targetHandle: 'in' }
+
+describe('neighborIds', () => {
+  it('双向按连线顺序返回，重复边保留，自环只记一次，调用方修改结果不影响后续读取', () => {
+    const { connect, edges } = makeStore('')
+    edges.value = [
+      { source: 'a', target: 'b' },
+      { source: 'c', target: 'a' },
+      { source: 'a', target: 'a' },
+      { source: 'a', target: 'b' },
+    ]
+    connect.neighborIds('a').reverse()
+    expect(connect.neighborIds('a')).toEqual(['b', 'c', 'a', 'b'])
+    expect(connect.neighborIds('b')).toEqual(['a', 'a'])
+    expect(connect.neighborIds('missing')).toEqual([])
+  })
+
+  it('增删连线、重连端点和整图替换后立即更新', () => {
+    const { connect, edges } = makeStore('')
+    expect(connect.connectedTextPrompt('image-1')).toBe('')
+    edges.value.push({ ...link })
+    expect(connect.connectedTextPrompt('image-1')).toBe('一段上游文本')
+    edges.value[0]!.target = 'image-2'
+    expect(connect.connectedTextPrompt('image-1')).toBe('')
+    expect(connect.neighborIds('text-1')).toEqual(['image-2'])
+    edges.value.pop()
+    expect(connect.neighborIds('text-1')).toEqual([])
+    edges.value = [{ source: 'image-1', target: 'text-1' }]
+    expect(connect.connectedTextPrompt('image-1')).toBe('一段上游文本')
+  })
+
+  it('连续查询不同节点时复用邻接表', () => {
+    const { connect, edges } = makeStore('')
+    let reads = 0
+    edges.value.push({
+      get source() {
+        reads++
+        return 'a'
+      },
+      target: 'b',
+    })
+    expect(connect.neighborIds('a')).toEqual(['b'])
+    const afterBuild = reads
+    expect(connect.neighborIds('b')).toEqual(['a'])
+    expect(reads).toBe(afterBuild)
+  })
+})
 
 describe('canvasFollowPromptFromText', () => {
   it('提示词原样是旧的上游文本：换成新正文，不拼接旧文', () => {

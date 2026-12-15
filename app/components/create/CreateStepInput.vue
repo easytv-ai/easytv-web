@@ -31,9 +31,9 @@ const emit = defineEmits<{
 }>()
 
 const STYLE_IMAGES: Record<(typeof CREATE_STYLE_PRESETS)[number], string> = {
-  电影感: '/images/skills/cinematic-still.jpg',
+  电影感: 'https://tv-oss.easyapi.com/easytv/2026/12/15/1797317909705xrrEw5.jpg',
   动画: '/images/skills/animation.jpg',
-  写实: '/images/skills/short-drama.jpg',
+  写实: 'https://tv-oss.easyapi.com/easytv/2026/12/15/1797317909427jLLi3O.jpg',
   国风: '/images/skills/guofeng.jpg',
   赛博: '/images/skills/cyber.jpg',
 }

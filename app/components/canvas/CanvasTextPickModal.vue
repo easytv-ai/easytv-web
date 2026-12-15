@@ -40,11 +40,9 @@ const picking = ref<string | number>('')
 
 const templates = computed(() => promptTemplates(t))
 
-const visibleSkillCats = computed(() => skillCats.value.filter(name => name && name !== '发现'))
-
 const filterChips = computed(() => {
   if (props.mode === 'skill' && skillNav.value === 'all') {
-    return visibleSkillCats.value.map(cat => ({
+    return skillCats.value.map(cat => ({
       key: cat,
       label: t(cat),
       on: skillCat.value === cat,

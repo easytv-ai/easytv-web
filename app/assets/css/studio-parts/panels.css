@@ -2375,13 +2375,6 @@ html.dark .canvas-inspector__chip.is-on:hover {
   left: 8px;
 }
 
-.canvas-chat__pop--tpl {
-  left: auto;
-  right: 8px;
-  width: max-content;
-  min-width: 168px;
-}
-
 /* 技能 / 模型面板：加宽，纵向 flex，列表内滚，头尾常驻；横向不许出滚动条 */
 .canvas-chat__pop--wide {
   display: flex;
@@ -3015,8 +3008,7 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__skill-list,
-.canvas-chat__model-list,
-.canvas-chat__tpl-list {
+.canvas-chat__model-list {
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -3297,33 +3289,6 @@ html.dark .canvas-inspector__chip.is-on:hover {
   border-color: var(--st-plan);
   background: var(--st-plan-soft);
   font-weight: 600;
-}
-
-.canvas-chat__tpl-list button {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--st-text);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.canvas-chat__tpl-list button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.canvas-chat__tpl-list button:hover {
-  background: var(--st-hover);
 }
 
 /* + 菜单：图片 / 视频 / 音频，直接上传行 */

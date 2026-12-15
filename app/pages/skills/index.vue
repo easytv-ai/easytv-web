@@ -388,40 +388,24 @@ function rememberCoverRatio(id: number, event: Event) {
 }
 
 /** 按列往下填：矮的那列接着放，竖图不会把整行撑出空白。 */
-const skillColumns = computed(() => {
+function distributeColumns<T>(items: readonly T[], ratioOf: (item: T) => number) {
   const n = Math.max(1, skillColCount.value)
-  const cols: SkillCard[][] = Array.from({ length: n }, () => [])
-  const heights = Array.from({ length: n }, () => 0)
-  for (const item of currentItems.value) {
-    let col = 0
-    for (let i = 1; i < n; i++) {
-      if (heights[i] < heights[col])
-        col = i
-    }
-    cols[col].push(item)
-    const ratio = coverRatio[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3)
-    heights[col] += 1 / ratio
+  const cols = Array.from({ length: n }, () => ({ height: 0, items: [] as T[] }))
+  for (const item of items) {
+    const col = cols.reduce((a, b) => b.height < a.height ? b : a)
+    col.items.push(item)
+    col.height += 1 / ratioOf(item)
   }
-  return cols
-})
+  return cols.map(col => col.items)
+}
+
+const skillColumns = computed(() => distributeColumns(currentItems.value, item =>
+  coverRatio[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3),
+))
 
 /** 骨架也按列填，比例混排，避免网格把竖块撑出一行空白。 */
 const SKEL_RATIOS = [3 / 4, 16 / 9, 1, 4 / 3, 9 / 16, 16 / 9, 4 / 3, 1, 3 / 4, 16 / 9, 1, 4 / 3]
-const skillSkeletonColumns = computed(() => {
-  const n = Math.max(1, skillColCount.value)
-  const cols: number[][] = Array.from({ length: n }, () => [])
-  const heights = Array.from({ length: n }, () => 0)
-  for (const ratio of SKEL_RATIOS) {
-    let col = 0
-    for (let i = 1; i < n; i++) {
-      if (heights[i] < heights[col])
-        col = i
-    }
-    cols[col].push(ratio)
-    heights[col] += 1 / ratio
-  }
-  return cols
-})
+const skillSkeletonColumns = computed(() => distributeColumns(SKEL_RATIOS, ratio => ratio))
 
 function skillVideoSrc(item: SkillCard) {
   return resolveMediaUrl(item.raw.video_url || item.videoUrl || '')
@@ -535,7 +519,7 @@ async function publishMine(item: SkillCard) {
   if (!canPublish(item) || publishing.value)
     return
   if (!item.raw.cover_url) {
-    notify(t('上架前请上传封面'), 'error')
+    notify(t('studio.skillEditor.uploadBeforeListing'), 'error')
     openEdit(item.id)
     return
   }
@@ -844,7 +828,7 @@ onBeforeUnmount(() => {
                       :disabled="publishing === item.id"
                       @click.stop="publishMine(item)"
                     >
-                      {{ publishing === item.id ? t('studio.skillEditor.submittingPlaza') : t('发布到技能广场') }}
+                      {{ publishing === item.id ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.publishToPlaza') }}
                     </button>
                     <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
                       {{ t('skill.entry.tryIt') }}
