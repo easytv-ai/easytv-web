@@ -195,18 +195,26 @@ h1 {
   border: none;
 }
 
-.composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool .canvas-chat__pop-trigger),
-.composer :deep(.canvas-chat.is-entry .canvas-chat__tools .canvas-chat__pop-trigger.is-picked) {
+.composer :deep(.canvas-chat.is-entry .canvas-chat__tools > .canvas-chat__skill-tool > .canvas-chat__pop-trigger),
+.composer :deep(.canvas-chat.is-entry .canvas-chat__tools > .canvas-chat__pop-wrap > .canvas-chat__pop-trigger.is-picked) {
   width: auto;
   max-width: 180px;
+  min-width: 0;
   gap: 6px;
   padding: 0 8px 0 4px;
+  overflow: visible;
   color: var(--st-text);
+  justify-content: flex-start;
+}
+
+.composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool) {
+  flex: none;
 }
 
 .composer :deep(.canvas-chat.is-entry .canvas-chat__model-name),
 .composer :deep(.canvas-chat.is-entry .canvas-chat__gen-name) {
   display: block;
+  flex: none;
   max-width: 96px;
   overflow: hidden;
   font-size: 13px;
@@ -219,6 +227,14 @@ h1 {
 
 .composer :deep(.canvas-chat.is-entry .canvas-chat__gen-caret) {
   display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  font-size: 13px;
+}
+
+.composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool .canvas-chat__pop-trigger > .canvas-tip) {
+  display: none;
 }
 
 .composer :deep(.canvas-chat__tools button > :is(.iconify, .canvas-chat__hand)) {
