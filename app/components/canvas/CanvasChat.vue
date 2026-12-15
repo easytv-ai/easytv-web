@@ -6600,7 +6600,7 @@ function promoOf(item: GenerationModel) {
           </div>
           <div class="canvas-chat__input-end">
             <button
-              v-if="!entry"
+              v-if="!entry && contextUsed > 0"
               type="button"
               class="canvas-chat__ctx"
               :aria-label="t('canvas.chat.contextUsed', { n: contextUsed })"

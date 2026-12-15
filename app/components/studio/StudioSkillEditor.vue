@@ -29,19 +29,34 @@ const emit = defineEmits<{
 const toast = useToast()
 const { names: categories, load: loadCategories } = useContentCategories('skill')
 const submitting = ref(false)
+const submittingPlaza = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
 const pickerKind = ref<'image' | 'video'>('image')
 const pickerAuto = ref(false)
+const mediaUploading = ref(false)
+const localPreview = ref('')
 const form = reactive({ title: '', description: '', category: '', cover_url: '', video_url: '', guide: '', shared: false })
+const coverBusy = computed(() => mediaUploading.value && pickerKind.value === 'image')
+const videoBusy = computed(() => mediaUploading.value && pickerKind.value === 'video')
 /** 这份技能原先只有提示词模板、没有指令。保存时清掉模板，避免对话里再贴一遍。 */
 const clearLegacyPrompt = ref(false)
+/** 本次弹窗里刚创建出的 id。保存失败后再点「提交到广场」走更新，避免重复建一条。 */
+const createdId = ref(0)
+/** 私有 / 驳回 / 新建才能提交广场；待审和已上架只保存。 */
+const canSubmitPlaza = computed(() => {
+  const status = props.skill?.review_status
+  return !props.skill || status === 0 || status === 3
+})
 
 watch(() => props.open, (open) => {
   if (!open)
     return
   void loadCategories()
   error.value = ''
+  createdId.value = 0
+  mediaUploading.value = false
+  dropLocalPreview()
   const src = props.skill ?? props.preset ?? {}
   const storedGuide = props.skill?.guide?.trim() || props.preset?.guide?.trim() || ''
   const legacyPrompt = (props.skill?.prompt || props.preset?.prompt || '').trim()
@@ -60,7 +75,7 @@ watch(() => props.open, (open) => {
 const withTemplate = computed(() => !props.skill && !!props.canvasId)
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !props.open || submitting.value || pickerOpen.value)
+  if (event.key !== 'Escape' || !props.open || submitting.value || mediaUploading.value || pickerOpen.value)
     return
   event.stopPropagation()
   emit('close')
@@ -71,19 +86,46 @@ onMounted(() => {
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown, true)
+  dropLocalPreview()
 })
 
+function dropLocalPreview() {
+  if (localPreview.value) {
+    URL.revokeObjectURL(localPreview.value)
+    localPreview.value = ''
+  }
+}
+
 function openPicker(kind: 'image' | 'video', auto = false) {
+  if (mediaUploading.value || submitting.value)
+    return
   pickerKind.value = kind
   pickerAuto.value = auto
   pickerOpen.value = true
 }
 
 function clearMedia(kind: 'image' | 'video') {
+  if (mediaUploading.value)
+    return
   if (kind === 'video')
     form.video_url = ''
   else
     form.cover_url = ''
+}
+
+function onUploadStart(file: File) {
+  mediaUploading.value = true
+  dropLocalPreview()
+  localPreview.value = URL.createObjectURL(file)
+}
+
+function onPickerUploading(value: boolean) {
+  mediaUploading.value = value
+}
+
+function onUploadFail() {
+  mediaUploading.value = false
+  dropLocalPreview()
 }
 
 function onPicked(assets: Asset[]) {
@@ -91,18 +133,28 @@ function onPicked(assets: Asset[]) {
   if (!asset)
     return
   pickerOpen.value = false
+  mediaUploading.value = false
+  dropLocalPreview()
   if (pickerKind.value === 'video')
     form.video_url = asset.url
   else
     form.cover_url = asset.url
+  toast.add({
+    title: pickerKind.value === 'video' ? t('示例视频已上传') : t('封面已上传'),
+    color: 'success',
+    close: false,
+    progress: false,
+    orientation: 'horizontal',
+  })
 }
 
-async function submit() {
-  if (submitting.value)
+async function submit(toPlaza = false) {
+  if (submitting.value || mediaUploading.value)
     return
   const title = form.title.trim()
   const description = form.description.trim()
   const guide = form.guide.trim()
+  const cover = form.cover_url.trim()
   if (!title) {
     error.value = t('studio.skillEditor.nameRequired')
     return
@@ -119,47 +171,70 @@ async function submit() {
     error.value = t('studio.skillEditor.instructionRequired')
     return
   }
+  if (toPlaza && !cover) {
+    error.value = t('studio.skillEditor.coverRequired')
+    return
+  }
   submitting.value = true
+  submittingPlaza.value = toPlaza
   error.value = ''
   try {
     const payload: MySkillPayload = {
       title,
       description,
       category: form.category,
-      cover_url: form.cover_url.trim(),
+      cover_url: cover,
       video_url: form.video_url.trim(),
       guide,
       shared: form.shared,
       ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
     }
-    const res = props.skill
-      ? await skillApi.update(props.skill.id, payload)
+    const skillId = props.skill?.id || createdId.value
+    const res = skillId
+      ? await skillApi.update(skillId, payload)
       : await skillApi.create({ ...payload, title, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
     if (!res?.success) {
       error.value = res?.message || t('保存失败')
       return
     }
-    toast.add({ title: props.skill ? t('Skill 已更新') : t('Skill 已创建'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-    emit('saved', props.skill ? null : (res.data as Skill | null))
+    const saved = (skillId ? props.skill : res.data) as Skill | null
+    const id = skillId || saved?.id || 0
+    if (!skillId && id)
+      createdId.value = id
+    if (toPlaza && id) {
+      const submitted = await skillApi.submit(id)
+      if (!submitted?.success) {
+        error.value = submitted?.message || t('操作失败')
+        emit('saved', saved)
+        return
+      }
+      toast.add({ title: t('已提交审核，通过后自动上架'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
+    }
+    else {
+      toast.add({ title: props.skill || skillId ? t('Skill 已更新') : t('Skill 已创建'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
+    }
+    emit('saved', saved)
     emit('close')
   }
   finally {
     submitting.value = false
+    submittingPlaza.value = false
   }
 }
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="studio-modal-mask" @click.self="!submitting && emit('close')">
+    <div v-if="open" class="studio-modal-mask" @click.self="!submitting && !mediaUploading && emit('close')">
       <div class="studio-modal publish-modal skill-editor" role="dialog" aria-modal="true" aria-labelledby="skill-editor-title">
         <header class="asset-picker__head">
           <div>
             <h2 id="skill-editor-title">{{ skill ? t('studio.skillEditor.editTitle') : t('studio.skillEditor.createTitle') }}</h2>
             <p v-if="withTemplate">{{ t('studio.skillEditor.canvasSaveHint', { n: canvasNodes ?? 0 }) }}</p>
             <p v-else>{{ t('studio.skillEditor.instructionIntro') }}</p>
+            <p v-if="canSubmitPlaza" class="skill-editor__plaza-hint">{{ t('studio.skillEditor.plazaHint') }}</p>
           </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
+          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting || mediaUploading" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
           </button>
         </header>
@@ -200,25 +275,29 @@ async function submit() {
           </label>
           <div class="skill-editor__media">
             <div class="skill-editor__slot">
-              <span>{{ t('封面') }}</span>
-              <button v-if="!form.cover_url" type="button" class="skill-editor__frame" @click="openPicker('image', true)">
+              <span>{{ t('封面') }} <i v-if="canSubmitPlaza">*</i></span>
+              <button v-if="!form.cover_url && !coverBusy" type="button" class="skill-editor__frame" @click="openPicker('image', true)">
                 <span class="skill-editor__empty">
                   <UIcon name="i-lucide-image" class="size-5" />
-                  <em>{{ t('studio.skillEditor.coverHint') }}</em>
+                  <em>{{ t(canSubmitPlaza ? 'studio.skillEditor.coverHintPlaza' : 'studio.skillEditor.coverHint') }}</em>
                 </span>
               </button>
               <div v-else class="skill-editor__frame is-filled">
-                <img :src="resolveMediaUrl(form.cover_url)" alt="">
-                <button type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('image')">
+                <img :src="coverBusy && localPreview ? localPreview : resolveMediaUrl(form.cover_url)" alt="">
+                <div v-if="coverBusy" class="skill-editor__upload" aria-live="polite">
+                  <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
+                  <em>{{ t('上传中…') }}</em>
+                </div>
+                <button v-else type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('image')">
                   <UIcon name="i-lucide-x" class="size-3.5" />
                 </button>
               </div>
               <div class="skill-editor__acts">
-                <button type="button" @click="openPicker('image', true)">
+                <button type="button" :disabled="mediaUploading" @click="openPicker('image', true)">
                   <UIcon name="i-lucide-upload" class="size-3.5" />
-                  {{ t('common.shared.localUpload') }}
+                  {{ coverBusy ? t('上传中…') : t('common.shared.localUpload') }}
                 </button>
-                <button type="button" @click="openPicker('image')">
+                <button type="button" :disabled="mediaUploading" @click="openPicker('image')">
                   <UIcon name="i-lucide-folder-input" class="size-3.5" />
                   {{ t('从资产选择') }}
                 </button>
@@ -226,24 +305,28 @@ async function submit() {
             </div>
             <div class="skill-editor__slot">
               <span>{{ t('studio.shared.demoVideo') }}</span>
-              <button v-if="!form.video_url" type="button" class="skill-editor__frame" @click="openPicker('video', true)">
+              <button v-if="!form.video_url && !videoBusy" type="button" class="skill-editor__frame" @click="openPicker('video', true)">
                 <span class="skill-editor__empty">
                   <UIcon name="i-lucide-clapperboard" class="size-5" />
                   <em>{{ t('studio.skillEditor.videoHint') }}</em>
                 </span>
               </button>
               <div v-else class="skill-editor__frame is-filled">
-                <video :src="resolveMediaUrl(form.video_url)" controls preload="metadata" />
-                <button type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('video')">
+                <video :src="videoBusy && localPreview ? localPreview : resolveMediaUrl(form.video_url)" :controls="!videoBusy" muted playsinline preload="metadata" />
+                <div v-if="videoBusy" class="skill-editor__upload" aria-live="polite">
+                  <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
+                  <em>{{ t('上传中…') }}</em>
+                </div>
+                <button v-else type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('video')">
                   <UIcon name="i-lucide-x" class="size-3.5" />
                 </button>
               </div>
               <div class="skill-editor__acts">
-                <button type="button" @click="openPicker('video', true)">
+                <button type="button" :disabled="mediaUploading" @click="openPicker('video', true)">
                   <UIcon name="i-lucide-upload" class="size-3.5" />
-                  {{ t('common.shared.localUpload') }}
+                  {{ videoBusy ? t('上传中…') : t('common.shared.localUpload') }}
                 </button>
-                <button type="button" @click="openPicker('video')">
+                <button type="button" :disabled="mediaUploading" @click="openPicker('video')">
                   <UIcon name="i-lucide-folder-input" class="size-3.5" />
                   {{ t('从资产选择') }}
                 </button>
@@ -261,9 +344,24 @@ async function submit() {
         </div>
 
         <footer class="plan-confirm__actions publish-modal__foot">
-          <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting" @click="emit('close')">{{ t('取消') }}</button>
-          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting" @click="submit">
-            {{ submitting ? t('保存中…') : t('保存') }}
+          <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting || mediaUploading" @click="emit('close')">{{ t('取消') }}</button>
+          <button
+            type="button"
+            class="plan-btn"
+            :class="canSubmitPlaza ? 'plan-btn--ghost' : 'plan-btn--solid'"
+            :disabled="submitting || mediaUploading"
+            @click="submit(false)"
+          >
+            {{ submitting && !submittingPlaza ? t('保存中…') : t('保存') }}
+          </button>
+          <button
+            v-if="canSubmitPlaza"
+            type="button"
+            class="plan-btn plan-btn--solid"
+            :disabled="submitting || mediaUploading"
+            @click="submit(true)"
+          >
+            {{ submitting && submittingPlaza ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.submitPlaza') }}
           </button>
         </footer>
       </div>
@@ -275,6 +373,9 @@ async function submit() {
       :auto-upload="pickerAuto"
       @close="pickerOpen = false"
       @pick="onPicked"
+      @uploading="onPickerUploading"
+      @upload-start="onUploadStart"
+      @upload-fail="onUploadFail"
     />
   </Teleport>
 </template>

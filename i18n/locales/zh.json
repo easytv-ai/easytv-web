@@ -2528,7 +2528,12 @@
       "descRequired": "请填写技能简介",
       "categoryRequired": "请选择技能分类",
       "videoHint": "选填，详情里播放",
-      "pickVideo": "选择示例视频"
+      "pickVideo": "选择示例视频",
+      "coverRequired": "上架到技能广场需要封面",
+      "coverHintPlaza": "展示在技能卡片上；提交到广场时必填",
+      "submitPlaza": "提交到技能广场",
+      "submittingPlaza": "提交中…",
+      "plazaHint": "保存后只有自己能用。要出现在技能广场，点「提交到技能广场」，运营审核通过后才会公开展示。"
     },
     "shared": {
       "skillInstruction": "技能指令",

@@ -78,13 +78,41 @@ const coverSrc = computed(() => {
     return ''
   return cover
 })
+type MediaSlide = { kind: 'video' | 'image', src: string }
+const mediaSlides = computed<MediaSlide[]>(() => {
+  const slides: MediaSlide[] = []
+  if (videoSrc.value)
+    slides.push({ kind: 'video', src: videoSrc.value })
+  if (coverSrc.value)
+    slides.push({ kind: 'image', src: coverSrc.value })
+  return slides
+})
+const mediaIndex = ref(0)
+const mediaSlide = computed(() => mediaSlides.value[mediaIndex.value] || null)
+const stageVideo = ref<HTMLVideoElement | null>(null)
 const guideView = ref<'preview' | 'source'>('preview')
 const stars = computed(() => starsCount.value ? String(starsCount.value) : (props.skill?.stars || '0'))
+
+function pauseStageVideo() {
+  const video = stageVideo.value
+  if (!video)
+    return
+  video.pause()
+}
+
+function stepMedia(delta: number) {
+  const total = mediaSlides.value.length
+  if (total < 2)
+    return
+  pauseStageVideo()
+  mediaIndex.value = (mediaIndex.value + delta + total) % total
+}
 
 watch(() => props.skill, (skill) => {
   saved.value = Boolean(skill?.favorited)
   starsCount.value = 0
   guideView.value = 'preview'
+  mediaIndex.value = 0
   if (!import.meta.client)
     return
   document.body.style.overflow = skill ? 'hidden' : ''
@@ -152,6 +180,11 @@ async function onSave() {
 async function onSubmitReview() {
   if (!props.skill?.id || reviewing.value || !requireLogin())
     return
+  if (!coverSrc.value) {
+    notify(t('上架前请上传封面'), 'error')
+    emit('edit', props.skill.id)
+    return
+  }
   if (!(await confirm({
     title: t('提交上架'),
     message: t('上架后所有人都能使用这个 Skill，他人调用时你按 {rate}% 分成，审核通过后自动上架。', { rate: sharePct.value }),
@@ -256,28 +289,6 @@ function onAdd() {
                 </div>
               </div>
               <div class="skill-modal__actions">
-                <button
-                  v-if="canManage && canSubmitReview"
-                  type="button"
-                  class="studio-icon-btn"
-                  :aria-label="t('提交上架')"
-                  :disabled="reviewing"
-                  @click="onSubmitReview"
-                >
-                  <UIcon name="i-lucide-upload" class="size-4" />
-                  <span class="canvas-tip canvas-tip--down">{{ t('提交上架') }}</span>
-                </button>
-                <button
-                  v-else-if="canManage && canWithdrawReview"
-                  type="button"
-                  class="studio-icon-btn"
-                  :aria-label="t('撤回')"
-                  :disabled="reviewing"
-                  @click="onWithdrawReview"
-                >
-                  <UIcon name="i-lucide-undo-2" class="size-4" />
-                  <span class="canvas-tip canvas-tip--down">{{ t('撤回') }}</span>
-                </button>
                 <button v-if="canManage && skill.id" type="button" class="studio-icon-btn" :aria-label="t('编辑')" @click="emit('edit', skill.id)">
                   <UIcon name="i-lucide-pencil" class="size-4" />
                   <span class="canvas-tip canvas-tip--down">{{ t('编辑') }}</span>
@@ -297,6 +308,24 @@ function onAdd() {
                   <UIcon :name="saved ? 'i-lucide-check' : 'i-lucide-plus'" class="size-4" />
                   <span class="canvas-tip canvas-tip--down">{{ saved ? t('skill.library.leave') : t('skill.library.add') }}</span>
                 </button>
+                <button
+                  v-if="canManage && canSubmitReview"
+                  type="button"
+                  class="skill-modal__add skill-modal__add--plaza"
+                  :disabled="reviewing"
+                  @click="onSubmitReview"
+                >
+                  {{ reviewing ? t('studio.skillEditor.submittingPlaza') : t('发布到技能广场') }}
+                </button>
+                <button
+                  v-else-if="canManage && canWithdrawReview"
+                  type="button"
+                  class="skill-modal__add skill-modal__add--plaza"
+                  :disabled="reviewing"
+                  @click="onWithdrawReview"
+                >
+                  {{ reviewing ? t('处理中…') : (reviewStatus === 2 ? t('从广场撤回') : t('撤回审核')) }}
+                </button>
                 <button type="button" class="skill-modal__add" @click="onAdd">
                   {{ t('加入创作台') }}
                 </button>
@@ -308,11 +337,29 @@ function onAdd() {
           </div>
 
           <div class="skill-modal__body">
-            <div v-if="coverSrc" class="skill-modal__stage">
-              <img :src="coverSrc" :alt="skill.title">
+            <div v-if="mediaSlide" class="skill-modal__stage">
+              <video
+                v-if="mediaSlide.kind === 'video'"
+                :key="mediaSlide.src"
+                ref="stageVideo"
+                :src="mediaSlide.src"
+                controls
+                playsinline
+                preload="metadata"
+              />
+              <img v-else :src="mediaSlide.src" :alt="skill.title">
+              <div v-if="mediaSlides.length > 1" class="skill-modal__media-nav">
+                <button type="button" :aria-label="t('上一张')" @click.stop="stepMedia(-1)">
+                  <UIcon name="i-lucide-chevron-left" class="size-4" />
+                </button>
+                <span>{{ mediaIndex + 1 }}/{{ mediaSlides.length }}</span>
+                <button type="button" :aria-label="t('下一张')" @click.stop="stepMedia(1)">
+                  <UIcon name="i-lucide-chevron-right" class="size-4" />
+                </button>
+              </div>
             </div>
 
-            <div class="skill-modal__intro" :class="{ 'is-bare': !coverSrc }">
+            <div class="skill-modal__intro" :class="{ 'is-bare': !mediaSlide }">
               <section class="skill-modal__block">
                 <h3>{{ t('studio.shared.skillDesc') }}</h3>
                 <p>{{ skill.desc || t('暂无介绍') }}</p>
@@ -337,10 +384,6 @@ function onAdd() {
               <section v-if="legacyPrompt" class="skill-modal__block">
                 <h3>{{ t('提示词模板') }}</h3>
                 <div class="skill-modal__sheet">{{ legacyPrompt }}</div>
-              </section>
-              <section v-if="videoSrc" class="skill-modal__block">
-                <h3>{{ t('studio.shared.demoVideo') }}</h3>
-                <video :src="videoSrc" controls preload="metadata" class="skill-modal__video" />
               </section>
               <section v-if="canManage && reviewStatus === 3 && skill.reviewRemark" class="skill-modal__block">
                 <h3>{{ t('驳回原因') }}</h3>

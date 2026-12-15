@@ -4605,7 +4605,9 @@ html.dark .canvas-history__tag.is-now {
 .skill-modal__actions {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -4638,6 +4640,22 @@ html.dark .canvas-history__tag.is-now {
   filter: brightness(0.92);
 }
 
+.skill-modal__add--plaza {
+  background: transparent;
+  color: var(--st-text);
+  box-shadow: inset 0 0 0 1px var(--st-chip-border);
+}
+
+.skill-modal__add--plaza:hover {
+  filter: none;
+  background: var(--st-hover);
+}
+
+.skill-modal__add:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .skill-modal__close {
   display: flex;
   width: 36px;
@@ -4666,16 +4684,60 @@ html.dark .canvas-history__tag.is-now {
 }
 
 .skill-modal__stage {
+  position: relative;
   overflow: hidden;
   border-radius: 14px;
   background: #111;
   aspect-ratio: 16 / 9;
 }
 
-.skill-modal__stage img {
+.skill-modal__stage img,
+.skill-modal__stage video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: #111;
+}
+
+.skill-modal__media-nav {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 58%);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+}
+
+.skill-modal__media-nav span {
+  min-width: 2.4em;
+  text-align: center;
+}
+
+.skill-modal__media-nav button {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.skill-modal__media-nav button:hover {
+  background: rgb(255 255 255 / 16%);
 }
 
 .skill-modal__intro {
@@ -4909,6 +4971,13 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   width: min(92vw, 720px);
 }
 
+.skill-editor__plaza-hint {
+  margin: 6px 0 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .skill-editor__instruction {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
@@ -5007,6 +5076,26 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   line-height: 1.4;
 }
 
+.skill-editor__upload {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgb(0 0 0 / 48%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.skill-editor__upload em {
+  font-style: normal;
+}
+
 .skill-editor__preview-x {
   position: absolute;
   top: 8px;
@@ -5045,7 +5134,12 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   cursor: pointer;
 }
 
-.skill-editor__acts button:hover {
+.skill-editor__acts button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.skill-editor__acts button:hover:not(:disabled) {
   background: var(--st-hover);
 }
 

@@ -22,6 +22,9 @@ const toast = useToast()
 const { confirm } = useConfirm()
 const route = useRoute()
 const { isLoggedIn, requireLogin } = useRequireLogin()
+const { growth, load: loadAppConfig } = useStudioAppConfig()
+const sharePct = computed(() => Math.round((growth.value?.skill_author_share ?? 0) * 100))
+const publishing = ref<number | null>(null)
 
 type SkillCard = AgentSkill & { id: number, raw: Skill }
 type Tab = 'plaza' | 'fav' | 'mine'
@@ -82,6 +85,10 @@ function reviewBadge(item: SkillCard) {
   return REVIEW_BADGE[item.reviewStatus ?? 0] ?? REVIEW_BADGE[0]
 }
 
+function canPublish(item: SkillCard) {
+  return activeTab.value === 'mine' && item.mine && !item.teamShared && (item.reviewStatus === 0 || item.reviewStatus === 3)
+}
+
 type SkillList = {
   items: SkillCard[]
   page: number
@@ -133,7 +140,7 @@ const emptyDescription = computed(() => {
   if (activeTab.value === 'fav')
     return t('浏览推荐 Skill，收藏后会显示在这里。')
   if (activeTab.value === 'mine')
-    return t('把常用的提示词保存成 Skill，下次一键带进画布。')
+    return t('把常用的提示词保存成 Skill，提交上架后他人调用就有分成。')
   return t('换个分类或关键词试试。')
 })
 
@@ -355,6 +362,100 @@ const styleMineVersion = ref(0)
 const pickerOpen = ref(false)
 let dockScroller: HTMLElement | null = null
 
+function hasCover(item: SkillCard) {
+  return Boolean(item.raw.cover_url)
+}
+
+function hasVideo(item: SkillCard) {
+  return Boolean(item.raw.video_url || item.videoUrl)
+}
+
+const skillColCount = ref(4)
+const coverRatio = reactive<Record<number, number>>({})
+let masonryObserver: ResizeObserver | null = null
+
+function syncSkillCols() {
+  const w = pageEl.value?.clientWidth || (import.meta.client ? window.innerWidth : 1280)
+  skillColCount.value = w <= 560 ? 1 : w <= 800 ? 2 : w <= 1100 ? 3 : 4
+}
+
+function rememberCoverRatio(id: number, event: Event) {
+  const el = event.target as HTMLImageElement | HTMLVideoElement
+  const w = 'naturalWidth' in el && el.naturalWidth ? el.naturalWidth : (el as HTMLVideoElement).videoWidth
+  const h = 'naturalHeight' in el && el.naturalHeight ? el.naturalHeight : (el as HTMLVideoElement).videoHeight
+  if (w > 0 && h > 0)
+    coverRatio[id] = w / h
+}
+
+/** 按列往下填：矮的那列接着放，竖图不会把整行撑出空白。 */
+const skillColumns = computed(() => {
+  const n = Math.max(1, skillColCount.value)
+  const cols: SkillCard[][] = Array.from({ length: n }, () => [])
+  const heights = Array.from({ length: n }, () => 0)
+  for (const item of currentItems.value) {
+    let col = 0
+    for (let i = 1; i < n; i++) {
+      if (heights[i] < heights[col])
+        col = i
+    }
+    cols[col].push(item)
+    const ratio = coverRatio[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3)
+    heights[col] += 1 / ratio
+  }
+  return cols
+})
+
+/** 骨架也按列填，比例混排，避免网格把竖块撑出一行空白。 */
+const SKEL_RATIOS = [3 / 4, 16 / 9, 1, 4 / 3, 9 / 16, 16 / 9, 4 / 3, 1, 3 / 4, 16 / 9, 1, 4 / 3]
+const skillSkeletonColumns = computed(() => {
+  const n = Math.max(1, skillColCount.value)
+  const cols: number[][] = Array.from({ length: n }, () => [])
+  const heights = Array.from({ length: n }, () => 0)
+  for (const ratio of SKEL_RATIOS) {
+    let col = 0
+    for (let i = 1; i < n; i++) {
+      if (heights[i] < heights[col])
+        col = i
+    }
+    cols[col].push(ratio)
+    heights[col] += 1 / ratio
+  }
+  return cols
+})
+
+function skillVideoSrc(item: SkillCard) {
+  return resolveMediaUrl(item.raw.video_url || item.videoUrl || '')
+}
+
+/** 没封面时把视频停在开头附近，列表才能看到第一帧 */
+function showVideoFrame(event: Event) {
+  const video = event.target as HTMLVideoElement | null
+  if (!video || video.poster || video.currentTime > 0)
+    return
+  try {
+    video.currentTime = 0.1
+  }
+  catch {}
+}
+
+function playPreview(event: Event) {
+  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
+  if (!video)
+    return
+  video.muted = true
+  video.playsInline = true
+  void video.play().catch(() => {})
+}
+
+function stopPreview(event: Event) {
+  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
+  if (!video)
+    return
+  video.pause()
+  if (video.poster)
+    video.currentTime = 0
+}
+
 function trySkill(item: SkillCard) {
   entryChat.value?.offerSkill({
     id: item.id,
@@ -430,6 +531,38 @@ async function onSaved() {
 }
 
 /** 弹窗里提交上架 / 撤回后：先本地同步状态，再刷新「我创建的」（拿 submitted_at / remark） */
+async function publishMine(item: SkillCard) {
+  if (!canPublish(item) || publishing.value)
+    return
+  if (!item.raw.cover_url) {
+    notify(t('上架前请上传封面'), 'error')
+    openEdit(item.id)
+    return
+  }
+  if (!(await confirm({
+    title: t('提交上架'),
+    message: t('上架后所有人都能使用这个 Skill，他人调用时你按 {rate}% 分成，审核通过后自动上架。', { rate: sharePct.value }),
+    confirmText: t('提交上架'),
+  })))
+    return
+  publishing.value = item.id
+  try {
+    const res = await skillApi.submit(item.id)
+    if (!res?.success) {
+      notify(res?.message || t('操作失败'), 'error')
+      return
+    }
+    notify(t('已提交审核，通过后自动上架'), 'success')
+    await onReviewed(item.id, 1)
+  }
+  catch {
+    notify(t('操作失败'), 'error')
+  }
+  finally {
+    publishing.value = null
+  }
+}
+
 async function onReviewed(id: number, status: SkillReviewStatus) {
   for (const list of [lists.mine.items, lists.fav.items, lists.plaza.items]) {
     const item = list.find(s => s.id === id)
@@ -506,6 +639,7 @@ async function openSkillFromQuery() {
 }
 
 void loadCategories()
+void loadAppConfig()
 const plazaBoot = loadList('plaza', true)
 
 const tabsEl = ref<HTMLElement | null>(null)
@@ -530,6 +664,10 @@ onMounted(() => {
   void plazaBoot.then(openSkillFromQuery)
   syncTabIndicator()
   bindDockScroll()
+  syncSkillCols()
+  masonryObserver = new ResizeObserver(syncSkillCols)
+  if (pageEl.value)
+    masonryObserver.observe(pageEl.value)
   if (tabsEl.value) {
     tabsObserver = new ResizeObserver(syncTabIndicator)
     tabsObserver.observe(tabsEl.value)
@@ -539,6 +677,7 @@ onMounted(() => {
 onActivated(() => {
   syncTabIndicator()
   bindDockScroll()
+  syncSkillCols()
 })
 
 watch(() => route.query.skill, () => {
@@ -548,6 +687,7 @@ watch(() => route.query.skill, () => {
 onBeforeUnmount(() => {
   window.clearTimeout(keywordTimer)
   tabsObserver?.disconnect()
+  masonryObserver?.disconnect()
   dockScroller?.removeEventListener('scroll', onDockScroll)
   dockScroller = null
 })
@@ -616,7 +756,7 @@ onBeforeUnmount(() => {
         </div>
 
         <StudioPaging
-          grid-class="skill-lib__grid"
+          grid-class="skill-lib__masonry"
           :loading="tabLoading"
           :error="currentState.failed"
           :loading-more="currentState.loadingMore"
@@ -627,22 +767,43 @@ onBeforeUnmount(() => {
           :load-more="loadMoreCurrent"
         >
           <template #skeleton>
-            <article v-for="n in 8" :key="n" class="skill-lib-card skill-lib-card--skeleton" aria-hidden="true">
-              <USkeleton class="skill-lib-card__cover" />
-            </article>
+            <div v-for="(col, ci) in skillSkeletonColumns" :key="ci" class="skill-lib__col">
+              <article
+                v-for="(ratio, n) in col"
+                :key="n"
+                class="skill-lib-card skill-lib-card--skeleton"
+                :style="{ '--skel-ratio': String(ratio) }"
+                aria-hidden="true"
+              >
+                <USkeleton class="skill-lib-card__cover" />
+              </article>
+            </div>
           </template>
-          <div class="skill-lib__grid">
+          <div class="skill-lib__masonry">
+            <div v-for="(col, ci) in skillColumns" :key="ci" class="skill-lib__col">
             <article
-              v-for="item in currentItems"
+              v-for="item in col"
               :key="item.id"
               class="skill-lib-card"
               role="button"
               tabindex="0"
               @click="openSkill(item)"
               @keydown.enter="openSkill(item)"
+              @mouseenter="playPreview"
+              @mouseleave="stopPreview"
             >
               <div class="skill-lib-card__cover">
-                <img v-if="item.raw.cover_url" :src="item.cover" :alt="item.title" loading="lazy">
+                <video
+                  v-if="hasVideo(item)"
+                  :src="skillVideoSrc(item)"
+                  :poster="hasCover(item) ? item.cover : undefined"
+                  muted
+                  loop
+                  playsinline
+                  preload="metadata"
+                  @loadeddata="(e) => { showVideoFrame(e); rememberCoverRatio(item.id, e) }"
+                />
+                <img v-else-if="hasCover(item)" :src="item.cover" :alt="item.title" loading="lazy" @load="rememberCoverRatio(item.id, $event)">
                 <UIcon v-else name="i-lucide-clapperboard" class="size-7" />
                 <em v-if="item.teamShared" class="skill-review-badge is-team">{{ t('团队共享 · {name}', { name: item.sharedAuthor || t('团队成员') }) }}</em>
                 <em
@@ -675,12 +836,24 @@ onBeforeUnmount(() => {
                     <h3>{{ item.title }}</h3>
                     <p v-if="item.desc || item.prompt" class="skill-lib-card__desc">{{ item.desc || item.prompt }}</p>
                   </div>
-                  <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
-                    {{ t('skill.entry.tryIt') }}
-                  </button>
+                  <div class="skill-lib-card__btns">
+                    <button
+                      v-if="canPublish(item)"
+                      type="button"
+                      class="skill-lib-card__try is-plaza"
+                      :disabled="publishing === item.id"
+                      @click.stop="publishMine(item)"
+                    >
+                      {{ publishing === item.id ? t('studio.skillEditor.submittingPlaza') : t('发布到技能广场') }}
+                    </button>
+                    <button type="button" class="skill-lib-card__try" @click.stop="trySkill(item)">
+                      {{ t('skill.entry.tryIt') }}
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>
+            </div>
           </div>
         </StudioPaging>
       </div>
