@@ -4702,6 +4702,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "專案素材",
+      "searchName": "搜尋名稱",
+      "display": "顯示設定",
+      "back": "上一頁",
+      "forward": "下一頁",
+      "clips": "影片片段",
+      "objects": "物品",
+      "generated": "AI 生成",
+      "readOnly": "唯讀模式，如需建立請點擊",
+      "copy": "複製專案",
+      "seconds": "{n}秒",
+      "characters": "總字數 {n}",
+      "images": "{n}張",
+      "outputs": "{n}個",
+      "autoDuration": "智慧時長",
+      "search": "搜尋節點",
+      "type": "節點類型",
+      "expandAll": "展開全部群組",
+      "collapseAll": "收合全部群組",
+      "empty": "暫無媒體素材",
+      "storyboard": "故事板"
+    },
     "player": {
       "rate": "{n}x"
     }

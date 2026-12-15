@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery, useResizeObserver } from '@vueuse/core'
 import workApi from '~/api/work'
 import type { WorkProcess } from '~/types/creative'
 
@@ -44,6 +45,8 @@ const graph = computed(() => ({
         content: n.content,
         model: n.model,
         refUrl: n.ref_url,
+        sizeLabel: n.media?.width && n.media.height ? `${n.media.width} × ${n.media.height}` : n.size?.replace(/x/i, ' × '),
+        generated: n.media?.generated,
         params: {
           ...(n.ratio ? { ratio: n.ratio } : {}),
           ...(n.size ? { size: n.size } : {}),
@@ -54,10 +57,44 @@ const graph = computed(() => ({
   }),
   edges: (data.value?.edges ?? []).map(e => ({ source: e.source, target: e.target })),
 }))
-const nodeCount = computed(() => (data.value?.nodes ?? []).filter(n => n.kind !== 'group').length)
+
+const storyboard = ref(false)
+const selected = ref('')
+let previousNode = ''
+function switchView(board: boolean) {
+  if (board === storyboard.value)
+    return
+  storyboard.value = board
+  if (board) {
+    previousNode = selected.value
+  }
+  else if (selected.value && selected.value !== previousNode) {
+    void nextTick(() => viewer.value?.focusNode(selected.value))
+  }
+}
+// 首次布局完成再让 Vue Flow 计算 fitView，后续切换故事板保留已加载的画布。
+const stage = ref<HTMLElement>()
+const stageReady = ref(false)
+const { stop } = useResizeObserver(stage, ([entry]) => {
+  if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+    stageReady.value = true
+    stop()
+  }
+})
+const compact = useMediaQuery('(max-width: 760px)')
+const sidebarOpen = ref(!compact.value)
+watch(compact, narrow => { sidebarOpen.value = !narrow })
+const viewer = ref<{ focusNode: (id: string) => void }>()
+const { cloning, clonePreviewOpen, clonePreviewLoading, clonePreview, onClone, confirmClone } = useWorkClone(() => data.value?.work)
+
+function locate(id: string) {
+  if (compact.value)
+    sidebarOpen.value = false
+  viewer.value?.focusNode(id)
+}
 
 useHead({
-  title: computed(() => data.value ? `${data.value.work.title} · ${t('制作过程')}` : t('制作过程')),
+  title: computed(() => data.value ? `${data.value.work.title} · ${t('查看创作过程')}` : t('查看创作过程')),
 })
 useSeoMeta({ robots: 'noindex' })
 
@@ -107,41 +144,72 @@ onMounted(() => {
         </div>
       </div>
     </Transition>
-    <header class="share-bar">
-      <button type="button" class="share-brand share-bar__back" @click="gotoBack">
-        <UIcon name="i-lucide-arrow-left" class="size-4" />
-        {{ t('返回') }}
-      </button>
-      <div class="share-bar__title">
-        <h1>{{ data?.work.title || t('制作过程') }}</h1>
-        <p v-if="data">{{ t('来自画布「{name}」，共 {n} 个节点', { name: data.canvas.name, n: nodeCount }) }}</p>
-        <p v-else>{{ t('作者在画布里的节点与提示词') }}</p>
+    <div class="process-workspace">
+      <ProcessDirectory
+        v-if="data && graph.nodes.length"
+        v-show="sidebarOpen && !storyboard"
+        :nodes="data.nodes"
+        :selected="selected"
+        :title="data.work.title"
+        @locate="locate"
+        @close="sidebarOpen = false"
+      />
+      <button v-if="compact && sidebarOpen && !storyboard && data" class="process-shade" :aria-label="t('关闭')" @click="sidebarOpen = false" />
+      <div class="process-main">
+        <header class="process-top">
+          <div class="process-title">
+            <button
+              v-if="compact && data && graph.nodes.length && !storyboard && !sidebarOpen"
+              type="button" :aria-label="t('展开侧边栏')" :title="t('展开侧边栏')" @click="sidebarOpen = true"
+            >
+              <UIcon name="i-lucide-panel-left" />
+            </button>
+            <h1 v-if="storyboard || !sidebarOpen || !graph.nodes.length" :title="data?.work.title">{{ data?.work.title || t('查看创作过程') }}</h1>
+          </div>
+          <div v-if="graph.nodes.length" class="process-tabs">
+            <button type="button" :aria-label="t('工作流')" :title="t('工作流')" :aria-pressed="!storyboard" @click="switchView(false)">
+              <UIcon name="i-lucide-workflow" />
+            </button>
+            <button type="button" :aria-label="t('watch.process.storyboard')" :title="t('watch.process.storyboard')" :aria-pressed="storyboard" @click="switchView(true)">
+              <UIcon name="i-lucide-gallery-horizontal-end" />
+            </button>
+          </div>
+          <div class="process-actions">
+            <span class="process-readonly" :title="t('只读')"><UIcon name="i-lucide-eye" /><span>{{ data?.work.can_clone ? t('watch.process.readOnly') : t('只读') }}</span></span>
+            <button v-if="data?.work.can_clone" type="button" class="process-copy" :disabled="cloning" @click="onClone">
+              <UIcon name="i-lucide-copy-plus" />{{ t('watch.process.copy') }}
+            </button>
+            <button type="button" :aria-label="t('关闭')" :title="t('返回')" @click="gotoBack">
+              <UIcon name="i-lucide-x" />
+            </button>
+          </div>
+        </header>
+        <div v-if="!loading && error" class="share-state">
+          <UIcon name="i-lucide-eye-off" class="size-8" />
+          <p>{{ error }}</p>
+        </div>
+        <div v-else-if="!loading && !graph.nodes.length" class="share-state">
+          <UIcon name="i-lucide-layout-grid" class="size-8" />
+          <p>{{ t('画布里还没有节点') }}</p>
+        </div>
+        <ClientOnly v-else-if="data">
+          <div v-show="!storyboard" ref="stage" class="share-stage">
+            <ShareCanvasViewer
+              v-if="stageReady" ref="viewer" v-model:selected="selected"
+              :graph="graph" :process="data" :active="!storyboard"
+              :directory-closed="!sidebarOpen && !compact" @directory="sidebarOpen = true"
+            />
+          </div>
+          <ProcessStoryboard v-if="storyboard" v-model:selected="selected" :graph="data" />
+        </ClientOnly>
       </div>
-      <div class="share-bar__actions">
-        <span class="share-bar__readonly">
-          <UIcon name="i-lucide-eye" class="size-3.5" />
-          {{ t('只读') }}
-        </span>
-      </div>
-    </header>
-
-    <div class="share-stage">
-      <div v-if="!loading && error" class="share-state">
-        <UIcon name="i-lucide-eye-off" class="size-8" />
-        <p>{{ error }}</p>
-      </div>
-      <div v-else-if="!loading && !graph.nodes.length" class="share-state">
-        <UIcon name="i-lucide-layout-grid" class="size-8" />
-        <p>{{ t('画布里还没有节点') }}</p>
-      </div>
-      <ClientOnly v-else-if="!loading">
-        <ShareCanvasViewer :graph="graph" />
-      </ClientOnly>
     </div>
+    <WatchClonePreview :open="clonePreviewOpen" :preview="clonePreview" :loading="clonePreviewLoading" :cloning="cloning" @close="clonePreviewOpen = false" @confirm="confirmClone" />
   </div>
 </template>
 
 <style>
 @import '~/assets/css/studio-parts/panels.css';
 @import '~/assets/css/studio.css';
+@import '~/assets/css/studio-parts/process.css';
 </style>

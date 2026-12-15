@@ -799,9 +799,28 @@ export type WorkComment = {
 
 /** 作品制作过程（GET /work/:id/process） */
 export type WorkProcess = {
-  work: { id: number, title: string, user_id: number }
+  work: { id: number, title: string, user_id: number, can_clone?: boolean }
   canvas: { id: number, name: string, updated_at: number }
-  nodes: { id: string, kind: string, label: string, prompt: string, content: string, model: string, ref_url: string, x: number, y: number, w?: number, h?: number, ratio?: string, size?: string, crop_w?: number, crop_h?: number }[]
+  nodes: {
+    id: string
+    parent_id?: string
+    kind: string
+    label: string
+    prompt: string
+    content: string
+    model: string
+    ref_url: string
+    x: number
+    y: number
+    w?: number
+    h?: number
+    ratio?: string
+    size?: string
+    crop_w?: number
+    crop_h?: number
+    spec?: { mode?: string, resolution?: string, duration?: number, audio?: boolean, seed?: number, count?: number }
+    media?: { width?: number, height?: number, duration?: number, generated?: boolean, final?: boolean }
+  }[]
   edges: { source: string, target: string }[]
 }
 

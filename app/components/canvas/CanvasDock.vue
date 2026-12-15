@@ -12,6 +12,7 @@ defineProps<{
   hideEdges?: boolean
   canvasLocked?: boolean
   readonly?: boolean
+  viewer?: boolean
   snapOn?: boolean
   zoomMenu?: boolean
   zoomPct: number
@@ -78,7 +79,8 @@ function boxH(node: CanvasFlowNode) {
     </div>
     <div class="canvas-dock__bar">
       <div class="canvas-dock__group">
-        <button type="button" :aria-label="t('整理画布')" @click="emit('organize')">
+        <slot name="leading" />
+        <button v-if="!viewer" type="button" :aria-label="t('整理画布')" @click="emit('organize')">
           <UIcon name="i-lucide-layout-grid" class="size-3.5" />
           <span class="canvas-tip canvas-tip--up canvas-tip--up-start">{{ t('整理画布') }} <kbd>Alt+Shift+F</kbd></span>
         </button>
@@ -103,6 +105,7 @@ function boxH(node: CanvasFlowNode) {
           <span class="canvas-tip canvas-tip--up">{{ hideEdges ? t('显示节点连线') : t('隐藏节点连线') }}</span>
         </button>
         <button
+          v-if="!viewer"
           type="button"
           :aria-label="canvasLocked ? t('canvas.lock.canvasUnlock') : t('canvas.lock.canvas')"
           :class="{ 'is-on': canvasLocked }"
@@ -113,6 +116,7 @@ function boxH(node: CanvasFlowNode) {
           <span class="canvas-tip canvas-tip--up">{{ canvasLocked ? t('canvas.lock.canvasUnlock') : t('canvas.lock.canvas') }}</span>
         </button>
         <button
+          v-if="!viewer"
           type="button"
           :aria-label="t('吸附网格')"
           :class="{ 'is-on': snapOn }"
@@ -143,7 +147,7 @@ function boxH(node: CanvasFlowNode) {
                 :aria-label="t('缩放百分比')"
                 @input="emit('update:zoomDraft', ($event.target as HTMLInputElement).value)"
                 @keydown.enter.prevent="emit('apply-zoom-draft')"
-                @blur="emit('apply-zoom-draft')"
+                @blur="!viewer && emit('apply-zoom-draft')"
               >
               <span>%</span>
             </label>

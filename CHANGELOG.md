@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The work process supports wheel panning, pointer-centered zoom, synchronized selection, asset filters and storyboard detail history.
+- Single-clicking a media node in the work process now shows its references, scrollable prompt and saved generation settings on the canvas.
+- The read-only work process view now includes a searchable node directory, a media storyboard, canvas navigation controls and a remix action for eligible works.
 - `Dockerfile` (Node server preset, runtime-configurable `NUXT_PUBLIC_*`) and multi-arch images on GHCR.
 - `SUPPORT.md`, release-notes categories (`.github/release.yml`), label sync, stale bot, Conventional Commits PR-title check and OpenSSF Scorecard workflow.
 - Open-source governance: AGPL-3.0 license, contributing guide, code of

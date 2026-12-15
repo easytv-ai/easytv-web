@@ -4701,6 +4701,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "プロジェクト素材",
+      "searchName": "名前で検索",
+      "display": "表示設定",
+      "back": "戻る",
+      "forward": "進む",
+      "clips": "クリップ",
+      "objects": "小物",
+      "generated": "AI 生成",
+      "readOnly": "閲覧専用。作成するにはこちら",
+      "copy": "プロジェクトを複製",
+      "seconds": "{n}秒",
+      "characters": "合計 {n} 文字",
+      "images": "{n}枚",
+      "outputs": "{n}本",
+      "autoDuration": "自動尺",
+      "search": "ノードを検索",
+      "type": "ノードの種類",
+      "expandAll": "すべてのグループを展開",
+      "collapseAll": "すべてのグループを折りたたむ",
+      "empty": "メディアはまだありません",
+      "storyboard": "ストーリーボード"
+    },
     "player": {
       "rate": "{n}x"
     }

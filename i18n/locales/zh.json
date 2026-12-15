@@ -2406,6 +2406,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "项目素材",
+      "searchName": "搜索名称",
+      "display": "展示设置",
+      "back": "后退",
+      "forward": "前进",
+      "clips": "视频片段",
+      "objects": "物品",
+      "generated": "AI生成",
+      "readOnly": "只读模式，如需创建请点击",
+      "copy": "复制项目",
+      "seconds": "{n}秒",
+      "characters": "总字数 {n}",
+      "images": "{n}张",
+      "outputs": "{n}个",
+      "autoDuration": "智能时长",
+      "search": "搜索节点",
+      "type": "节点类型",
+      "expandAll": "展开全部分组",
+      "collapseAll": "收起全部分组",
+      "empty": "暂无媒体素材",
+      "storyboard": "故事板"
+    },
     "player": {
       "rate": "{n}x"
     }

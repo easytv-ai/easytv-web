@@ -4727,6 +4727,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "Project assets",
+      "searchName": "Search by name",
+      "display": "Display settings",
+      "back": "Back",
+      "forward": "Forward",
+      "clips": "Clips",
+      "objects": "Objects",
+      "generated": "AI generated",
+      "readOnly": "Read-only mode. To get started, select",
+      "copy": "Copy project",
+      "seconds": "{n}s",
+      "characters": "{n} characters",
+      "images": "{n}×",
+      "outputs": "{n}×",
+      "autoDuration": "Auto duration",
+      "search": "Search nodes",
+      "type": "Node type",
+      "expandAll": "Expand all groups",
+      "collapseAll": "Collapse all groups",
+      "empty": "No media yet",
+      "storyboard": "Storyboard"
+    },
     "player": {
       "rate": "{n}x"
     }

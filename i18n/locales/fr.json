@@ -4700,6 +4700,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "Médias du projet",
+      "searchName": "Rechercher par nom",
+      "display": "Affichage",
+      "back": "Retour",
+      "forward": "Suivant",
+      "clips": "Clips",
+      "objects": "Objets",
+      "generated": "Généré par IA",
+      "readOnly": "Lecture seule. Pour créer, cliquez sur",
+      "copy": "Copier le projet",
+      "seconds": "{n} s",
+      "characters": "{n} caractères",
+      "images": "{n}×",
+      "outputs": "{n}×",
+      "autoDuration": "Durée auto",
+      "search": "Rechercher des nœuds",
+      "type": "Type de nœud",
+      "expandAll": "Déplier tous les groupes",
+      "collapseAll": "Replier tous les groupes",
+      "empty": "Aucun média",
+      "storyboard": "Storyboard"
+    },
     "player": {
       "rate": "{n}x"
     }

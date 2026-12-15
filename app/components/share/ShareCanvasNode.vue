@@ -37,15 +37,33 @@ function fitToPixels(width: number, height: number) {
 
 function onImageLoad(event: Event) {
   const img = event.target as HTMLImageElement
+  measuredSize.value = `${img.naturalWidth} × ${img.naturalHeight}`
   fitToPixels(img.naturalWidth, img.naturalHeight)
 }
 
+function onVideoLoaded(event: Event) {
+  const video = event.target as HTMLVideoElement
+  if (video.videoWidth && video.videoHeight)
+    measuredSize.value = `${video.videoWidth} × ${video.videoHeight}`
+}
+
 /** 分享页只读节点：卡片本身不叠文案，图/视频/音频都能直接看、播。 */
-const props = defineProps<NodeProps<CanvasFlowData>>()
+const props = defineProps<NodeProps<CanvasFlowData> & {
+  processView?: boolean
+  inspected?: boolean
+  previewMode?: 'off' | 'hover' | 'selected'
+}>()
+const emit = defineEmits<{ inspect: [], hoverVideo: [on: boolean] }>()
+const measuredSize = ref('')
+
+function inspectNode() {
+  if (props.processView)
+    emit('inspect')
+}
 
 const data = computed(() => props.data)
 const isGroup = computed(() => data.value.kind === 'group')
-const node = computed(() => isGroup.value ? null : data.value as CanvasNodeData)
+const node = computed(() => isGroup.value ? null : data.value as CanvasNodeData & { sizeLabel?: string, generated?: boolean })
 const kind = computed(() => node.value?.kind || 'text')
 
 const imageSrc = computed(() => {
@@ -156,8 +174,11 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
   </div>
   <div
     v-else
-    class="cnode is-stage nopan nodrag"
+    class="cnode is-stage nodrag"
+    @click="inspectNode"
     :class="{
+      'is-inspected': inspected,
+      'nopan': !processView,
       'is-text': kind === 'text',
       'is-image': kind === 'image' || kind === 'panorama',
       'is-panorama': kind === 'panorama',
@@ -173,8 +194,9 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
         <UIcon :name="tagIcon" class="size-3.5" />
         {{ tagText }}
       </span>
+      <span v-if="processView" class="process-node-size">{{ node?.sizeLabel || measuredSize }}</span>
       <button
-        v-if="copyText"
+        v-if="copyText && !processView"
         type="button"
         class="share-node__copy nodrag nopan nowheel"
         @pointerdown.stop
@@ -185,6 +207,7 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
     </p>
     <Handle type="target" :position="Position.Left" :connectable="false" />
     <div class="cnode__stage" :style="stageTone">
+      <span v-if="processView && node?.generated" class="process-generated">{{ t('watch.process.generated') }}</span>
       <template v-if="kind === 'text'">
         <ClientOnly v-if="hasText">
           <v-md-preview
@@ -227,10 +250,12 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
         >
         <button
           type="button"
-          class="share-node__hit nodrag nopan nowheel"
-          :aria-label="t('查看大图')"
-          @pointerdown.capture.stop
-          @click.stop="openImage"
+          class="share-node__hit nodrag"
+          :class="{ 'nopan nowheel': !processView }"
+          :aria-label="processView ? t('canvas.chat.media.prompt') : t('查看大图')"
+          :style="processView ? { cursor: 'pointer' } : undefined"
+          @pointerdown.capture="!processView && $event.stopPropagation()"
+          @click.stop="processView ? inspectNode() : openImage()"
         />
         <div class="cnode-player__tools nodrag nopan nowheel">
           <button
@@ -247,17 +272,26 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
       </template>
       <div
         v-else-if="videoSrc"
-        class="share-node__media-wrap nodrag nopan nowheel"
-        @pointerdown.stop
+        class="share-node__media-wrap nodrag"
+        @loadedmetadata.capture="onVideoLoaded"
+        @pointerenter="processView && $event.pointerType === 'mouse' && !$event.buttons && emit('hoverVideo', true)"
+        @pointerleave="processView && emit('hoverVideo', false)"
+        :class="{ 'nopan nowheel': !processView }"
+        @pointerdown="!processView && $event.stopPropagation()"
       >
-        <CanvasVideoPlayer always-on :src="videoSrc" :crop="videoPlayerCrop(node)" @meta="fitToPixels($event.width, $event.height)" />
+        <CanvasVideoPlayer
+          :always-on="!processView" :preview-mode="previewMode" :src="videoSrc"
+          :crop="videoPlayerCrop(node)" @meta="fitToPixels($event.width, $event.height)"
+        />
       </div>
       <div
         v-else-if="audioSrc"
-        class="share-node__media-wrap nodrag nopan nowheel"
+        class="share-node__media-wrap nodrag"
+        :class="{ 'nopan nowheel': !processView }"
       >
         <CanvasAudioPlayer :src="audioSrc" />
         <button
+          v-if="!processView"
           type="button"
           class="share-node__audio-hit nodrag nopan nowheel"
           :aria-label="t('播放音频')"

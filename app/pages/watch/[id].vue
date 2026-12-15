@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import workApi from '~/api/work'
-import type { ClonePreview, Work, WorkProcess } from '~/types/creative'
+import type { Work, WorkProcess } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
 import { workFeedLang } from '~/utils/work-lang'
@@ -361,59 +361,7 @@ const isOpenSource = computed(() => {
   return Boolean(work.source?.canvas_id || work.source_canvas_id)
 })
 const cloneCount = computed(() => Number(current.value?.source?.clone_count ?? current.value?.clone_count ?? 0) || 0)
-const cloning = ref(false)
-
-// 做同款先看预览（API.md 14.3），确认后再复制
-const clonePreviewOpen = ref(false)
-const clonePreviewLoading = ref(false)
-const clonePreview = ref<ClonePreview | null>(null)
-
-async function onClone() {
-  const work = current.value
-  if (!work || cloning.value)
-    return
-  track('watch_clone_click', { work_id: work.id })
-  if (!requireLogin())
-    return
-  clonePreviewOpen.value = true
-  clonePreviewLoading.value = true
-  clonePreview.value = null
-  try {
-    const res = await workApi.clonePreview(work.id)
-    if (!res?.success || !res.data) {
-      clonePreviewOpen.value = false
-      notify(res?.message || t('做同款失败，请稍后重试'), 'error')
-      return
-    }
-    clonePreview.value = res.data
-  }
-  finally {
-    clonePreviewLoading.value = false
-  }
-}
-
-async function confirmClone() {
-  const work = current.value
-  if (!work || cloning.value)
-    return
-  track('watch_clone_confirm', { work_id: work.id, estimate: clonePreview.value?.estimate_points })
-  cloning.value = true
-  try {
-    const res = await workApi.clone(work.id)
-    if (!res?.success || !res.data?.canvas_id) {
-      notify(res?.message || t('做同款失败，请稍后重试'), 'error')
-      return
-    }
-    if (work.source)
-      work.source.clone_count = (work.source.clone_count || 0) + 1
-    clonePreviewOpen.value = false
-    notify(t('已复制到我的项目，开始创作吧'), 'success')
-    await navigateTo(localePath({ path: '/canvas', query: { id: String(res.data.canvas_id), project_id: res.data.project_id ? String(res.data.project_id) : undefined } }))
-  }
-  finally {
-    cloning.value = false
-  }
-}
+const { cloning, clonePreviewOpen, clonePreviewLoading, clonePreview, onClone, confirmClone } = useWorkClone(() => current.value)
 
 /** 开源作品：折叠的「提示词 / 模型」面板，展开时才拉 GET /work/:id/process */
 const sourceOpen = ref(false)
@@ -751,7 +699,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           </button>
           <NuxtLink v-if="(current.show_process && current.canvas_id) || isOpenSource" :to="localePath(`/process/${current.id}`)" class="watch-btn">
             <UIcon name="i-lucide-git-fork" class="size-4" />
-            {{ t('查看制作过程') }}
+            {{ t('查看创作过程') }}
           </NuxtLink>
           <button type="button" class="watch-btn" :class="{ 'is-liked': liked }" :aria-label="liked ? t('取消喜欢') : t('喜欢')" :disabled="liking" @click="toggleLike">
             <UIcon name="i-lucide-heart" class="size-4" />

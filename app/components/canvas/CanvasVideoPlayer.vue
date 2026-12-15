@@ -7,6 +7,7 @@ const props = defineProps<{
   mutedForced?: boolean
   crop?: { x: number, y: number, w: number, h: number } | null
   alwaysOn?: boolean
+  previewMode?: 'off' | 'hover' | 'selected'
 }>()
 
 const emit = defineEmits<{
@@ -52,7 +53,8 @@ const hovering = ref(false)
 const previewOpen = ref(false)
 const isFullscreen = ref(false)
 
-const showChrome = computed(() => props.alwaysOn || hovering.value || isFullscreen.value)
+const showChrome = computed(() => props.alwaysOn || props.previewMode === 'selected' || hovering.value || isFullscreen.value)
+const previewMuted = computed(() => props.previewMode === 'hover' || muted.value)
 
 watch(() => props.mutedForced, (on) => {
   if (on)
@@ -78,7 +80,7 @@ function syncTime() {
 }
 
 function onTimeUpdate() {
-  if (!playing.value && !hovering.value && !props.alwaysOn)
+  if (!playing.value && !hovering.value && !props.alwaysOn && props.previewMode !== 'selected')
     return
   syncTime()
 }
@@ -205,6 +207,41 @@ function hydratePlayer() {
   disposeSizeProbe()
 }
 
+// 只读创作过程才开启预播。切换节点时旧的异步 play 不得重启已经暂停的视频。
+watch(() => props.previewMode, async (mode, _, onCleanup) => {
+  if (!mode)
+    return
+  if (mode === 'off') {
+    videoRef.value?.pause()
+    return
+  }
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  hydratePlayer()
+  await nextTick()
+  const video = videoRef.value
+  if (cancelled || !video)
+    return
+  video.muted = previewMuted.value
+  try {
+    await video.play()
+  }
+  catch {
+    if (cancelled || video.muted)
+      return
+    muted.value = video.muted = true
+    await video.play().catch(() => {})
+  }
+}, { immediate: true })
+
+function seek(event: Event) {
+  const video = videoRef.value
+  if (video && duration.value > 0) {
+    video.currentTime = Number((event.target as HTMLInputElement).value)
+    syncTime()
+  }
+}
+
 async function togglePlay() {
   if (!hydrated.value) {
     hydratePlayer()
@@ -214,7 +251,7 @@ async function togglePlay() {
   if (!video)
     return
   if (video.paused) {
-    video.muted = muted.value
+    video.muted = previewMuted.value
     try {
       await video.play()
     }
@@ -320,7 +357,7 @@ onUnmounted(() => {
       :class="{ 'is-crop': cropStyle }"
       :style="cropStyle"
       :src="src"
-      :muted="muted"
+      :muted="previewMuted"
       playsinline
       preload="metadata"
       @timeupdate="onTimeUpdate"
@@ -346,10 +383,20 @@ onUnmounted(() => {
       <button type="button" :aria-label="playing ? t('暂停') : t('播放')" @click="togglePlay">
         <UIcon :name="playing ? 'i-lucide-pause' : 'i-lucide-play'" class="size-4" />
       </button>
-      <span>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
-      <i />
+      <template v-if="previewMode">
+        <span>{{ formatTime(currentTime) }}</span>
+        <input
+          type="range" min="0" :max="duration || 1" step="0.05" :value="currentTime"
+          :disabled="!duration" :aria-label="t('视频')" class="process-video-seek" @input="seek"
+        >
+        <span>{{ formatTime(duration) }}</span>
+      </template>
+      <template v-else>
+        <span>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
+        <i />
+      </template>
       <button
-        v-if="!mutedForced"
+        v-if="!mutedForced && previewMode !== 'hover'"
         type="button"
         :aria-label="muted ? t('取消静音') : t('静音')"
         @click="toggleMute"

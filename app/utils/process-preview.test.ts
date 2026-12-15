@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { processPreviewPosition, processPromptParts, processReferences } from './process-preview'
+import type { ProcessNode } from './process-directory'
+
+function node(id: string, kind: string, content: string): ProcessNode {
+  return { id, kind, content, x: 0, y: 0, label: '', model: '', prompt: '', ref_url: '' }
+}
+
+describe('创作过程节点预览', () => {
+  it('按连线顺序展示，忽略无素材、文本、反向连线及重复的参考图', () => {
+    const video = node('v', 'video', '')
+    video.ref_url = 'https://cdn.test/a.png'
+    const refs = processReferences(video, {
+      nodes: [
+        video, node('img', 'image', video.ref_url), node('other', 'image', 'https://cdn.test/other.png'),
+        node('voice', 'audio', 'https://cdn.test/voice'), node('txt', 'text', 'https://cdn.test/text'),
+        node('blank', 'video', ''),
+      ],
+      edges: [...['voice', 'img', 'blank', 'txt', 'v'].map(source => ({ source, target: 'v' })), { source: 'v', target: 'other' }],
+    })
+    expect(refs).toEqual([{ kind: 'audio', content: 'https://cdn.test/voice' }, { kind: 'image', content: video.ref_url }])
+  })
+
+  it('还原正文里的引用标签，按类型编号或素材名定位，缺失引用保留名称', () => {
+    const refs = [{ content: 'a', kind: 'audio' as const }, { content: 'b', label: '主角', kind: 'image' as const }]
+    const parts = processPromptParts('开场{{ref:主角}}\n{{ref:图片1}}与{{ref:失效}}', refs)
+    expect(parts.map(p => p.text).join('')).toBe('开场主角\n图片1与失效')
+    expect(parts.filter(p => p.token).map(p => p.media?.content)).toEqual(['b', 'b', undefined])
+  })
+
+  it('单独设置的参考素材没有连线时也可以预览', () => {
+    const image = node('img', 'image', '')
+    image.ref_url = 'https://cdn.test/b.mp4?x=2'
+    expect(processReferences(image, { nodes: [], edges: [] })).toEqual([{ kind: 'video', content: image.ref_url }])
+  })
+
+  it('保持实际像素宽度，对齐节点底边，靠近侧栏和底部时自动避让', () => {
+    const area = { width: 960, height: 670 }
+    const rect = { x: 450, y: 180, width: 60, height: 40 }
+    expect(processPreviewPosition(rect, area, 244)).toEqual({ width: '660px', left: '150px', top: '223px' })
+    expect(processPreviewPosition({ ...rect, x: 2, y: 540 }, area, 244)).toEqual({ width: '660px', left: '8px', top: '293px' })
+    expect(processPreviewPosition(rect, { width: 390, height: 720 }, 244).width).toBe('374px')
+  })
+
+  it('窗口变窄且竖视频上下都放不下卡片时，底栏不会挡住生成参数', () => {
+    const area = { width: 663, height: 629 }
+    const rect = { x: 228, y: 20, width: 207, height: 368 }
+    expect(processPreviewPosition(rect, area, 244).top).toBe('325px')
+  })
+})

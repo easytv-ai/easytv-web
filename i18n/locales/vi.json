@@ -4700,6 +4700,29 @@
     }
   },
   "watch": {
+    "process": {
+      "assets": "Tư liệu dự án",
+      "searchName": "Tìm theo tên",
+      "display": "Hiển thị",
+      "back": "Quay lại",
+      "forward": "Tiến tới",
+      "clips": "Đoạn video",
+      "objects": "Đồ vật",
+      "generated": "Tạo bằng AI",
+      "readOnly": "Chỉ đọc. Để tạo, hãy chọn",
+      "copy": "Sao chép dự án",
+      "seconds": "{n} giây",
+      "characters": "{n} ký tự",
+      "images": "{n} ảnh",
+      "outputs": "{n}×",
+      "autoDuration": "Thời lượng tự động",
+      "search": "Tìm nút",
+      "type": "Loại nút",
+      "expandAll": "Mở rộng mọi nhóm",
+      "collapseAll": "Thu gọn mọi nhóm",
+      "empty": "Chưa có nội dung đa phương tiện",
+      "storyboard": "Bảng phân cảnh"
+    },
     "player": {
       "rate": "{n}x"
     }
