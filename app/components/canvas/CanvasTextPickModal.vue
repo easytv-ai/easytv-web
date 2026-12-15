@@ -358,7 +358,7 @@ const emptyHint = computed(() => {
   if (props.mode === 'skill' && skillNav.value === 'mine')
     return t('把常用的提示词保存成 Skill，下次一键带进画布。')
   if (props.mode === 'prompt')
-    return t('去提示词库添加，或换个关键词试试')
+    return t('assets.library.promptEmpty')
   return ''
 })
 
@@ -398,7 +398,7 @@ onUnmounted(() => {
           </div>
           <div class="canvas-text-pick__head-actions">
             <NuxtLink v-if="mode === 'prompt'" :to="localePath('/prompts')" target="_blank" class="canvas-text-pick__manage">
-              {{ t('管理提示词库') }}
+              {{ t('assets.library.browsePrompts') }}
               <UIcon name="i-lucide-external-link" class="size-3.5" />
             </NuxtLink>
             <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
@@ -491,7 +491,7 @@ onUnmounted(() => {
             <strong>{{ emptyText }}</strong>
             <p v-if="emptyHint">{{ emptyHint }}</p>
             <NuxtLink v-if="mode === 'prompt'" :to="localePath('/prompts')" target="_blank" class="canvas-text-pick__empty-link">
-              {{ t('管理提示词库') }}
+              {{ t('assets.library.browsePrompts') }}
               <UIcon name="i-lucide-arrow-right" class="size-3.5" />
             </NuxtLink>
             <button v-else-if="mode === 'skill' && skillNav === 'mine'" type="button" class="canvas-text-pick__empty-link" @click="openCreate">

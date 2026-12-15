@@ -4,7 +4,7 @@ import { resolveMediaUrl } from '~/utils/media'
 import type { Prompt, PromptSourceBrief } from '~/types/creative'
 
 const { t } = useI18n()
-const { libraryTabs } = useStudioNav()
+const { exploreTabs } = useStudioNav()
 const localePath = useLocalePath()
 
 /**
@@ -123,10 +123,12 @@ const detailLoading = ref(false)
 
 async function openDetail(item: Prompt) {
   detail.value = item
+  detailLoading.value = !item.content
   if (item.content)
     return
-  detailLoading.value = true
   const res = await promptApi.get(item.id)
+  if (detail.value?.id !== item.id)
+    return
   detailLoading.value = false
   if (res?.success && res.data) {
     detail.value = res.data
@@ -179,11 +181,7 @@ onUnmounted(() => {
       <header class="projects-toolbar">
         <div class="projects-toolbar__left">
           <h1 class="sr-only">{{ t('提示词库') }}</h1>
-          <StudioSectionTabs :items="libraryTabs" :label="t('资产')">
-            <NuxtLink class="section-tabs__item" :to="localePath({ path: '/assets', query: { trash: '1' } })">
-              {{ t('回收站') }}
-            </NuxtLink>
-          </StudioSectionTabs>
+          <StudioSectionTabs :items="exploreTabs" :label="t('探索')" />
         </div>
         <div class="projects-toolbar__right">
           <label class="projects-search">
@@ -214,7 +212,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="sources.length" class="projects-toolbar projects-toolbar--filters">
-        <div class="show-tags" role="tablist" :aria-label="t('来源')">
+        <div class="show-tags" role="tablist" :aria-label="t('assets.detail.source')">
           <button
             type="button"
             :class="{ 'is-on': !activeSource }"
@@ -244,10 +242,8 @@ onUnmounted(() => {
         :loading-more="loadingMore"
         :has-more="hasMore"
         :count="items.length"
-        :empty-title="keyword.trim() ? t('common.shared.noMatch') : t('还没有提示词')"
-        :empty-description="keyword.trim()
-          ? t('换个关键词试试')
-          : t('运营录入或配置远程源同步后，提示词会出现在这里。')"
+        :empty-title="keyword.trim() || activeTag || activeSource ? t('common.shared.noMatch') : t('assets.library.promptEmpty')"
+        :empty-description="keyword.trim() ? t('换个关键词试试') : ''"
         :load-more="loadMore"
       >
         <template #skeleton>

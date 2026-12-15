@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { assetFilters, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
+import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
 import type { Asset, AssetRef, AssetType } from '~/types/creative'
@@ -39,7 +41,15 @@ const toast = useToast()
 const uploading = ref(false)
 watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
-const sourceFilter = ref<'generated' | 'upload'>('generated')
+const { user } = useAuth()
+const { teamId } = useWorkspace()
+const sourceFilter = ref<AssetSourceTab>('all')
+const sourceTabs = [
+  { key: 'all', label: 'assets.library.all' },
+  { key: 'generated', label: 'common.shared.generationHistory' },
+  { key: 'upload', label: 'assets.library.uploads' },
+  { key: 'favorites', label: 'assets.library.favorites' },
+] as const
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const PAGE_SIZE_OPTIONS = [15, 20, 30] as const
@@ -98,13 +108,6 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 
-function durationLabel(sec: number) {
-  if (!sec || sec <= 0)
-    return ''
-  const n = sec >= 1000 ? sec / 1000 : sec
-  return `${Number(n.toFixed(1))}s`
-}
-
 async function load() {
   const current = ++seq
   const requested = page.value
@@ -116,9 +119,7 @@ async function load() {
     const res = await assetApi.list({
       page: page.value,
       page_size: pageSize.value,
-      keyword: q || undefined,
-      source: sourceFilter.value,
-      ...(type ? { type } : {}),
+      ...assetFilters(sourceFilter.value, type, q),
     })
     if (current !== seq)
       return
@@ -169,7 +170,7 @@ function gotoPage(next: number) {
 
 function onPageSize(value: string | number) {
   const n = Number(value)
-  if (!PAGE_SIZE_OPTIONS.includes(n as any))
+  if (!PAGE_SIZE_OPTIONS.some(size => size === n))
     return
   pageSize.value = n as (typeof PAGE_SIZE_OPTIONS)[number]
   page.value = 1
@@ -283,6 +284,7 @@ function refLabel(ref: AssetRef) {
 }
 
 async function removeAsset(item: Asset) {
+  if (!ownsAsset(item, Number(user.value?.id), teamId.value)) return
   if (!(await confirm({
     title: t('移到回收站'),
     message: t('将「{name}」移到回收站？30 天内可恢复。', { name: item.name }),
@@ -291,9 +293,9 @@ async function removeAsset(item: Asset) {
   })))
     return
   let res = await assetApi.remove(item.id)
-  const inUse = !res?.success && res?.data && typeof res.data === 'object' && (res.data as any).reason === 'in_use'
+  const inUse = !res?.success && res?.data && typeof res.data === 'object' && res.data.reason === 'in_use'
   if (inUse) {
-    const refs = ((res?.data as any).refs ?? []) as AssetRef[]
+    const refs = res?.data?.refs ?? []
     const lines = refs.slice(0, 6).map(ref => refLabel(ref))
     if (refs.length > 6)
       lines.push(t('等 {n} 处', { n: refs.length }))
@@ -339,7 +341,7 @@ watch(() => props.open, (open) => {
     return
   }
   keyword.value = ''
-  sourceFilter.value = 'generated'
+  sourceFilter.value = 'all'
   typeFilter.value = ''
   page.value = 1
   pageSize.value = 15
@@ -383,7 +385,7 @@ onUnmounted(() => {
         <header class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ sourceFilter === 'upload' ? t('common.shared.uploadsEmptyHint') : t('canvas.assetPicker.generatedHint') }}</p>
+            <p>{{ t('assets.library.pickerHint') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -392,8 +394,7 @@ onUnmounted(() => {
 
         <div class="asset-picker__bar">
           <div class="asset-picker__tabs">
-            <button type="button" :class="{ 'is-on': sourceFilter === 'generated' }" @click="sourceFilter = 'generated'">{{ t('common.shared.generationHistory') }}</button>
-            <button type="button" :class="{ 'is-on': sourceFilter === 'upload' }" @click="sourceFilter = 'upload'">{{ t('common.shared.myUploads') }}</button>
+            <button v-for="tab in sourceTabs" :key="tab.key" type="button" :class="{ 'is-on': sourceFilter === tab.key }" @click="sourceFilter = tab.key">{{ t(tab.label) }}</button>
           </div>
           <div v-if="tabs.length" class="asset-picker__tabs">
             <button
@@ -410,11 +411,11 @@ onUnmounted(() => {
             <UIcon name="i-lucide-search" class="size-4" />
             <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')">
           </label>
-          <NuxtLink :to="localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage">
+          <NuxtLink :to="sourceFilter === 'all' ? localePath('/assets') : localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage">
             <UIcon name="i-lucide-library" class="size-4" />
             {{ t('管理资产') }}
           </NuxtLink>
-          <button v-if="sourceFilter === 'upload'" type="button" class="asset-picker__upload" :disabled="uploading" @click="pickFiles">
+          <button type="button" class="asset-picker__upload" :disabled="uploading" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
             {{ uploading ? t('上传中…') : t('上传') }}
           </button>
@@ -438,9 +439,9 @@ onUnmounted(() => {
             <span class="asset-picker__empty-mark">
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
-            <strong>{{ keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'upload' ? t('还没有可用资产') : t('common.shared.generatedEmpty')) }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'upload' ? t('common.shared.uploadsEmptyHint') : t('common.shared.generatedEmptyHint')) }}</p>
-            <button v-if="sourceFilter === 'upload' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
+            <strong>{{ keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'favorites' ? t('assets.library.noFavorites') : t('还没有可用资产')) }}</strong>
+            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'favorites' ? t('assets.library.starHint') : t('assets.library.pickerHint')) }}</p>
+            <button v-if="sourceFilter !== 'favorites' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}
             </button>
@@ -456,15 +457,16 @@ onUnmounted(() => {
             >
               <div class="asset-picker__thumb" :class="{ 'is-on': isPicked(item.id) }">
                 <img v-if="item.type === 'image'" :src="resolveMediaUrl(item.url)" :alt="item.name" loading="lazy">
-                <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" :poster="item.cover_url ? resolveMediaUrl(item.cover_url) : undefined" muted preload="metadata" />
+                <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy">
+                <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" muted preload="metadata" />
                 <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="size-8" />
                 <i>{{ TYPE_LABEL[item.type] }}</i>
-                <em v-if="durationLabel(item.duration)" class="asset-picker__time">{{ durationLabel(item.duration) }}</em>
+                <em v-if="formatAssetDuration(item.duration)" class="asset-picker__time">{{ formatAssetDuration(item.duration) }}</em>
                 <span class="asset-picker__check" :class="{ 'is-on': isPicked(item.id) }">
                   <UIcon v-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
                 </span>
                 <span class="asset-picker__actions">
-                  <button type="button" :aria-label="t('删除')" @click.stop="removeAsset(item)">
+                  <button v-if="ownsAsset(item, Number(user?.id), teamId)" type="button" :aria-label="t('删除')" @click.stop="removeAsset(item)">
                     <UIcon name="i-lucide-trash-2" class="size-3.5" />
                   </button>
                   <button type="button" :aria-label="t('放大')" @click.stop="preview = item">
@@ -537,3 +539,14 @@ onUnmounted(() => {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.asset-picker__bar { flex-wrap: wrap; }
+.asset-picker__tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.asset-picker__tabs button { flex: none; white-space: nowrap; }
+.asset-picker__search { flex-basis: 128px; }
+@media (max-width: 720px) {
+  .asset-picker__tabs button { padding-inline: 10px; }
+  .asset-picker__search { flex-basis: 100%; }
+}
+</style>

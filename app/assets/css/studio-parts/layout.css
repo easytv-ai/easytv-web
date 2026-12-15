@@ -611,9 +611,15 @@ html.has-team-space .studio-space-boot {
 }
 
 .studio-side-preview {
+  --preview-width: min(280px, 100vw - var(--preview-x) - 12px);
   position: fixed;
   z-index: 80;
-  width: 280px;
+  top: var(--preview-y);
+  left: var(--preview-x);
+  /* 随封面加载后的实际高度居中，距窗口上下边缘至少 12px。 */
+  transform: translateY(clamp(12px - var(--preview-y), -50%, 100dvh - var(--preview-y) - 100% - 12px));
+  min-width: min(140px, var(--preview-width));
+  max-width: var(--preview-width);
   padding: 8px 8px 10px;
   border: 1px solid var(--st-border);
   border-radius: 16px;
@@ -625,21 +631,27 @@ html.has-team-space .studio-space-boot {
 .studio-side-preview img,
 .studio-side-preview__ph {
   display: block;
-  width: 100%;
-  aspect-ratio: 16 / 10;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(360px, 60dvh, 100dvh - 90px);
+  margin-inline: auto;
   border-radius: 10px;
-  object-fit: cover;
   background: var(--st-elevated);
 }
 
 .studio-side-preview__ph {
   display: grid;
+  width: 262px;
+  aspect-ratio: 16 / 10;
   place-items: center;
   color: var(--st-muted);
 }
 
 .studio-side-preview p {
   display: -webkit-box;
+  contain: inline-size;
+  overflow-wrap: anywhere;
   margin: 8px 4px 0;
   overflow: hidden;
   color: var(--st-text);

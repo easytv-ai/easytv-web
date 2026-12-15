@@ -1,17 +1,27 @@
 import http from '~/api/http'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef } from '~/types/creative'
 
+export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
+
 /** 资产：API.md 2.1 */
 export const assetApi = {
-  list(query: PageQuery & { type?: AssetType, project_id?: number, source?: string, keyword?: string } = {}): Promise<ApiResponse<Paged<Asset>>> {
+  list(query: PageQuery & { type?: AssetType, project_id?: number, source?: string, keyword?: string, favorite?: 1, sort?: AssetSort } = {}): Promise<ApiResponse<Paged<Asset>>> {
     return http.get('/user/asset', query)
   },
 
-  /** multipart 上传，字段 file；可选 project_id。source=media 是裁切、抽帧、蒙版，不进资产列表 */
   get(id: number): Promise<ApiResponse<Asset>> {
     return http.get(`/user/asset/${id}`)
   },
 
+  rename(id: number, name: string): Promise<ApiResponse<{ name: string }>> {
+    return http.put(`/user/asset/${id}`, { name })
+  },
+
+  favorite(id: number): Promise<ApiResponse<{ favorited: boolean }>> {
+    return http.post(`/user/asset/${id}/favorite`)
+  },
+
+  /** multipart 上传，字段 file；可选 project_id。source=media 是裁切、抽帧、蒙版，不进资产列表 */
   upload(file: File, projectId?: number, source?: 'media'): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)

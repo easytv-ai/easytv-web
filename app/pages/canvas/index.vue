@@ -61,6 +61,14 @@ const { refresh: refreshWallet } = useWallet()
 const { settingsMounted } = useSettingsModal()
 
 const chatOpen = ref(true)
+const { chatMode, chatStyle, chatInsets, adjustWindow } = useCanvasChatWindow(chatOpen)
+const chatLauncher = ref<HTMLButtonElement | null>(null)
+
+function minimizeChat() {
+  chatOpen.value = false
+  nextTick(() => chatLauncher.value?.focus({ preventScroll: true }))
+}
+
 const brandOpen = ref(false)
 const editorRoot = ref<HTMLElement | null>(null)
 useVisualViewportFit(editorRoot)
@@ -1390,7 +1398,11 @@ function onResizeStart(event: PointerEvent) {
     ref="editorRoot"
     class="canvas-editor"
     :class="{ 'is-resizing': resizing, 'is-spine': spineOpen }"
-    :style="{ '--canvas-chat-pct': `${chatPct}%` }"
+    :style="{
+      '--canvas-chat-pct': `${chatPct}%`,
+      '--chat-inset-left': `${chatInsets.left}px`,
+      '--chat-inset-right': `${chatInsets.right}px`,
+    }"
     :aria-busy="booting"
   >
     <Transition name="canvas-boot">
@@ -1468,12 +1480,13 @@ function onResizeStart(event: PointerEvent) {
       <div class="canvas-editor__end">
         <button
           v-if="!chatOpen && !readonly"
+          ref="chatLauncher"
           type="button"
           class="canvas-editor__agent"
           :aria-label="t('打开对话')"
-          @click="chatOpen = true"
+          @click="onWorkspaceAssist"
         >
-          <UIcon name="i-lucide-message-circle" class="size-4" />
+          <UIcon name="i-lucide-sparkles" class="size-4" />
           Agent
           <span class="canvas-tip canvas-tip--down">{{ t('打开对话') }}</span>
         </button>
@@ -1532,22 +1545,28 @@ function onResizeStart(event: PointerEvent) {
         @close="closeSpine"
       />
       <ClientOnly>
-        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
+        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
         <template #fallback>
           <div class="canvas-editor__stage" />
         </template>
       </ClientOnly>
     </div>
     <div
-      v-if="chatOpen"
+      v-if="chatOpen && chatMode === 'docked' && !readonly"
       class="canvas-splitter"
       role="separator"
       aria-orientation="vertical"
       :aria-label="t('调整对话栏宽度')"
       @pointerdown="onResizeStart"
     />
-    <Transition name="chat-panel">
-      <div v-if="chatOpen" class="canvas-editor__chat-panel">
+    <!-- 收起只隐藏，保留草稿和进行中的回复，避免卸载触发任务取消。 -->
+    <Transition v-if="!readonly" name="chat-panel">
+      <div
+        v-show="chatOpen"
+        class="canvas-editor__chat-panel"
+        :class="{ 'is-floating': chatMode !== 'docked' }"
+        :style="chatStyle"
+      >
         <div class="canvas-editor__chat" data-guide="chat">
           <CanvasChat
             ref="chat"
@@ -1556,7 +1575,10 @@ function onResizeStart(event: PointerEvent) {
             :selection="assistSelection"
             :brief-quote="briefQuote"
             :practice="practiceSession.active"
-            @close="chatOpen = false"
+            :window-mode="chatMode"
+            @window-mode="chatMode = $event"
+            @window-gesture="adjustWindow"
+            @close="minimizeChat"
             @insert-text="onChatInsertText"
             @insert-images="onChatInsertImages"
             @insert-audios="onChatInsertAudios"

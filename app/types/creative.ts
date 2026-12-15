@@ -151,7 +151,9 @@ export type Asset = {
   width: number
   height: number
   duration: number
-  source: 'upload' | 'generated'
+  source: 'upload' | 'generated' | 'import' | 'compose' | 'media'
+  team_id?: number
+  favorited?: boolean
   task_id: number
   created_at: number
 }

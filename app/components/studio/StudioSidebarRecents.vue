@@ -34,7 +34,7 @@ const loading = ref(snap.value == null)
 const loadingMore = ref(false)
 const menuFor = ref<number | null>(null)
 const preview = ref<Project | null>(null)
-const previewPos = ref({ top: 0, left: 0 })
+const previewPos = ref({ centerY: 0, left: 0 })
 let hideTimer = 0
 const movingId = ref(0)
 const renameOpen = ref(false)
@@ -104,30 +104,18 @@ function onMenu(id: number, open: boolean) {
     closePreview()
 }
 
-function placePreview(row: HTMLElement) {
-  const rect = row.getBoundingClientRect()
-  const sidebar = row.closest('.studio-sidebar')?.getBoundingClientRect()
-  const card = document.querySelector('.studio-side-preview')
-  const cardH = card?.getBoundingClientRect().height || 220
-  let top = rect.top + rect.height / 2 - cardH / 2
-  top = Math.max(12, Math.min(top, window.innerHeight - cardH - 12))
-  previewPos.value = {
-    top,
-    left: (sidebar?.right ?? rect.right) + 8,
-  }
-}
-
 function showPreview(item: Project, event: MouseEvent) {
   if (menuFor.value)
     return
   window.clearTimeout(hideTimer)
   const row = event.currentTarget as HTMLElement
+  const rect = row.getBoundingClientRect()
+  const sidebar = row.closest('.studio-sidebar')?.getBoundingClientRect()
+  previewPos.value = {
+    centerY: rect.top + rect.height / 2,
+    left: (sidebar?.right ?? rect.right) + 8,
+  }
   preview.value = item
-  placePreview(row)
-  nextTick(() => {
-    if (preview.value?.id === item.id)
-      placePreview(row)
-  })
 }
 
 function hidePreview() {
@@ -475,9 +463,9 @@ function onPageVisible() {
       <div
         v-if="preview"
         class="studio-side-preview"
-        :style="{ top: `${previewPos.top}px`, left: `${previewPos.left}px` }"
+        :style="{ '--preview-y': `${previewPos.centerY}px`, '--preview-x': `${previewPos.left}px` }"
       >
-        <img v-if="preview.cover_url" :src="resolveMediaUrl(preview.cover_url)" :alt="preview.name">
+        <img v-if="preview.cover_url" :key="preview.id" :src="resolveMediaUrl(preview.cover_url)" :alt="preview.name">
         <span v-else class="studio-side-preview__ph" aria-hidden="true">
           <UIcon name="i-lucide-clapperboard" class="size-6" />
         </span>

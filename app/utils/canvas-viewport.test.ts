@@ -1,8 +1,10 @@
+import { getTransformForBounds } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 import {
   canvasCenterFlowPoint,
   canvasClampMenu,
   canvasClampZoomPct,
+  canvasFitPadding,
   canvasInsertGroupCols,
   canvasInsertPositions,
   canvasMinimapBox,
@@ -12,6 +14,7 @@ import {
   canvasSlotRightOf,
   canvasSlotsLeftOf,
   canvasViewRect,
+  canvasVisibleSpan,
   INSERT_GROUP_GAP,
   ORGANIZE_FALLBACK_W,
   ORGANIZE_GAP_X,
@@ -106,6 +109,34 @@ describe('canvasSlotsLeftOf', () => {
 describe('canvasCenterFlowPoint', () => {
   it('按视口中心减掉卡片偏移', () => {
     expect(canvasCenterFlowPoint({ x: 0, y: 0, zoom: 1 }, { width: 800, height: 600 })).toEqual({ x: 240, y: 190 })
+  })
+
+  it('浮窗左右移动后，按缩放将可见区中心换回画布坐标', () => {
+    const view = { x: -100, y: -80, zoom: 2 }
+    const size = { width: 1200, height: 800 }
+    expect(canvasCenterFlowPoint(view, size, undefined, { left: 0, right: 400 })).toEqual({ x: 90, y: 130 })
+    expect(canvasCenterFlowPoint(view, size, undefined, { left: 400, right: 0 })).toEqual({ x: 290, y: 130 })
+  })
+})
+
+describe('浮窗和星图避让', () => {
+  it('异侧分别扣除，同侧重叠只扣较宽的一个', () => {
+    expect(canvasVisibleSpan(1100, { left: 0, right: 420 }, 400)).toMatchObject({ width: 280, offsetX: -10 })
+    expect(canvasVisibleSpan(1100, { left: 420, right: 0 }, 400)).toMatchObject({ width: 680, offsetX: 210 })
+  })
+
+  it('适应全图时 Vue Flow 在可见区内保留原来的相对留白', () => {
+    const box = { x: 0, y: 0, width: 1000, height: 400 }
+    for (const left of [0, 400]) {
+      const padding = canvasFitPadding(1600, 0.2, { left, right: 400 - left })
+      expect(getTransformForBounds(box, 1600, 900, 0.15, 8, padding)).toEqual({ x: left + 100, y: 250, zoom: 1 })
+    }
+  })
+
+  it('收起、停靠和舞台未测量时沿用原始留白', () => {
+    expect(canvasFitPadding(1200, 0.2)).toBe(0.2)
+    expect(canvasFitPadding(1200, 0.24, { left: 0, right: 0 })).toBe(0.24)
+    expect(canvasFitPadding(0, 0.16, { left: 0, right: 400 })).toBe(0.16)
   })
 })
 

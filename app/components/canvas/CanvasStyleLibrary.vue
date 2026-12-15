@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import styleApi from '~/api/style'
+import { useMyStyleActions } from '~/composables/useMyStyleActions'
 import type { GenerationModel, Style } from '~/types/creative'
 import { styleStatusLabel } from '~/utils/canvas-style-extract'
 import { shortModelName } from '~/utils/model-name'
@@ -7,13 +8,12 @@ import { STYLE_CATEGORIES, styleMatchesModel } from '~/utils/style-library'
 
 const { t } = useI18n()
 const { isLoggedIn, requireLogin } = useRequireLogin()
-const { confirm } = useConfirm()
-const toast = useToast()
 const { ensure, displayName } = useModelDisplayName()
 const generationModels = useState<import('~/types/creative').GenerationModel[]>('generation-models', () => [])
 
 const props = defineProps<{
   open: boolean
+  fromChat?: boolean
   /** 当前节点已套用的风格 id，0 / undefined 表示没选 */
   value?: number
   /** 还没有 id 时，用名字对上已选风格（对话栏旧数据） */
@@ -70,7 +70,7 @@ const fav = ref<Style[]>([])
 const favLoading = ref(false)
 const favFailed = ref(false)
 /** 正在投稿 / 撤回 / 删除的那条 */
-const busyId = ref(0)
+const { busyId, fail, toggleSubmission, onRemove } = useMyStyleActions(mine)
 let seq = 0
 let mineSeq = 0
 let recentSeq = 0
@@ -368,85 +368,6 @@ function onExtract() {
   emit('extract')
 }
 
-function fail(message: string) {
-  toast.add({ title: message, color: 'error', close: false, progress: false, orientation: 'horizontal' })
-}
-
-function patchMine(id: number, patch: Partial<Style>) {
-  mine.value = mine.value.map(item => item.id === id ? { ...item, ...patch } : item)
-}
-
-async function onSubmit(item: Style) {
-  if (busyId.value)
-    return
-  busyId.value = item.id
-  try {
-    const res = await styleApi.submit(item.id)
-    if (!res?.success) {
-      fail(res?.message || t('投稿失败'))
-      return
-    }
-    patchMine(item.id, { ...(res.data && typeof res.data === 'object' ? res.data : {}), status: 3 })
-    toast.add({ title: t('已投稿，等待运营审核'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-  }
-  catch (error) {
-    fail(error instanceof Error ? error.message : t('投稿失败'))
-  }
-  finally {
-    busyId.value = 0
-  }
-}
-
-async function onWithdraw(item: Style) {
-  if (busyId.value)
-    return
-  busyId.value = item.id
-  try {
-    const res = await styleApi.withdraw(item.id)
-    if (!res?.success) {
-      fail(res?.message || t('撤回失败'))
-      return
-    }
-    patchMine(item.id, { ...(res.data && typeof res.data === 'object' ? res.data : {}), status: 1 })
-    toast.add({ title: t('已撤回'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-  }
-  catch (error) {
-    fail(error instanceof Error ? error.message : t('撤回失败'))
-  }
-  finally {
-    busyId.value = 0
-  }
-}
-
-async function onRemove(item: Style) {
-  if (busyId.value)
-    return
-  const ok = await confirm({
-    title: t('删除风格'),
-    message: t('确定删除风格「{name}」？已套用该风格的节点不受影响。', { name: item.name }),
-    confirmText: t('删除'),
-    danger: true,
-  })
-  if (!ok)
-    return
-  busyId.value = item.id
-  try {
-    const res = await styleApi.remove(item.id)
-    if (!res?.success) {
-      fail(res?.message || t('删除失败'))
-      return
-    }
-    mine.value = mine.value.filter(row => row.id !== item.id)
-    toast.add({ title: t('已删除'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-  }
-  catch (error) {
-    fail(error instanceof Error ? error.message : t('删除失败'))
-  }
-  finally {
-    busyId.value = 0
-  }
-}
-
 function modelDesc(item: GenerationModel) {
   const name = shortModelName(item)
   const label = String(item.label || '').trim()
@@ -565,9 +486,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
       @click.self="onMask"
       @pointerdown.stop
     >
-      <div class="studio-modal camera-lib style-lib" role="dialog" aria-modal="true" aria-labelledby="style-lib-title" @pointerdown="closeModelMenu">
+      <div class="studio-modal camera-lib style-lib" :class="{ 'is-chat': fromChat }" role="dialog" aria-modal="true" aria-labelledby="style-lib-title" @pointerdown="closeModelMenu">
         <h2 id="style-lib-title" class="style-lib__title">{{ t('风格库') }}</h2>
         <header class="camera-lib__head style-lib__head">
+          <span v-if="fromChat" class="style-lib__mark"><UIcon name="i-lucide-palette" class="size-5" /></span>
           <div class="style-lib__tabs" role="tablist">
             <button
               v-for="item in tabs"
@@ -746,7 +668,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                     type="button"
                     :title="item.status === 4 ? t('撤下已收录的风格') : t('撤回投稿')"
                     :disabled="busyId === item.id"
-                    @click="onWithdraw(item)"
+                    @click="toggleSubmission(item)"
                   >
                     <UIcon name="i-lucide-undo-2" class="size-3.5" />
                   </button>
@@ -755,7 +677,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                     type="button"
                     :title="t('投稿到官方风格库')"
                     :disabled="busyId === item.id"
-                    @click="onSubmit(item)"
+                    @click="toggleSubmission(item)"
                   >
                     <UIcon name="i-lucide-send" class="size-3.5" />
                   </button>

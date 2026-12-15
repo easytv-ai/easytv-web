@@ -2,18 +2,36 @@ import type { CanvasViewportLike } from '~/utils/canvas-panel-layout'
 
 export type CanvasSizeLike = { width?: number, height?: number }
 export type CanvasRect = { x: number, y: number, w: number, h: number }
+export type CanvasInsets = { left: number, right: number }
+
+/** 屏幕像素。星图和浮窗在同一侧时只扣一次，offsetX 相对完整舞台中心。 */
+export function canvasVisibleSpan(width: number, insets?: CanvasInsets, atlasLeft = 0) {
+  const left = Math.max(atlasLeft, insets?.left ?? 0)
+  const right = insets?.right ?? 0
+  return { left, right, width: Math.max(0, width - left - right), offsetX: (left - right) / 2 }
+}
+
+/** Vue Flow 的数值 padding 表示总宽度相对于内容的增量。只将水平方向换算为像素，再加上浮窗。 */
+export function canvasFitPadding(width: number, padding: number, insets?: CanvasInsets) {
+  const span = canvasVisibleSpan(width, insets)
+  if (!span.width || (!span.left && !span.right))
+    return padding
+  const gap = Math.floor((span.width - span.width / (1 + padding)) / 2)
+  return { left: `${span.left + gap}px`, right: `${span.right + gap}px`, y: padding } as const
+}
 
 /** 视口中心对应的画布坐标（「资产」按钮落点） */
 export function canvasCenterFlowPoint(
   viewport: CanvasViewportLike,
   dimensions: CanvasSizeLike,
   offset = { x: 160, y: 110 },
+  insets?: CanvasInsets,
 ) {
   const z = viewport.zoom || 1
   const w = dimensions.width || 800
   const h = dimensions.height || 600
   return {
-    x: (-viewport.x + w / 2) / z - offset.x,
+    x: (-viewport.x + w / 2 + canvasVisibleSpan(w, insets).offsetX) / z - offset.x,
     y: (-viewport.y + h / 2) / z - offset.y,
   }
 }

@@ -3,35 +3,35 @@ export function useStudioNav() {
 
   /**
    * 左侧主导航：首页是 EasyTV Agent + 精选成片，探索是全部已发布作品；
-   * 创作是一句话成片；技能是技能库。资产入口收主体和提示词，
+   * 创作是一句话成片；技能是技能库。资产收个人与团队素材，公共提示词归探索，
    * 画布从侧栏「我的项目」进。任务收进积分钱包，设置等收进右上角头像菜单。match 里的路径访问时高亮对应入口。
    * auth：未登录点击时不跳转，先弹登录框，登录成功后再进入该页。
    */
   const resourceLinks = [
     { to: '/', label: '首页', icon: 'i-lucide-house', match: [], auth: false },
-    { to: '/explore', label: '探索', icon: 'i-lucide-compass', match: ['/following', '/rank'], auth: false },
+    { to: '/explore', label: '探索', icon: 'i-lucide-compass', match: ['/following', '/rank', '/prompts'], auth: false },
     { to: '/create', label: '创作', icon: 'i-lucide-wand-sparkles', match: [], auth: true },
-    { to: '/assets', label: '资产', icon: 'i-lucide-images', match: ['/subjects', '/prompts'], auth: true },
+    { to: '/assets', label: '资产', icon: 'i-lucide-images', match: ['/subjects'], auth: true },
     { to: '/skills', label: '技能', icon: 'i-lucide-sparkles', match: [], auth: false },
     { to: '/campaign', label: '活动', icon: 'i-lucide-trophy', match: [], auth: false },
   ] as const
 
-  /** 探索顶部标签：全部成片 / 我关注的作者 / 榜单 */
+  /** 探索顶部标签：全部成片 / 我关注的作者 / 榜单 / 公共提示词库 */
   const exploreTabs = [
     { to: '/explore', label: '探索' },
     { to: '/following', label: '关注', auth: true },
     { to: '/rank', label: '榜单' },
+    { to: '/prompts', label: '提示词库' },
   ] as const
 
-  /**
-   * 资产顶部标签，顺序：生成历史、我保存的（这里是主体库）、我上传的。
-   * 生成历史和我上传的都在资产页，用 source 区分。回收站是最后一项，不走独立路由。
-   */
+  /** 素材来源、收藏和风格共用资产页，主体库保留独立路由。 */
   const libraryTabs = [
+    { to: '/assets', label: 'assets.library.all', source: 'all' },
     { to: '/assets', label: '生成历史', source: 'generated' },
+    { to: '/assets', label: 'assets.library.uploads', source: 'upload' },
+    { to: '/assets', label: 'assets.library.favorites', source: 'favorites' },
     { to: '/subjects', label: '主体库' },
-    { to: '/assets', label: '我上传的', source: 'upload' },
-    { to: '/prompts', label: '提示词库' },
+    { to: '/assets', label: 'canvas.styleLibrary.myStyles', source: 'styles' },
   ] as const
 
   /** 新建项目：直接进空白画布，首次保存时生成项目 */

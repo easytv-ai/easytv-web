@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
+import type { ChatGesture, ChatWindowMode } from '~/utils/canvas-chat-window'
 import skillApi from '~/api/skill'
 import rawTaskApi from '~/api/task'
 import rawCanvasApi from '~/api/canvas'
@@ -116,6 +117,7 @@ function t(key: string, vars?: Record<string, string | number>) {
  */
 const props = withDefaults(defineProps<{
   canvasId: number
+  windowMode?: ChatWindowMode
   /** 画布页提供的桥；只读画布不传，就没有「结合画布」 */
   assist?: AssistBridge | null
   /** 当前选中节点的名字 */
@@ -129,6 +131,7 @@ const props = withDefaults(defineProps<{
   skillDock?: boolean
 }>(), {
   assist: null,
+  windowMode: 'floating',
   selection: () => [],
   entry: false,
   briefQuote: undefined,
@@ -160,6 +163,8 @@ type ViralChatResult = ViralChatOutcome
 
 const emit = defineEmits<{
   close: []
+  windowMode: [mode: ChatWindowMode]
+  windowGesture: [kind: ChatGesture, event: PointerEvent | KeyboardEvent]
   insertText: [text: string, label?: string]
   /** 角色或分镜：每张图一个节点。有文本时先落文本，再从图接到这张文本上 */
   insertImages: [items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromText?: { text: string, label?: string }]
@@ -571,7 +576,7 @@ const displayModel = computed(() => {
   const id = pickedModelId.value || chatModel.value
   return models.value.find(item => item.model === id) || null
 })
-/** 脚注始终占一行：自动时说明由平台配置，自由创作时改成当前模型名，避免整行抽掉把免责声明顶上去 */
+/** 画布浮窗在模型选择器的提示里显示配置来源。 */
 const modelNote = computed(() => {
   if (!agentAutoModel.value && displayModel.value)
     return t('canvas.chat.settings.modelInUse', { name: shortModelName(displayModel.value) })
@@ -1283,7 +1288,9 @@ function addComposerNode(node: { id: string, label: string, url?: string, kind?:
   const label = node.label.trim()
   if (!id || !label || composerNodes.value.some(item => item.id === id))
     return
-  composerNodes.value = [...composerNodes.value, { id, label, url: node.url || '', kind: node.kind || '' }]
+  // 文本节点的 content 是原文，音频也没有可直接显示的图片封面。
+  const url = node.kind === 'text' || node.kind === 'audio' ? '' : node.url || ''
+  composerNodes.value = [...composerNodes.value, { id, label, url, kind: node.kind || '' }]
 }
 
 function isVideoCover(url: string, kind = '') {
@@ -1428,13 +1435,17 @@ const skillKey = computed(() => `easytv-chat-skill-${storageScope.value}`)
 const activeSkills = ref<ChatSkill[]>([])
 /** 输入框里点名的画布节点。不写进占位文字，悬停可定位 */
 const composerNodes = ref<ComposerNode[]>([])
+const nextCitation = computed(() => props.selection.find(label => !composerNodes.value.some(node => node.label === label)))
+const suggestedSkills = computed(() => messages.value.length ? [] : skills.value.slice(0, nextCitation.value ? 2 : 3))
 const activeSkill = computed(() => activeSkills.value[0] || null)
 const chipsEl = ref<HTMLElement | null>(null)
 const chipIndent = ref('0px')
 const chipPad = ref('0px')
 
-/** 技能芯片贴在输入框第一行。一行时文字从芯片后开始，换行回到整行；芯片折行时文字改到芯片下面 */
+/** 首页和技能页将芯片贴在输入框第一行。画布浮窗单独排一行，以免长文滚动时重叠。 */
 function measureChips() {
+  if (!props.entry)
+    return
   const node = chipsEl.value
   if (!node) {
     chipIndent.value = '0px'
@@ -1464,6 +1475,8 @@ function syncSkillDockLine() {
 
 let chipObserver: ResizeObserver | undefined
 watch(chipsEl, (node) => {
+  if (!props.entry)
+    return
   chipObserver?.disconnect()
   chipObserver = undefined
   if (!node) {
@@ -2052,6 +2065,8 @@ const toolsOverflow = reactive({ start: false, end: false })
 let toolsObserver: ResizeObserver | null = null
 
 function placeChatPop() {
+  if (!props.entry && popover.value !== 'skill')
+    return
   const floated = document.querySelector('.canvas-chat__pop--float') as HTMLElement | null
   if (floated && !props.entry) {
     const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
@@ -2167,6 +2182,10 @@ function onSettingsKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && settingsOpen.value) {
     event.stopPropagation()
     closeSettings()
+  }
+  else if (event.key === 'Escape' && !props.entry && popover.value) {
+    event.stopPropagation()
+    popover.value = null
   }
 }
 
@@ -2375,19 +2394,43 @@ onUnmounted(() => {
   unbindTools()
 })
 
-// 打招呼语要等挂载后才用昵称：服务端渲染时拿不到登录态，会先出「创作者」再被客户端换掉，
-// 触发 hydration text mismatch（与 ThemeToggle 同一个处理方式）
-const helloMounted = ref(false)
-onMounted(() => {
-  helloMounted.value = true
-})
+const starterIdeas = computed(() => [
+  { icon: 'i-lucide-clapperboard', text: t('canvas.chat.window.video') },
+  { icon: 'i-lucide-user-round', text: t('canvas.chat.window.character') },
+  { icon: 'i-lucide-panels-top-left', text: t('canvas.chat.window.storyboard') },
+  { icon: 'i-lucide-file-text', text: t('canvas.chat.window.script') },
+])
 
-const helloName = computed(() => {
-  if (!helloMounted.value)
-    return t('创作者')
-  const raw = user.value?.nickname || user.value?.username || t('创作者')
-  return String(raw).split('@')[0] || t('创作者')
-})
+function fillIdea(text: string) {
+  closeCompose()
+  const draft = prompt.value
+  if (!draft.trim() || starterIdeas.value.some(item => item.text === draft))
+    prompt.value = text
+  else if (!draft.endsWith(text))
+    prompt.value = draft + '\n' + text
+  focusAssist()
+}
+
+function changeWindow(mode: ChatWindowMode | 'minimize') {
+  popover.value = null
+  closeCompose()
+  if (mode === 'minimize')
+    emit('close')
+  else
+    emit('windowMode', mode)
+}
+
+function handleWindowGesture(kind: ChatGesture, event: PointerEvent | KeyboardEvent) {
+  if (props.windowMode !== 'floating')
+    return
+  if (kind === 'move' && (event.target as Element).closest('button, .canvas-chat__pop'))
+    return
+  if (event instanceof KeyboardEvent && !event.key.startsWith('Arrow'))
+    return
+  popover.value = null
+  closeCompose()
+  emit('windowGesture', kind, event)
+}
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -2454,7 +2497,10 @@ const chatTabs = computed(() => {
   return list
 })
 
+const currentTabTitle = computed(() => chatTabs.value.find(item => item.id === sessionId.value)?.title || t('canvas.chat.history.new'))
+
 function openTab(id: string) {
+  popover.value = null
   if (String(id) === String(sessionId.value))
     return
   if (!id) {
@@ -5242,6 +5288,8 @@ function openGenModels() {
   }
   void warmModelIcons(genMediaTab.value)
   popover.value = 'genmodel'
+  if (!props.entry)
+    return
   nextTick(() => placeEntryGenPop())
   window.setTimeout(() => placeEntryGenPop(), 480)
 }
@@ -5516,8 +5564,12 @@ const inputPlaceholder = computed(() => {
     return t('skill.entry.prompt')
   if (props.entry)
     return t('canvas.chat.emptyHintStart')
-  if (props.assist)
-    return t('canvas.chat.emptyHintMention')
+  if (props.assist) {
+    const key = 'canvas.chat.emptyHintMention'
+    const hint = t(key)
+    if (hint && hint !== key)
+      return hint
+  }
   return !agentAutoModel.value && displayModel.value ? t('canvas.chat.skill.freeHint') : t('canvas.chat.skill.agentHint')
 })
 
@@ -5591,62 +5643,87 @@ function promoOf(item: GenerationModel) {
 
 <template>
   <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
-    <header v-if="!entry" class="canvas-chat__bar">
-      <div class="canvas-chat__tabs">
-        <div class="canvas-chat__tab-list">
-          <button
-            v-for="tab in chatTabs"
-            :key="tab.id || 'draft'"
-            type="button"
-            class="canvas-chat__tab"
-            :class="{ 'is-on': String(tab.id) === String(sessionId) }"
-            :title="tab.title"
-            @click="openTab(tab.id)"
-          >
-            <span>{{ tab.title }}</span>
-            <i
-              class="canvas-chat__tab-x"
-              :aria-label="t('关闭')"
-              @click.stop="closeTab(tab.id)"
-            >
-              <UIcon name="i-lucide-x" class="size-3" />
-            </i>
-          </button>
-        </div>
-        <button type="button" class="canvas-chat__tab-add" :aria-label="t('canvas.chat.history.new')" @click="newChat">
-          <UIcon name="i-lucide-plus" class="size-3.5" />
-          <span class="canvas-tip canvas-tip--down">{{ t('canvas.chat.history.new') }}</span>
-        </button>
-      </div>
+    <header
+      v-if="!entry"
+      class="canvas-chat__bar"
+      :class="{ 'is-movable': windowMode === 'floating' }"
+      :tabindex="windowMode === 'floating' ? 0 : undefined"
+      :aria-label="windowMode === 'floating' ? t('canvas.chat.window.move') : undefined"
+      @pointerdown="handleWindowGesture('move', $event)"
+      @keydown.self.stop="handleWindowGesture('move', $event)"
+    >
+      <button
+        type="button"
+        class="canvas-chat__session canvas-chat__pop-trigger"
+        :aria-expanded="popover === 'history'"
+        :aria-label="currentTabTitle + ' · ' + t('历史')"
+        :title="currentTabTitle"
+        @click.stop="togglePopover('history')"
+      >
+        <span>{{ currentTabTitle }}</span>
+        <UIcon name="i-lucide-chevron-down" class="size-3.5" />
+      </button>
       <div class="canvas-chat__actions">
-        <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'history' }" :aria-label="t('历史')" @click.stop="togglePopover('history')">
-          <UIcon name="i-lucide-history" class="size-4" />
-          <span class="canvas-tip canvas-tip--down">{{ t('历史') }}</span>
+        <button type="button" :aria-label="t('canvas.chat.history.new')" @click="newChat">
+          <UIcon name="i-lucide-circle-plus" class="size-4" />
+          <span class="canvas-tip canvas-tip--down">{{ t('canvas.chat.history.new') }}</span>
         </button>
         <button type="button" :class="{ 'is-on': settingsOpen }" :aria-label="t('canvas.chat.settings.title')" @click="openSettings">
           <UIcon name="i-lucide-sliders-horizontal" class="size-4" />
           <span class="canvas-tip canvas-tip--down">{{ t('canvas.chat.settings.title') }}</span>
         </button>
-        <button type="button" :aria-label="t('canvas.chat.history.collapse')" @click="emit('close')">
-          <UIcon name="i-lucide-panel-right-close" class="size-4" />
-          <span class="canvas-tip canvas-tip--down">{{ t('canvas.chat.history.collapse') }}</span>
+        <button
+          v-if="windowMode !== 'docked'"
+          type="button"
+          class="canvas-chat__desktop"
+          :aria-label="windowMode === 'expanded' ? t('canvas.chat.window.restore') : t('canvas.chat.window.expand')"
+          @click="changeWindow(windowMode === 'expanded' ? 'floating' : 'expanded')"
+        >
+          <UIcon :name="windowMode === 'expanded' ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="size-4" />
+          <span class="canvas-tip canvas-tip--down">{{ windowMode === 'expanded' ? t('canvas.chat.window.restore') : t('canvas.chat.window.expand') }}</span>
+        </button>
+        <button
+          type="button"
+          class="canvas-chat__desktop"
+          :aria-label="windowMode === 'docked' ? t('canvas.chat.window.float') : t('canvas.chat.window.dock')"
+          @click="changeWindow(windowMode === 'docked' ? 'floating' : 'docked')"
+        >
+          <UIcon v-if="windowMode === 'docked'" name="i-lucide-panels-top-left" class="size-4" />
+          <UIcon v-else name="i-lucide-panel-left" class="size-4 rotate-180" />
+          <span class="canvas-tip canvas-tip--down">{{ windowMode === 'docked' ? t('canvas.chat.window.float') : t('canvas.chat.window.dock') }}</span>
+        </button>
+        <button type="button" :aria-label="t('canvas.chat.history.collapse')" @click="changeWindow('minimize')">
+          <UIcon name="i-lucide-minus" class="size-4" />
+          <span class="canvas-tip canvas-tip--end">{{ t('canvas.chat.history.collapse') }}</span>
         </button>
       </div>
-
-      <div v-if="popover === 'history'" class="canvas-chat__pop canvas-chat__pop--top">
+      <div v-if="popover === 'history'" class="canvas-chat__pop canvas-chat__pop--top" role="region" :aria-label="t('canvas.chat.history.title')">
         <div class="canvas-chat__pop-head">
+          <UIcon name="i-lucide-history" class="size-4" />
           <strong>{{ t('canvas.chat.history.title') }}</strong>
           <button v-if="sessions.length" type="button" :disabled="historyBusy" @click="clearSessions">{{ t('清空') }}</button>
         </div>
-        <p v-if="!sessions.length" class="canvas-chat__pop-empty">{{ t('canvas.chat.history.empty') }}</p>
+        <div v-if="sessionId || chatTabs.length > 1" class="canvas-chat__tab-list">
+          <div v-for="tab in chatTabs" :key="tab.id || 'draft'" class="canvas-chat__tab" :class="{ 'is-on': tab.id === sessionId }">
+            <button type="button" :title="tab.title" :aria-current="tab.id === sessionId" @click="openTab(tab.id)">{{ tab.title }}</button>
+            <button type="button" class="canvas-chat__tab-x" :aria-label="t('关闭') + ' ' + tab.title" @click="closeTab(tab.id)">
+              <UIcon name="i-lucide-x" class="size-3" />
+            </button>
+          </div>
+        </div>
+        <p v-if="!sessions.length" class="canvas-chat__pop-empty">
+          <UIcon name="i-lucide-message-circle" class="size-6" />
+          {{ t('canvas.chat.history.empty') }}
+        </p>
         <ul v-else class="canvas-chat__pop-list">
           <li v-for="item in sessions" :key="item.id" :class="{ 'is-on': String(item.id) === String(sessionId) }">
-            <button type="button" class="canvas-chat__pop-main" @click.stop="openSession(item)">
+            <button type="button" class="canvas-chat__pop-main" :title="tabTitle(item.title) || item.title" :aria-current="String(item.id) === String(sessionId)" @click.stop="openSession(item)">
+              <UIcon :name="String(item.id) === String(sessionId) ? 'i-lucide-check' : 'i-lucide-message-square'" class="size-4" />
               <span>{{ tabTitle(item.title) || item.title }}</span>
               <small>{{ formatTime(item.updatedAt) }} · {{ t('canvas.chat.history.count', { n: item.messageCount ?? item.messages.length }) }}</small>
             </button>
-            <button type="button" class="canvas-chat__pop-del" :disabled="historyBusy" :aria-label="t('删除')" @click.stop="removeSession(item)">
-              <UIcon name="i-lucide-x" class="size-3.5" />
+            <button type="button" class="canvas-chat__pop-del" :disabled="historyBusy" :aria-label="t('删除') + ' ' + item.title" @click.stop="removeSession(item)">
+              <UIcon name="i-lucide-trash-2" class="size-3.5" />
             </button>
           </li>
         </ul>
@@ -5656,8 +5733,17 @@ function promoOf(item: GenerationModel) {
 
     <div ref="bodyRef" class="canvas-chat__body" :inert="practice || undefined">
       <div v-if="!entry && !messages.length" class="canvas-chat__hello">
-        <h2>{{ t('Hi, {name}', { name: helloName }) }}</h2>
-        <p>{{ t('canvas.chat.msg.welcome') }}</p>
+        <div class="canvas-chat__orb" aria-hidden="true">
+          <CanvasAtlasMark />
+        </div>
+        <h2>{{ t('canvas.chat.window.title') }}</h2>
+        <div class="canvas-chat__ideas">
+          <button v-for="idea in starterIdeas" :key="idea.icon" type="button" @click="fillIdea(idea.text)">
+            <UIcon :name="idea.icon" class="size-4" />
+            <span>{{ idea.text }}</span>
+            <UIcon name="i-lucide-arrow-right" class="size-4" />
+          </button>
+        </div>
       </div>
       <div v-else-if="!entry" class="canvas-chat__msgs">
         <div
@@ -5721,12 +5807,13 @@ function promoOf(item: GenerationModel) {
                   :class="{ 'is-node': mention.kind === 'node' }"
                   @click="mention.kind === 'node' && locateMention(mention.id)"
                 >
-                  <video v-if="mention.cover && isVideoCover(mention.cover, mention.media)" :src="mention.cover" muted playsinline preload="metadata" />
+                  <UIcon v-if="mention.media === 'text' || mention.media === 'audio'" :name="mention.media === 'text' ? 'i-lucide-file-text' : ATTACH_ICON.audio" class="size-3.5" />
+                  <video v-else-if="mention.cover && isVideoCover(mention.cover, mention.media)" :src="mention.cover" muted playsinline preload="metadata" />
                   <img v-else-if="mention.cover" :src="mention.cover" alt="">
                   <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
                   <span>{{ mention.title }}</span>
                   <span v-if="mention.kind === 'node'" class="canvas-chat__locate-tip">{{ t('canvas.chat.skill.locateNode', { name: mention.title }) }}</span>
-                  <span v-if="mention.kind === 'node' && mention.cover" class="canvas-chat__node-preview">
+                  <span v-if="mention.kind === 'node' && mention.cover && mention.media !== 'text' && mention.media !== 'audio'" class="canvas-chat__node-preview">
                     <video v-if="isVideoCover(mention.cover, mention.media)" :src="mention.cover" muted playsinline preload="metadata" />
                     <img v-else :src="mention.cover" alt="">
                   </span>
@@ -6150,6 +6237,23 @@ function promoOf(item: GenerationModel) {
           </button>
         </template>
       </div>
+      <div v-if="!entry && !practice && !chatDisabled && (nextCitation || suggestedSkills.length)" class="canvas-chat__shortcuts">
+        <button v-if="nextCitation" type="button" class="is-cite" @click="insertNodeCite(nextCitation)">
+          <UIcon name="i-lucide-link" class="size-3.5" />
+          <span>{{ t('canvas.chat.window.cite', { name: nextCitation }) }}</span>
+        </button>
+        <button
+          v-for="skill in suggestedSkills"
+          :key="skill.id"
+          type="button"
+          :title="skill.title"
+          :aria-pressed="skillRowOn(skill)"
+          @click="pickSkillFromPanel(skill); focusAssist()"
+        >
+          <UIcon :name="skillRowOn(skill) ? 'i-lucide-check' : 'i-lucide-sparkles'" class="size-3.5" />
+          <span>{{ skill.title }}</span>
+        </button>
+      </div>
       <div class="canvas-chat__input">
         <div v-if="attachments.length" class="canvas-chat__attach-thumbs">
           <span
@@ -6219,6 +6323,7 @@ function promoOf(item: GenerationModel) {
             >
               <video v-if="item.url && isVideoCover(item.url, item.kind)" :src="item.url" muted playsinline preload="metadata" @loadeddata="measureChips" />
               <img v-else-if="item.url" :src="item.url" alt="" @load="measureChips">
+              <UIcon v-else-if="item.kind === 'text' || item.kind === 'audio'" :name="item.kind === 'text' ? 'i-lucide-file-text' : ATTACH_ICON.audio" class="size-3.5" />
               <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
               <span>{{ item.label }}</span>
               <span class="canvas-chat__locate-tip">{{ t('canvas.chat.skill.locateNode', { name: item.label }) }}</span>
@@ -6255,24 +6360,13 @@ function promoOf(item: GenerationModel) {
           </button>
           <div ref="toolsEl" class="canvas-chat__tools">
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
-            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
+            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'add'" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
               <UIcon name="i-lucide-plus" class="size-5" />
               <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.addAttachment') }}</span>
             </button>
-            <Teleport to="body" :disabled="entry">
-            <div v-if="popover === 'add'" class="canvas-chat__pop canvas-chat__pop--bottom" :class="{ 'canvas-chat__pop--float': !entry }">
+            <div v-if="entry && popover === 'add'" class="canvas-chat__pop canvas-chat__pop--bottom">
               <div class="canvas-chat__add-list">
-                <template v-if="!entry">
-                  <button type="button" @click="pickLocalFile">
-                    <UIcon name="i-lucide-upload" class="size-4" />
-                    <span><strong>{{ t('common.shared.localUpload') }}</strong></span>
-                  </button>
-                  <button type="button" @click="popover = null; emit('pickAsset', false)">
-                    <UIcon name="i-lucide-folder-open" class="size-4" />
-                    <span><strong>{{ t('canvas.chat.addFromLibrary') }}</strong></span>
-                  </button>
-                </template>
-                <button v-for="item in entry ? attachMenu : []" :key="item.kind" type="button" @click="onAttachMenu(item)">
+                <button v-for="item in attachMenu" :key="item.kind" type="button" @click="onAttachMenu(item)">
                   <UIcon :name="item.icon" class="size-4" />
                   <span>
                     <strong>{{ item.label }}</strong>
@@ -6281,7 +6375,6 @@ function promoOf(item: GenerationModel) {
                 </button>
               </div>
             </div>
-            </Teleport>
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
             <div class="canvas-chat__pop-wrap">
@@ -6385,15 +6478,14 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
-            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
+            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'genmodel'" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
               <CanvasModelIcon v-if="genTriggerModel" :icon="modelIconKey(genTriggerModel)" :fallback="modelMark(genTriggerModel)" />
               <UIcon v-else name="i-lucide-box" class="size-5" />
               <span v-if="genTriggerModel" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
               <UIcon v-if="entry && genTriggerModel" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
               <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
             </button>
-            <Teleport to="body" :disabled="entry">
-            <div v-if="popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen" :class="{ 'canvas-chat__pop--float': !entry }">
+            <div v-if="entry && popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen">
               <div class="canvas-chat__pop-head">
                 <strong>{{ t('canvas.chat.genModelSettings') }}</strong>
                 <span class="canvas-chat__switch">
@@ -6430,7 +6522,6 @@ function promoOf(item: GenerationModel) {
                 </button>
               </div>
             </div>
-            </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap">
             <button v-if="entry && agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
@@ -6509,7 +6600,7 @@ function promoOf(item: GenerationModel) {
             </div>
             </Teleport>
             </div>
-            <button type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="emit('openStyle')">
+            <button type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="popover = null; emit('openStyle')">
               <img v-if="styleCoverSrc && !styleCoverBroken" :src="styleCoverSrc" alt="" class="canvas-chat__style-cover" @error="styleCoverBroken = true">
               <UIcon v-else name="i-lucide-palette" class="size-5" />
               <span v-if="entry" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
@@ -6527,6 +6618,7 @@ function promoOf(item: GenerationModel) {
                 type="button"
                 class="canvas-chat__pop-trigger"
                 :class="{ 'is-on': popover === 'auto' }"
+                :aria-expanded="popover === 'auto'"
                 :aria-label="settings.autoGenerate ? t('canvas.chat.autoGen') : t('canvas.chat.manualGen')"
                 @click="togglePopover('auto')"
               >
@@ -6535,7 +6627,7 @@ function promoOf(item: GenerationModel) {
                 </svg>
                 <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('canvas.chat.autoGenDesc') : t('canvas.chat.manualGenDesc') }}</span>
               </button>
-              <div v-if="popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode" :class="{ 'canvas-chat__pop--float': !entry }">
+              <div v-if="entry && popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode">
                 <button type="button" class="canvas-chat__genmode" :class="{ 'is-on': !settings.autoGenerate }" @click="setAutoGenerate(false)">
                   <svg class="canvas-chat__hand" viewBox="0 0 24 24" aria-hidden="true">
                     <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
@@ -6594,42 +6686,13 @@ function promoOf(item: GenerationModel) {
                 class="canvas-chat__pop-trigger canvas-chat__text-model"
                 :class="{ 'is-on': popover === 'model', 'is-named': !agentAutoModel && !!displayModel }"
                 :aria-label="t('canvas.chat.pickTextModel')"
+                :aria-expanded="popover === 'model'"
                 @click="togglePopover('model')"
               >
                 <span>{{ agentAutoModel ? t('自动') : (displayModel ? shortModelName(displayModel) : t('自动')) }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-3.5" />
-                <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.pickTextModel') }}</span>
+                <span class="canvas-tip canvas-tip--up canvas-tip--wrap">{{ modelNote }}</span>
               </button>
-              <div v-if="popover === 'model'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--text">
-                <button
-                  type="button"
-                  class="canvas-chat__genmode"
-                  @click="enableAgentAuto"
-                >
-                  <UIcon name="i-lucide-sparkles" class="size-4" />
-                  <span>
-                    <strong>{{ t('自动') }}</strong>
-                    <small>{{ t('canvas.chat.smartMatchDesc') }}</small>
-                  </span>
-                  <UIcon v-if="agentAutoModel" name="i-lucide-check" class="size-4" />
-                </button>
-                <div class="canvas-chat__pop-rule" role="separator" />
-                <p v-if="!textModels.length" class="canvas-chat__pop-empty">{{ t('canvas.chat.model.none') }}</p>
-                <button
-                  v-for="item in textModels"
-                  :key="item.model"
-                  type="button"
-                  class="canvas-chat__genmode"
-                  @click="pickModel(item)"
-                >
-                  <CanvasModelIcon :icon="modelIconKey(item)" :fallback="modelMark(item)" />
-                  <span>
-                    <strong>{{ shortModelName(item) }}</strong>
-                    <small>{{ priceHint(item) }}</small>
-                  </span>
-                  <UIcon v-if="!agentAutoModel && item.model === (pickedModelId || chatModel)" name="i-lucide-check" class="size-4" />
-                </button>
-              </div>
             </div>
             <button
               type="button"
@@ -6648,15 +6711,47 @@ function promoOf(item: GenerationModel) {
 
 
       </div>
-      <p class="canvas-chat__note">{{ modelNote }}</p>
+      <p v-if="entry" class="canvas-chat__note">{{ modelNote }}</p>
       <p class="canvas-chat__note">{{ t('canvas.chat.msg.disclaimer') }}</p>
     </div>
+    <button
+      v-if="!entry && windowMode === 'floating'"
+      type="button"
+      class="canvas-chat__resize"
+      :aria-label="t('canvas.chat.window.resize')"
+      @pointerdown="handleWindowGesture('resize', $event)"
+      @keydown.stop="handleWindowGesture('resize', $event)"
+    />
   </aside>
+
+  <CanvasChatMenu
+    v-if="!entry && popover && popover !== 'skill' && popover !== 'history'"
+    :key="popover"
+    :kind="popover"
+    :root="rootEl"
+    :rows="popover === 'model' ? textModels : genMediaList"
+    :price="priceHint"
+    :loading="modelsLoading"
+    :media="genMediaTab"
+    :selected="popover === 'model' ? (agentAutoModel ? '' : pickedModelId || chatModel) : chosenGenModel(genMediaTab)"
+    :smart-match="genMatch"
+    :auto-generate="settings.autoGenerate"
+    @close="popover = null"
+    @upload="pickLocalFile"
+    @library="popover = null; emit('pickAsset', false)"
+    @media="genMediaTab = $event; void warmModelIcons($event)"
+    @smart="toggleGenMatch"
+    @automatic-text="enableAgentAuto"
+    @select="popover === 'model' ? pickModel($event) : pickGenModel($event)"
+    @generate="setAutoGenerate"
+    @retry="loadModels"
+  />
 
   <Teleport to="body">
     <div v-if="settingsOpen" class="studio-modal-mask" @click.self="closeSettings" @pointerdown.stop @keydown.stop>
       <div class="studio-modal canvas-agent" role="dialog" aria-modal="true" aria-labelledby="canvas-agent-title">
-        <header class="asset-picker__head">
+        <header class="canvas-agent__head">
+          <span class="canvas-agent__mark"><UIcon name="i-lucide-sliders-horizontal" class="size-5" /></span>
           <div>
             <h2 id="canvas-agent-title">{{ t('canvas.chat.settings.title') }}</h2>
             <p>{{ t('canvas.chat.settings.lead') }}</p>
@@ -6667,7 +6762,10 @@ function promoOf(item: GenerationModel) {
         </header>
 
         <div class="canvas-agent__body">
-          <p class="canvas-agent__label">{{ t('canvas.chat.settings.collab') }}</p>
+          <h3 class="canvas-agent__label">
+            <UIcon name="i-lucide-layers" class="size-4" />
+            {{ t('canvas.chat.settings.collab') }}
+          </h3>
           <label class="canvas-agent__row" :class="{ 'is-off': !assistAvailable }">
             <span>
               <strong>{{ t('canvas.chat.settings.autoGenerate') }}</strong>
@@ -6689,29 +6787,32 @@ function promoOf(item: GenerationModel) {
             </span>
           </label>
 
-          <p class="canvas-agent__label">{{ t('对话模型') }}</p>
-          <p class="canvas-agent__hint">{{ t('canvas.chat.settings.modelManagedHint') }}</p>
+          <div class="canvas-agent__model">
+            <strong>{{ t('对话模型') }}</strong>
+            <span>{{ agentAutoModel ? t('canvas.chat.smartMatchDesc') : modelNote }}</span>
+          </div>
 
-          <p class="canvas-agent__label">{{ t('canvas.chat.settings.pointsPolicy') }}</p>
+          <h3 class="canvas-agent__label">
+            <UIcon name="i-lucide-coins" class="size-4" />
+            {{ t('canvas.chat.settings.pointsPolicy') }}
+          </h3>
           <p class="canvas-agent__hint">{{ t('canvas.chat.settings.pointsPolicyHint') }}</p>
-          <div
-            class="canvas-agent__choice"
-            :class="{ 'is-on': settings.pointsRemind === 'threshold' }"
-            role="radio"
-            :aria-checked="settings.pointsRemind === 'threshold'"
-            tabindex="0"
-            @click="setPointsRemind('threshold')"
-            @keydown.enter.prevent="setPointsRemind('threshold')"
-            @keydown.space.prevent="setPointsRemind('threshold')"
-          >
-            <span class="canvas-agent__choice-head">
-              <i class="canvas-agent__radio" aria-hidden="true" />
+          <div class="canvas-agent__choice" :class="{ 'is-on': settings.pointsRemind === 'threshold' }">
+            <label class="canvas-agent__choice-head">
+              <input
+                class="canvas-agent__radio"
+                name="canvas-agent-points"
+                type="radio"
+                :checked="settings.pointsRemind === 'threshold'"
+                @change="setPointsRemind('threshold')"
+                @keydown.enter.prevent="setPointsRemind('threshold')"
+              >
               <span>
                 <strong>{{ t('canvas.chat.settings.thresholdRemind') }}</strong>
                 <em>{{ t('canvas.chat.settings.recommended') }}</em>
                 <span>{{ t('canvas.chat.settings.thresholdHint') }}</span>
               </span>
-            </span>
+            </label>
             <label class="canvas-agent__threshold" @click.stop>
               <span>
                 <strong>{{ t('canvas.chat.settings.threshold') }}</strong>
@@ -6730,23 +6831,21 @@ function promoOf(item: GenerationModel) {
               </span>
             </label>
           </div>
-          <div
-            class="canvas-agent__choice"
-            :class="{ 'is-on': settings.pointsRemind === 'never' }"
-            role="radio"
-            :aria-checked="settings.pointsRemind === 'never'"
-            tabindex="0"
-            @click="setPointsRemind('never')"
-            @keydown.enter.prevent="setPointsRemind('never')"
-            @keydown.space.prevent="setPointsRemind('never')"
-          >
-            <span class="canvas-agent__choice-head">
-              <i class="canvas-agent__radio" aria-hidden="true" />
+          <div class="canvas-agent__choice" :class="{ 'is-on': settings.pointsRemind === 'never' }">
+            <label class="canvas-agent__choice-head">
+              <input
+                class="canvas-agent__radio"
+                name="canvas-agent-points"
+                type="radio"
+                :checked="settings.pointsRemind === 'never'"
+                @change="setPointsRemind('never')"
+                @keydown.enter.prevent="setPointsRemind('never')"
+              >
               <span>
                 <strong>{{ t('canvas.chat.settings.neverRemind') }}</strong>
                 <span>{{ t('canvas.chat.settings.neverRemindHint') }}</span>
               </span>
-            </span>
+            </label>
           </div>
         </div>
 

@@ -21,9 +21,9 @@ const spaceVeil = computed(() => {
     return 'projects'
   if (onPage('index'))
     return 'home'
-  if (onPage('explore') || onPage('following') || onPage('rank'))
+  if (onPage('explore') || onPage('following') || onPage('rank') || onPage('prompts'))
     return 'explore'
-  if (onPage('assets') || onPage('subjects') || onPage('prompts'))
+  if (onPage('assets') || onPage('subjects'))
     return 'library'
   if (onPage('skills'))
     return 'skills'

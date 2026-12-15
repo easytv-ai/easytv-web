@@ -4306,3 +4306,93 @@ html.dark .style-lib__text small {
     opacity: 1;
   }
 }
+
+/* 仅画布对话栏唤起的风格库，与输入工具菜单共用强调色及间距。 */
+.studio-modal.style-lib.is-chat {
+  --gutter: clamp(14px, 2vw, 24px);
+  --accent: var(--canvas-line);
+  --tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid var(--st-border);
+  background: radial-gradient(ellipse 55% 180px at 0 0, var(--tint), transparent), var(--st-pop);
+}
+
+.style-lib.is-chat .style-lib__head {
+  padding: 16px var(--gutter);
+  border-bottom: 1px solid var(--st-border);
+  gap: 14px;
+}
+
+.style-lib__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.style-lib.is-chat .style-lib__tabs button {
+  font-size: 15px;
+  height: 36px;
+  color: var(--st-text-soft);
+}
+
+.style-lib.is-chat .style-lib__tabs button.is-on {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.style-lib.is-chat .camera-lib__search,
+.style-lib.is-chat .style-lib__model-btn,
+.style-lib.is-chat .style-lib__cats button {
+  border-radius: 10px;
+}
+
+.style-lib.is-chat .style-lib__filters {
+  padding: 16px var(--gutter) 10px;
+  gap: 12px;
+}
+
+.style-lib.is-chat .style-lib__cats button {
+  border-color: transparent;
+  padding: 0 10px;
+  color: var(--st-text-soft);
+}
+
+.style-lib.is-chat .style-lib__cats button:hover,
+.style-lib.is-chat .style-lib__model-btn:hover {
+  background: var(--st-hover);
+}
+
+.style-lib.is-chat .style-lib__cats button.is-on {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.style-lib.is-chat .camera-lib__body { padding: 6px var(--gutter) var(--gutter); }
+.style-lib.is-chat .style-lib__bar { padding-inline: var(--gutter); }
+.style-lib.is-chat .camera-lib__grid { gap: 20px 16px; }
+.style-lib.is-chat .style-lib__models { max-width: calc(100vw - 60px); }
+
+.style-lib.is-chat .style-lib__card:is(:focus-visible, .is-on) .style-lib__cover {
+  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--accent);
+}
+
+@media (max-width: 840px) {
+  .style-lib.is-chat .camera-lib__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .style-lib.is-chat .style-lib__head { flex-wrap: wrap; gap: 10px; padding-block: 12px; }
+  .style-lib.is-chat .style-lib__tabs { flex: 1 1 0; gap: 16px; }
+  .style-lib.is-chat .camera-lib__search { flex: 1 1 100%; order: 3; }
+}
+
+@media (max-width: 580px) {
+  .style-lib.is-chat .camera-lib__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+  .style-lib.is-chat .style-lib__mark { display: none; }
+  .style-lib.is-chat .style-lib__tabs { gap: 10px; }
+  .style-lib.is-chat .style-lib__tabs button { font-size: 14px; }
+  .style-lib.is-chat .style-lib__filters { gap: 6px; padding-block: 10px 6px; }
+  .style-lib.is-chat .style-lib__model-btn { max-width: 124px; }
+}

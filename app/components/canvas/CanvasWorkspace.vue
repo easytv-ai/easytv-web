@@ -161,7 +161,7 @@ import {
   canvasUploadedRefList as uploadedRefList,
 } from '~/utils/canvas-refs'
 import { snapNodeAlign, type AlignGuide } from '~/utils/canvas-align'
-import { canvasCenterFlowPoint, canvasClampMenu, canvasOrganizePositions, canvasSlotsLeftOf } from '~/utils/canvas-viewport'
+import { canvasCenterFlowPoint, canvasClampMenu, canvasFitPadding, canvasOrganizePositions, canvasSlotsLeftOf, canvasVisibleSpan, type CanvasInsets } from '~/utils/canvas-viewport'
 import {
   applyCanvasLiveHud,
   applyCanvasPaneTransform,
@@ -354,6 +354,8 @@ const props = withDefaults(defineProps<{
   /** 对话栏当前风格，风格库从对话打开时用来点亮已选卡片 */
   chatStyleId?: number
   chatStyleName?: string
+  /** 浮窗遮住的舞台宽度，只影响主动定位和新建节点。 */
+  chatInsets?: CanvasInsets
 }>(), {
   canvasId: 0,
   initialPrompt: '',
@@ -2146,7 +2148,7 @@ const {
   updateNodeData,
   updateNodeInternals,
   pushHistory,
-  centerFlowPoint: () => canvasCenterFlowPoint(viewport.value, dimensions.value),
+  centerFlowPoint,
 })
 
 const briefPlaced: { id: string, group: string }[] = []
@@ -2478,7 +2480,7 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
 function frameChatInsert(ids: string[]) {
   if (ids.length < 3 || practiceLocked.value)
     return
-  nextTick(() => fitView({ padding: 0.16, duration: 280 }))
+  nextTick(() => fitVisibleCanvas(0.16, 280))
 }
 
 export type ChatMediaGenerateRequest = {
@@ -4166,7 +4168,7 @@ const inspectorRefs = computed<RefCandidate[]>(() => {
 
 /** 视口中心对应的画布坐标（「资产」按钮落点） */
 function centerFlowPoint() {
-  return canvasCenterFlowPoint(viewport.value, dimensions.value)
+  return canvasCenterFlowPoint(viewport.value, dimensions.value, undefined, props.chatInsets)
 }
 
 /**
@@ -5317,16 +5319,21 @@ function onUserZoomOut() {
   zoomOut()
 }
 
+function fitVisibleCanvas(padding: number, duration = 0) {
+  return fitView({ padding: canvasFitPadding(dimensions.value.width, padding, props.chatInsets), duration })
+}
+
 function onUserFitView() {
   practiceCamera.cancel()
   const picked = nodes.value.filter(node => node.selected)
   const box = picked.length ? nodesBounds(picked, nodes.value) : null
   if (box) {
-    const zoom = clampCanvasZoom(fitBoxZoom(box, { w: dimensions.value.width, h: dimensions.value.height }))
-    setCenter(box.x + box.w / 2, box.y + box.h / 2, { zoom })
+    const span = canvasVisibleSpan(dimensions.value.width, props.chatInsets)
+    const zoom = clampCanvasZoom(fitBoxZoom(box, { w: span.width, h: dimensions.value.height }))
+    setCenter(box.x + box.w / 2 - span.offsetX / zoom, box.y + box.h / 2, { zoom })
   }
   else {
-    fitView({ padding: 0.2 })
+    fitVisibleCanvas(0.2)
   }
   zoomMenu.value = false
 }
@@ -6135,7 +6142,7 @@ function organizeCanvas() {
     return
   const list = nodes.value.filter(node => !node.parentNode && !nodeLocked(node))
   if (!list.length) {
-    fitView({ padding: 0.24 })
+    fitVisibleCanvas(0.24)
     return
   }
   const byId = new Map(list.map(node => [node.id, node]))
@@ -6149,7 +6156,7 @@ function organizeCanvas() {
       node.position = { x: item.x, y: item.y }
   }
   nextTick(() => {
-    fitView({ padding: 0.24, duration: 220 })
+    fitVisibleCanvas(0.24, 220)
     pushHistory()
   })
 }
@@ -8408,7 +8415,7 @@ watch(
 
 function locateFromAtlas(id: string, inset: number) {
   // 剩余空间放不下一张普通节点卡片时，点选后让出整个画布。
-  if (dimensions.value.width - inset < 360)
+  if (canvasVisibleSpan(dimensions.value.width, props.chatInsets, inset).width < 360)
     atlasOpen.value = false
   locateNode(id, atlasOpen.value ? inset : 0)
 }
@@ -8426,7 +8433,8 @@ function locateNode(nodeId: string, leftInset = 0) {
   const abs = absPosition(node, nodes.value)
   const box = nodeSize(node)
   const zoom = clampCanvasZoom(Math.max(viewport.value.zoom || 1, 0.5))
-  setCenter(abs.x + box.w / 2 - leftInset / (2 * zoom), abs.y + box.h / 2, { zoom })
+  const span = canvasVisibleSpan(dimensions.value.width, props.chatInsets, leftInset)
+  setCenter(abs.x + box.w / 2 - span.offsetX / zoom, abs.y + box.h / 2, { zoom })
   if (expanded)
     pushHistory()
 }
@@ -9408,6 +9416,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     <CanvasStyleLibrary
       v-if="styleLibOpen"
       :open="styleLibOpen"
+      :from-chat="stylePickFor === 'chat'"
       :value="styleLibValue"
       :selected-name="styleLibName"
       :kind="selected && isContentNode(selected) && (selected.data.kind === 'image' || selected.data.kind === 'video') ? selected.data.kind : undefined"

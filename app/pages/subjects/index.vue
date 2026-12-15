@@ -7,8 +7,7 @@ import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import type { Subject, SubjectKind, TaskStatus } from '~/types/creative'
 
 const { t } = useI18n()
-const { libraryTabs } = useStudioNav()
-const localePath = useLocalePath()
+
 
 /**
  * 主体库（API.md 10.2）：角色 / 场景 / 道具的可复用参考图与描述。
@@ -305,10 +304,21 @@ function onModalKeydown(event: KeyboardEvent) {
   closeModal()
 }
 
-onMounted(() => {
+let active = false
+function activate() {
+  if (active) return
+  active = true
   window.addEventListener('keydown', onModalKeydown, true)
   void loadTeam()
   void reload()
+}
+
+onMounted(activate)
+onActivated(activate)
+onDeactivated(() => {
+  active = false
+  window.removeEventListener('keydown', onModalKeydown, true)
+  window.clearTimeout(keywordTimer)
 })
 
 onBeforeUnmount(() => {
@@ -323,28 +333,14 @@ onBeforeUnmount(() => {
   <section class="projects-page">
     <div class="show-page__inner">
       <div class="projects-stick">
-      <header class="projects-toolbar">
-        <div class="projects-toolbar__left">
-          <h1 class="sr-only">{{ t('主体库') }}</h1>
-          <StudioSectionTabs :items="libraryTabs" :label="t('资产')">
-            <NuxtLink class="section-tabs__item" :to="localePath({ path: '/assets', query: { trash: '1' } })">
-              {{ t('回收站') }}
-            </NuxtLink>
-          </StudioSectionTabs>
-        </div>
-        <div class="projects-toolbar__right">
-          <label class="projects-search">
-            <UIcon name="i-lucide-search" class="size-4" />
-            <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索主体')">
-          </label>
-          <button type="button" class="projects-tool-btn" @click="openCreate">
-            <UIcon name="i-lucide-plus" class="size-4" />
-            {{ t('新建主体') }}
-          </button>
-        </div>
-      </header>
+      <StudioLibraryHeader v-model="keyword" :placeholder="t('搜索主体')">
+        <button type="button" class="library-primary" @click="openCreate">
+          <UIcon name="i-lucide-plus" class="size-4" />
+          {{ t('新建主体') }}
+        </button>
+      </StudioLibraryHeader>
 
-      <div class="projects-toolbar projects-toolbar--filters">
+      <div class="projects-toolbar projects-toolbar--filters mt-4">
         <div class="show-tags" role="tablist" :aria-label="t('类型')">
           <button
             v-for="tab in KIND_TABS"
