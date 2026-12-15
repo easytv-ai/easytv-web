@@ -19,12 +19,15 @@ const { t } = useI18n()
 const localePath = useLocalePath()
 const toast = useToast()
 const { confirm } = useConfirm()
-const { isLoggedIn } = useAuth()
+const { isLoggedIn, user } = useAuth()
 const { requireLogin } = useRequireLogin()
 const { openNewProject, openProject } = useStudioNav()
 const { isTeam, teams } = useWorkspace()
-const sessionCookie = useCookie(AUTH_SESSION_COOKIE)
-const authed = computed(() => isLoggedIn.value || hasAuthSessionMarker(sessionCookie.value))
+// Cookie 只用于服务端首屏占位。客户端退出后以当前会话为准。
+const sessionMarker = import.meta.server && hasAuthSessionMarker(useCookie(AUTH_SESSION_COOKIE).value)
+const accountKey = computed(() => isLoggedIn.value
+  ? String(user.value?.id ?? user.value?.user_id ?? user.value?.username ?? '')
+  : null)
 const pendingLocale = usePendingLocaleCode()
 
 function apiBase() {
@@ -38,19 +41,17 @@ function readItems(body: BoardPayload | undefined) {
   return body?.success && body.data?.items ? body.data.items : []
 }
 
-const boardHeaders = computed(() => authUserHeaders({
-  'Accept-Language': resolveAcceptLanguageHeader(),
-}))
-
-const { data, status, refresh, execute } = useFetch<BoardPayload>('/user/project', {
+const { data, status, refresh, clear } = useFetch<BoardPayload>('/user/project', {
   key: 'home-boards',
   baseURL: apiBase(),
   query: { page: 1, page_size: LIMIT },
-  headers: boardHeaders,
   server: false,
   lazy: true,
   immediate: false,
   timeout: 120000,
+  onRequest({ options }) {
+    options.headers = new Headers(authUserHeaders({ 'Accept-Language': resolveAcceptLanguageHeader() }))
+  },
   onResponse({ response }) {
     const body = response._data as { success?: boolean } | null
     if (body && body.success === false)
@@ -59,27 +60,15 @@ const { data, status, refresh, execute } = useFetch<BoardPayload>('/user/project
 })
 
 const projects = ref<Project[]>([])
-const showSkeleton = computed(() => authed.value && (pendingLocale.value !== null
+const showSkeleton = computed(() => (sessionMarker || isLoggedIn.value) && (pendingLocale.value !== null
   || (!projects.value.length && (status.value === 'idle' || status.value === 'pending'))))
 watch(data, (body) => {
   // 刷新还没回来时 data 会空一拍，不能把已经知道的项目清掉，否则又会闪回整块骨架
-  if (!body)
+  if (!body || !isLoggedIn.value)
     return
   projects.value = readItems(body)
 })
 
-function loadBoards() {
-  if (authed.value)
-    void execute()
-}
-
-if (import.meta.client)
-  loadBoards()
-
-watch(authed, (on) => {
-  if (on)
-    loadBoards()
-})
 /** 侧栏删除、改名、移动，以及画布新建项目，都会把这两处加一 */
 const projectsRev = useState('studio-projects-rev', () => 0)
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
@@ -241,8 +230,21 @@ async function moveProject(item: Project) {
 }
 
 function refreshBoards() {
-  if (authed.value)
+  if (isLoggedIn.value)
     void refresh()
+}
+
+if (import.meta.client) {
+  watch(accountKey, () => {
+    // 首页会被 KeepAlive 复用，切换账号时同时取消旧请求、清空列表和项目操作。
+    clear()
+    projects.value = []
+    menuFor.value = null
+    renameOpen.value = false
+    renameTarget.value = null
+    renameName.value = ''
+    refreshBoards()
+  }, { immediate: true })
 }
 
 function onPageVisible() {
