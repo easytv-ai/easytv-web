@@ -1,4 +1,4 @@
-/* 爆款复刻：视频节点下方两枚胶囊（关闭/标题/说明 + 参考数/生成） */
+/* 爆款复刻：视频节点下方确认拉片，完成后居中编辑分镜 */
 .canvas-viral {
   position: fixed;
   z-index: 17;
@@ -8,14 +8,6 @@
   transform: translateX(-50%);
   pointer-events: auto;
   white-space: nowrap;
-}
-
-.canvas-viral.is-review {
-  flex-direction: column;
-  align-items: center;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  white-space: normal;
 }
 
 .canvas-viral__pill {
@@ -61,17 +53,6 @@
   font-weight: 600;
 }
 
-.canvas-viral__count {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 34px;
-  padding: 0 6px 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .canvas-viral__send {
   background: var(--st-on);
   color: var(--st-on-text);
@@ -103,249 +84,326 @@
   font-size: 12px;
 }
 
-.canvas-viral__review {
-  width: min(420px, calc(100vw - 32px));
-  max-height: min(420px, 52vh);
-  margin-top: 8px;
-  padding: 12px;
-  overflow: auto;
-  border: 1px solid var(--st-float-border);
-  border-radius: 16px;
-  background: var(--st-float);
-  box-shadow: var(--st-shadow);
+.canvas-viral-mask {
+  backdrop-filter: blur(5px);
+}
+
+.canvas-viral.is-review {
+  position: relative;
+  transform: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: min(880px, 100vw - 32px);
+  height: min(680px, 100dvh - 40px);
+  border-radius: 20px;
+  background: var(--st-card);
   color: var(--st-text);
+  border: 1px solid var(--st-float-border);
+  box-shadow: var(--st-shadow);
+  white-space: normal;
+  outline: none;
 }
 
-.canvas-viral__hint,
-.canvas-viral__review-foot span {
-  margin: 0;
-  color: var(--st-muted, var(--st-text));
+.canvas-viral__head,
+.canvas-viral__reset,
+.canvas-viral__params,
+.canvas-viral__review h3,
+.canvas-viral__timing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvas-viral__head {
+  padding: 14px 16px 14px 22px;
+  border-bottom: 1px solid var(--st-border);
+  font-size: 16px;
+}
+
+.canvas-viral__reset {
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--st-text-soft);
   font-size: 12px;
-  line-height: 1.5;
 }
 
-.canvas-viral__entities {
+.canvas-viral__reset:hover,
+.canvas-viral__entity:hover {
+  background: var(--st-hover);
+}
+
+.canvas-viral__review {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+}
+
+.canvas-viral__review section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-viral__materials {
+  border-right: 1px solid var(--st-border);
+}
+
+.canvas-viral__review h3 {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 16px 20px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.canvas-viral__stitch { margin-left: auto; }
+
+.canvas-viral__review h3 span,
+.canvas-viral__timing span {
+  color: var(--st-muted);
+  font-weight: 400;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-viral__entities,
+.canvas-viral__shots {
+  margin: 0;
+  padding: 0 16px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--st-scroll) transparent;
+  list-style: none;
 }
 
 .canvas-viral__entity {
   display: flex;
-  width: 100%;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--st-float-border);
+  padding-right: 6px;
+  border: 1px solid transparent;
   border-radius: 12px;
 }
 
-.canvas-viral__entity-main {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  padding: 2px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.canvas-viral__entity-main:hover:not(:disabled) {
+.canvas-viral__entity.is-picked {
+  border-color: var(--st-chip-border);
   background: var(--st-hover);
 }
 
-.canvas-viral__entity-main:disabled,
-.canvas-viral__entity-clear:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.canvas-viral__entity + .canvas-viral__entity { margin-top: 4px; }
+
+.canvas-viral__entity-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  text-align: left;
+  color: var(--st-text-soft);
 }
 
 .canvas-viral__thumb {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  object-fit: cover;
-  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
   background: var(--st-hover);
-}
-
-.canvas-viral__thumb--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--st-muted, var(--st-text));
-  font-size: 11px;
+  object-fit: cover;
 }
 
 .canvas-viral__entity-copy {
-  display: flex;
-  min-width: 0;
   flex: 1;
-  flex-direction: column;
-  gap: 2px;
+  min-width: 0;
+}
+
+.canvas-viral__entity-name,
+.canvas-viral__entity-note {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .canvas-viral__entity-name {
-  overflow: hidden;
+  color: var(--st-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.canvas-viral__entity-name small {
+  margin-right: 8px;
+  color: var(--st-muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.canvas-viral__entity-note,
+.canvas-viral__hint {
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.canvas-viral__hint { padding: 0 20px; }
+
+.canvas-viral__shots { padding-inline: 20px; }
+
+.canvas-viral__shots li {
+  padding: 12px 14px;
+  border: 1px solid var(--st-float-border);
+  border-radius: 12px;
+  background: var(--st-hover);
+}
+
+.canvas-viral__shots li + li { margin-top: 10px; }
+
+.canvas-viral__timing {
+  justify-content: space-between;
+  margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.canvas-viral__entity-note {
-  overflow: hidden;
-  color: var(--st-muted, var(--st-text));
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.canvas-viral__entity-clear {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-}
-
-.canvas-viral__entity-clear:hover {
-  background: var(--st-pop);
 }
 
 .canvas-viral__extra {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-  font-size: 12px;
+  align-items: baseline;
+  gap: 16px;
+  padding: 14px 20px;
+  border-block: 1px solid var(--st-border);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.canvas-viral__extra input,
-.canvas-viral__shots textarea {
+.canvas-viral__extra span { flex: none; }
+
+.canvas-viral textarea {
+  display: block;
   width: 100%;
+  min-width: 0;
+  padding: 0;
+  outline: none;
+  border: 0;
+  background: transparent;
+  resize: none;
+  color: var(--st-text-soft);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+  scrollbar-width: thin;
+}
+
+.canvas-viral__shots textarea {
+  field-sizing: content;
+  min-height: 2lh;
+  max-height: 8lh;
+}
+
+.canvas-viral__extra textarea {
   border: 1px solid var(--st-float-border);
   border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-}
-
-.canvas-viral__extra input {
-  height: 34px;
-  padding: 0 10px;
-}
-
-.canvas-viral__shots {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.canvas-viral__shots li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.canvas-viral__shots span {
-  color: var(--st-muted, var(--st-text));
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.canvas-viral__shots textarea {
-  padding: 8px 10px;
-  resize: vertical;
-  line-height: 1.45;
-}
-
-.canvas-viral__review-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.canvas-viral__reset {
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.canvas-viral__reset:hover:not(:disabled) {
+  padding: 8px 12px;
   background: var(--st-hover);
 }
 
-.canvas-viral__reset:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.canvas-viral__extra textarea:focus,
+.canvas-viral__shots li:focus-within {
+  border-color: var(--st-muted);
 }
 
-/* 模型 / 参数下拉：悬浮条本身在画布上方，浮层只向上展开，免得被画布工具条遮住 */
+.canvas-viral.is-review .canvas-viral__pill {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.canvas-viral.is-review .canvas-viral__send {
+  width: auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.canvas-viral.is-review button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.canvas-viral__params {
+  position: relative;
+  margin-right: auto;
+  min-width: 0;
+}
+
 .canvas-viral__field {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  min-width: 0;
 }
 
 .canvas-viral__field-btn {
   display: inline-flex;
-  height: 30px;
-  max-width: 220px;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
+  gap: 6px;
+  max-width: 200px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--st-hover);
   color: var(--st-text);
-  font: inherit;
   font-size: 13px;
-  font-weight: 600;
   white-space: nowrap;
-  cursor: pointer;
 }
 
-.canvas-viral__field-btn:hover {
-  background: var(--st-hover);
-}
-
-.canvas-viral__field-btn.is-on {
-  background: var(--st-hover);
-}
-
-.canvas-viral__field-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+.canvas-viral__field-btn:is(:hover, .is-on) {
+  background: var(--st-chip-border);
 }
 
 .canvas-viral__field-name {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 710px), (max-height: 490px) {
+  .canvas-viral.is-review { width: calc(100vw - 20px); height: calc(100dvh - 20px); }
+  .canvas-viral__head { padding: 8px 12px; }
+  .canvas-viral__review { display: block; overflow-y: auto; }
+  .canvas-viral__review h3 { padding: 10px 14px; }
+  .canvas-viral__stitch { display: none; }
+  .canvas-viral__materials { border: 0; }
+  .canvas-viral__shots { padding-inline: 12px; }
+  .canvas-viral__entities { display: flex; gap: 6px; padding: 0 12px 6px; }
+  .canvas-viral__entity { flex: 0 0 218px; min-width: 0; background: var(--st-hover); }
+  .canvas-viral__entity + .canvas-viral__entity { margin: 0; }
+  .canvas-viral__extra { padding: 10px 12px; gap: 8px; }
+  .canvas-viral.is-review .canvas-viral__pill { padding: 10px 12px; gap: 8px; }
+  .canvas-viral__params { flex: 1 1 100%; gap: 4px; }
+  .canvas-viral__field { position: static; }
+  .canvas-viral__field:first-child { flex: 1; }
+  .canvas-viral__field-btn { padding: 0 7px; }
+  .canvas-viral__field:first-child button { max-width: 100%; }
+  .canvas-viral__field .canvas-viral__menu { min-width: 0; max-width: 100%; width: 100%; max-height: 40dvh; }
+}
+
+@media (max-height: 490px) {
+  .canvas-viral.is-review { overflow-y: auto; }
+  .canvas-viral__review { flex: none; max-height: 44dvh; }
+  .canvas-viral__extra textarea { height: 40px; }
 }
 
 /* 浮层锚在悬浮条上方左对齐：高度自适应、z-index 高过悬浮条本身 */
@@ -356,12 +414,12 @@
   z-index: 50;
   min-width: 200px;
   max-width: 280px;
-  max-height: 280px;
+  max-height: min(280px, 45dvh);
   overflow: auto;
   padding: 4px;
   border: 1px solid var(--st-float-border);
   border-radius: 12px;
-  background: var(--st-float);
+  background: var(--st-pop);
   box-shadow: var(--st-shadow);
   color: var(--st-text);
 }
@@ -394,7 +452,7 @@
 }
 
 .canvas-viral__menu-item.is-on {
-  background: var(--st-pop);
+  background: var(--st-hover);
 }
 
 .canvas-viral__menu-name {
@@ -454,8 +512,8 @@
 
 .canvas-viral__picks button.is-on {
   border-color: transparent;
-  background: var(--st-pop);
-  color: var(--st-text);
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .canvas-extend-strip {
@@ -4307,13 +4365,12 @@ html.dark .style-lib__text small {
   }
 }
 
-/* 仅画布对话栏唤起的风格库，与输入工具菜单共用强调色及间距。 */
+/* 画布对话栏的风格库沿用输入工具菜单的中性色和间距。 */
 .studio-modal.style-lib.is-chat {
   --gutter: clamp(14px, 2vw, 24px);
-  --accent: var(--canvas-line);
-  --tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  --tint: color-mix(in srgb, var(--st-text) 9%, transparent);
   border: 1px solid var(--st-border);
-  background: radial-gradient(ellipse 55% 180px at 0 0, var(--tint), transparent), var(--st-pop);
+  background: var(--st-pop);
 }
 
 .style-lib.is-chat .style-lib__head {
@@ -4330,7 +4387,7 @@ html.dark .style-lib__text small {
   height: 36px;
   border-radius: 11px;
   background: var(--tint);
-  color: var(--accent);
+  color: var(--st-text);
 }
 
 .style-lib.is-chat .style-lib__tabs button {
@@ -4340,8 +4397,8 @@ html.dark .style-lib__text small {
 }
 
 .style-lib.is-chat .style-lib__tabs button.is-on {
-  color: var(--accent);
-  box-shadow: inset 0 -2px var(--accent);
+  color: var(--st-text);
+  box-shadow: inset 0 -2px currentColor;
 }
 
 .style-lib.is-chat .camera-lib__search,
@@ -4367,7 +4424,7 @@ html.dark .style-lib__text small {
 }
 
 .style-lib.is-chat .style-lib__cats button.is-on {
-  color: var(--accent);
+  color: var(--st-text);
   background: var(--tint);
   font-weight: 600;
 }
@@ -4378,7 +4435,12 @@ html.dark .style-lib__text small {
 .style-lib.is-chat .style-lib__models { max-width: calc(100vw - 60px); }
 
 .style-lib.is-chat .style-lib__card:is(:focus-visible, .is-on) .style-lib__cover {
-  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--accent);
+  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--st-on);
+}
+
+.style-lib.is-chat .style-lib__star.is-on {
+  color: #18181b;
+  background: #fff;
 }
 
 @media (max-width: 840px) {

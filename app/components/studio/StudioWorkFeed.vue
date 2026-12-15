@@ -289,6 +289,7 @@ onBeforeUnmount(() => {
             :key="tag"
             type="button"
             :class="{ 'is-on': activeTag === tag }"
+            :aria-pressed="activeTag === tag"
             @click="activeTag = tag"
           >
             {{ t(tag) }}
@@ -320,6 +321,7 @@ onBeforeUnmount(() => {
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       :load-more="loadMore"
+      :hide-refresh-indicator="featured"
       :hide-end="featured"
     >
       <template #skeleton>

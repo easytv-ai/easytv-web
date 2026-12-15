@@ -66,7 +66,7 @@ onDeactivated(() => { active = false })
   align-items: center;
   min-width: 0;
 }
-.library-head { justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-top: 7px; }
+.library-head { justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .library-title { gap: 20px; }
 .library-title h1 { font-weight: 650; font-size: 25px; letter-spacing: -.04em; line-height: 36px; }
 .library-quota { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--st-text-soft); gap: 7px; white-space: nowrap; }
@@ -89,28 +89,17 @@ onDeactivated(() => { active = false })
 .library-head :deep(.library-primary:hover) { opacity: .85; }
 .library-head :deep(.library-primary:disabled) { opacity: .6; cursor: wait; }
 .library-bin:hover, .library-return:hover { background: var(--st-hover); color: var(--st-text); }
-.library-head :deep(.section-tabs) {
-  flex: 1 0 100%; width: 100%; gap: 26px; border-bottom: 1px solid var(--st-border);
-  overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; margin: 0;
-}
-.library-head :deep(.section-tabs__item:not(.is-on):not(:hover)) { color: color-mix(in srgb, var(--st-text) 32%, var(--st-muted)); }
-.library-head :deep(.section-tabs__item) { flex: none; font-size: 15px; padding: 7px 0 14px; }
-.library-head :deep(.section-tabs__item.is-on::after) { bottom: 0; }
+.library-head .section-tabs { flex: 1 0 100%; }
 @media(max-width: 1060px) { .library-quota__bar { display: none; } }
 @media(max-width: 900px) {
-  .library-head { gap: 10px; padding-top: 0; }
+  .library-head { gap: 10px; }
   .library-title { justify-content: space-between; flex: 1 0 100%; }
   .library-title h1 { font-size: 22px; }
   .library-actions { width: 100%; gap: 7px; }
   .library-search { flex: 1; }
-  .library-head :deep(.section-tabs) { gap: 18px; }
-  .library-head :deep(.section-tabs__item) { scroll-margin-inline: 10px; }
-  .library-head :deep(.section-tabs__item) { font-size: 14px; padding-bottom: 11px; }
   .library-head :deep(.library-primary) { padding: 0 12px; }
 }
 @media (max-width: 460px) {
-  .library-head :deep(.section-tabs) { gap: 10px; justify-content: space-between; }
-  .library-head :deep(.section-tabs__item) { font-size: 13px; }
   .library-search { gap: 5px; padding-inline: 8px; font-size: 12px; }
 }
 </style>

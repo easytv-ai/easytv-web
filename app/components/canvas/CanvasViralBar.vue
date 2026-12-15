@@ -93,7 +93,7 @@ function chooseResolution(value: string) {
 
 function onDocPointer(event: PointerEvent) {
   const el = root.value
-  if (!el || el.contains(event.target as Node))
+  if (!el || (event.target instanceof Element && el.contains(event.target) && event.target.closest('.canvas-viral__field')))
     return
   menu.value = ''
 }
@@ -105,6 +105,12 @@ const KIND_LABEL: Record<ViralEntityKind, string> = {
   role: '角色',
   scene: '场景',
   element: '元素',
+}
+
+const kindIcon: Record<ViralEntityKind, string> = {
+  role: 'i-lucide-user-round',
+  scene: 'i-lucide-mountain-snow',
+  element: 'i-lucide-box',
 }
 
 const stepText = computed(() => {
@@ -128,6 +134,37 @@ const pointsText = computed(() => props.points === null ? '…' : String(props.p
 /** 拉片用后台默认看图模型，不吃这条视频模型和画幅、清晰度。出片阶段才显示。 */
 const showGenerateParams = computed(() => props.stage === 'review')
 
+watch(showGenerateParams, (review) => {
+  menu.value = ''
+  if (review)
+    nextTick(() => root.value?.focus({ preventScroll: true }))
+}, { immediate: true })
+
+function onEscape() {
+  if (menu.value) {
+    root.value?.querySelector<HTMLButtonElement>('.canvas-viral__field-btn.is-on')?.focus()
+    menu.value = ''
+  }
+  else {
+    emit('close')
+  }
+}
+
+function onTab(event: KeyboardEvent) {
+  if (!showGenerateParams.value || !root.value)
+    return
+  const controls = root.value.querySelectorAll<HTMLElement>('button:enabled, textarea:enabled')
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!first || !last)
+    return
+  if (event.shiftKey ? event.target === first || event.target === root.value : event.target === last) {
+    event.preventDefault()
+    const target = event.shiftKey ? last : first
+    target.focus()
+  }
+}
+
 function onSubmit() {
   if (sendDisabled.value)
     return
@@ -137,181 +174,226 @@ function onSubmit() {
 </script>
 
 <template>
+  <Teleport to="body" :disabled="!showGenerateParams">
     <div
-      v-if="open && panelStyle"
-      ref="root"
-      class="canvas-viral nodrag nopan nowheel"
-      :class="{ 'is-review': stage === 'review' }"
-      :style="panelStyle"
+      v-if="open && (showGenerateParams ? plan : panelStyle)"
+      :class="showGenerateParams ? 'studio-modal-mask canvas-viral-mask' : 'contents'"
       @pointerdown.stop
+      @click.self="emit('close')"
       @dblclick.stop
     >
-      <div class="canvas-viral__pill">
-        <button type="button" class="canvas-viral__x" :aria-label="t('关闭')" @click="emit('close')">
-          <UIcon name="i-lucide-x" class="size-4" />
-        </button>
-        <span class="canvas-viral__title">{{ t('爆款复刻') }}</span>
-        <button type="button" class="canvas-viral__info" :aria-label="t('功能说明')">
-          <UIcon name="i-lucide-info" class="size-4" />
-          <span class="canvas-tip canvas-tip--up">{{ t('先拉片，再替换角色、场景和元素，最后按分镜生成') }}</span>
-        </button>
-        <div v-if="showGenerateParams && models.length" class="canvas-viral__field">
-          <button
-            type="button"
-            class="canvas-viral__field-btn"
-            :class="{ 'is-on': menu === 'model' }"
-            :disabled="submitting"
-            :aria-label="t('模型')"
-            @click="toggleMenu('model')"
-          >
-            <span class="canvas-viral__field-name">{{ modelLabel }}</span>
-          </button>
-          <div v-if="menu === 'model'" class="canvas-viral__menu" role="menu">
-            <button
-              v-for="item in models"
-              :key="item.id"
-              type="button"
-              class="canvas-viral__menu-item"
-              :class="{ 'is-on': item.id === modelId }"
-              role="menuitem"
-              @click="chooseModel(item.id)"
-            >
-              <span class="canvas-viral__menu-name">{{ item.label }}</span>
-              <span v-if="item.price" class="canvas-viral__menu-price">{{ item.price }}</span>
+      <div
+        ref="root"
+        class="canvas-viral nodrag nopan nowheel"
+        :class="{ 'is-review': showGenerateParams }"
+        :style="showGenerateParams ? undefined : panelStyle"
+        :role="showGenerateParams ? 'dialog' : undefined"
+        :aria-modal="showGenerateParams || undefined"
+        :aria-label="t('爆款复刻')"
+        tabindex="-1"
+        @keydown.stop
+        @keydown.tab="onTab"
+        @keydown.esc.prevent="onEscape"
+      >
+        <template v-if="showGenerateParams && plan">
+          <header class="canvas-viral__head">
+            <UIcon name="i-lucide-clapperboard" class="size-5" />
+            <strong>{{ t('爆款复刻') }}</strong>
+            <button type="button" class="canvas-viral__reset" :disabled="submitting" @click="emit('reset')">
+              <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
+              {{ t('重新拉片') }}
             </button>
-          </div>
-        </div>
-        <div v-if="showGenerateParams && ratio" class="canvas-viral__field">
-          <button
-            type="button"
-            class="canvas-viral__field-btn"
-            :class="{ 'is-on': menu === 'ratio' }"
-            :disabled="submitting || !ratios.length"
-            :aria-label="t('画幅')"
-            @click="toggleMenu('ratio')"
-          >
-            {{ ratio }}
-          </button>
-          <div v-if="menu === 'ratio'" class="canvas-viral__menu canvas-viral__menu--wide">
-            <div class="canvas-viral__picks">
-              <button
-                v-for="item in ratios"
-                :key="item"
-                type="button"
-                :class="{ 'is-on': item === ratio }"
-                @click="chooseRatio(item)"
-              >
-                {{ item }}
-              </button>
-            </div>
-          </div>
-        </div>
-        <div v-if="showGenerateParams && (resolutions.length || !specReady)" class="canvas-viral__field">
-          <button
-            type="button"
-            class="canvas-viral__field-btn"
-            :class="{ 'is-on': menu === 'resolution' }"
-            :disabled="submitting || !resolutions.length"
-            :aria-label="t('清晰度')"
-            @click="toggleMenu('resolution')"
-          >
-            {{ resolution || '…' }}
-          </button>
-          <div v-if="menu === 'resolution'" class="canvas-viral__menu">
-            <div class="canvas-viral__picks">
-              <button
-                v-for="item in resolutions"
-                :key="item"
-                type="button"
-                :class="{ 'is-on': item === resolution }"
-                @click="chooseResolution(item)"
-              >
-                {{ item }}
-              </button>
-            </div>
-          </div>
-        </div>
-        <span v-if="stepText" class="canvas-viral__step">{{ stepText }}</span>
-        <span class="canvas-viral__cost" :title="t('积分')">
-          <UIcon name="i-lucide-sparkles" class="size-4" />
-          {{ pointsText }}
-        </span>
-        <button
-          type="button"
-          class="canvas-viral__send"
-          :aria-label="stage === 'review' ? t('按分镜生成') : t('开始复刻')"
-          :disabled="sendDisabled"
-          @click="onSubmit"
-        >
-          <UIcon
-            :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'"
-            class="size-4"
-            :class="{ 'animate-spin': submitting }"
-          />
-        </button>
-      </div>
-
-      <section v-if="stage === 'review' && plan" class="canvas-viral__review" :aria-label="t('拉片结果')">
-        <p class="canvas-viral__hint">
-          {{ t('拉片完成。替换角色、场景或元素后再生成，每个镜头会单独出一条视频') }}
-        </p>
-        <div v-if="plan.entities.length" class="canvas-viral__entities">
-          <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity">
-            <button type="button" class="canvas-viral__entity-main" :disabled="submitting" @click="emit('pick', entity.id)">
-              <img v-if="entity.url" :src="entity.url" alt="" class="canvas-viral__thumb">
-              <span v-else class="canvas-viral__thumb canvas-viral__thumb--empty">{{ t(KIND_LABEL[entity.kind]) }}</span>
-              <span class="canvas-viral__entity-copy">
-                <span class="canvas-viral__entity-name">{{ entity.name }}</span>
-                <span class="canvas-viral__entity-note">{{ entity.assetName || entity.note || t('换素材') }}</span>
-              </span>
+            <button type="button" class="canvas-viral__x" :aria-label="t('关闭')" @click="emit('close')">
+              <UIcon name="i-lucide-x" class="size-4" />
             </button>
-            <button
-              v-if="entity.assetId"
-              type="button"
-              class="canvas-viral__entity-clear"
-              :aria-label="t('清除替换')"
-              :disabled="submitting"
-              @click="emit('clear', entity.id)"
-            >
-              <UIcon name="i-lucide-x" class="size-3.5" />
-            </button>
+          </header>
+          <div class="canvas-viral__review">
+            <section class="canvas-viral__materials">
+              <h3>{{ t('替换素材') }}<span>{{ plan.entities.length }}</span></h3>
+              <div v-if="plan.entities.length" class="canvas-viral__entities">
+                <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity" :class="{ 'is-picked': entity.assetId }">
+                  <button type="button" class="canvas-viral__entity-main" :disabled="submitting" :title="t('换素材')" @click="emit('pick', entity.id)">
+                    <img v-if="entity.url" :src="entity.url" alt="" class="canvas-viral__thumb">
+                    <span v-else class="canvas-viral__thumb">
+                      <UIcon :name="kindIcon[entity.kind]" class="size-5" />
+                    </span>
+                    <span class="canvas-viral__entity-copy">
+                      <span class="canvas-viral__entity-name"><small>{{ t(KIND_LABEL[entity.kind]) }}</small>{{ entity.name }}</span>
+                      <span class="canvas-viral__entity-note" :title="entity.assetName || entity.note">{{ entity.assetName || entity.note || t('换素材') }}</span>
+                    </span>
+                    <UIcon v-if="!entity.assetId" name="i-lucide-plus" class="size-4 shrink-0" />
+                  </button>
+                  <button
+                    v-if="entity.assetId"
+                    type="button"
+                    class="canvas-viral__x"
+                    :aria-label="t('清除替换')"
+                    :title="t('清除替换')"
+                    :disabled="submitting"
+                    @click="emit('clear', entity.id)"
+                  >
+                    <UIcon name="i-lucide-x" class="size-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p v-else class="canvas-viral__hint">{{ t('这次拉片没有标出可替换对象，可以直接按分镜生成') }}</p>
+            </section>
+            <section class="canvas-viral__script">
+              <h3>
+                {{ t('分镜脚本') }}<span>{{ plan.shots.length }}</span>
+                <span v-if="plan.shots.length > 1" class="canvas-viral__stitch">{{ t('生成完成后，选中这些镜头即可拼接成片') }}</span>
+              </h3>
+              <ol class="canvas-viral__shots">
+                <li v-for="(shot, index) in plan.shots" :key="index">
+                  <label>
+                    <span class="canvas-viral__timing">
+                      {{ t('镜头 {n}', { n: index + 1 }) }}
+                      <span>{{ shot.start }} – {{ shot.end }}s</span>
+                    </span>
+                    <textarea
+                      :value="shot.text"
+                      rows="3"
+                      maxlength="400"
+                      :disabled="submitting"
+                      :aria-label="t('镜头 {n}', { n: index + 1 })"
+                      @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
+                      @change="emit('commit')"
+                    />
+                  </label>
+                </li>
+              </ol>
+            </section>
           </div>
-        </div>
-        <p v-else class="canvas-viral__hint">
-          {{ t('这次拉片没有标出可替换对象，可以直接按分镜生成') }}
-        </p>
-        <label class="canvas-viral__extra">
-          <span>{{ t('额外要求') }}</span>
-          <input
-            :value="plan.extra"
-            type="text"
-            maxlength="300"
-            :disabled="submitting"
-            :placeholder="t('可选，例如改成黄昏、换成另一套衣服')"
-            @input="emit('extra', ($event.target as HTMLInputElement).value)"
-            @change="emit('commit')"
-          >
-        </label>
-        <ol class="canvas-viral__shots">
-          <li v-for="(shot, index) in plan.shots" :key="`${shot.start}-${shot.end}-${index}`">
-            <span>{{ shot.start }}-{{ shot.end }}s</span>
+          <label class="canvas-viral__extra">
+            <span>{{ t('额外要求') }}</span>
             <textarea
-              :value="shot.text"
+              :value="plan.extra"
               rows="2"
-              maxlength="400"
+              maxlength="300"
               :disabled="submitting"
-              :aria-label="t('镜头 {n}', { n: index + 1 })"
-              @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
+              :placeholder="t('可选，例如改成黄昏、换成另一套衣服')"
+              @input="emit('extra', ($event.target as HTMLTextAreaElement).value)"
               @change="emit('commit')"
             />
-          </li>
-        </ol>
-        <div class="canvas-viral__review-foot">
-          <button type="button" class="canvas-viral__reset" :disabled="submitting" @click="emit('reset')">
-            {{ t('重新拉片') }}
+          </label>
+        </template>
+        <div class="canvas-viral__pill">
+          <template v-if="!showGenerateParams">
+            <button type="button" class="canvas-viral__x" :aria-label="t('关闭')" @click="emit('close')">
+              <UIcon name="i-lucide-x" class="size-4" />
+            </button>
+            <span class="canvas-viral__title">{{ t('爆款复刻') }}</span>
+            <button type="button" class="canvas-viral__info" :aria-label="t('功能说明')">
+              <UIcon name="i-lucide-info" class="size-4" />
+              <span class="canvas-tip canvas-tip--up">{{ t('先拉片，再替换角色、场景和元素，最后按分镜生成') }}</span>
+            </button>
+          </template>
+          <div v-else class="canvas-viral__params">
+            <div v-if="models.length" class="canvas-viral__field">
+              <button
+                type="button"
+                class="canvas-viral__field-btn"
+                :class="{ 'is-on': menu === 'model' }"
+                :aria-expanded="menu === 'model'"
+                :disabled="submitting"
+                :aria-label="t('模型')"
+                @click="toggleMenu('model')"
+              >
+                <span class="canvas-viral__field-name">{{ modelLabel }}</span>
+                <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
+              </button>
+              <div v-if="menu === 'model'" class="canvas-viral__menu" role="menu">
+                <button
+                  v-for="item in models"
+                  :key="item.id"
+                  type="button"
+                  class="canvas-viral__menu-item"
+                  :class="{ 'is-on': item.id === modelId }"
+                  role="menuitem"
+                  @click="chooseModel(item.id)"
+                >
+                  <span class="canvas-viral__menu-name">{{ item.label }}</span>
+                  <span v-if="item.price" class="canvas-viral__menu-price">{{ item.price }}</span>
+                </button>
+              </div>
+            </div>
+            <div v-if="ratio" class="canvas-viral__field">
+              <button
+                type="button"
+                class="canvas-viral__field-btn"
+                :class="{ 'is-on': menu === 'ratio' }"
+                :aria-expanded="menu === 'ratio'"
+                :disabled="submitting || !ratios.length"
+                :aria-label="t('画幅')"
+                @click="toggleMenu('ratio')"
+              >
+                {{ ratio }}
+                <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
+              </button>
+              <div v-if="menu === 'ratio'" class="canvas-viral__menu canvas-viral__menu--wide">
+                <div class="canvas-viral__picks">
+                  <button
+                    v-for="item in ratios"
+                    :key="item"
+                    type="button"
+                    :class="{ 'is-on': item === ratio }"
+                    @click="chooseRatio(item)"
+                  >
+                    {{ item }}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div v-if="resolutions.length || !specReady" class="canvas-viral__field">
+              <button
+                type="button"
+                class="canvas-viral__field-btn"
+                :class="{ 'is-on': menu === 'resolution' }"
+                :aria-expanded="menu === 'resolution'"
+                :disabled="submitting || !resolutions.length"
+                :aria-label="t('清晰度')"
+                @click="toggleMenu('resolution')"
+              >
+                {{ resolution || '…' }}
+                <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
+              </button>
+              <div v-if="menu === 'resolution'" class="canvas-viral__menu">
+                <div class="canvas-viral__picks">
+                  <button
+                    v-for="item in resolutions"
+                    :key="item"
+                    type="button"
+                    :class="{ 'is-on': item === resolution }"
+                    @click="chooseResolution(item)"
+                  >
+                    {{ item }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <span v-if="stepText" class="canvas-viral__step">{{ stepText }}</span>
+          <span class="canvas-viral__cost" :title="t('积分')">
+            <UIcon name="i-lucide-sparkles" class="size-4" />
+            {{ pointsText }}
+          </span>
+          <button
+            type="button"
+            class="canvas-viral__send"
+            :aria-label="stage === 'review' ? t('按分镜生成') : t('开始复刻')"
+            :disabled="sendDisabled"
+            @click="onSubmit"
+          >
+            <UIcon
+              v-if="submitting || !showGenerateParams"
+              :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'"
+              class="size-4"
+              :class="{ 'animate-spin': submitting }"
+            />
+            <span v-if="showGenerateParams">{{ t('按分镜生成') }}</span>
           </button>
-          <span>{{ t('生成完成后，选中这些镜头即可拼接成片') }}</span>
         </div>
-      </section>
+      </div>
     </div>
+  </Teleport>
 </template>

@@ -1027,6 +1027,7 @@ onMounted(() => {
         <CanvasVideoPlayer
           v-else-if="videoSrc"
           :src="videoSrc"
+          :poster-src="videoSrc === '/images/tutorial/clip.mp4' ? '/images/tutorial/frame.jpg' : undefined"
           :crop="videoPlayerCrop(data)"
           :muted-forced="isSilent"
           @meta="onVideoMeta"

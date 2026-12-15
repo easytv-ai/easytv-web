@@ -5,7 +5,7 @@ import projectApi from '~/api/project'
 import taskApi from '~/api/task'
 import { screenplayApi } from '~/api/screenplay'
 import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, ScreenplayEstimate, ScreenplayPlan, Work } from '~/types/creative'
-import { CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
+import { CREATE_ASPECTS, CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
 import { MergeVideoError, type MergeVideoProgress } from '~/utils/canvas-video-merge'
 import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, priceFactorOf } from '~/utils/model-price'
@@ -24,7 +24,7 @@ definePageMeta({
   keepalive: false,
 })
 
-useHead({ title: () => t('一句话成片') })
+useHead({ title: () => t('create.studio.workspace') })
 
 const route = useRoute()
 const router = useRouter()
@@ -38,18 +38,22 @@ const { openPricing } = usePricingModal()
 // growth.compose_*_model：运营配的向导默认模型
 const { growth, load: loadAppConfig } = useStudioAppConfig()
 
-type Step = 1 | 2 | 3 | 4 | 5
-const STEPS: { step: Step, label: string }[] = [
-  { step: 1, label: '输入' },
-  { step: 2, label: '策划案' },
-  { step: 3, label: '生成' },
-  { step: 4, label: '合成' },
-  { step: 5, label: '完成' },
+// 沿用会话里的步骤编号，合成前预览（4）和发布（5）在同一成片工作区切换。
+type Stage = 1 | 2 | 3 | 4
+type Step = Stage | 5
+const STEPS: { step: Stage, label: string, icon: string }[] = [
+  { step: 1, label: 'create.studio.story', icon: 'i-lucide-feather' },
+  { step: 2, label: 'create.studio.plan', icon: 'i-lucide-panels-top-left' },
+  { step: 3, label: 'create.studio.produce', icon: 'i-lucide-layers' },
+  { step: 4, label: 'create.studio.publish', icon: 'i-lucide-film' },
 ]
 const MODELS_KEY = 'easytv-create-models'
 const CURRENT_KEY = 'easytv-create-current'
 
+const pageRef = ref<HTMLElement | null>(null)
 const step = ref<Step>(1)
+const stage = computed(() => step.value === 5 ? 4 : step.value)
+const showModels = ref(false)
 const error = ref('')
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
@@ -70,8 +74,7 @@ const episodeNo = ref('')
 const queryProjectId = Number(Array.isArray(route.query.project) ? route.query.project[0] : route.query.project) || 0
 
 const DRAFT_KEY = 'easytv-create-draft'
-/** 首页「一键成剧」选的画幅：策划案出来后套上去。模型只会在 16:9 / 9:16 里自己挑 */
-const DRAFT_ASPECTS = ['16:9', '9:16', '1:1']
+/** 空值沿用模型推荐的画幅，明确选择的画幅在得到策划案后应用。 */
 const draftAspect = ref('')
 
 /** 匿名用户点「生成策划案」会跳登录，先把输入存起来，回来后恢复 */
@@ -110,7 +113,7 @@ function restoreDraft() {
     if (CREATE_SECONDS.includes(Number(draft.targetSeconds) as (typeof CREATE_SECONDS)[number]))
       targetSeconds.value = Number(draft.targetSeconds)
     style.value = String(draft.style ?? '')
-    draftAspect.value = DRAFT_ASPECTS.includes(String(draft.aspect)) ? String(draft.aspect) : ''
+    draftAspect.value = CREATE_ASPECTS.some(item => item === draft.aspect) ? String(draft.aspect) : ''
     const projectId = Math.round(Number(draft.projectId))
     if (Number.isInteger(projectId) && projectId > 0)
       inputProjectId.value = projectId
@@ -142,6 +145,8 @@ const episodeNoValue = computed(() => {
 })
 
 async function createPlan() {
+  if (navigationBusy.value)
+    return
   const text = input.value.trim()
   if (!text) {
     error.value = t('请先输入一句话或粘贴剧本')
@@ -154,6 +159,10 @@ async function createPlan() {
   track('create_start', { target_seconds: targetSeconds.value, style: style.value.trim() || undefined })
   if (!requireLogin()) {
     saveDraft()
+    return
+  }
+  if (planDirty.value && !(await savePlan())) {
+    await goStep(2)
     return
   }
   creating.value = true
@@ -173,11 +182,16 @@ async function createPlan() {
     }
     adoptScreenplay(res.data)
     if (draftAspect.value && plan.value && plan.value.aspect !== draftAspect.value) {
-      // 用户在首页选过画幅：盖掉模型自己挑的，开始生成前会随策划案一起保存
+      // 接口仅接受故事和时长等字段，画幅随编辑后的策划案一起保存。
       plan.value.aspect = draftAspect.value
       planDirty.value = true
     }
-    draftAspect.value = ''
+    try {
+      sessionStorage.removeItem(DRAFT_KEY)
+    }
+    catch {
+      // 浏览器禁用存储时，仍可继续当前创作。
+    }
     void refreshWallet()
     await goStep(2)
     await router.replace({ query: { ...route.query, screenplay: String(res.data.id) } })
@@ -194,7 +208,7 @@ const planDirty = ref(false)
 const saving = ref(false)
 const building = ref(false)
 const estimate = ref<ScreenplayEstimate | null>(null)
-const estimating = ref(false)
+const translating = ref(false)
 const models = reactive({ image: '', video: '', audio: '' })
 
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
@@ -334,6 +348,9 @@ function modelLabel(m: GenerationModel) {
 const projectOptions = computed(() => [
   { value: 0, label: t('新建同名项目') },
   ...projects.value.map(item => ({ value: item.id, label: item.name })),
+  ...(inputProjectId.value && !projects.value.some(item => item.id === inputProjectId.value)
+    ? [{ value: inputProjectId.value, label: `${t('项目')} #${inputProjectId.value}` }]
+    : []),
 ])
 
 function modelSelectOptions(type: 'image' | 'video' | 'audio') {
@@ -577,6 +594,7 @@ watch(lang, () => persistState())
 /** 浏览器拼接成片，和画布「合并选中视频」同一条路，不走服务端合成。 */
 type MergeClip = { id: string, url: string, shot: number, assetId: number, seconds: number }
 const mergeClips = ref<MergeClip[]>([])
+const missingShots = computed(() => Math.max(0, (plan.value?.shots.length ?? 0) - mergeClips.value.length))
 const clipsLoading = ref(false)
 const composing = ref(false)
 const mergeProgress = ref(0)
@@ -608,8 +626,13 @@ async function loadMergeClips() {
     return
   }
   clipsLoading.value = true
+  mergeClips.value = []
+  error.value = ''
   try {
-    const res = await canvasApi.get(canvasId.value)
+    const requestedCanvas = canvasId.value
+    const res = await canvasApi.get(requestedCanvas)
+    if (canvasId.value !== requestedCanvas || step.value !== 4)
+      return
     if (!res?.success || !res.data) {
       error.value = res?.message || t('画布不存在或已删除')
       mergeClips.value = []
@@ -732,8 +755,16 @@ const canvasHref = computed(() => canvasId.value ? localePath(`/canvas?id=${canv
 /** 策划案挂在项目下时，第 2 步顶部给剧集设定页入口（API.md 27） */
 const bibleHref = computed(() => screenplay.value?.project_id ? localePath(`/bible?project=${screenplay.value.project_id}`) : '')
 
-function restart() {
-  step.value = 1
+async function restart() {
+  if (navigationBusy.value)
+    return
+  if (planDirty.value && !(await confirm({
+    title: t('create.studio.restartTitle'),
+    message: t('create.studio.restartHint'),
+    confirmText: t('create.input.fresh'),
+    cancelText: t('取消'),
+  })))
+    return
   screenplay.value = null
   plan.value = null
   planDirty.value = false
@@ -747,16 +778,21 @@ function restart() {
   error.value = ''
   input.value = ''
   style.value = ''
+  draftAspect.value = ''
+  targetSeconds.value = 30
+  inputProjectId.value = 0
   useBible.value = false
   episodeNo.value = ''
   lang.value = DEFAULT_LANG
   try {
     sessionStorage.removeItem(CURRENT_KEY)
+    sessionStorage.removeItem(DRAFT_KEY)
   }
   catch {
     // 忽略
   }
-  void router.replace({ query: { ...route.query, screenplay: undefined } })
+  await goStep(1)
+  await router.replace({ query: { ...route.query, screenplay: undefined, prompt: undefined, project: undefined, use_bible: undefined } })
 }
 
 // ---- 步骤与状态持久化 ----
@@ -805,10 +841,19 @@ function readState(id: number): Partial<WizardState> | null {
   }
 }
 
+function stageTarget(target: Stage): Step {
+  if (target === 4 && outputUrl.value && !canGoTo(4))
+    return 5
+  return target
+}
+
 async function goStep(next: Step) {
+  showModels.value = false
   error.value = ''
   step.value = next
   persistState()
+  await nextTick()
+  pageRef.value?.closest('.studio-content')?.scrollTo({ top: 0 })
   if (next === 2) {
     await loadGenerationModels()
     void loadLangs()
@@ -816,8 +861,6 @@ async function goStep(next: Step) {
   }
   if (next === 4)
     void loadMergeClips()
-  if (import.meta.client)
-    window.scrollTo({ top: 0 })
 }
 
 function canGoTo(target: Step) {
@@ -827,8 +870,12 @@ function canGoTo(target: Step) {
     return false
   if (target === 2)
     return true
-  if (target === 3 || target === 4)
-    return canvasId.value > 0 && (target === 3 || videoOrder.value.length > 0 || step.value >= 4)
+  if (planDirty.value)
+    return false
+  if (target === 3)
+    return canvasId.value > 0
+  if (target === 4)
+    return canvasId.value > 0 && !clipsLoading.value && (videoOrder.value.length > 0 || step.value >= 4)
   return Boolean(outputUrl.value)
 }
 
@@ -843,6 +890,12 @@ async function resume(id: number) {
       return
     }
     adoptScreenplay(res.data)
+    input.value = res.data.input || ''
+    targetSeconds.value = CREATE_SECONDS.find(n => n === res.data?.target_seconds) ?? 30
+    style.value = plan.value?.style || ''
+    draftAspect.value = CREATE_ASPECTS.find(a => a === plan.value?.aspect) ?? ''
+    inputProjectId.value = res.data.project_id || 0
+    episodeNo.value = res.data.episode_no ? String(res.data.episode_no) : ''
     const saved = readState(id)
     if (saved?.models) {
       models.image = saved.models.image || ''
@@ -872,6 +925,9 @@ async function resume(id: number) {
   }
 }
 
+const navigationBusy = computed(() => resuming.value || creating.value || saving.value
+  || syncing.value || building.value || composing.value || dialogueSubmitting.value || translating.value)
+
 const generatingInFlight = computed(() =>
   creating.value || building.value || composing.value || layersRunning.value,
 )
@@ -887,11 +943,16 @@ onBeforeRouteLeave(async () => {
   if (!generatingInFlight.value)
     return true
   return confirm({
-    title: t('create.leave.title'),
-    message: t('create.leave.message'),
+    title: composing.value ? t('create.studio.localLeaveTitle') : t('create.leave.title'),
+    message: composing.value ? t('create.studio.localLeaveHint') : t('create.leave.message'),
     confirmText: t('create.leave.confirm'),
     cancelText: t('create.leave.stay'),
   })
+})
+
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn)
+    void loadProjects()
 })
 
 onMounted(async () => {
@@ -911,8 +972,8 @@ onMounted(async () => {
     return
   const fromQuery = Number(Array.isArray(route.query.screenplay) ? route.query.screenplay[0] : route.query.screenplay) || 0
   let id = fromQuery
-  // 带 ?project= 是来新建一集的，不要把上次的策划案从 sessionStorage 恢复出来跳到第 2 步
-  if (!id && !queryProjectId) {
+  // 新故事和登录草稿优先于上一次制作进度。显式策划案深链仍优先恢复。
+  if (!id && !queryProjectId && !input.value.trim()) {
     try {
       id = Number(sessionStorage.getItem(CURRENT_KEY)) || 0
     }
@@ -933,8 +994,8 @@ onBeforeUnmount(() => {
 
 const primaryLabel = computed(() => {
   switch (step.value) {
-    case 2: return building.value ? t('创建中…') : t('开始生成')
-    case 3: return t('下一步：合成')
+    case 2: return building.value ? t('创建中…') : t('create.studio.enterProduction')
+    case 3: return t('create.studio.compose')
     case 4: return composing.value ? t('合成中…') : t('开始合成')
     default: return t('发布为作品')
   }
@@ -943,10 +1004,12 @@ const primaryLabel = computed(() => {
 const docked = computed(() => !resuming.value && step.value > 1 && step.value < 5)
 
 const primaryDisabled = computed(() => {
+  if (navigationBusy.value)
+    return true
   switch (step.value) {
-    case 2: return building.value || saving.value || !plan.value
-    case 3: return !videoOrder.value.length
-    case 4: return composing.value || clipsLoading.value || !mergeClips.value.length
+    case 2: return !plan.value
+    case 3: return clipsLoading.value || !videoOrder.value.length
+    case 4: return clipsLoading.value || !mergeClips.value.length
     default: return !outputAsset.value
   }
 })
@@ -962,42 +1025,50 @@ function onPrimary() {
 </script>
 
 <template>
-  <section class="projects-page create-page" :class="{ 'is-dock': docked }">
-    <header class="create-head">
-      <div>
-        <h1>{{ t('一句话成片') }}</h1>
-        <p>{{ t('输入一句话或剧本，自动生成策划案、分镜、镜头视频与配音，一键合成短片。') }}</p>
+  <section ref="pageRef" class="create-page create-wizard" :class="{ 'is-dock': docked }">
+    <header class="creation-bar">
+      <div class="creation-name">
+        <UIcon name="i-lucide-clapperboard" class="size-5 shrink-0" />
+        {{ t('create.studio.workspace') }}
       </div>
-      <div class="create-head__actions">
-        <button v-if="screenplay" type="button" class="studio-chip" @click="restart">
-          <UIcon name="i-lucide-plus" class="size-4" />
-          {{ t('create.input.fresh') }}
-        </button>
-        <NuxtLink v-if="canvasHref" :to="canvasHref" class="studio-chip">
+      <ol class="creation-steps" :aria-label="t('步骤')">
+        <li v-for="s in STEPS" :key="s.step">
+          <button
+            type="button"
+            :aria-current="s.step === stage ? 'step' : undefined"
+            :disabled="navigationBusy || s.step === stage || !canGoTo(stageTarget(s.step))"
+            @click="goStep(stageTarget(s.step))"
+          >
+            <UIcon :name="s.icon" class="size-4 shrink-0" />
+            {{ t(s.label) }}
+          </button>
+        </li>
+      </ol>
+      <div v-if="screenplay && step !== 5" class="creation-actions">
+        <NuxtLink v-if="canvasHref" :to="canvasHref" :aria-label="t('在画布中打开')" :title="t('在画布中打开')">
           <UIcon name="i-lucide-layout-grid" class="size-4" />
-          {{ t('在画布中打开') }}
         </NuxtLink>
+        <button type="button" :disabled="navigationBusy" :aria-label="t('create.input.fresh')" :title="t('create.input.fresh')" @click="restart">
+          <UIcon name="i-lucide-plus" class="size-4" />
+          <span class="action-label">{{ t('create.input.fresh') }}</span>
+        </button>
       </div>
     </header>
 
-    <ol class="create-stepper" :aria-label="t('步骤')">
-      <li
-        v-for="s in STEPS"
-        :key="s.step"
-        :class="{ 'is-on': step === s.step, 'is-done': s.step !== step && canGoTo(s.step) }"
-      >
-        <button type="button" :disabled="s.step === step || !canGoTo(s.step)" @click="goStep(s.step)">
-          <i>{{ s.step }}</i>
-          <span>{{ t(s.label) }}</span>
-        </button>
-      </li>
-    </ol>
+    <div v-if="stage === 4 && outputUrl" class="creation-cuts">
+      <button type="button" :aria-pressed="step === 4" :disabled="navigationBusy || step === 4" @click="goStep(4)">
+        {{ t('create.studio.compose') }}
+      </button>
+      <button type="button" :aria-pressed="step === 5" :disabled="navigationBusy || step === 5" @click="goStep(5)">
+        {{ t('create.studio.publish') }}
+      </button>
+    </div>
 
     <!-- 剧本改过但画布还是旧稿（API.md 24.1） -->
     <div v-if="!resuming && planStale" class="create-stale" role="status">
       <UIcon name="i-lucide-refresh-cw" class="size-4" />
       <span>{{ t('剧本已修改，画布仍是第 {n} 稿', { n: screenplay?.built_revision ?? 0 }) }}</span>
-      <button type="button" class="studio-chip" :disabled="syncing || building" @click="syncCanvas">
+      <button type="button" class="studio-chip" :disabled="navigationBusy" @click="syncCanvas">
         {{ syncing ? t('同步中…') : t('同步到画布') }}
       </button>
     </div>
@@ -1009,6 +1080,7 @@ function onPrimary() {
       v-if="step === 1"
       v-model:input="input"
       v-model:target-seconds="targetSeconds"
+      v-model:aspect="draftAspect"
       v-model:style="style"
       v-model:project-id="inputProjectId"
       v-model:use-bible="useBible"
@@ -1016,12 +1088,12 @@ function onPrimary() {
       :logged-in="isLoggedIn"
       :project-options="projectOptions"
       :error="error"
-      :submitting="creating"
+      :submitting="navigationBusy"
       @submit="createPlan"
     />
 
     <!-- 2 策划案 -->
-    <div v-else-if="step === 2 && plan" class="create-plan">
+    <div v-else-if="step === 2 && plan" class="create-plan" :class="{ 'is-inspecting': showModels }">
       <div class="create-card create-plan__main">
         <!-- 挂在项目下的策划案：去剧集设定页看人物 / 关系 / 线索，改完可查影响 -->
         <div v-if="bibleHref" class="create-plan__bible">
@@ -1033,9 +1105,11 @@ function onPrimary() {
         </div>
         <CreatePlanEditor
           :plan="plan"
-          :disabled="building"
+          :disabled="navigationBusy"
+          :dirty="planDirty"
           :screenplay-id="screenplay?.id"
           :lang="lang"
+          @translating="translating = $event"
           @change="planDirty = true"
           @update:lang="lang = $event"
           @localized="onLocalized"
@@ -1052,6 +1126,7 @@ function onPrimary() {
         <p v-if="error" class="publish-error">{{ error }}</p>
       </div>
       <CreatePlanSide
+        v-if="showModels"
         v-model:image="models.image"
         v-model:video="models.video"
         v-model:audio="models.audio"
@@ -1059,7 +1134,7 @@ function onPrimary() {
         :video-options="modelSelectOptions('video')"
         :audio-options="modelSelectOptions('audio')"
         :estimate="estimate"
-        :estimating="estimating"
+        :estimating="!estimate"
         :balance="balance"
         @recharge="openPricing('points')"
       />
@@ -1067,7 +1142,6 @@ function onPrimary() {
 
     <!-- 3 生成 -->
     <div v-else-if="step === 3" class="create-card">
-      <p class="create-hint create-gen-lead">{{ t('按层生成：上一层至少一个成功后才能生成下一层；镜头视频会用对应分镜图作为首帧。') }}</p>
       <CreateLayers
         ref="layersRef"
         :canvas-id="canvasId"
@@ -1088,21 +1162,18 @@ function onPrimary() {
 
     <!-- 4 合成：浏览器里按镜头顺序拼接，和画布合并视频同一条路 -->
     <div v-else-if="step === 4" class="create-card create-compose">
-      <p class="create-hint">{{ clipsLoading ? t('加载中…') : t('canvas.merge.prompt', { n: mergeClips.length }) }}</p>
-      <ol
-        v-if="mergeClips.length"
-        class="create-merge"
-        :class="{ 'is-one': mergeClips.length === 1, 'is-portrait': plan?.aspect === '9:16', 'is-square': plan?.aspect === '1:1' }"
-      >
-        <li v-for="(clip, index) in mergeClips" :key="clip.id">
-          <video :src="clip.url" controls muted playsinline preload="metadata" />
-          <div class="create-merge__meta">
-            <b>{{ index + 1 }}</b>
-            <span>{{ t('镜头 {n}', { n: clip.shot > 0 ? clip.shot : index + 1 }) }}</span>
-            <small v-if="clip.seconds">{{ clip.seconds }}{{ t('秒') }}</small>
-          </div>
-        </li>
-      </ol>
+      <StudioLoading v-if="clipsLoading" />
+      <template v-else-if="mergeClips.length">
+        <p v-if="missingShots" class="create-stale" role="status">
+          <UIcon name="i-lucide-info" class="size-4" />
+          <span>{{ t('create.studio.partial', { n: missingShots }) }}</span>
+        </p>
+        <CreateClipReview :clips="mergeClips" :aspect="plan?.aspect" :disabled="composing" />
+      </template>
+      <div v-else class="create-error">
+        <p v-if="!error">{{ t('还没有生成成功的镜头视频') }}</p>
+        <button type="button" class="studio-chip" @click="loadMergeClips">{{ t('重试') }}</button>
+      </div>
       <div v-if="composing" class="create-progress">
         <div class="create-progress__bar"><i :style="{ width: `${mergeProgress}%` }" /></div>
         <span>{{ mergePhaseLabel }} {{ mergeProgress }}%</span>
@@ -1114,6 +1185,7 @@ function onPrimary() {
     <template v-else-if="step === 5 && outputUrl">
       <CreateDone
         :output-url="outputUrl"
+        :aspect="plan?.aspect"
         :title="plan?.title || ''"
         :canvas-href="canvasHref"
         :can-publish="Boolean(outputAsset)"
@@ -1129,17 +1201,36 @@ function onPrimary() {
 
     <footer v-if="docked" class="create-foot">
       <div v-if="step === 2 && plan" class="create-plan__save">
-        <button type="button" class="studio-chip" :disabled="saving || !planDirty" @click="savePlan">
+        <button type="button" class="studio-chip" :disabled="navigationBusy || !planDirty" @click="savePlan">
           <UIcon name="i-lucide-save" class="size-4" />
           {{ saving ? t('保存中…') : t('保存') }}
         </button>
-        <small v-if="planDirty">{{ t('有未保存的修改，开始生成前会自动保存') }}</small>
+        <small role="status">{{ planDirty ? t('create.studio.unsaved') : t('create.studio.saved') }}</small>
+        <button
+          type="button"
+          class="creation-quote"
+          :aria-expanded="showModels"
+          :disabled="navigationBusy"
+          :title="t('模型与预估')"
+          @click="showModels = !showModels"
+        >
+          <UIcon name="i-lucide-settings-2" class="size-4 shrink-0" />
+          <span>{{ t('模型与预估') }}</span>
+          <b v-if="estimate" :class="{ 'is-over': estimate.total > balance }">{{ t('预计扣 {n} 积分', { n: estimate.total }) }}</b>
+          <UIcon :name="showModels ? 'i-lucide-x' : 'i-lucide-chevron-up'" class="size-4 shrink-0" />
+        </button>
       </div>
-      <button type="button" class="plan-btn plan-btn--ghost create-foot__back" :disabled="creating || building" @click="goStep((step - 1) as Step)">
+      <p v-else-if="plan" class="creation-ready" role="status">
+        <UIcon name="i-lucide-video" class="size-4" />
+        {{ t('create.studio.ready', { n: videoOrder.length, total: plan.shots.length }) }}
+      </p>
+      <button type="button" class="plan-btn plan-btn--ghost create-foot__back" :title="step === 2 ? t('create.studio.editStory') : undefined" :disabled="navigationBusy" @click="goStep((step - 1) as Step)">
+        <UIcon name="i-lucide-arrow-left" class="size-4" />
         {{ t('上一步') }}
       </button>
       <button type="button" class="plan-btn plan-btn--solid create-foot__primary" :disabled="primaryDisabled" @click="onPrimary">
         {{ primaryLabel }}
+        <UIcon :name="building || composing ? 'i-lucide-loader-circle' : 'i-lucide-arrow-right'" class="size-4" :class="{ 'animate-spin': building || composing }" />
       </button>
     </footer>
 

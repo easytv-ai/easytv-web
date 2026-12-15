@@ -72,7 +72,7 @@ describe('创作台文案译文覆盖', () => {
   })
 
   it('structured key 在每种语言里都能解析，占位符和中文一致', () => {
-    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'create.plan.', 'watch.', 'inbox.', 'auth.passwordToggle.', 'home.', 'studio.', 'skill.', 'settings.', 'assets.', 'projects.', 'legal.', 'common.']
+    const prefixes = ['canvas.', 'bible.', 'account.', 'create.timeline.', 'create.layers.', 'create.leave.', 'create.plan.', 'create.studio.', 'watch.', 'inbox.', 'auth.passwordToggle.', 'home.', 'studio.', 'skill.', 'settings.', 'assets.', 'projects.', 'legal.', 'common.']
     const keys = new Set<string>()
     for (const file of walk('app')) {
       for (const match of readFileSync(file, 'utf8').matchAll(T_PATTERN)) {
@@ -82,6 +82,14 @@ describe('创作台文案译文覆盖', () => {
       }
     }
     expect(keys.size).toBeGreaterThan(0)
+    // 步骤名称和备选故事按变量取词，无法由 t('...') 的静态扫描覆盖。
+    for (const step of ['story', 'plan', 'produce', 'publish'])
+      keys.add(`create.studio.${step}`)
+    for (const idea of ['healing', 'suspense', 'scifi', 'wuxia', 'family', 'ad']) {
+      keys.add(`create.studio.titles.${idea}`)
+      keys.add(`create.input.ideas.${idea}.tag`)
+      keys.add(`create.input.ideas.${idea}.text`)
+    }
     // 已删除的入口可以没有引用，仍校验源码实际使用的所有翻译键。
     const bundles = Object.fromEntries(LOCALES.map(code => [
       code,

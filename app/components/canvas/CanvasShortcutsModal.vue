@@ -15,11 +15,12 @@ const active = ref('edit')
 
 type Combo = string[]
 type Item = { label: string, combos: Combo[] }
-type Group = { id: string, title: string, items: Item[] }
+type Group = { id: string, icon: string, title: string, items: Item[] }
 
 const groups = computed<Group[]>(() => [
   {
     id: 'edit',
+    icon: 'i-lucide-pencil',
     title: t('编辑操作'),
     items: [
       { label: t('复制'), combos: [[mod, 'C']] },
@@ -34,6 +35,7 @@ const groups = computed<Group[]>(() => [
   },
   {
     id: 'create',
+    icon: 'i-lucide-sparkles',
     title: t('创作操作'),
     items: [
       { label: t('成组'), combos: [[mod, 'G'], ['Alt', 'G']] },
@@ -46,6 +48,7 @@ const groups = computed<Group[]>(() => [
   },
   {
     id: 'align',
+    icon: 'i-lucide-layout-grid',
     title: t('canvas.align.menu'),
     items: [
       { label: t('canvas.align.left'), combos: [['Alt', '←']] },
@@ -60,12 +63,13 @@ const groups = computed<Group[]>(() => [
   },
   {
     id: 'view',
+    icon: 'i-lucide-scan',
     title: t('视图与导航'),
     items: [
       { label: t('放大'), combos: [[mod, '+']] },
       { label: t('缩小'), combos: [[mod, '-']] },
       { label: t('适应画布'), combos: [[mod, '0']] },
-      { label: t('canvas.find.title'), combos: [[mod, 'F']] },
+      { label: `${t('canvas.atlas.title')} · ${t('canvas.find.title')}`, combos: [[mod, 'F']] },
       { label: t('canvas.find.next'), combos: [['F3']] },
       { label: t('canvas.find.prev'), combos: [['Shift', 'F3']] },
       { label: t('移动'), combos: [['V']] },
@@ -75,6 +79,7 @@ const groups = computed<Group[]>(() => [
   },
   {
     id: 'mouse',
+    icon: 'i-lucide-mouse-pointer-2',
     title: t('鼠标与手势'),
     items: [
       { label: t('按住空格拖动'), combos: [[t('空格'), t('拖动')]] },
@@ -87,6 +92,7 @@ const groups = computed<Group[]>(() => [
   },
   {
     id: 'other',
+    icon: 'i-lucide-ellipsis',
     title: t('其他'),
     items: [
       { label: t('打开快捷键'), combos: [['?']] },
@@ -95,7 +101,17 @@ const groups = computed<Group[]>(() => [
   },
 ])
 
-const current = computed(() => groups.value.find(g => g.id === active.value) || groups.value[0])
+const query = ref('')
+const matches = computed(() => {
+  const keyword = query.value.trim().toLowerCase().replace(/\s+/g, '')
+  if (!keyword)
+    return groups.value.find(g => g.id === active.value)?.items || []
+  return groups.value.flatMap(group => group.items.filter(item =>
+    [group.title, item.label, ...item.combos.map(keys => keys.join('+'))]
+      .some(text => text.toLowerCase().replace(/\s+/g, '').includes(keyword))))
+})
+
+watch(() => props.open, () => { query.value = '' })
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !props.open)
@@ -118,26 +134,31 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       @pointerdown.stop
     >
       <div class="canvas-shortcuts" role="dialog" aria-modal="true" aria-labelledby="canvas-shortcuts-title">
-        <header class="canvas-shortcuts__head">
-          <h2 id="canvas-shortcuts-title">{{ t('快捷键') }}</h2>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
-            <UIcon name="i-lucide-x" class="size-5" />
-          </button>
-        </header>
+        <CanvasToolHeader
+          v-model:query="query"
+          title-id="canvas-shortcuts-title"
+          icon="i-lucide-keyboard"
+          :title="t('快捷键')"
+          :search-hint="t('canvas.rail.keySearch')"
+          @close="emit('close')"
+        />
         <div class="canvas-shortcuts__body">
           <nav class="canvas-shortcuts__nav" :aria-label="t('快捷键')">
             <button
               v-for="group in groups"
               :key="group.id"
               type="button"
-              :class="{ 'is-on': active === group.id }"
-              @click="active = group.id"
+              :aria-pressed="!query.trim() && active === group.id"
+              @click="active = group.id; query = ''"
             >
+              <UIcon :name="group.icon" class="size-4" />
               {{ group.title }}
+              <small>{{ group.items.length }}</small>
             </button>
           </nav>
-          <ul class="canvas-shortcuts__list">
-            <li v-for="item in current?.items" :key="item.label">
+          <p v-if="!matches.length" class="canvas-tool-empty" role="status">{{ t('canvas.rail.noResults') }}</p>
+          <ul v-else :key="active" class="canvas-shortcuts__list">
+            <li v-for="item in matches" :key="item.label">
               <span>{{ item.label }}</span>
               <span class="canvas-shortcuts__keys">
                 <template v-for="(combo, ci) in item.combos" :key="ci">

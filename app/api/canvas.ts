@@ -104,6 +104,7 @@ export const canvasApi = {
       max_rounds?: number
       /** 对话栏选中的技能，可多个。服务端把手册按顺序写进规划提示词 */
       skill_id?: number
+      industry_id?: number
       skill_ids?: number[]
       /** 本轮附带的图片，第一轮规划会看画面 */
       image_ids?: number[]

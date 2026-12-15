@@ -3462,10 +3462,6 @@ html.dark .canvas-inspector__chip.is-on:hover {
   margin: 0 6px 6px;
 }
 
-.canvas-chat__pop--top .canvas-chat__pop-head .iconify {
-  color: var(--canvas-line);
-}
-
 .canvas-chat__pop--top .canvas-chat__pop-head strong {
   flex: 1;
   font-size: 14px;
@@ -3490,8 +3486,9 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__pop--top .canvas-chat__tab.is-on {
-  color: var(--canvas-line);
-  background: color-mix(in srgb, var(--canvas-line) 12%, transparent);
+  color: var(--st-text);
+  background: color-mix(in srgb, var(--st-text) 11%, transparent);
+  box-shadow: inset 0 0 0 1px var(--st-border);
 }
 
 .canvas-chat__pop--top .canvas-chat__tab-x {
@@ -3535,7 +3532,7 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__pop-list li.is-on {
-  background: color-mix(in srgb, var(--canvas-line) 9%, transparent);
+  background: color-mix(in srgb, var(--st-text) 9%, transparent);
 }
 
 .canvas-chat__pop-main {
@@ -3561,7 +3558,7 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 .canvas-chat__pop-main[aria-current="true"] .iconify {
-  color: var(--canvas-line);
+  color: var(--st-text);
 }
 
 .canvas-chat__pop-main > span:last-of-type {
@@ -3663,217 +3660,133 @@ html.dark .canvas-inspector__chip.is-on:hover {
 }
 
 /* ===== 画布版本历史 ===== */
-.canvas-history {
-  width: min(92vw, 560px);
+.studio-modal.canvas-history {
+  display: flex;
+  flex-direction: column;
+  width: min(100vw - 24px, 590px);
+  max-height: min(100dvh - 40px, 660px);
   padding: 0;
   overflow: hidden;
+  background: var(--st-pop);
   border-radius: 20px;
-}
-
-.canvas-history__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 24px 20px 18px 28px;
-}
-
-.canvas-history__head h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-
-.canvas-history__head p {
-  margin: 8px 0 0;
-  max-width: 36em;
-  color: var(--st-muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.canvas-history .trash-modal__close {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  border: 1px solid var(--st-border);
 }
 
 .canvas-history__body {
-  max-height: 62vh;
   overflow: auto;
-  padding: 6px 12px 24px 20px;
+  min-height: 0;
+  padding: 12px;
   scrollbar-width: thin;
   scrollbar-color: var(--st-scroll) transparent;
 }
 
-.canvas-history__body::-webkit-scrollbar {
-  width: 8px;
-}
-
-.canvas-history__body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.canvas-history__body::-webkit-scrollbar-thumb {
-  background: var(--st-scroll);
-  border: 2px solid var(--st-pop);
-  border-radius: 999px;
-}
-
-.canvas-history__body::-webkit-scrollbar-thumb:hover {
-  background: var(--st-muted);
-}
-
 .canvas-history__list {
-  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.canvas-history__list::before {
-  content: '';
-  position: absolute;
-  top: 22px;
-  bottom: 22px;
-  left: 22px;
-  width: 1.5px;
-  background: var(--st-border);
-}
-
 .canvas-history__list li {
   position: relative;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  gap: 4px 14px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 14px 12px;
   align-items: center;
-  margin: 0 0 4px;
-  padding: 14px 14px 14px 10px;
-  border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
-.canvas-history__list li:hover {
-  background: var(--st-hover);
+.canvas-history__list li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 28px;
+  width: 1px;
+  background: var(--st-border);
 }
 
-.canvas-history__list li.is-current {
-  background: var(--st-hover);
-}
+.canvas-history__list li:first-child::before { top: 50%; }
+.canvas-history__list li:last-child::before { bottom: 50%; }
 
-.canvas-history__list li.is-current:hover {
-  background: var(--st-hover);
-}
-
-html.dark .canvas-history__list li.is-current,
-html.dark .canvas-history__list li.is-current:hover {
-  background: var(--st-hover);
-}
+.canvas-history__list li:hover { background: var(--st-hover); }
+.canvas-history__list li.is-current { background: color-mix(in srgb, var(--st-text) 8%, transparent); }
 
 .canvas-history__dot {
-  width: 10px;
-  height: 10px;
-  margin-left: 6px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--st-pop);
+  border: 1px solid var(--st-border);
   border-radius: 50%;
-  background: #c4c4cc;
+  color: var(--st-text-soft);
 }
 
 .canvas-history__list li.is-current .canvas-history__dot {
-  background: var(--st-plan);
-  box-shadow: none;
-}
-
-html.dark .canvas-history__dot {
-  background: #5c5c66;
-}
-
-html.dark .canvas-history__list li.is-current .canvas-history__dot {
-  background: var(--st-plan);
-}
-
-.canvas-history__main {
-  min-width: 0;
-}
-
-.canvas-history__list p {
-  margin: 5px 0 0;
-  color: var(--st-muted);
-  font-size: 13px;
-  line-height: 1.45;
+  background: var(--st-on);
+  color: var(--st-on-text);
 }
 
 .canvas-history__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+  font-size: 12px;
 }
 
 .canvas-history__meta strong {
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .canvas-history__tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--st-chip-bg);
-  border: 1px solid var(--st-border);
-  color: var(--st-muted);
+  padding: 2px 6px;
+  background: var(--st-hover);
+  color: var(--st-text-soft);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.canvas-history__tag.is-now { color: var(--st-text); background: var(--st-pop); }
+
+.canvas-history__main p, .canvas-history__source {
   font-size: 12px;
-  line-height: 1.5;
+  color: var(--st-text-soft);
 }
 
-.canvas-history__tag.is-manual {
-  background: rgba(59, 130, 246, 0.1);
-  border-color: transparent;
-  color: #2563eb;
-}
-
-html.dark .canvas-history__tag.is-manual {
-  color: #93c5fd;
-}
-
-.canvas-history__tag.is-restore {
-  background: rgba(245, 158, 11, 0.12);
-  border-color: transparent;
-  color: #d97706;
-}
-
-.canvas-history__tag.is-now {
-  background: rgba(22, 163, 74, 0.12);
-  border-color: transparent;
-  color: #16a34a;
-}
-
-html.dark .canvas-history__tag.is-now {
-  color: #86efac;
-}
+.canvas-history__main p { margin-top: 4px; overflow-wrap: anywhere; }
+.canvas-history__main .canvas-history__note { color: var(--st-text); }
 
 .canvas-history__restore {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  padding: 7px 10px;
   border: 1px solid var(--st-border);
-  border-radius: 10px;
-  background: var(--st-elevated);
-  color: var(--st-text);
-  font-size: 13px;
+  border-radius: 9px;
+  font-size: 12px;
   cursor: pointer;
+  color: var(--st-text-soft);
 }
 
 .canvas-history__restore:hover:not(:disabled) {
-  background: var(--st-hover);
   color: var(--st-text);
+  background: var(--st-hover);
 }
 
-.canvas-history__restore:disabled {
-  opacity: 0.5;
-  cursor: default;
+.canvas-history__restore:disabled { opacity: .5; cursor: default; }
+
+@media (max-width: 460px) {
+  .canvas-history__body { padding: 8px; }
+  .canvas-history__list li { gap: 8px; padding-inline: 8px; }
+  .canvas-history__list li::before { left: 24px; }
+  .canvas-history__restore { padding: 7px; }
+  .canvas-history__restore .iconify { display: none; }
 }
 
 /* ===== 设置页 · 我的作品 ===== */
@@ -6425,7 +6338,7 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
 /* ===== 画布 Agent 设置 ===== */
 .studio-modal.canvas-agent {
   --agent-pad: clamp(16px, 4vw, 24px);
-  --agent-accent: color-mix(in srgb, var(--canvas-line) 10%, transparent);
+  --agent-accent: color-mix(in srgb, var(--st-text) 9%, transparent);
   display: flex;
   width: min(540px, calc(100% - 24px));
   max-height: calc(100dvh - 32px);
@@ -6457,7 +6370,6 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   width: 40px;
   height: 40px;
   border-radius: 13px;
-  color: var(--canvas-line);
   background: var(--agent-accent);
 }
 
@@ -6498,7 +6410,7 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
 }
 
 .canvas-agent__label .iconify {
-  color: var(--canvas-line);
+  color: var(--st-text-soft);
 }
 
 .canvas-agent__row {
@@ -6535,12 +6447,16 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
 }
 
 .canvas-agent__row .pref-switch input:checked + i {
-  background: var(--canvas-line);
+  background: var(--st-on);
+}
+
+.canvas-agent__row .pref-switch input:checked + i::after {
+  background: var(--st-on-text);
 }
 
 .canvas-agent__row input:focus-visible + i,
 .canvas-agent__choice input:focus-visible {
-  outline: 2px solid var(--canvas-line);
+  outline: 2px solid var(--st-text);
   outline-offset: 3px;
 }
 
@@ -6573,12 +6489,12 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
 }
 
 .canvas-agent__choice:hover {
-  border-color: color-mix(in srgb, var(--canvas-line) 32%, var(--st-border));
+  border-color: color-mix(in srgb, var(--st-text) 20%, var(--st-border));
 }
 
 .canvas-agent__choice.is-on {
-  border-color: color-mix(in srgb, var(--canvas-line) 50%, var(--st-border));
-  background: color-mix(in srgb, var(--canvas-line) 6%, transparent);
+  border-color: color-mix(in srgb, var(--st-text) 36%, var(--st-border));
+  background: var(--st-hover);
 }
 
 .canvas-agent__choice-head {
@@ -6594,7 +6510,7 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  accent-color: var(--canvas-line);
+  accent-color: var(--st-on);
   cursor: pointer;
 }
 
@@ -6604,7 +6520,7 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--agent-accent);
-  color: var(--canvas-line);
+  color: var(--st-text);
   font-size: 11px;
   font-style: normal;
   font-weight: 500;

@@ -26,7 +26,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const panel = ref<HTMLElement>()
 const search = ref<HTMLInputElement>()
-const query = ref('')
+const query = defineModel<string>('query', { required: true })
 const kind = ref('')
 const related = ref(false)
 const hoverId = ref('')
@@ -140,6 +140,20 @@ watch([query, kind, related], () => {
 watch(() => props.activeId, revealActive, { flush: 'post' })
 onMounted(revealActive)
 
+function focusSearch() {
+  search.value?.focus({ preventScroll: true })
+  search.value?.select()
+}
+
+function step(delta: number) {
+  const next = stepFindableIndex(rows.value, props.activeId, delta)
+  const item = rows.value[next]
+  if (item)
+    pick(item.id)
+}
+
+defineExpose({ focusSearch, step })
+
 function onKeydown(event: KeyboardEvent) {
   if (event.isComposing)
     return
@@ -149,7 +163,11 @@ function onKeydown(event: KeyboardEvent) {
   }
   else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
     event.preventDefault()
-    search.value?.select()
+    focusSearch()
+  }
+  else if (event.key === 'F3') {
+    event.preventDefault()
+    step(event.shiftKey ? -1 : 1)
   }
   else if (event.target === search.value && rows.value.length) {
     if (event.key === 'Enter') {
@@ -159,8 +177,7 @@ function onKeydown(event: KeyboardEvent) {
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const next = stepFindableIndex(rows.value, props.activeId, event.key === 'ArrowDown' ? 1 : -1)
-      pick(rows.value[next]!.id)
+      step(event.key === 'ArrowDown' ? 1 : -1)
     }
   }
 }
@@ -292,7 +309,7 @@ function onKeydown(event: KeyboardEvent) {
 
 <style scoped>
 .atlas {
-  --tone: var(--canvas-line);
+  --tone: var(--st-text);
   position: absolute;
   z-index: 17;
   left: 80px;
@@ -303,9 +320,7 @@ function onKeydown(event: KeyboardEvent) {
   width: min(320px, 100% - 92px);
   height: min(600px, 100% - 132px);
   color: var(--st-text);
-  background:
-    radial-gradient(ellipse 100% 210px at 20% 0%, color-mix(in srgb, var(--canvas-line) 18%, transparent), transparent),
-    var(--st-pop);
+  background: var(--st-pop);
   border: 1px solid var(--st-border);
   border-radius: var(--ea-radius-2xl);
   box-shadow: var(--st-shadow);
@@ -320,13 +335,18 @@ function onKeydown(event: KeyboardEvent) {
 .atlas-mark {
   width: 78px;
   height: auto;
-  color: var(--canvas-line);
+  color: var(--canvas-atlas-mark);
 }
 
-[data-kind='image'], [data-kind='panorama'] { --tone: var(--atlas-image); }
-[data-kind='video'], [data-kind='director'] { --tone: var(--atlas-video); }
-[data-kind='audio'] { --tone: var(--atlas-audio); }
-[data-kind='group'] { --tone: var(--st-text-soft); }
+.atlas-map [data-kind='image'], .atlas-map [data-kind='panorama'] {
+  --tone: color-mix(in srgb, var(--canvas-atlas-mark) 76%, var(--color-indigo-400));
+}
+.atlas-map [data-kind='video'], .atlas-map [data-kind='director'] {
+  --tone: color-mix(in srgb, var(--canvas-atlas-mark) 74%, var(--st-text));
+}
+.atlas-map [data-kind='audio'], .atlas-map [data-kind='group'] {
+  --tone: color-mix(in srgb, var(--canvas-atlas-mark) 80%, var(--color-purple-500));
+}
 
 header, button, .atlas-actions, label, .atlas-filters {
   display: flex;
@@ -346,7 +366,7 @@ button:hover, button.is-lit {
 }
 
 button:focus-visible, label:focus-within {
-  outline: 2px solid var(--canvas-line);
+  outline: 2px solid var(--canvas-atlas-mark);
   outline-offset: -2px;
 }
 
@@ -373,6 +393,7 @@ header button {
 }
 
 .atlas-map {
+  --tone: var(--canvas-atlas-mark);
   margin: 4px 12px 8px;
   background: radial-gradient(var(--st-float-border) .8px, transparent 1px) center / 12px 12px;
 }
@@ -385,7 +406,7 @@ header button {
 
 path {
   fill: none;
-  stroke: var(--canvas-line);
+  stroke: var(--canvas-atlas-mark);
   stroke-width: 1.4;
   opacity: .46;
   pointer-events: none;
@@ -393,20 +414,20 @@ path {
 
 /* 把底色直接混入笔色。即使浏览器分段抗锯齿，多次交叉也不会积成高亮色块。 */
 path.is-busy {
-  stroke: color-mix(in srgb, var(--canvas-line) 38%, var(--st-pop));
+  stroke: color-mix(in srgb, var(--canvas-atlas-mark) 32%, var(--st-pop));
   stroke-width: .85;
   opacity: .84;
 }
 
 path.is-backdrop, path.is-muted {
-  stroke: color-mix(in srgb, var(--canvas-line) 15%, var(--st-pop));
+  stroke: color-mix(in srgb, var(--canvas-atlas-mark) 19%, var(--st-pop));
   opacity: .75;
 }
 
 path.is-muted { stroke-width: .8; opacity: .3; }
 path.is-lit { stroke-width: 1.8; opacity: .95; }
 path.is-lit.is-busy {
-  stroke: color-mix(in srgb, var(--canvas-line) 78%, var(--st-pop));
+  stroke: color-mix(in srgb, var(--canvas-atlas-mark) 70%, var(--st-pop));
   stroke-width: 1;
   opacity: .85;
 }
@@ -427,7 +448,8 @@ g circle:last-child {
 }
 
 g.is-lit {
-  filter: drop-shadow(0 0 4px currentColor);
+  color: color-mix(in srgb, var(--canvas-atlas-mark) 60%, var(--st-text));
+  filter: drop-shadow(0 0 4px var(--canvas-atlas-mark));
 }
 
 .is-dim {
@@ -488,6 +510,14 @@ input {
   color: var(--tone);
 }
 
+.atlas-filters button:focus-visible {
+  outline-color: var(--st-text);
+}
+
+.atlas-actions button[aria-pressed='true'], button[aria-current] {
+  --tone: var(--canvas-atlas-mark);
+}
+
 button[aria-pressed='true'], button[aria-current] {
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: var(--tone);
@@ -515,6 +545,10 @@ button[aria-pressed='true'], button[aria-current] {
 
 .atlas-list button[aria-current] {
   box-shadow: inset 2px 0 var(--tone);
+}
+
+.atlas-list button[aria-current] strong {
+  color: color-mix(in srgb, var(--tone) 76%, var(--st-text));
 }
 
 .atlas-thumb {
@@ -588,7 +622,18 @@ small {
   .atlas {
     left: 104px;
     width: min(320px, 100% - 116px);
-    height: calc(100% - 24px);
+    top: 60px;
+    transform: none;
+    height: calc(100% - 72px);
+  }
+}
+
+@media (max-width: 860px) {
+  .atlas {
+    top: auto;
+    bottom: 12px;
+    transform: none;
+    height: min(600px, 100% - 122px);
   }
 }
 
@@ -607,7 +652,7 @@ small {
 @media (prefers-reduced-motion: no-preference) {
   .atlas { animation: atlas-in 180ms ease-out; }
   @keyframes atlas-in {
-    from { opacity: 0; transform: translate(-8px, -50%); }
+    from { opacity: 0; translate: -8px 0; }
   }
 }
 </style>

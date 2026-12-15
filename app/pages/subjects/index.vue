@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
         </button>
       </StudioLibraryHeader>
 
-      <div class="projects-toolbar projects-toolbar--filters mt-4">
+      <div class="projects-toolbar projects-toolbar--filters mt-3">
         <div class="show-tags" role="tablist" :aria-label="t('类型')">
           <button
             v-for="tab in KIND_TABS"

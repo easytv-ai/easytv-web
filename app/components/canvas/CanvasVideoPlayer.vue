@@ -4,6 +4,7 @@ import { enqueuePosterLoad, enqueueVideoProbe } from '~/utils/canvas-video-probe
 
 const props = defineProps<{
   src: string
+  posterSrc?: string
   mutedForced?: boolean
   crop?: { x: number, y: number, w: number, h: number } | null
   alwaysOn?: boolean
@@ -34,7 +35,7 @@ const wrapRef = ref<HTMLElement | null>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
 const posterRef = ref<HTMLImageElement | null>(null)
 const hydrated = ref(Boolean(props.alwaysOn))
-const poster = computed(() => ossVideoSnapshotUrl(props.src, 0.04, 400))
+const poster = computed(() => props.posterSrc || ossVideoSnapshotUrl(props.src, 0.04, 400))
 /** 封面要排队，避免一屏视频同时向存储要截帧 */
 const posterShown = ref(false)
 let stopPoster: (() => void) | null = null

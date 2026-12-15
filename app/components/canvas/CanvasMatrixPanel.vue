@@ -405,7 +405,10 @@ onUnmounted(() => {
         @wheel.stop
       >
         <header class="canvas-wf__head">
-          <h2 id="canvas-matrix-title">{{ t('一稿多版矩阵') }}</h2>
+          <h2 id="canvas-matrix-title">
+            <span class="canvas-wf__mark"><UIcon name="i-lucide-layout-grid" class="size-5" /></span>
+            {{ t('一稿多版矩阵') }}
+          </h2>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="closePanel()">
             <UIcon name="i-lucide-x" class="size-5" />
           </button>
@@ -429,9 +432,12 @@ onUnmounted(() => {
 
     <section class="canvas-wf__section">
       <p class="canvas-wf__label">{{ t('平台规格（勾选即多一版）') }}</p>
-      <ul class="canvas-matrix__list">
+      <ul class="canvas-matrix__platforms">
         <li v-for="platform in MATRIX_PLATFORMS" :key="platform.id">
           <label class="canvas-matrix__row" :class="{ 'is-on': pickedPlatforms.includes(platform.id) }">
+            <span class="canvas-matrix__shape" :class="{ 'is-wide': platform.ratio === '16:9' }" aria-hidden="true">
+              <i :style="{ aspectRatio: platform.ratio.replace(':', '/') }" />
+            </span>
             <input
               type="checkbox"
               :checked="pickedPlatforms.includes(platform.id)"
@@ -439,10 +445,8 @@ onUnmounted(() => {
               @change="togglePlatform(platform.id)"
             >
             <span class="canvas-wf__meta">
-              <span class="canvas-matrix__row-top">
-                <strong>{{ t(platform.label) }}</strong>
-                <span class="canvas-matrix__spec">{{ matrixPlatformSpec(platform, source?.kind || 'image') }}</span>
-              </span>
+              <strong>{{ t(platform.label) }}</strong>
+              <span v-if="source?.kind === 'video'" class="canvas-matrix__spec">{{ matrixPlatformSpec(platform, source.kind) }}</span>
               <em>{{ t(platform.hint) }}</em>
               <em v-if="platform.degraded" class="canvas-matrix__degraded">{{ t(platform.degraded) }}</em>
             </span>
@@ -459,6 +463,7 @@ onUnmounted(() => {
           :key="item.code"
           type="button"
           :class="{ 'is-on': pickedLangs.includes(item.code) }"
+          :aria-pressed="pickedLangs.includes(item.code)"
           :disabled="pickingLocked"
           @click="toggleLang(item.code)"
         >

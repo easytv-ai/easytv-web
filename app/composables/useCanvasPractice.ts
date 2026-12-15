@@ -53,6 +53,7 @@ export type PracticeSession = {
    * Tour 读 session.replayBusy，所以它是会话字段而不是宿主内部变量。
    */
   replayBusy: boolean
+  replayPercent: number
   /** 现场解析不到前提时的如实说明（主体库为空 / 清单里没有带原生出声的模型），卡片上以提示行显示 */
   notice: string
 }
@@ -73,6 +74,7 @@ export function practiceSessionDefault(): PracticeSession {
     done: [],
     applied: [],
     replayBusy: false,
+    replayPercent: 0,
     notice: '',
   }
 }
@@ -102,8 +104,8 @@ export function useCanvasPractice(opts: {
       opts.updateNodeData(flying, { taskId: undefined, taskStatus: '', taskProgress: 0, taskError: '' })
       flying = null
     }
-    if (session.value.replayBusy)
-      session.value = { ...session.value, replayBusy: false }
+    if (session.value.replayBusy || session.value.replayPercent)
+      session.value = { ...session.value, replayBusy: false, replayPercent: 0 }
   }
 
   function currentScript() {
@@ -195,7 +197,7 @@ export function useCanvasPractice(opts: {
     const failFirst = Boolean(replay.failOnce) && !session.value.replayFailed.includes(stepId)
     flying = node.id
     // 回放在飞：卡片底栏的「跳过这一步」据此禁用
-    session.value = { ...session.value, replayBusy: true }
+    session.value = { ...session.value, replayBusy: true, replayPercent: 0 }
     opts.updateNodeData(node.id, {
       ...canvasTaskPatch({ ...REPLAY_TASK, status: 'running', progress: 0, type: req.type as never, result_url: '' }, opts.t('生成失败')),
     })
@@ -218,11 +220,13 @@ export function useCanvasPractice(opts: {
         }
         // 产物是回放的，不挂真实任务 id / 素材 id：补丁与跟练收尾步的成片卡共用一份（canvas-practice）
         opts.updateNodeData(node.id, practiceReplayPatch(replay.url, req.type, opts.t('生成失败')))
-        opts.notify(opts.t('跟练回放完成：这是那次真实生成的结果'))
+        session.value.replayPercent = 100
         return
       }
-      opts.updateNodeData(node.id, { taskProgress: Math.round(ratio * 99) })
-    }, 350)
+      const percent = Math.round(ratio * 99)
+      session.value.replayPercent = percent
+      opts.updateNodeData(node.id, { taskProgress: percent })
+    }, 100)
     return true
   }
 

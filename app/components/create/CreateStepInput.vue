@@ -1,19 +1,20 @@
 <script lang="ts">
 export const CREATE_MAX_INPUT = 8000
 export const CREATE_SECONDS = [15, 30, 60] as const
-export const CREATE_STYLE_PRESETS = ['电影感', '动画', '写实', '国风', '赛博'] as const
+export const CREATE_ASPECTS = ['16:9', '9:16', '1:1'] as const
 </script>
 
 <script setup lang="ts">
+import { STORY_IDEAS, type StoryIdea } from '~/components/create/CreateInspiration.vue'
 import type { StudioSelectOption } from '~/components/studio/StudioSelect.vue'
 import { holdNumberWheel } from '~/utils/hold-number-wheel'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
-const { confirm } = useConfirm()
 
 const input = defineModel<string>('input', { required: true })
 const targetSeconds = defineModel<number>('targetSeconds', { required: true })
+const aspect = defineModel<string>('aspect', { required: true })
 const style = defineModel<string>('style', { required: true })
 const projectId = defineModel<number>('projectId', { required: true })
 const useBible = defineModel<boolean>('useBible', { required: true })
@@ -25,187 +26,624 @@ const props = defineProps<{
   error: string
   submitting: boolean
 }>()
-
-const emit = defineEmits<{
-  submit: []
-}>()
-
-const STYLE_IMAGES: Record<(typeof CREATE_STYLE_PRESETS)[number], string> = {
-  电影感: 'https://tv-oss.easyapi.com/easytv/2026/12/15/1797317909705xrrEw5.jpg',
-  动画: '/images/skills/animation.jpg',
-  写实: 'https://tv-oss.easyapi.com/easytv/2026/12/15/1797317909427jLLi3O.jpg',
-  国风: '/images/skills/guofeng.jpg',
-  赛博: '/images/skills/cyber.jpg',
-}
-
-type Idea = { key: string, style: (typeof CREATE_STYLE_PRESETS)[number] }
-const IDEAS: Idea[] = [
-  { key: 'suspense', style: '电影感' },
-  { key: 'healing', style: '动画' },
-  { key: 'scifi', style: '赛博' },
-  { key: 'wuxia', style: '国风' },
-  { key: 'family', style: '写实' },
-  { key: 'ad', style: '电影感' },
-]
+const emit = defineEmits<{ submit: [] }>()
 
 const inputRef = ref<HTMLTextAreaElement | null>(null)
-const inputCount = computed(() => input.value.length)
-const canSubmit = computed(() => !props.submitting && Boolean(input.value.trim()))
-
-/** 选中预设后再点一次取消；自定义描述与预设互斥 */
-function toggleStyle(preset: string) {
-  style.value = style.value.trim() === preset ? '' : preset
-}
-
-const isCustomStyle = computed(() => {
-  const v = style.value.trim()
-  return Boolean(v) && !(CREATE_STYLE_PRESETS as readonly string[]).includes(v)
+const durations = computed(() => CREATE_SECONDS.map(s => ({ value: s, label: t('create.timeline.clip.seconds', { s }) })))
+const ratios = computed(() => ['', ...CREATE_ASPECTS].map(value => ({ value, label: value || t('create.studio.auto') })))
+const presets = ['电影感', '动画', '写实', '国风', '赛博']
+const styleOpen = ref(false)
+const customStyle = ref('')
+watch(styleOpen, (open) => {
+  if (open)
+    customStyle.value = presets.includes(style.value) ? '' : style.value
 })
+const styleLabel = computed(() => {
+  const value = style.value.trim()
+  return presets.includes(value) ? t(value) : value || t('create.studio.style')
+})
+const canSubmit = computed(() => !props.submitting && !!input.value.trim() && input.value.length <= CREATE_MAX_INPUT)
+
+function chooseStyle(value: string) {
+  style.value = value
+  styleOpen.value = false
+}
 
 function submit() {
   if (canSubmit.value)
     emit('submit')
 }
 
-async function useIdea(idea: Idea) {
-  const text = t(`create.input.ideas.${idea.key}.text`)
-  const current = input.value.trim()
-  if (current && current !== text) {
-    const ok = await confirm({
-      title: t('create.input.replaceTitle'),
-      message: t('create.input.replaceMessage'),
-      confirmText: t('create.input.replaceConfirm'),
-      cancelText: t('取消'),
-    })
-    if (!ok)
-      return
-  }
+// 在提示词上继续改写时保留所选题材，清空输入再回到默认封面。
+const selectedIdea = ref(STORY_IDEAS.find(idea => input.value === t(`create.input.ideas.${idea.key}.text`)))
+watch(input, (value) => {
+  if (!value.trim())
+    selectedIdea.value = undefined
+})
+
+async function useIdea(idea: StoryIdea, text: string) {
+  selectedIdea.value = idea
   input.value = text
   style.value = idea.style
-  inputRef.value?.focus()
+  await nextTick()
+  const editor = inputRef.value
+  if (!editor)
+    return
+  // 从靠下的剧照选中故事后，让新封面和输入区一起回到视野。
+  editor.closest('.studio-content')?.scrollTo({ top: 0 })
+  editor.focus({ preventScroll: true })
+  editor.scrollIntoView({ block: 'nearest' })
 }
 </script>
 
 <template>
-  <div class="create-start">
-    <div class="create-composer" :class="{ 'is-error': Boolean(error) }">
-      <div class="create-composer__head">
-        <label class="create-composer__label" for="create-input">{{ t('一句话或剧本') }}</label>
-        <small class="create-counter" :class="{ 'is-over': inputCount > CREATE_MAX_INPUT }">
-          {{ inputCount }} / {{ CREATE_MAX_INPUT }}
-        </small>
+  <div class="story-layout">
+    <section class="story-cover">
+      <div class="story-cover__backdrop" :class="{ 'has-idea': selectedIdea }" aria-hidden="true">
+        <img src="/images/create/dusk.webp" width="2098" height="749" alt="" fetchpriority="high">
+        <div v-if="selectedIdea" :key="selectedIdea.key" class="story-scene" :style="{ backgroundPosition: selectedIdea.frame }" />
       </div>
-      <textarea
-        id="create-input"
-        ref="inputRef"
-        v-model="input"
-        class="create-composer__input"
-        rows="5"
-        required
-        :maxlength="CREATE_MAX_INPUT"
-        :placeholder="t('例如：一只橘猫在雨夜的东京街头寻找回家的路')"
-        @keydown.ctrl.enter.prevent="submit"
-        @keydown.meta.enter.prevent="submit"
-      />
-      <p v-if="error" class="publish-error create-composer__error" role="alert">{{ error }}</p>
-      <div class="create-composer__foot">
-        <div class="create-composer__opts">
-          <div class="create-seg" role="radiogroup" :aria-label="t('目标时长')">
-            <span class="create-seg__label">{{ t('目标时长') }}</span>
-            <button
-              v-for="s in CREATE_SECONDS"
-              :key="s"
-              type="button"
-              role="radio"
-              :aria-checked="targetSeconds === s"
-              :class="{ 'is-on': targetSeconds === s }"
-              @click="targetSeconds = s"
-            >
-              {{ s }} {{ t('秒') }}
-            </button>
-          </div>
-          <div v-if="loggedIn && projectOptions.length > 1" class="create-field">
-            <span class="create-field__label">{{ t('项目') }}<small>{{ t('选填') }}</small></span>
-            <StudioSelect
-              v-model="projectId"
-              size="compact"
-              :options="projectOptions"
-              :sr-label="t('项目')"
-            />
-          </div>
+      <div class="story-heading">
+        <div class="story-kicker">{{ selectedIdea ? t(`create.input.ideas.${selectedIdea.key}.tag`) : t('一句话成片') }}</div>
+        <h1><label for="create-input">{{ selectedIdea ? t(`create.studio.titles.${selectedIdea.key}`) : t('create.studio.storyLabel') }}</label></h1>
+        <p v-if="!loggedIn || (projectOptions.length <= 1 && !projectId)">{{ t('create.studio.planHint') }}</p>
+        <div v-else class="story-project">
+          <UIcon name="i-lucide-folder" class="size-4 shrink-0" />
+          <StudioSelect
+            v-model="projectId"
+            size="compact"
+            :options="projectOptions"
+            :disabled="submitting"
+            :sr-label="t('项目')"
+          />
         </div>
-        <button
-          type="button"
-          class="create-composer__submit"
-          :disabled="!canSubmit"
-          :title="t('create.input.shortcut')"
-          @click="submit"
-        >
-          <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-right'" class="size-4" :class="{ 'animate-spin': submitting }" />
-          <span>{{ submitting ? t('生成中…') : t('生成策划案') }}</span>
-        </button>
       </div>
-      <div v-if="loggedIn && projectId" class="create-composer__bible">
-        <label class="create-foot__opt">
-          <input v-model="useBible" type="checkbox">
-          <span>{{ t('沿用本项目的剧集设定（人物 / 关系 / 道具 / 线索）') }}</span>
+      <div v-if="loggedIn && projectId" class="story-series">
+        <label>
+          <input v-model="useBible" type="checkbox" :disabled="submitting">
+          {{ t('沿用本项目的剧集设定（人物 / 关系 / 道具 / 线索）') }}
         </label>
-        <label class="bible-no">
-          <span>{{ t('集号') }}</span>
-          <input v-model="episodeNo" type="number" min="1" max="999" :placeholder="t('自动')" @wheel="holdNumberWheel">
-          <span>{{ t('留空 = 自动排到下一集') }}</span>
+        <label>
+          {{ t('集号') }}
+          <input v-model="episodeNo" type="number" min="1" max="999" :placeholder="t('自动')" :disabled="submitting" :title="t('留空 = 自动排到下一集')" @wheel="holdNumberWheel">
         </label>
-        <NuxtLink :to="localePath(`/bible?project=${projectId}`)" class="studio-chip">
+        <NuxtLink :to="localePath(`/bible?project=${projectId}`)">
           <UIcon name="i-lucide-book-open" class="size-4" />
           {{ t('剧集设定') }}
         </NuxtLink>
       </div>
-    </div>
-
-    <section class="create-block">
-      <header class="create-block__head">
-        <h2>{{ t('风格') }}<small>{{ t('选填') }}</small></h2>
-        <input
-          v-model="style"
-          class="create-style"
-          :class="{ 'is-custom': isCustomStyle }"
-          maxlength="60"
-          :placeholder="t('也可以自己描述风格')"
-          :aria-label="t('也可以自己描述风格')"
-        >
-      </header>
-      <div class="create-styles" role="group" :aria-label="t('风格')">
-        <button
-          v-for="p in CREATE_STYLE_PRESETS"
-          :key="p"
-          type="button"
-          class="create-style-tile"
-          :class="{ 'is-on': style.trim() === p }"
-          :aria-pressed="style.trim() === p"
-          @click="toggleStyle(p)"
-        >
-          <img class="create-style-tile__image" :src="STYLE_IMAGES[p]" alt="" loading="lazy">
-          <span class="create-style-tile__caption">{{ t(p) }}</span>
-          <UIcon v-if="style.trim() === p" name="i-lucide-check" class="create-style-tile__check" />
-        </button>
+      <div class="story-desk" :aria-busy="submitting">
+        <textarea
+          id="create-input"
+          :aria-label="t('create.studio.storyLabel')"
+          ref="inputRef"
+          v-model="input"
+          :disabled="submitting"
+          :maxlength="CREATE_MAX_INPUT"
+          :placeholder="t('create.studio.storyPlaceholder')"
+          rows="5"
+          required
+          @keydown.ctrl.enter.prevent="submit"
+          @keydown.meta.enter.prevent="submit"
+        />
+        <small class="story-count num">{{ input.length }} / {{ CREATE_MAX_INPUT }}</small>
+        <div class="story-tools">
+          <div class="story-options">
+            <div class="story-option" :title="t('目标时长')">
+              <UIcon name="i-lucide-clock-3" class="size-4" />
+              <StudioSelect v-model="targetSeconds" size="compact" :options="durations" :sr-label="t('目标时长')" :disabled="submitting" />
+            </div>
+            <div class="story-option" :title="t('create.studio.aspect')">
+              <UIcon :name="aspect === '9:16' ? 'i-lucide-rectangle-vertical' : aspect === '1:1' ? 'i-lucide-square' : 'i-lucide-ratio'" class="size-4" />
+              <StudioSelect v-model="aspect" size="compact" :options="ratios" :sr-label="t('create.studio.aspect')" :disabled="submitting" />
+            </div>
+            <UPopover v-model:open="styleOpen" :content="{ align: 'start', sideOffset: 8 }">
+              <button type="button" class="story-option story-style" :disabled="submitting" :aria-label="style ? `${t('create.studio.style')} · ${styleLabel}` : styleLabel" :title="styleLabel">
+                <UIcon name="i-lucide-palette" class="size-4" />
+                <span>{{ styleLabel }}</span>
+                <UIcon name="i-lucide-chevron-down" class="size-4 shrink-0" />
+              </button>
+              <template #content>
+                <div class="story-presets">
+                  <h3>{{ t('create.studio.style') }}</h3>
+                  <div role="group" :aria-label="t('create.studio.style')">
+                    <button
+                      v-for="item in ['', ...presets]"
+                      :key="item"
+                      type="button"
+                      :aria-pressed="style.trim() === item"
+                      @click="chooseStyle(item)"
+                    >
+                      {{ item ? t(item) : t('create.studio.auto') }}
+                    </button>
+                  </div>
+                  <label for="custom-style">{{ t('create.studio.customStyle') }}</label>
+                  <input
+                    id="custom-style"
+                    class="story-style-input"
+                    v-model="customStyle"
+                    maxlength="60"
+                    :placeholder="t('例如：电影感 · 冷色调')"
+                    @input="style = ($event.target as HTMLInputElement).value"
+                    @keydown.enter.prevent="styleOpen = false"
+                  >
+                </div>
+              </template>
+            </UPopover>
+          </div>
+          <button
+            type="button"
+            class="story-submit"
+            :disabled="!canSubmit"
+            :title="t('create.input.shortcut')"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            @click="submit"
+          >
+            {{ submitting ? t('生成中…') : t('create.studio.start') }}
+            <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-right'" class="size-4.5" :class="{ 'animate-spin': submitting }" />
+          </button>
+        </div>
       </div>
+      <p v-if="error" class="publish-error" role="alert">{{ error }}</p>
     </section>
-
-    <section class="create-block">
-      <header class="create-block__head">
-        <h2>{{ t('create.input.ideasTitle') }}</h2>
-        <small>{{ t('create.input.ideasHint') }}</small>
-      </header>
-      <div class="create-ideas">
-        <button v-for="idea in IDEAS" :key="idea.key" type="button" class="create-idea" @click="useIdea(idea)">
-          <span class="create-idea__tag">{{ t(`create.input.ideas.${idea.key}.tag`) }}</span>
-          <p>{{ t(`create.input.ideas.${idea.key}.text`) }}</p>
-          <span class="create-idea__use">
-            {{ t('create.input.use') }}
-            <UIcon name="i-lucide-arrow-up-left" class="size-3.5" />
-          </span>
-        </button>
-      </div>
-    </section>
+    <CreateInspiration :input="input" :disabled="submitting" @apply="useIdea" />
   </div>
 </template>
+
+<style scoped>
+.story-layout {
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.story-cover {
+  --opening: clamp(204px, 22.8cqw, 284px);
+  --inset: clamp(24px, 3.6cqw, 48px);
+  --glow: color-mix(in srgb, var(--color-orange-300, var(--ea-mac-yellow)) 68%, var(--color-white));
+  --ink: color-mix(in srgb, var(--color-neutral-900) 44%, var(--color-black));
+  --st-text: var(--color-white);
+  --st-text-soft: color-mix(in srgb, var(--color-white) 84%, transparent);
+  --st-muted: color-mix(in srgb, var(--color-white) 64%, transparent);
+  --st-border: color-mix(in srgb, var(--color-white) 15%, transparent);
+  --st-hover: color-mix(in srgb, var(--color-white) 8%, transparent);
+  --st-card: var(--color-neutral-900);
+  position: relative;
+  isolation: isolate;
+  color: var(--st-text);
+  background: var(--ink);
+  border-radius: var(--ea-radius-2xl);
+  padding: 0 var(--inset) var(--inset);
+}
+
+.story-cover__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.story-cover__backdrop img {
+  height: calc(var(--opening) * 1.56);
+  width: 100%;
+  object-fit: cover;
+  object-position: 75% 33%;
+  mask-image: linear-gradient(to bottom, var(--color-black) 55%, transparent 100%);
+}
+
+.story-cover__backdrop.has-idea img {
+  visibility: hidden;
+}
+
+.story-scene {
+  position: absolute;
+  inset: -1% -1% auto;
+  height: calc(var(--opening) * 1.75);
+  background-image: url('/images/create/stories.webp');
+  background-size: 200% 300%;
+  mask-image: linear-gradient(to bottom, var(--color-black) 46%, transparent 96%);
+}
+
+.story-cover__backdrop.has-idea::after {
+  background: linear-gradient(90deg, var(--ink), color-mix(in srgb, var(--ink) 78%, transparent) 26%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-scene {
+    animation: scene-in .45s ease-out;
+  }
+}
+
+@keyframes scene-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.story-cover__backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--color-black) 36%, transparent), transparent 70%);
+}
+
+.story-heading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: clamp(12px, 1.5cqw, 18px);
+  min-height: var(--opening);
+  padding: 24px 0;
+  max-width: 65%;
+}
+
+.story-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--glow);
+  letter-spacing: .14em;
+}
+
+.story-kicker::before {
+  content: '';
+  width: 32px;
+  height: 1px;
+  background: currentColor;
+}
+
+.story-heading h1 {
+  margin: 0;
+  font-size: clamp(30px, 4.1cqw, 50px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.22;
+  text-wrap: balance;
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--color-black) 24%, transparent);
+}
+
+.story-heading p {
+  text-wrap: balance;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--st-text-soft);
+}
+
+.story-project,
+.story-series,
+.story-series label,
+.story-series a,
+.story-tools,
+.story-options,
+.story-option,
+.story-submit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.story-project {
+  min-width: 0;
+  max-width: min(240px, 100%);
+  color: var(--st-text-soft);
+}
+
+.story-project :deep(.studio-select.is-compact .studio-select__trigger) {
+  background: var(--st-hover);
+  color: inherit;
+  border-color: var(--st-border);
+}
+
+.story-series {
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  color: var(--st-text-soft);
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.story-series input[type="checkbox"] {
+  accent-color: var(--st-on);
+}
+
+.story-series input[type="number"] {
+  width: 76px;
+  padding: 6px 8px;
+  background: var(--st-card);
+  border-radius: var(--ea-radius-md);
+  border: 1px solid var(--st-border);
+}
+
+.story-desk {
+  padding: 20px 22px 16px;
+  background: color-mix(in srgb, var(--color-white) 6%, transparent);
+  backdrop-filter: blur(22px);
+  border: 1px solid color-mix(in srgb, var(--color-white) 24%, transparent);
+  border-radius: var(--ea-radius-xl);
+  transition: border-color .18s;
+}
+
+.story-desk:focus-within {
+  border-color: color-mix(in srgb, var(--glow) 66%, transparent);
+}
+
+.story-desk textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  min-height: 64px;
+  height: clamp(78px, 9vh, 140px);
+  resize: vertical;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.85;
+  outline: none;
+  background: transparent;
+  border: 0;
+  color: var(--st-text);
+}
+
+.story-desk textarea::placeholder {
+  color: var(--st-muted);
+}
+
+.story-count {
+  display: block;
+  margin-top: 2px;
+  padding-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--st-muted);
+  text-align: right;
+}
+
+.story-tools {
+  justify-content: space-between;
+  border-top: 1px solid var(--st-border);
+  padding-top: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.story-options {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.story-option {
+  position: relative;
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 210px;
+  min-width: 0;
+}
+
+.story-option > :first-child {
+  z-index: 1;
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+
+.story-option :deep(.studio-select) {
+  width: auto;
+  min-width: 0;
+}
+
+.story-option :deep(.studio-select.is-compact .studio-select__trigger),
+.story-style {
+  width: auto;
+  min-width: 0;
+  background: var(--st-hover);
+  color: var(--st-text);
+  border: 0;
+  height: 38px;
+  gap: 8px;
+  padding: 0 10px 0 35px;
+  border-radius: var(--ea-radius-md);
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.story-style > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-style > :last-child {
+  color: var(--st-muted);
+}
+
+.story-option:hover :deep(.studio-select.is-compact .studio-select__trigger),
+.story-style:hover,
+.story-style[aria-expanded="true"],
+.story-presets button:hover {
+  background: color-mix(in srgb, var(--st-text) 10%, transparent);
+}
+
+.story-submit {
+  margin-left: auto;
+  justify-content: center;
+  height: 44px;
+  padding-inline: 22px;
+  text-align: center;
+  gap: 12px;
+  border-radius: var(--ea-radius-lg);
+  background: var(--glow);
+  color: var(--color-neutral-950);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: opacity .18s;
+}
+
+.story-submit:enabled:hover {
+  opacity: .84;
+}
+
+.story-submit:disabled {
+  opacity: .84;
+  cursor: default;
+}
+
+.story-presets {
+  background: var(--st-card);
+  width: min(310px, calc(100vw - 32px));
+  color: var(--st-text);
+  padding: 16px;
+}
+
+.story-presets h3 {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.story-presets > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.story-presets button,
+.story-style-input {
+  font-size: 13px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  border-radius: var(--ea-radius-md);
+  background: var(--st-hover);
+  cursor: pointer;
+}
+
+.story-presets button[aria-pressed="true"] {
+  background: var(--st-on);
+  color: var(--st-on-text);
+}
+
+.story-presets label {
+  display: block;
+  margin: 16px 0 6px;
+  color: var(--st-text-soft);
+  font-size: 13px;
+}
+
+.story-style-input {
+  width: 100%;
+  cursor: text;
+}
+
+@media (max-height: 810px) and (min-width: 1050px) {
+  .story-cover {
+    --opening: clamp(188px, 20.5cqw, 232px);
+    padding-bottom: 18px;
+  }
+
+  .story-desk textarea {
+    height: 64px;
+  }
+
+  .story-desk {
+    padding-block: 16px 12px;
+  }
+}
+
+@container story (max-width: 640px) {
+  .story-cover {
+    --inset: 16px;
+    --opening: clamp(178px, 40cqw, 208px);
+  }
+
+  .story-cover__backdrop img {
+    object-position: 79% 40%;
+  }
+
+  .story-scene {
+    width: max(104%, calc(var(--opening) * 3.7));
+    left: 66%;
+    transform: translateX(-64%);
+  }
+
+  .story-cover__backdrop::after {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-black) 60%, transparent), transparent 86%);
+  }
+
+  .story-heading {
+    margin-left: 4px;
+    max-width: 64%;
+    padding-block: 22px;
+  }
+
+  .story-heading p {
+    display: none;
+  }
+
+  .story-heading h1 {
+    font-size: clamp(24px, 7.4cqw, 32px);
+    line-height: 1.32;
+  }
+
+  .story-kicker {
+    font-size: 12px;
+  }
+
+  .story-desk {
+    padding: 14px;
+  }
+
+  .story-desk textarea {
+    font-size: 16px;
+    height: 100px;
+  }
+
+  .story-options {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .story-option {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .story-option > :first-child {
+    left: 8px;
+  }
+
+  .story-option :deep(.studio-select),
+  .story-option :deep(.studio-select.is-compact .studio-select__trigger),
+  .story-style {
+    width: 100%;
+    font-size: 12px;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .story-option :deep(.studio-select.is-compact .studio-select__trigger),
+  .story-style {
+    padding-inline: 27px 6px;
+  }
+
+  .story-style {
+    flex-grow: 1.35;
+  }
+
+  .story-submit {
+    width: 100%;
+  }
+}
+
+@container story (max-width: 400px) {
+  .story-option > :first-child {
+    display: none;
+  }
+
+  .story-option :deep(.studio-select.is-compact .studio-select__trigger),
+  .story-style {
+    padding-inline: 6px;
+  }
+}
+</style>

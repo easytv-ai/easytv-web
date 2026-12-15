@@ -96,6 +96,8 @@ import { CANVAS_STALE_KEY, computeStaleMap, snapshotNodeInput, type InputSnapsho
 import { splitAssistChangesByLock } from '~/utils/canvas-assist-lock'
 import { fetchDownloadBlob } from '~/utils/canvas-download'
 import { useCanvasPracticeHost } from '~/composables/useCanvasPracticeHost'
+import { findPracticeScript, PRACTICE_COMPACT_QUERY } from '~/utils/canvas-practice'
+import { useMediaQuery } from '@vueuse/core'
 import { useCanvasVideoOps } from '~/composables/useCanvasVideoOps'
 import { useCanvasImageEdits } from '~/composables/useCanvasImageEdits'
 import { useCanvasNodeCandidates } from '~/composables/useCanvasNodeCandidates'
@@ -118,6 +120,7 @@ import { isMergeResult, MergeVideoError, mergeShotIndex, mergeVideoOrder } from 
 import { canvasLocalUrl, releaseCanvasLocalUrls } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, flushMergeUploads, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
+import type { RemakeEntry } from '~/utils/remake-source'
 import { hasVideoReference } from '~/utils/canvas-viral'
 import { viralOutcomeFromPlan, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
 import { canvasViewportSettled } from '~/utils/canvas-viewport-tween'
@@ -145,7 +148,7 @@ import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
 import { dispatchCanvasSelAction } from '~/utils/canvas-sel-actions'
 import { dispatchCanvasShortcut } from '~/utils/canvas-shortcuts'
-import { filterFindableNodes, findKindLabel, stepFindableIndex } from '~/utils/canvas-find'
+import { matchingNodes, findKindLabel, stepFindableIndex } from '~/utils/canvas-find'
 import { canvasNodePlainText } from '~/utils/canvas-node-text'
 import {
   CANVAS_ATTACH_FIELD,
@@ -719,11 +722,21 @@ const inspectorStyle = computed(() => {
   const stripGap = clipStripOpen.value
     ? clipStripMetrics(overlay.value?.width || 0).filmHeight + 28
     : (showRetakeStrip.value || extendStripOpen.value || splitStripOpen.value ? 68 : 16)
-  return canvasPanelBelowNode(selectedNodeBox(), committedViewport.value, {
-    paneRect: canvasFlowPaneRect(),
+  const paneRect = canvasFlowPaneRect()
+  // 多镜头课程要将参数放在整组节点下方，不能遮住第二个镜头。
+  const placement = canvasPanelBelowNode(lessonVisible.value ? lessonBounds.value : selectedNodeBox(), committedViewport.value, {
+    paneRect,
     panelW,
     gap: stripGap,
   })
+  // 日常编辑时面板跟随节点。跟练时保留两侧留白，让最右侧的生成按钮始终可见。
+  if (!placement || !lessonVisible.value || !paneRect.width || !paneRect.height)
+    return placement
+  const width = Math.min(panelW, paneRect.width - 24)
+  const inset = width / 2 + 12
+  const left = Math.max(paneRect.left + inset, Math.min(parseFloat(placement.left), paneRect.left + paneRect.width - inset))
+  const top = Math.min(parseFloat(placement.top), paneRect.top + paneRect.height - 270)
+  return { left: `${left}px`, top: `${top}px`, width: `${width}px` }
 })
 const depthBarStyle = computed(() => {
   if (!depthOpen.value)
@@ -731,9 +744,9 @@ const depthBarStyle = computed(() => {
   void flowPaneRectTick.value
   return canvasPanelBelowNode(nodeBoxById(depthNodeId.value), committedViewport.value, { paneRect: canvasFlowPaneRect() })
 })
-/** 爆款复刻悬浮条：贴着源节点下缘居中，取消选中后条还跟着它 */
+/** 拉片确认条跟随源视频。分镜编辑器在视口内居中。 */
 const viralBarStyle = computed(() => {
-  if (!viralOpen.value)
+  if (!viralOpen.value || viralPlan.value)
     return null
   void flowPaneRectTick.value
   return canvasPanelBelowNode(nodeBoxById(viralNodeId.value), committedViewport.value, { paneRect: canvasFlowPaneRect() })
@@ -811,7 +824,9 @@ async function backfillRefNames(nodeId: string) {
 }
 const showHelp = ref(false)
 const atlasOpen = ref(false)
-const findOpen = ref(false)
+const atlasPanel = ref<InstanceType<typeof CanvasNodeAtlas>>()
+const browsingNodeId = ref('')
+const browsingNodes = computed(() => !!browsingNodeId.value && browsingNodeId.value === (selectedId.value || selectedGroup.value?.id))
 const findQuery = ref('')
 const findItems = computed(() => nodes.value.map((node) => {
   const kind = isContentNode(node) ? node.data.kind : isGroupNode(node) ? 'group' : ''
@@ -1853,8 +1868,8 @@ function openMenuAtAdd(event?: MouseEvent) {
     return
   }
   const width = 248
-  const x = Math.min(btn.right + 12, window.innerWidth - width - 12)
-  const y = Math.max(12, Math.min(btn.top - 72, window.innerHeight - 360))
+  const x = Math.max(12, Math.min(btn.right + 20, window.innerWidth - width - 12))
+  const y = Math.max(12, Math.min(btn.top - 8, window.innerHeight - 390))
   const flow = screenToFlowCoordinate({
     x: btn.right + 80,
     y: btn.top + btn.height / 2,
@@ -1876,28 +1891,35 @@ function toggleHelp() {
     menu.value = null
 }
 
-function openFind() {
-  findOpen.value = true
-  showHelp.value = false
-  zoomMenu.value = false
-  menu.value = null
+function closeAtlas() {
+  atlasOpen.value = false
+  browsingNodeId.value = ''
 }
 
-function onFindPick(id: string) {
-  locateNode(id)
+function openFind() {
+  if (practiceLocked.value || props.readonly)
+    return
+  dismissMenus()
+  workflowPanelOpen.value = false
+  matrixPanelOpen.value = false
+  runQueueOpen.value = false
+  atlasOpen.value = true
+  void nextTick(() => atlasPanel.value?.focusSearch())
 }
 
 function findStep(delta: number) {
-  const hits = filterFindableNodes(findItems.value, findQuery.value)
-  if (!hits.length) {
-    if (!findOpen.value)
-      openFind()
+  if (practiceLocked.value || props.readonly)
+    return
+  if (atlasPanel.value) {
+    atlasPanel.value.step(delta)
     return
   }
-  const next = stepFindableIndex(hits, selected.value?.id, delta)
-  const hit = next >= 0 ? hits[next] : hits[0]
+  const hits = matchingNodes(findItems.value, findQuery.value)
+  const hit = hits[stepFindableIndex(hits, selectedId.value || selectedGroup.value?.id, delta)]
   if (hit)
     locateNode(hit.id)
+  else
+    openFind()
 }
 
 function nudgeSelection(key: string, shift: boolean, repeat: boolean) {
@@ -3301,6 +3323,26 @@ const practiceView = practice.view
  * 构成跟练的场景必须保留平移与缩放这两条读操作）。
  */
 const practiceLocked = computed(() => practiceSession.value.active)
+const lessonVisible = computed(() => practiceLocked.value && !!practiceSession.value.scriptId && !practiceSession.value.minimized)
+const lessonCompact = useMediaQuery(PRACTICE_COMPACT_QUERY)
+const lessonBounds = computed(() => {
+  const ids = new Set(practiceView.value.nodes.map(node => node.id))
+  return nodesBounds(nodes.value.filter(node => ids.has(node.id)), nodes.value)
+})
+const lessonAllowsInspector = computed(() => {
+  if (!practiceLocked.value)
+    return true
+  const { scriptId, stepIndex } = practiceSession.value
+  const step = findPracticeScript(scriptId)?.steps[stepIndex]
+  return !lessonCompact.value && !!step?.anchor?.startsWith('inspector')
+})
+
+watch(practiceLocked, (active) => {
+  if (active) {
+    closeAtlas()
+    dismissMenus()
+  }
+})
 
 function applyRemoteNodes(items: { id: string, x: number, y: number }[]) {
   const updates = canvasLivePositionUpdates(
@@ -3426,7 +3468,6 @@ provide(CANVAS_STORYBOARD_KEY, expandStoryboard)
  * （Tour 的 directFall 恒为真、聚光永远直落，属静默失效）。
  */
 const practiceCamera = practice.camera
-const practiceCameraTweening = practice.camera.tweening
 
 const startPractice = practice.start
 const exitPractice = practice.exit
@@ -4944,7 +4985,7 @@ function dismissMenus() {
 function onPaneClick() {
   if (ignorePaneClick)
     return
-  atlasOpen.value = false
+  closeAtlas()
   dismissMenus()
 }
 
@@ -5001,8 +5042,8 @@ function onNodeClick({ event, node }: NodeMouseEvent) {
   if (canvasLocked.value || isPanning.value)
     return
   // 从星图回到舞台编辑时，保留刚刚定位到的节点选区。
-  if (atlasOpen.value) {
-    atlasOpen.value = false
+  if (atlasOpen.value || browsingNodeId.value) {
+    closeAtlas()
     return
   }
   if (!('clientX' in event))
@@ -5207,10 +5248,6 @@ function practiceBlocksShortcut(event: KeyboardEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (atlasOpen.value && event.key === 'Escape') {
-    atlasOpen.value = false
-    return
-  }
   if (practiceBlocksShortcut(event)) {
     if (event.key !== 'Tab')
       event.preventDefault()
@@ -5242,7 +5279,7 @@ function onKeydown(event: KeyboardEvent) {
       nodeMenu.value = null
       pending.value = null
       showHelp.value = false
-      findOpen.value = false
+      closeAtlas()
       toolMenu.value = false
       zoomMenu.value = false
       inspectorOpen.value = false
@@ -5273,9 +5310,9 @@ function onKeydown(event: KeyboardEvent) {
     zoomIn: onUserZoomIn,
     zoomOut: onUserZoomOut,
     fitView: onUserFitView,
-    findOpen: findOpen.value,
+    findOpen: atlasOpen.value,
     openFind,
-    closeFind: () => { findOpen.value = false },
+    closeFind: closeAtlas,
     undo,
     redo,
     removeSelectedNodes,
@@ -7323,6 +7360,42 @@ function openStyleLibrary(target: '' | 'extend' | 'chat' = '') {
   styleLibOpen.value = true
 }
 
+async function selectViralSource(node: CanvasFlowNode) {
+  for (const item of nodes.value)
+    item.selected = false
+  node.selected = true
+  await nextTick()
+  if (!(viralOpen.value && viralNodeId.value === node.id))
+    openViralBar()
+}
+
+// 首页只交接原片，等待用户在复刻条确认拉片，不能复用聊天的自动提交。
+async function prepareViralRemake(asset: Asset, entry: RemakeEntry | null) {
+  if (props.readonly || canvasLocked.value || asset.type !== 'video' || !isMediaUrl(asset.url))
+    return false
+  const versions = entry?.versions || 1
+  const origin = centerFlowPoint()
+  let first: CanvasFlowNode | undefined
+  let y = origin.y
+  // 每版独立一行，右侧留给画布原有的分镜和生成结果。
+  const size = refNodeSize('video', asset)
+  for (let version = 1; version <= versions; version++) {
+    const label = versions === 1 ? asset.name : asset.name + ' · ' + version
+    const id = addAssetNodeAt({ ...asset, name: label }, origin.x, y)
+    if (!id)
+      return false
+    if (entry)
+      updateNodeData(id, { remakeOptions: entry.options })
+    first ??= findNode(id) as CanvasFlowNode | undefined
+    y += size.h + 180
+  }
+  if (!first || !isContentNode(first))
+    return false
+  pushHistory()
+  await selectViralSource(first)
+  return viralOpen.value && viralNodeId.value === first.id
+}
+
 /**
  * 对话栏的爆款拉片复刻：新视频先落成节点再拉片；已有分镜时记下替换说明，用户说开始生成才出片。
  * 和视频节点上的爆款复刻是同一条：先看画面拆镜头，再替换，再逐镜出视频。
@@ -7364,12 +7437,7 @@ async function startViralFromChat(req: {
   }
   if (!node || !isContentNode(node) || node.data.kind !== 'video')
     return { status: 'need-video' }
-  for (const item of nodes.value)
-    item.selected = false
-  node.selected = true
-  await nextTick()
-  if (!(viralOpen.value && viralNodeId.value === node.id))
-    openViralBar()
+  await selectViralSource(node)
   const note = (req.note || '').trim().slice(0, 500)
   const hadPlan = Boolean(node.data.viralPlan?.shots?.length)
   if (!hadPlan) {
@@ -7422,7 +7490,7 @@ async function startViralFromChat(req: {
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -8401,22 +8469,29 @@ function onRunQueueLocate(task: GenerationTask) {
 }
 
 function toggleAtlas() {
+  if (atlasOpen.value) {
+    closeAtlas()
+    return
+  }
   dismissMenus()
-  atlasOpen.value = !atlasOpen.value
+  browsingNodeId.value = ''
+  findQuery.value = ''
+  atlasOpen.value = true
 }
 
-watch(
-  [menu, paneMenu, nodeMenu, toolMenu, zoomMenu, findOpen, showHelp, workflowPanelOpen, matrixPanelOpen, runQueueOpen, () => picker.open, () => props.readonly],
-  (panels) => {
-    if (panels.some(Boolean))
-      atlasOpen.value = false
-  },
-)
+const otherPanelOpen = computed(() => Boolean(menu.value || paneMenu.value || nodeMenu.value || toolMenu.value
+  || zoomMenu.value || showHelp.value || workflowPanelOpen.value || matrixPanelOpen.value || runQueueOpen.value || picker.open || props.readonly))
+watch(otherPanelOpen, (open) => {
+  if (open)
+    closeAtlas()
+})
 
 function locateFromAtlas(id: string, inset: number) {
   // 剩余空间放不下一张普通节点卡片时，点选后让出整个画布。
-  if (canvasVisibleSpan(dimensions.value.width, props.chatInsets, inset).width < 360)
+  if (canvasVisibleSpan(dimensions.value.width, props.chatInsets, inset).width < 360) {
     atlasOpen.value = false
+    browsingNodeId.value = id
+  }
   locateNode(id, atlasOpen.value ? inset : 0)
 }
 
@@ -8534,6 +8609,7 @@ const {
   runImageEdit,
 } = useCanvasImageEdits({
   selected,
+  selectViralSource,
   selectedGroup,
   notify,
   t,
@@ -8760,6 +8836,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
 <template>
   <div
     class="canvas-workspace"
+    :class="{ 'is-lesson': lessonVisible }"
     @pointerdown.capture="onWorkspacePointerDown"
     @click.capture="onMarqueeClick"
     @dblclick="onStageDblClick"
@@ -8902,28 +8979,17 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     />
 
     <CanvasShortcutsModal :open="showHelp" @close="showHelp = false" />
-    <CanvasFind
-      :open="findOpen"
-      :items="findOpen ? findItems : []"
-      :query="findQuery"
-      :active-id="selected?.id"
-      @close="findOpen = false"
-      @update:query="findQuery = $event"
-      @pick="onFindPick"
-    />
 
     <CanvasToolsRail
-      v-if="!readonly"
+      v-if="!readonly && !practiceLocked"
       :is-mac="isMac"
       :atlas-open="atlasOpen"
       :node-count="nodes.length"
       :menu-from-add="Boolean(menu?.fromAdd)"
       :picker-open="picker.open"
       :tool-menu="toolMenu"
-      :practice-open="practiceSession.active"
       :canvas-tool="canvasTool"
       :show-help="showHelp"
-      :find-open="findOpen"
       :workflow-open="workflowPanelOpen"
       :matrix-open="matrixPanelOpen"
       :queue-open="runQueueOpen"
@@ -8932,25 +8998,26 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       @atlas="toggleAtlas"
       @add="openMenuAtAdd"
       @assets="openAssetPicker({ mode: 'add', title: t('从资产库选择') })"
-      @practice="practiceSession.active ? exitPractice() : startPractice()"
+      @practice="startPractice()"
       @toggle-tool="toggleToolMenu"
       @set-tool="setTool"
       @workflow="openWorkflowPanel()"
       @matrix="toggleMatrixPanel()"
       @queue="toggleRunQueue()"
-      @history="emit('history')"
+      @history="closeAtlas(); emit('history')"
       @shortcuts="toggleHelp"
-      @find="openFind"
-      @help="onHelp"
+      @help="closeAtlas(); onHelp()"
     />
 
     <CanvasNodeAtlas
       v-if="atlasOpen && !readonly"
+      ref="atlasPanel"
+      v-model:query="findQuery"
       :items="findItems"
       :edges="edges"
       :active-id="selectedId || selectedGroup?.id"
       @pick="locateFromAtlas"
-      @close="atlasOpen = false"
+      @close="closeAtlas"
       @add="openMenuAtAdd()"
     />
 
@@ -9001,6 +9068,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     />
 
     <CanvasDock
+      v-show="!lessonVisible"
       :show-minimap="showMinimap"
       :nodes="nodes"
       :view-rect="viewRect"
@@ -9031,7 +9099,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
 
     <div ref="liveHudRef" class="canvas-live-hud">
     <CanvasInspector
-      v-if="!atlasOpen && showInspector && inspectorStyle && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen && !splitStripOpen"
+      v-if="lessonAllowsInspector && !atlasOpen && !browsingNodes && showInspector && inspectorStyle && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen && !splitStripOpen"
       :key="selected?.id"
       ref="inspectorRef"
       :prompt="(selected && isContentNode(selected) ? selected.data.prompt : '') ?? ''"
@@ -9109,7 +9177,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     />
 
     <CanvasSelBar
-      v-if="overlay && barMode && !practiceLocked && !showHelp && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen"
+      v-if="overlay && barMode && !browsingNodes && !practiceLocked && !showHelp && !smartEditOpen && !depthOpen && !lightOpen && !angleOpen && !cropOpen && !eraseOpen && !mattingOpen && !viralOpen && !outpaintOpen && !flipOpen && !markOpen && !extendStudioOpen && !extendStripOpen && !clipStripOpen"
       :mode="barMode"
       :left="overlay.left"
       :top="overlay.top"
@@ -9310,8 +9378,8 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       v-if="!readonly"
       :session="practiceSession"
       :view="practiceView"
-      :notice="practiceSession.notice"
-      :camera-tweening="practiceCameraTweening"
+      :compact="lessonCompact"
+      @replay="practice.runLessonReplay()"
       @exit="exitPractice"
       @next="practice.next()"
       @goto="practice.gotoStep($event)"
@@ -9464,6 +9532,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     />
 
     <CanvasAssetPicker
+      canvas
       :open="picker.open"
       :title="picker.title"
       :accept="picker.accept"

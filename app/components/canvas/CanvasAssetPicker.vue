@@ -17,8 +17,10 @@ const { confirm, state: confirmState } = useConfirm()
  */
 const props = withDefaults(defineProps<{
   open: boolean
+  canvas?: boolean
   title?: string
   accept?: AssetType[]
+  single?: boolean
   /** 打开即弹系统文件选择框 */
   autoUpload?: boolean
 }>(), {
@@ -52,6 +54,7 @@ const sourceTabs = [
 ] as const
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
+const body = ref<HTMLElement | null>(null)
 const PAGE_SIZE_OPTIONS = [15, 20, 30] as const
 const pageSize = ref<(typeof PAGE_SIZE_OPTIONS)[number]>(15)
 const page = ref(1)
@@ -65,6 +68,13 @@ let keywordTimer: number | undefined
 let seq = 0
 
 const TYPE_LABEL: Record<AssetType, string> = { image: t('图片'), video: t('视频'), audio: t('音频'), text: t('文本'), other: t('文件') }
+const typeIcon = {
+  image: 'i-lucide-image',
+  video: 'i-lucide-video',
+  audio: 'i-lucide-music',
+  text: 'i-lucide-file-text',
+  other: 'i-lucide-file',
+}
 /** 入口只收一种类型（风格封面只有图片）时，列表按这个类型向接口要满页，不在本地丢掉别的类型 */
 const pinnedType = computed(() => props.accept.length === 1 ? props.accept[0] : '')
 const tabs = computed(() => {
@@ -102,7 +112,7 @@ const pageTokens = computed(() => {
 const busy = computed(() => loading.value && assets.value.length === 0)
 const failed = ref(false)
 let loadedPage = 1
-const selectedIds = computed(() => new Set(selected.value.map(item => item.id)))
+const selectionOrder = computed(() => new Map(selected.value.map((item, index) => [item.id, index + 1])))
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -132,6 +142,8 @@ async function load() {
     }
     const rows = res.data.items ?? []
     assets.value = type ? rows : rows.filter(item => props.accept.includes(item.type))
+    if (props.canvas && body.value)
+      body.value.scrollTop = 0
     total.value = res.data.total
     loadedPage = requested
     failed.value = false
@@ -186,14 +198,14 @@ function onJumpKey(event: KeyboardEvent) {
 }
 
 function isPicked(id: number) {
-  return selectedIds.value.has(id)
+  return selectionOrder.value.has(id)
 }
 
 function togglePick(item: Asset) {
   if (isPicked(item.id))
     selected.value = selected.value.filter(row => row.id !== item.id)
   else
-    selected.value = [...selected.value, item]
+    selected.value = props.single ? [item] : [...selected.value, item]
 }
 
 function confirmPick() {
@@ -261,7 +273,7 @@ async function onFilesChosen(event: Event) {
     }
     notify(t('上传成功，已加入选中'), 'success')
     if (!isPicked(uploaded.id))
-      selected.value = [...selected.value, uploaded]
+      togglePick(uploaded)
     page.value = 1
     jumpPage.value = '1'
     if (sourceFilter.value !== 'upload')
@@ -380,9 +392,9 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <input ref="fileInput" type="file" :accept="acceptAttr" hidden @change="onFilesChosen">
-    <div v-if="open && !autoUpload" class="studio-modal-mask asset-picker-mask" @click.self="emit('close')" @pointerdown.stop @keydown.stop>
+    <div v-if="open && !autoUpload" class="studio-modal-mask asset-picker-mask" :class="{ 'is-canvas': canvas }" @click.self="emit('close')" @pointerdown.stop @keydown.stop>
       <div class="studio-modal asset-picker" role="dialog" aria-modal="true" aria-labelledby="asset-picker-title">
-        <header class="asset-picker__head">
+        <header v-if="!canvas" class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
             <p>{{ t('assets.library.pickerHint') }}</p>
@@ -392,36 +404,56 @@ onUnmounted(() => {
           </button>
         </header>
 
-        <div class="asset-picker__bar">
-          <div class="asset-picker__tabs">
-            <button v-for="tab in sourceTabs" :key="tab.key" type="button" :class="{ 'is-on': sourceFilter === tab.key }" @click="sourceFilter = tab.key">{{ t(tab.label) }}</button>
-          </div>
-          <div v-if="tabs.length" class="asset-picker__tabs">
-            <button
-              v-for="tab in tabs"
-              :key="tab.value"
-              type="button"
-              :class="{ 'is-on': typeFilter === tab.value }"
-              @click="typeFilter = tab.value"
-            >
-              {{ tab.label }}
-            </button>
+        <div :class="canvas ? 'picker-toolbar' : 'asset-picker__bar'">
+          <h2 v-if="canvas" id="asset-picker-title" class="picker-title">
+            <UIcon name="i-lucide-images" class="size-5 shrink-0" />
+            <span>{{ title || t('从资产库选择') }}</span>
+          </h2>
+          <div class="picker-filters">
+            <div class="asset-picker__tabs picker-sources">
+              <button
+                v-for="tab in sourceTabs"
+                :key="tab.key"
+                type="button"
+                :aria-pressed="sourceFilter === tab.key"
+                :class="{ 'is-on': sourceFilter === tab.key }"
+                @click="sourceFilter = tab.key"
+              >
+                {{ t(tab.label) }}
+              </button>
+            </div>
+            <div v-if="tabs.length" class="asset-picker__tabs picker-types">
+              <button
+                v-for="tab in tabs"
+                :key="tab.value"
+                type="button"
+                :aria-pressed="typeFilter === tab.value"
+                :class="{ 'is-on': typeFilter === tab.value }"
+                @click="typeFilter = tab.value"
+              >
+                <UIcon v-if="canvas" :name="tab.value ? typeIcon[tab.value] : 'i-lucide-layout-grid'" class="size-3.5" />
+                {{ tab.label }}
+              </button>
+            </div>
           </div>
           <label class="projects-search asset-picker__search">
             <UIcon name="i-lucide-search" class="size-4" />
-            <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')">
+            <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')" :aria-label="t('搜索资产')">
           </label>
-          <NuxtLink :to="sourceFilter === 'all' ? localePath('/assets') : localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage">
-            <UIcon name="i-lucide-library" class="size-4" />
-            {{ t('管理资产') }}
+          <NuxtLink :to="sourceFilter === 'all' ? localePath('/assets') : localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage" :aria-label="t('管理资产')" :title="t('管理资产')">
+            <UIcon :name="canvas ? 'i-lucide-external-link' : 'i-lucide-library'" class="size-4" />
+            <span>{{ t('管理资产') }}</span>
           </NuxtLink>
-          <button type="button" class="asset-picker__upload" :disabled="uploading" @click="pickFiles">
+          <button type="button" class="asset-picker__upload" :disabled="uploading" :aria-label="uploading ? t('上传中…') : t('上传')" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
-            {{ uploading ? t('上传中…') : t('上传') }}
+            <span>{{ uploading ? t('上传中…') : t('上传') }}</span>
+          </button>
+          <button v-if="canvas" type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
+            <UIcon name="i-lucide-x" class="size-4" />
           </button>
         </div>
 
-        <div class="asset-picker__body">
+        <div ref="body" class="asset-picker__body" :aria-busy="loading">
           <div v-if="busy" class="asset-picker__grid" role="status" aria-busy="true">
             <div v-for="n in pageSize" :key="n" class="asset-picker__item asset-picker__item--skeleton" aria-hidden="true">
               <USkeleton class="asset-picker__thumb" />
@@ -440,7 +472,7 @@ onUnmounted(() => {
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
             <strong>{{ keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'favorites' ? t('assets.library.noFavorites') : t('还没有可用资产')) }}</strong>
-            <p>{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'favorites' ? t('assets.library.starHint') : t('assets.library.pickerHint')) }}</p>
+            <p v-if="keyword.trim() || sourceFilter === 'favorites' || !canvas">{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'favorites' ? t('assets.library.starHint') : t('assets.library.pickerHint')) }}</p>
             <button v-if="sourceFilter !== 'favorites' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传资产') }}
@@ -455,15 +487,17 @@ onUnmounted(() => {
               :title="item.name"
               @click="togglePick(item)"
             >
+              <button v-if="canvas" type="button" class="picker-toggle" :aria-label="item.name" :aria-pressed="isPicked(item.id)" @click.stop="togglePick(item)" />
               <div class="asset-picker__thumb" :class="{ 'is-on': isPicked(item.id) }">
                 <img v-if="item.type === 'image'" :src="resolveMediaUrl(item.url)" :alt="item.name" loading="lazy">
                 <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy">
                 <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" muted preload="metadata" />
                 <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="size-8" />
-                <i>{{ TYPE_LABEL[item.type] }}</i>
+                <i v-if="!canvas">{{ TYPE_LABEL[item.type] }}</i>
                 <em v-if="formatAssetDuration(item.duration)" class="asset-picker__time">{{ formatAssetDuration(item.duration) }}</em>
                 <span class="asset-picker__check" :class="{ 'is-on': isPicked(item.id) }">
-                  <UIcon v-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
+                  <template v-if="canvas">{{ selectionOrder.get(item.id) }}</template>
+                  <UIcon v-else-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
                 </span>
                 <span class="asset-picker__actions">
                   <button v-if="ownsAsset(item, Number(user?.id), teamId)" type="button" :aria-label="t('删除')" @click.stop="removeAsset(item)">
@@ -474,13 +508,21 @@ onUnmounted(() => {
                   </button>
                 </span>
               </div>
-              <span class="asset-picker__name">{{ item.name }}</span>
+              <span class="asset-picker__name">
+                <UIcon v-if="canvas" :name="typeIcon[item.type]" class="size-3.5 shrink-0" />
+                <span>{{ item.name }}</span>
+              </span>
             </div>
           </div>
         </div>
 
         <footer class="asset-picker__pager">
-          <span class="asset-picker__count">{{ t('已选 {n}', { n: selected.length }) }}</span>
+          <div class="picker-selection">
+            <span class="asset-picker__count" aria-live="polite">{{ t('已选 {n}', { n: selected.length }) }}</span>
+            <button v-if="canvas && selected.length" type="button" :aria-label="t('canvas.styleLibrary.deselect')" :title="t('canvas.styleLibrary.deselect')" @click="selected = []">
+              <UIcon name="i-lucide-x" class="size-3.5" />
+            </button>
+          </div>
           <div class="asset-picker__pager-nav">
             <button type="button" :disabled="page <= 1 || loading" :aria-label="t('上一页')" @click="gotoPage(page - 1)">
               <UIcon name="i-lucide-chevron-left" class="size-4" />
@@ -511,7 +553,7 @@ onUnmounted(() => {
               @update:model-value="onPageSize"
             />
             <label class="asset-picker__jump">
-              {{ t('跳至') }}
+              <span>{{ t('跳至') }}</span>
               <input
                 v-model="jumpPage"
                 type="text"
@@ -519,7 +561,8 @@ onUnmounted(() => {
                 :aria-label="t('页码')"
                 @keydown="onJumpKey"
               >
-              {{ t('页') }}
+              <span>{{ t('页') }}</span>
+              <span v-if="canvas" class="picker-position">/ {{ pageCount }}</span>
             </label>
           </div>
           <button type="button" class="asset-picker__ok" @click="confirmPick">
@@ -541,6 +584,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.picker-filters, .picker-selection { display: contents; }
 .asset-picker__bar { flex-wrap: wrap; }
 .asset-picker__tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .asset-picker__tabs button { flex: none; white-space: nowrap; }
@@ -548,5 +592,283 @@ onUnmounted(() => {
 @media (max-width: 720px) {
   .asset-picker__tabs button { padding-inline: 10px; }
   .asset-picker__search { flex-basis: 100%; }
+}
+
+/* 画布：标题行放搜索和主操作，第二行区分来源和媒体类型。 */
+.asset-picker-mask.is-canvas {
+  --gutter: clamp(14px, 2.2vw, 26px);
+  padding: 12px;
+  background: rgb(0 0 0 / 58%);
+  backdrop-filter: none;
+}
+
+.is-canvas .asset-picker {
+  width: min(1120px, 100vw - 24px);
+  height: min(760px, 100dvh - 32px);
+  border-radius: 20px;
+  border: 1px solid var(--st-border);
+  background: var(--st-pop);
+  color: var(--st-text);
+}
+
+.picker-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 28%) repeat(3, auto);
+  align-items: center;
+  gap: 16px 10px;
+  padding: 20px var(--gutter) 0;
+  border-bottom: 1px solid var(--st-border);
+}
+
+.picker-toolbar .picker-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.picker-title > span:last-child, .is-canvas .asset-picker__name > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.picker-toolbar .asset-picker__search,
+.picker-toolbar .asset-picker__manage,
+.picker-toolbar .asset-picker__upload,
+.picker-toolbar .trash-modal__close,
+.is-canvas .asset-picker__ok {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.picker-toolbar .asset-picker__search {
+  width: 100%;
+  order: 0;
+  padding-inline: 12px;
+}
+
+.picker-toolbar .asset-picker__search:focus-within {
+  border-color: var(--st-text-soft);
+  box-shadow: none;
+}
+
+.picker-toolbar .asset-picker__search input { font-size: 13px; }
+.picker-toolbar .asset-picker__manage { color: var(--st-text-soft); }
+.picker-toolbar .trash-modal__close { width: 36px; }
+
+.picker-toolbar .picker-filters {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.picker-toolbar .picker-sources {
+  flex: 1;
+  gap: 24px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.picker-toolbar .asset-picker__tabs button:not(.is-on) {
+  color: var(--st-text-soft);
+}
+
+.picker-toolbar .picker-sources button {
+  height: 52px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+}
+
+.picker-toolbar .picker-sources button.is-on {
+  color: var(--st-text);
+  box-shadow: inset 0 -2px currentColor;
+}
+
+.picker-toolbar .picker-types {
+  max-width: 48%;
+  margin-bottom: 6px;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.picker-toolbar .picker-types button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.picker-toolbar .asset-picker__tabs button:hover, .picker-toolbar .asset-picker__manage:hover {
+  color: var(--st-text);
+}
+
+.is-canvas :is(button, a):focus-visible {
+  outline: 2px solid var(--st-text);
+  outline-offset: -2px;
+}
+
+.is-canvas .asset-picker__body {
+  padding: 18px var(--gutter) 22px;
+}
+
+.is-canvas .asset-picker__grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+
+.is-canvas .asset-picker__item {
+  position: relative;
+  min-width: 0;
+}
+
+.picker-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.is-canvas .asset-picker__item .asset-picker__thumb {
+  aspect-ratio: 3 / 2;
+  border-radius: 12px;
+  transform: none;
+  box-shadow: 0 0 0 1px var(--st-border);
+}
+
+.is-canvas .asset-picker__item:hover .asset-picker__thumb {
+  box-shadow: 0 0 0 1px var(--st-text-soft);
+}
+
+.is-canvas .asset-picker__item.is-on .asset-picker__thumb {
+  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--st-on);
+}
+
+.is-canvas .asset-picker__check {
+  background: rgb(0 0 0 / 32%);
+  box-shadow: inset 0 0 0 1.5px #fff;
+  color: #111;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.is-canvas .asset-picker__check.is-on {
+  background: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 32%);
+}
+
+.is-canvas .asset-picker__time { pointer-events: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .is-canvas .asset-picker__item:not(:hover, :focus-within) .asset-picker__actions {
+    visibility: hidden;
+  }
+}
+
+.is-canvas .asset-picker__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 1px;
+  line-height: 18px;
+}
+
+.is-canvas .asset-picker__name .iconify { color: var(--st-muted); }
+.is-canvas .asset-picker__item.is-on .asset-picker__name { color: var(--st-text); }
+
+.is-canvas .asset-picker__pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px var(--gutter);
+}
+
+.is-canvas .picker-selection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.picker-selection:has(button) .asset-picker__count { color: var(--st-text); }
+.picker-selection button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--st-text-soft);
+  background: var(--st-hover);
+  cursor: pointer;
+}
+
+.is-canvas .asset-picker__pager-nav { gap: 6px; }
+.is-canvas .asset-picker__pager-nav .studio-select {
+  width: 114px;
+  min-width: 0;
+  margin-inline: 8px;
+}
+
+.picker-position { display: none; }
+.is-canvas .asset-picker__pager-nav > button.asset-picker__page.is-on {
+  background: var(--st-on);
+  color: var(--st-on-text);
+}
+
+.is-canvas .asset-picker__ok { justify-self: end; min-width: 82px; }
+
+@media (max-width: 980px) {
+  .is-canvas .asset-picker__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .is-canvas .asset-picker__pager-nav > .asset-picker__page,
+  .is-canvas .asset-picker__gap,
+  .is-canvas .asset-picker__jump span:not(.picker-position) { display: none; }
+  .is-canvas .asset-picker__pager-nav > button:first-child { order: -2; }
+  .is-canvas .asset-picker__jump { order: -1; margin-inline: 4px; }
+  .picker-position { display: block; font-variant-numeric: tabular-nums; }
+}
+
+@media (max-width: 760px) {
+  .picker-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 32%) repeat(3, auto); gap: 10px 6px; padding-top: 12px; }
+  .picker-toolbar .asset-picker__manage { padding-inline: 10px; }
+  .picker-toolbar .asset-picker__manage span:last-child { display: none; }
+  .picker-toolbar .picker-sources { gap: 16px; }
+  .picker-toolbar .picker-types button { padding-inline: 8px; }
+  .picker-toolbar .picker-types .iconify { display: none; }
+  .is-canvas .asset-picker__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+}
+
+@media (max-width: 580px) {
+  .picker-toolbar { grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
+  .picker-toolbar .picker-title { font-size: 16px; gap: 6px; }
+  .picker-toolbar .asset-picker__upload { padding-inline: 10px; }
+  .picker-toolbar .asset-picker__upload span:last-child { display: none; }
+  .picker-toolbar .asset-picker__search { grid-column: 1 / -1; grid-row: 2; }
+  .picker-toolbar .asset-picker__search input { font-size: 16px; }
+  .picker-toolbar .picker-filters { grid-row: 3; flex-direction: column; gap: 8px; }
+  .picker-toolbar .picker-sources, .picker-toolbar .picker-types { width: 100%; max-width: 100%; }
+  .picker-toolbar .picker-sources { justify-content: space-between; gap: 12px; }
+  .picker-toolbar .picker-sources button { height: 32px; font-size: 13px; }
+  .picker-toolbar .picker-types { margin-bottom: 12px; }
+  .picker-toolbar .picker-types button { flex: 1 0 auto; justify-content: center; }
+  .is-canvas .asset-picker__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .is-canvas .asset-picker__body { padding-block: 14px; }
+  .is-canvas .asset-picker__pager { grid-template-columns: 1fr auto; padding-block: 10px; }
+  .is-canvas .asset-picker__pager-nav { grid-row: 1; grid-column: 1 / -1; justify-content: center; }
+  .is-canvas .asset-picker__pager-nav .studio-select { margin-inline: auto 0; }
 }
 </style>

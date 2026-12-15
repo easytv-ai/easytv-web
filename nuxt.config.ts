@@ -9,7 +9,7 @@ export default defineNuxtConfig({
     head: {
       script: [
         {
-          innerHTML: `(function(){try{var k='easytv-theme',s=localStorage.getItem(k),d=s==='light'?false:true;var r=document.documentElement;r.classList.toggle('dark',d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`,
+          innerHTML: `(function(){var d=true,r=document.documentElement;try{d=localStorage.getItem('easytv-theme')!=='light'}catch(e){}r.classList.toggle('dark',d);r.style.colorScheme=d?'dark':'light';})();`,
           type: 'text/javascript',
           tagPosition: 'head',
         },

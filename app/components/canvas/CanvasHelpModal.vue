@@ -137,6 +137,14 @@ const blocks = computed(() => [
   },
 ])
 
+const query = ref('')
+const topics = computed(() => {
+  const keyword = query.value.trim().toLowerCase()
+  return keyword
+    ? blocks.value.filter(item => [item.title, ...item.lines].some(line => localizeKeys(line).toLowerCase().includes(keyword)))
+    : blocks.value
+})
+
 function onKey(event: KeyboardEvent) {
   if (props.open && event.key === 'Escape') {
     event.stopPropagation()
@@ -158,27 +166,28 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
         aria-modal="true"
         aria-labelledby="canvas-help-title"
       >
-        <header class="canvas-help__head">
-          <div class="canvas-help__title">
-            <span class="canvas-help__mark" aria-hidden="true">
-              <UIcon name="i-lucide-circle-help" class="size-5" />
-            </span>
-            <div>
-              <h2 id="canvas-help-title">{{ t('画布帮助') }}</h2>
-              <p>{{ t('常用操作，做完就能出片') }}</p>
-            </div>
-          </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
-            <UIcon name="i-lucide-x" class="size-5" />
-          </button>
-        </header>
+        <CanvasToolHeader
+          v-model:query="query"
+          title-id="canvas-help-title"
+          icon="i-lucide-circle-help"
+          :title="t('画布帮助')"
+          :search-hint="t('canvas.rail.helpSearch')"
+          @close="emit('close')"
+        />
         <div class="canvas-help__body">
-          <article v-for="item in blocks" :key="item.title" class="canvas-help__card">
-            <div class="canvas-help__icon" aria-hidden="true">
-              <UIcon :name="item.icon" class="size-4" />
-            </div>
+          <p v-if="!topics.length" class="canvas-tool-empty" role="status">{{ t('canvas.rail.noResults') }}</p>
+          <details
+            v-for="(item, i) in topics"
+            :key="item.title"
+            class="canvas-help__card"
+            :open="!!query.trim() || i === 0"
+          >
+            <summary>
+              <UIcon :name="item.icon" class="size-[18px]" />
+              {{ item.title }}
+              <UIcon name="i-lucide-chevron-down" class="size-4" />
+            </summary>
             <div class="canvas-help__copy">
-              <h3>{{ item.title }}</h3>
               <p v-for="(line, index) in item.lines" :key="index">
                 <template v-for="(token, tokenIndex) in tokenize(localizeKeys(line))" :key="tokenIndex">
                   <kbd v-if="token.kind === 'kbd'">{{ token.value }}</kbd>
@@ -187,7 +196,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                 </template>
               </p>
             </div>
-          </article>
+          </details>
         </div>
       </div>
     </div>

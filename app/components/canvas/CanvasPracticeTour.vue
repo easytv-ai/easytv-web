@@ -1,69 +1,23 @@
 <script setup lang="ts">
+import type { PracticeSession } from '~/composables/useCanvasPractice'
 import {
-  anchorSelector,
   findPracticeScript,
-  practiceAnchorKey,
   practiceKindLabel,
   practiceProgress,
   practiceReadyItems,
+  practiceReplayFor,
+  practiceReplayTarget,
   practiceStepSatisfied,
-  PRACTICE_LIST_WIDTH,
-  type PracticeAppliedPrepare,
+  PRACTICE_REPLAY_FAIL_LABEL,
   type PracticeGraphView,
   type PracticeReadyItem,
-  type PracticeStep,
 } from '~/utils/canvas-practice'
-import { canvasFlowPaneRect } from '~/utils/canvas-panel-layout'
-import {
-  GUIDE_CARD_WIDTH,
-  guideRectOverlap,
-  pickGuideCardPosition,
-  type GuideCardSize,
-  type GuideRect,
-  type GuideViewport,
-  type GuideZones,
-} from '~/utils/canvas-guide-card'
-import { GUIDE_CARD_GLIDE_CLASS, guideCardTransform } from '~/utils/guide-anim'
-import { useGuideOverlay } from '~/composables/useGuideOverlay'
-import CanvasPracticeList from '~/components/canvas/CanvasPracticeList.vue'
+import CanvasPracticeList from './CanvasPracticeList.vue'
 
-/**
- * 跟练卡片（播放式引导）：上一步 / 重播这一步 / 收起 / 退出都在表头，底栏只有主次两个按钮——
- * 主按钮在产物步没做完时是禁用的（「等你动手」），次按钮「跳过这一步」是统一逃生口。
- *
- * 三套过渡都在 CSS（canvas.css）里，这里只给名字与 key：
- * - `practice-pop`：步骤卡 / 选场景弹窗互切（mode="out-in"）；
- * - `practice-pill`：药丸单独一套，`.practice-pill-enter-from` 必须写全 translateX(-50%) scale(.96)，
- *   否则丢掉居中位移、药丸会右移半个身位；
- * - `practice-step` / `practice-icon`：卡片内容切步、清单图标三态（见 CanvasPracticeList）。
- *
- * 聚光与卡片位置由 useGuideOverlay 的常驻 rAF 循环维护：锚点矩形用 guideApproach 做帧率无关的
- * 指数趋近，锚点换身份 / 相机补间在飞 / reduced-motion 三种情况直落；位置一律走 transform:
- * translate3d(x,y,0)（.canvas-guide 是 fixed inset:0，坐标原点就是视口原点），卡片滑行期间挂
- * `.is-gliding`（CSS 里 pointer-events: none，滑过锚点时别吞掉用户的一次点击）。
- */
 const props = defineProps<{
-  /** 跟练会话（workspace 里 useCanvasPractice 的 session） */
-  session: {
-    active: boolean
-    scriptId: string
-    stepIndex: number
-    minimized: boolean
-    /** 已完成 / 跳过的步骤 id（宿主的 session.done）：demo 步与「跳过这一步」都写这里 */
-    done: string[]
-    /** 跟练这次实际写进画布的 prepare（宿主的 session.applied）：ready 行只报真写进去的东西 */
-    applied?: PracticeAppliedPrepare[]
-    /** 回放在飞（宿主可选带上）：飞的时候禁用「跳过这一步」，别把回放悬在半空 */
-    replayBusy?: boolean
-    /** 宿主这次会话的提示行（主体库为空 / 清单里没有带原生出声的模型…） */
-    notice?: string
-  }
-  /** 当前画布的扁平视图，用来判「这一步做完没有」和高亮哪个节点 */
+  session: PracticeSession
   view: PracticeGraphView
-  /** 宿主这次会话的提示行（与 session.notice 同一份，显式传时以它为准） */
-  notice?: string
-  /** 相机补间在飞（宿主 camera.tweening）：聚光与卡片直落，别吊在移动中的锚点后面 */
-  cameraTweening?: boolean
+  compact: boolean
 }>()
 
 const emit = defineEmits<{
@@ -72,46 +26,81 @@ const emit = defineEmits<{
   goto: [index: number]
   minimize: []
   restore: []
-  /** 场景选择卡上挑了一条剧本 */
   pickScript: [id: string]
-  /** 「跳过这一步」：产物步的统一逃生口（宿主写 session.done 后推进） */
   skip: []
+  replay: []
 }>()
 
 const { t } = useI18n()
 const { displayName: modelDisplayName } = useModelDisplayName()
-
 const script = computed(() => findPracticeScript(props.session.scriptId))
 const steps = computed(() => script.value?.steps ?? [])
-const step = computed<PracticeStep | null>(() => steps.value[props.session.stepIndex] ?? null)
-/** 已完成 / 跳过的步（demo 演示完与用户跳过都走这条通道）+ 判据，两路取或 */
+const step = computed(() => steps.value[props.session.stepIndex])
+const isLast = computed(() => props.session.stepIndex === steps.value.length - 1)
 const doneIds = computed(() => new Set(props.session.done))
-const satisfied = computed(() => (step.value ? practiceStepSatisfied(step.value, props.view, doneIds.value) : true))
-const isLast = computed(() => steps.value.length > 0 && props.session.stepIndex >= steps.value.length - 1)
-/** 产物步：底栏要给「跳过这一步」（回放点不出来时的逃生口，跳过照样打勾） */
-const resultStep = computed(() => step.value?.gate?.kind === 'result')
-/** 顶部数字与药丸上的 N/8（与清单同一份规则） */
 const progress = computed(() => practiceProgress(steps.value, props.view, props.session.stepIndex, doneIds.value))
-/** 「跟练已替你布好这一步」那一行：由宿主实际执行过的 prepare 反推，没写进去的不上行 */
-const ready = computed<PracticeReadyItem[]>(() => practiceReadyItems(step.value, props.session.applied))
-const noticeLine = computed(() => props.notice || props.session.notice || '')
-
-/**
- * gate 行：产物步没做完是「等你动手」（主按钮同步禁用），demo 步是「这一步的做法：{what}」
- * （what 由剧本 gateHint 给中文原文），其余步是「由跟练演示」；做完之后统一「这一步做好了」。
- */
-const gateLine = computed(() => {
-  const current = step.value
-  if (!current?.gate)
-    return null
-  if (satisfied.value)
-    return { done: true, icon: 'i-lucide-check-circle-2', text: t('这一步做好了') }
-  if (current.gate.kind === 'result' && current.gateHint)
-    return { done: false, icon: 'i-lucide-circle-dashed', text: t('等你动手：{hint}', { hint: t(current.gateHint) }) }
-  if (current.gate.kind === 'demo' && current.gateHint)
-    return { done: false, icon: 'i-lucide-circle-dashed', text: t('这一步的做法：{what}', { what: t(current.gateHint) }) }
-  return { done: false, icon: 'i-lucide-circle-dashed', text: t('由跟练演示：看完点继续') }
+const ready = computed(() => practiceReadyItems(step.value, props.session.applied))
+const satisfied = computed(() => practiceStepSatisfied(step.value, props.view, doneIds.value))
+const needsReplay = computed(() => step.value?.gate?.kind === 'result' && !satisfied.value)
+const target = computed(() => practiceReplayTarget(step.value ?? null, props.view))
+const failed = computed(() => {
+  const node = target.value
+  return node && props.session.replayFailed.includes(step.value?.id ?? '')
+    && practiceReplayFor(step.value?.replay, node.kind, node.key)?.failOnce
 })
+const replayCount = computed(() => {
+  const tracks = step.value?.replay?.byKey
+  if (!tracks)
+    return ''
+  const total = Object.keys(tracks).length
+  const completed = props.view.nodes.filter(node => node.key && tracks[node.key] && node.hasResult).length
+  return ` ${Math.min(completed + 1, total)}/${total}`
+})
+const outlineOnly = ref(false)
+
+watch(() => [props.session.stepIndex, props.session.scriptId, props.compact] as const, () => {
+  outlineOnly.value = false
+})
+
+const basics: Record<string, string> = {
+  'add-image': 'canvas.rail.basics1',
+  'add-video': 'canvas.rail.basics2',
+  'run-image': 'canvas.rail.basics3',
+  'run-video': 'canvas.rail.lessonVideo',
+  'done': 'canvas.rail.basics5',
+}
+
+const instruction = computed(() => {
+  const current = step.value
+  if (!current)
+    return ''
+  const copy = props.session.scriptId === 'image-video-basics' && basics[current.id]
+  return t(copy || current.body)
+})
+
+const primaryLabel = computed(() => {
+  if (props.session.replayBusy)
+    return `${t('canvas.rail.replaying')} ${props.session.replayPercent}%`
+  if (needsReplay.value)
+    return (failed.value ? t('重试') : t('canvas.rail.simulation')) + replayCount.value
+  return isLast.value ? t('canvas.rail.finish') : t('canvas.rail.next')
+})
+
+function go(index: number) {
+  outlineOnly.value = false
+  emit('goto', index)
+}
+
+function advance() {
+  if (props.session.replayBusy)
+    return
+  if (needsReplay.value)
+    emit('replay')
+  else if (isLast.value)
+    emit('exit')
+  else
+    emit('next')
+}
 
 /** 运镜 / 特效是用「 · 」拼起来的中文原文（即翻译键），逐段翻译后再拼回去 */
 function translateParts(text: string) {
@@ -142,210 +131,11 @@ function readyLines(item: PracticeReadyItem): string[] {
       return [t('已放好一个{kind}节点', { kind: t(practiceKindLabel(item.nodeKind)) })]
   }
 }
-
-// ---- 聚光 / 卡片 / 清单的几何：每帧一条快路径（useGuideOverlay），禁区与清单是每 8 帧的慢活 ----
-
-/** 硬 / 软禁区，每 8 帧重收一次：菜单是点开的，只能靠周期性测量让卡片自己让位 */
-const zones = ref<GuideZones>({ hard: [], soft: [] })
-/** 卡片真实尺寸：ResizeObserver 量；量到之前按「接上视频」这类带 ready 块的步骤估高，免得先落到节点身上再跳 */
-const cardSize = ref<GuideCardSize>({ width: GUIDE_CARD_WIDTH, height: 300 })
-const cardEl = ref<HTMLElement | null>(null)
-
-function rectOf(el: Element | null | undefined): GuideRect | null {
-  const r = el?.getBoundingClientRect()
-  if (!r || r.width <= 0 || r.height <= 0)
-    return null
-  return { left: r.left, top: r.top, width: r.width, height: r.height }
-}
-
-function queryRects(selector: string): GuideRect[] {
-  return [...document.querySelectorAll(selector)]
-    .map(el => rectOf(el))
-    .filter((rect): rect is GuideRect => Boolean(rect))
-}
-
-/**
- * 硬禁区：弹出的菜单 / 弹层、常驻的跟练清单（z-index 都比引导浮层低，卡片压住就真的点不到里面），
- * 以及通知 toast：进跟练时那条「先选一个场景…」的通知正好落在选课卡右上角，
- * 把卡头的「退出跟练」按钮整块盖住（elementFromPoint 命中 toast 标题），用户退不出来。
- * 量 toast 只能量到「项」：外层 region 高度 0、ol[data-slot=viewport] 宽度 0，只有 li 有真实矩形；
- * 用 aria 前缀（运行时实测的 Nuxt UI 默认标签）+ 结构（该 ol 里只有 toast li）两条一起兜。
- */
-const HARD_ZONE_SELECTORS = [
-  '.canvas-menu',
-  '.canvas-ctx',
-  '.canvas-tool-pop',
-  '.canvas-practice-list',
-  /* 左边工具条很窄，卡片一压就把加号盖死；跟高亮锚点一样，任何情况下都不压 */
-  '.canvas-tools',
-  /* 紧凑 Inspector 含生成键：压住就点不到「等你动手」那一下 */
-  '[data-guide="inspector"]',
-  /* 对话栏在舞台右侧：卡片飞过去等于离开节点 */
-  '[data-guide="chat"]',
-  '[aria-label^="Notifications"] li',
-  'ol[data-slot="viewport"] > li',
-]
-/** 软禁区：常驻面板，尽量避但不强求 */
-const SOFT_ZONE_SELECTORS = ['.canvas-dock']
-
-/**
- * 画布舞台的矩形：跟禁区一起每 8 帧量一次（只有面板开合才会变，逐帧量那份是白给的 DOM 开销）。
- * 不进响应式——它只被 pickCard 这个回调读，模板不读。
- */
-let paneBox = { left: 0, top: 0, width: 0, height: 0 }
-
-function collectZones() {
-  const pane = canvasFlowPaneRect()
-  paneBox = { left: pane.left, top: pane.top, width: pane.width ?? 0, height: pane.height ?? 0 }
-  zones.value = {
-    hard: HARD_ZONE_SELECTORS.flatMap(queryRects),
-    soft: SOFT_ZONE_SELECTORS.flatMap(queryRects),
-  }
-}
-
-// ---- 常驻步骤清单：贴在画布舞台右上，与 Inspector 抢位置时折成一行表头 ----
-/** 展开态的高度：折起时量到的是表头高度，采信它会让碰撞判定抖，所以只记展开时量到的值（初值 340） */
-const listHeight = ref(340)
-/** 折叠：auto = 撞了就折；open / closed = 用户在本步内手动定过（切步重置） */
-const listManual = ref<'auto' | 'open' | 'closed'>('auto')
-
-const overlay = useGuideOverlay({
-  /** 会话在跑才测量：最小化 / 退出后浮层不在，循环停手 */
-  enabled: () => props.session.active && !props.session.minimized,
-  /** 锚点身份 + 屏幕矩形：换步 / 换节点由 practiceAnchorKey 判定，变了直落 */
-  anchor: () => ({ key: practiceAnchorKey(step.value, props.view), rect: anchorRect() }),
-  /** 每 8 帧的慢活：重收禁区 + 重算清单的碰撞结论（都是 querySelectorAll） */
-  refreshZones: () => {
-    collectZones()
-    measureList()
-  },
-  pickCard: spot => pickGuideCardPosition(spot, cardSize.value, zones.value, windowViewport(), paneBox),
-  directFall: () => Boolean(props.cameraTweening),
-  cardSize: () => cardSize.value,
-  listHeight: () => listHeight.value,
-})
-
-const { spot, card, gliding, listRect, listCollapsed, measureNow } = overlay
-
-function windowViewport(): GuideViewport {
-  return { width: window.innerWidth, height: window.innerHeight }
-}
-
-/** 锚点元素：节点类锚点按「当前这一类的第一个节点」算（anchorSelector 负责回落），找不到给 null */
-function anchorRect(): GuideRect | null {
-  if (!import.meta.client)
-    return null
-  const selector = anchorSelector(step.value?.anchor, props.view)
-  return selector ? rectOf(document.querySelector(selector)) : null
-}
-
-/** 清单的碰撞：永远拿「展开态矩形」跟 Inspector 比——用当前（可能已折起）的尺寸会判成不撞 → 展开 → 再撞 */
-function measureList() {
-  const list = queryRects('.canvas-practice-list')[0]
-  if (!list)
-    return
-  const expanded: GuideRect = { ...list, height: listHeight.value }
-  const collides = queryRects('[data-guide="inspector"]').some(rect => guideRectOverlap(expanded, rect) > 0)
-  if (collides !== listCollapsed.value)
-    listCollapsed.value = collides
-  // 只在展开态采信量到的高度：折起时量到的是表头，采信它会让碰撞判定抖
-  if (!listFolded.value) {
-    if (list.height > 0 && list.height !== listHeight.value)
-      listHeight.value = list.height
-  }
-}
-
-const listFolded = computed(() => {
-  if (listManual.value === 'open')
-    return false
-  if (listManual.value === 'closed')
-    return true
-  return listCollapsed.value
-})
-
-const listStyle = computed(() => ({
-  left: `${listRect.value.left}px`,
-  top: `${listRect.value.top}px`,
-  width: `${PRACTICE_LIST_WIDTH}px`,
-}))
-
-function onListToggle() {
-  listManual.value = listFolded.value ? 'open' : 'closed'
-}
-
-watch(() => props.session.stepIndex, () => {
-  listManual.value = 'auto'
-})
-
-function readCardSize() {
-  // 首帧卡片走的是兜底样式（没有 inline 宽度），那时量到的是「被正文撑开的宽度」
-  // ——实测 640px，一旦锁进 cardSize 就再也回不到 340。所以只在定位样式已经带上宽度之后才采信。
-  // 宽度用 offsetWidth（不含 transform）：入场的 scale 会让 getBoundingClientRect 变小，写回去就越缩越窄。
-  // 宽度只往上长，不低于卡片默认宽；高度跟内容走。
-  const el = cardEl.value as (HTMLElement & { offsetWidth: number, offsetHeight: number }) | null
-  if (!el || !el.style.width)
-    return
-  const width = Math.max(GUIDE_CARD_WIDTH, el.offsetWidth)
-  const height = el.offsetHeight
-  if (width > 0 && height > 0 && (width !== cardSize.value.width || height !== cardSize.value.height))
-    cardSize.value = { width, height }
-}
-
-const spotStyle = computed(() => ({
-  transform: guideCardTransform(spot.value),
-  width: `${spot.value.width}px`,
-  height: `${spot.value.height}px`,
-}))
-
-/** 卡片位置一律走 transform（left/top 由 CSS 固定在 0）；inline width 必须保留：readCardSize 靠它认定位样式 */
-const cardStyle = computed(() => ({
-  transform: guideCardTransform(card.value),
-  width: `${cardSize.value.width}px`,
-}))
-
-/**
- * 三套过渡的名字（CSS 在 canvas.css）：
- * - practice-pop：步骤卡 / 选场景弹窗互切（mode="out-in"，避免两段动画重叠）；
- * - practice-pill：药丸单独一套，`.practice-pill-enter-from` 要写全 translateX(-50%) scale(.96)。
- */
-const transitionName = computed(() => (props.session.minimized ? 'practice-pill' : 'practice-pop'))
-
-let cardObserver: ResizeObserver | null = null
-
-watch(cardEl, (el) => {
-  cardObserver?.disconnect()
-  if (el && cardObserver)
-    cardObserver.observe(el as unknown as Element)
-  nextTick(readCardSize)
-})
-
-// 会话 / 切步 / 视图一变就立刻量一轮：常态的每帧测量在 rAF 里，但那要等下一帧，锚点会闪一下旧位置
-watch(() => [props.session.active, props.session.minimized, props.session.stepIndex, props.session.scriptId, props.view] as const, () => {
-  if (!props.session.active)
-    return
-  nextTick(() => {
-    measureNow()
-    requestAnimationFrame(() => measureNow())
-  })
-})
-
-onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined') {
-    cardObserver = new ResizeObserver(() => readCardSize())
-    if (cardEl.value)
-      cardObserver.observe(cardEl.value as unknown as Element)
-  }
-})
-
-onUnmounted(() => {
-  cardObserver?.disconnect()
-  cardObserver = null
-})
 </script>
 
 <template>
   <Teleport to="body">
-    <Transition :name="transitionName" mode="out-in">
+    <Transition :name="session.minimized ? 'practice-pill' : 'practice-pop'" mode="out-in">
       <button
         v-if="session.active && session.minimized"
         key="pill"
@@ -353,9 +143,9 @@ onUnmounted(() => {
         class="canvas-practice-pill"
         @click="emit('restore')"
       >
-        <UIcon name="i-lucide-graduation-cap" class="size-3.5" />
+        <UIcon name="i-lucide-graduation-cap" class="size-4" />
         {{ t('跟练中 · 展开') }}
-        <em>{{ progress.done }}/{{ progress.total }}</em>
+        <em>{{ session.stepIndex + 1 }}/{{ steps.length }}</em>
       </button>
       <CanvasPracticePick
         v-else-if="session.active && !step"
@@ -364,106 +154,347 @@ onUnmounted(() => {
         @pick="emit('pickScript', $event)"
         @close="emit('exit')"
       />
-      <div v-else-if="session.active && step" key="card" class="canvas-guide canvas-guide--practice" role="dialog" aria-modal="false" :aria-label="t('新手跟练')">
-        <div class="canvas-guide__spot" :style="spotStyle" />
+      <aside
+        v-else-if="session.active && script && step"
+        key="lesson"
+        class="lesson"
+        :class="{ 'is-compact': compact }"
+        :aria-label="t('新手跟练')"
+        @pointerdown.stop
+        @keydown.stop
+        @wheel.stop
+      >
+        <header>
+          <span class="lesson-mark"><UIcon name="i-lucide-graduation-cap" class="size-5" /></span>
+          <div>
+            <small>{{ t('canvas.rail.lessonMode') }} · {{ session.stepIndex + 1 }}/{{ steps.length }}</small>
+            <h2>{{ t(script.name) }}</h2>
+          </div>
+          <button v-if="compact" type="button" :aria-expanded="outlineOnly" :aria-label="t('canvas.rail.steps')" @click="outlineOnly = !outlineOnly">
+            <UIcon name="i-lucide-list-checks" class="size-4" />
+          </button>
+          <button type="button" :aria-label="t('收起')" :title="t('收起（跟练继续，随时能展开）')" @click="emit('minimize')">
+            <UIcon name="i-lucide-minus" class="size-4" />
+          </button>
+          <button type="button" :aria-label="t('退出跟练')" :title="t('退出并还原画布')" @click="emit('exit')">
+            <UIcon name="i-lucide-x" class="size-4" />
+          </button>
+        </header>
+        <div class="lesson-track" aria-hidden="true">
+          <i v-for="item in progress.items" :key="item.id" :class="{ 'is-done': item.index <= session.stepIndex }" />
+        </div>
         <CanvasPracticeList
+          v-if="!compact || outlineOnly"
           :steps="steps"
-          :view="view"
+          :progress="progress"
           :step-index="session.stepIndex"
-          :done-ids="session.done"
-          :collapsed="listFolded"
-          :style="listStyle"
-          @goto="emit('goto', $event)"
-          @toggle="onListToggle"
+          :disabled="session.replayBusy"
+          @goto="go"
         />
-        <aside
-          ref="cardEl"
-          class="canvas-guide__card canvas-guide__card--practice"
-          :class="{ [GUIDE_CARD_GLIDE_CLASS]: gliding }"
-          :style="cardStyle"
-        >
-          <header class="canvas-guide__head">
-            <span class="canvas-guide__head-row">
-              <span class="canvas-guide__index">{{ session.stepIndex + 1 }} / {{ steps.length }}</span>
-              <span class="canvas-guide__head-ops">
-              <button
-                type="button"
-                :disabled="session.stepIndex <= 0"
-                :aria-label="t('上一步')"
-                :title="t('上一步')"
-                @click="emit('goto', session.stepIndex - 1)"
-              >
-                <UIcon name="i-lucide-chevron-left" class="size-3.5" />
-              </button>
-              <button
-                type="button"
-                :aria-label="t('播放')"
-                :title="t('播放')"
-                @click="emit('goto', session.stepIndex)"
-              >
-                <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-              </button>
-              <button type="button" :aria-label="t('收起')" :title="t('收起（跟练继续，随时能展开）')" @click="emit('minimize')">
-                <UIcon name="i-lucide-minus" class="size-3.5" />
-              </button>
-              <button type="button" :aria-label="t('退出跟练')" :title="t('退出并还原画布')" @click="emit('exit')">
-                <UIcon name="i-lucide-log-out" class="size-3.5" />
-              </button>
-              </span>
-            </span>
-            <strong class="canvas-guide__script">{{ t(script?.name || '新手跟练') }}</strong>
-          </header>
-          <Transition name="practice-step">
-            <div class="canvas-guide__step" :key="session.stepIndex">
-              <h3>{{ t(step.title) }}</h3>
-              <p>{{ t(step.body) }}</p>
-              <div v-if="ready.length" class="canvas-guide__ready">
-                <p class="canvas-guide__ready-head">
-                  <UIcon name="i-lucide-sparkles" class="size-3.5" />
-                  {{ t('跟练已替你布好这一步') }}
-                </p>
-                <ul>
-                  <template v-for="(item, index) in ready" :key="index">
-                    <li v-for="(line, lineIndex) in readyLines(item)" :key="lineIndex">{{ line }}</li>
-                  </template>
-                </ul>
-              </div>
-              <p v-if="noticeLine" class="canvas-guide__gate is-warn">
-                <UIcon name="i-lucide-info" class="size-3.5" />
-                {{ noticeLine }}
-              </p>
-              <p v-if="gateLine" class="canvas-guide__gate" :class="{ 'is-done': gateLine.done }">
-                <UIcon :name="gateLine.icon" class="size-3.5" />
-                {{ gateLine.text }}
-              </p>
-              <p v-if="isLast" class="canvas-guide__gate is-done">
-                <UIcon name="i-lucide-package-check" class="size-3.5" />
-                {{ t('跟练走完了：退出会把画布还原成进来那一刻') }}
-              </p>
-            </div>
-          </Transition>
-          <div class="canvas-guide__actions">
-            <button
-              v-if="resultStep"
-              type="button"
-              class="canvas-guide__skip"
-              :disabled="Boolean(session.replayBusy)"
-              @click="emit('skip')"
-            >
-              {{ t('跳过这一步') }}
-            </button>
-            <button
-              type="button"
-              class="canvas-guide__next"
-              :class="{ 'is-finish': isLast }"
-              :disabled="resultStep && !satisfied"
-              @click="isLast ? emit('exit') : emit('next')"
-            >
-              {{ isLast ? t('完成，退出并还原画布') : t('继续') }}
+        <div v-if="!outlineOnly" :key="step.id" class="lesson-step">
+          <div class="lesson-number">
+            <span>{{ t('canvas.rail.stepNum', { n: session.stepIndex + 1 }) }}</span>
+            <button type="button" :disabled="session.replayBusy" :title="t('定位到节点')" :aria-label="t('定位到节点')" @click="go(session.stepIndex)">
+              <UIcon name="i-lucide-locate-fixed" class="size-4" />
             </button>
           </div>
-        </aside>
-      </div>
+          <h3 aria-live="polite">{{ t(step.title) }}</h3>
+          <p>{{ instruction }}</p>
+          <video
+            v-if="isLast && step.showcase"
+            :src="step.showcase.url"
+            :poster="step.showcase.url === '/images/tutorial/clip.mp4' ? '/images/tutorial/frame.jpg' : undefined"
+            :aria-label="t('跟练成片')"
+            controls
+            playsinline
+            preload="metadata"
+          />
+          <details v-if="ready.length && !isLast">
+            <summary>
+              <UIcon name="i-lucide-sliders-horizontal" class="size-4" />
+              {{ t('canvas.rail.details') }}
+              <UIcon name="i-lucide-chevron-down" class="size-4" />
+            </summary>
+            <template v-for="(item, i) in ready" :key="i">
+              <p v-for="(line, j) in readyLines(item)" :key="j">{{ line }}</p>
+            </template>
+          </details>
+          <p v-if="session.notice" role="status">{{ session.notice }}</p>
+          <p v-if="step.gate?.kind === 'demo' && step.gateHint">{{ t(step.gateHint) }}</p>
+          <p v-if="step.gate?.kind === 'result' && satisfied" class="lesson-confirm" role="status">
+            <UIcon name="i-lucide-check" class="size-4" />{{ t('这一步做好了') }}
+          </p>
+          <p v-else-if="failed && !session.replayBusy" role="alert">{{ t(PRACTICE_REPLAY_FAIL_LABEL) }}</p>
+        </div>
+        <footer>
+          <button v-if="outlineOnly" type="button" class="lesson-primary" @click="outlineOnly = false">{{ t('canvas.rail.returnStep') }}</button>
+          <template v-else>
+            <div class="lesson-info">
+              <span>{{ t('canvas.rail.free') }}</span>
+              <button v-if="needsReplay" type="button" :disabled="session.replayBusy" @click="emit('skip')">{{ t('跳过这一步') }}</button>
+            </div>
+            <div class="lesson-actions">
+              <button type="button" :disabled="session.stepIndex === 0 || session.replayBusy" :aria-label="t('上一步')" :title="t('上一步')" @click="go(session.stepIndex - 1)">
+                <UIcon name="i-lucide-chevron-left" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="lesson-primary"
+                :class="{ 'is-busy': session.replayBusy }"
+                :disabled="session.replayBusy || (needsReplay && !target)"
+                :style="{ '--progress': session.replayPercent + '%' }"
+                @click="advance"
+              >
+                <UIcon v-if="needsReplay && !session.replayBusy" name="i-lucide-play" class="size-4" />
+                {{ primaryLabel }}
+                <UIcon v-if="!isLast && !needsReplay" name="i-lucide-arrow-right" class="size-4" />
+              </button>
+            </div>
+          </template>
+        </footer>
+      </aside>
     </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+.lesson {
+  position: fixed;
+  inset: 64px auto 14px 12px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 332px;
+  overflow: hidden;
+  border: 1px solid var(--st-float-border);
+  border-radius: 20px;
+  background: var(--st-elevated);
+  color: var(--st-text);
+  box-shadow: var(--st-shadow-soft);
+}
+
+header,
+.lesson-number,
+.lesson-info,
+.lesson-actions,
+.lesson-confirm,
+summary,
+button,
+.lesson-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+header { padding: 18px 12px 0 18px; gap: 2px; }
+header > div { flex: 1; min-width: 0; }
+.lesson-mark {
+  margin-right: 10px;
+  width: 38px;
+  height: 38px;
+  justify-content: center;
+  background: var(--st-hover);
+  border-radius: 12px;
+}
+
+small,
+.lesson-number,
+.lesson-info {
+  display: flex;
+  color: var(--st-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+button {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--st-text-soft);
+  cursor: pointer;
+  font: inherit;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+button:hover:enabled { background-color: var(--st-hover); color: var(--st-text); }
+button:disabled { opacity: .4; cursor: default; }
+
+.lesson-track {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  margin: 18px;
+}
+
+.lesson-track i {
+  height: 3px;
+  border-radius: 3px;
+  flex: 1;
+  background: var(--st-hover);
+}
+.lesson-track .is-done { background: var(--st-on); }
+.lesson-list { flex: 0 1 auto; max-height: 42%; }
+
+.lesson-step {
+  flex: 1 0 136px;
+  margin-top: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--st-border);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.lesson-number,
+.lesson-info { justify-content: space-between; }
+.lesson-number button { margin-right: -6px; }
+h3 {
+  margin: 4px 0 10px;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+p {
+  color: var(--st-text-soft);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+video {
+  width: 100%;
+  max-height: 180px;
+  margin-top: 14px;
+  border-radius: 10px;
+  background: #101012;
+}
+
+details {
+  margin-top: 14px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--st-hover);
+}
+
+summary {
+  padding: 10px 0;
+  color: var(--st-text-soft);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary > :last-child { margin-left: auto; }
+details[open] summary > :last-child { transform: rotate(180deg); }
+details p { padding-bottom: 8px; font-size: 12px; }
+p[role] { margin-top: 10px; color: var(--st-text); font-size: 13px; }
+
+footer {
+  padding: 0 18px 18px;
+  flex: none;
+  border-top: 1px solid var(--st-border);
+}
+
+.lesson-info { min-height: 40px; }
+.lesson-info button { margin-right: -6px; padding: 0 6px; }
+.lesson-actions button,
+.lesson-primary {
+  min-height: 42px;
+  min-width: 42px;
+  border-radius: 12px;
+  background-color: var(--st-hover);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lesson-actions button:first-child:hover:enabled { background-color: var(--st-float-border); }
+button.lesson-primary {
+  flex: 1;
+  background-color: var(--st-on);
+  color: var(--st-on-text);
+}
+button.lesson-primary:enabled:hover {
+  color: var(--st-on-text);
+  background-color: color-mix(in srgb, var(--st-on) 90%, var(--st-on-text));
+}
+button.is-busy {
+  opacity: 1;
+  cursor: progress;
+  background-image: linear-gradient(to right, transparent var(--progress), #80808050 var(--progress));
+}
+
+.is-compact header { padding: 8px 10px 0 14px; }
+.is-compact .lesson-mark,
+.is-compact .lesson-number span { display: none; }
+.is-compact header > div { display: flex; align-items: center; gap: 10px; }
+.is-compact small { font-size: 11px; flex: none; }
+.is-compact h2 { font-size: 13px; }
+.is-compact .lesson-track { margin: 6px 14px; }
+.is-compact .lesson-list { flex: 1; max-height: none; }
+.is-compact .lesson-step { flex: 1; margin: 0; padding: 4px 16px; border: none; }
+.is-compact .lesson-number { float: right; }
+.is-compact h3 { font-size: 16px; margin: 4px 0; }
+.is-compact p { font-size: 13px; line-height: 1.55; }
+.is-compact details { margin-top: 8px; }
+.is-compact footer { padding: 0 12px 10px; border: none; }
+.is-compact .lesson-info { min-height: 30px; }
+.is-compact footer > button { width: 100%; margin-top: 5px; }
+
+/* 优先完整显示播放器和播放控件，长说明留在同一个滚动区。 */
+.is-compact:has(video) .lesson-info { display: none; }
+.is-compact:has(video) footer { padding-top: 6px; }
+.is-compact .lesson-step:has(video) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 32px max(96px, calc(100% - 32px)) auto;
+}
+.is-compact .lesson-step:has(video) .lesson-number { grid-area: 1 / 2; }
+.is-compact .lesson-step:has(video) p { grid-area: 3 / 1 / 4 / -1; padding-top: 8px; }
+.is-compact video {
+  grid-area: 2 / 1 / 3 / -1;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+}
+@media (min-width: 600px) {
+  .is-compact .lesson-step:has(video) {
+    grid-template-columns: 44% 1fr auto;
+    grid-template-rows: 32px 1fr;
+    column-gap: 14px;
+  }
+  .is-compact .lesson-step:has(video) .lesson-number { grid-area: 1 / 3; }
+  .is-compact .lesson-step:has(video) p { grid-area: 2 / 2 / 3 / -1; }
+  .is-compact video { grid-area: 1 / 1 / 3 / 2; }
+}
+
+@media (min-width: 861px) and (max-height: 720px) {
+  header { padding-top: 12px; }
+  .lesson-track { margin: 12px 18px; }
+  .lesson-step { padding-block: 6px; margin-top: 10px; }
+  h3 { margin: 2px 0 6px; }
+  details { margin-top: 8px; }
+  footer { padding-bottom: 12px; }
+}
+@media (max-width: 860px) {
+  .lesson {
+    inset: auto 8px 8px;
+    height: min(calc(48dvh - 12px), 292px);
+    width: auto;
+  }
+}
+@media (min-width: 861px) and (max-height: 609px) {
+  .lesson { top: 58px; bottom: 8px; }
+}
+</style>

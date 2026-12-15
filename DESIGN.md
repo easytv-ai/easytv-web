@@ -20,9 +20,9 @@ way round. Changing the brand colour or the dark theme means editing
 
 ## Principles
 
-- **Light-first, dark-ready.** White canvas, hairline borders, soft shadows,
-  brand colour reserved for calls to action and links. Dark mode is toggled by
-  the `.dark` class on `<html>` and remembered in `localStorage` (`easytv-theme`).
+- **Dark by default.** The `.dark` class on `<html>` controls dark mode.
+  Only a manual selection changes the theme. The browser remembers that
+  choice in `localStorage` (`easytv-theme`) regardless of the system theme.
 - **Typography.** Geist Variable (self-hosted via `@fontsource-variable/geist`)
   with Inter and the system sans stack as fallbacks. Headings are tight,
   slightly negative letter-spacing; body text keeps default tracking.

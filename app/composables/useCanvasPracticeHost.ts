@@ -2,35 +2,35 @@
  * 跟练在画布上的宿主：开会话、拍快照、按剧本布节点、退出时还原。
  * 会话状态和回放仍在 useCanvasPractice，这里只放工作区一侧的胶水。
  *
- * 四条容易静默失效的约定（都不报错，只是整段行为不生效）：
+ * 跟练期间的约定：
  * - 基线 / viewport / inspectorOpen / historySuspended 必须是 ref：computed 读快照不会变脏，
  *   宿主写布尔快照也打不开挂起；传参一侧同理（viewport.value 传进去就再读不到当前缩放）；
- * - 写入规则与落点只在跟练作用域（view）里挑节点，落点却要扫全量 nodes（避开用户原有节点）；
- * - reveal 与自动备好的每一步都要重查会话仍在，退出瞬间在飞的循环不能再往画布写：
- *   相机补间由 camera.cancel() 收口，且退出时绝不补最后一帧（那会把 loadGraph 还原的视口又挪走）；
- * - 相机补间在飞时锚点元素每帧都在动，不能拿移动中的矩形算位移（见 revealPracticeAnchor）。
+ * - 回放、定位只认本次跟练新建的节点，练习画面取景不计入原有画布。
+ * - 切步、切课或退出时令旧的异步准备失效；退出前先停止镜头和回放，再还原快照。
  */
 import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useCanvasCameraGlide } from '~/composables/useCanvasCameraGlide'
 import { useCanvasPractice } from '~/composables/useCanvasPractice'
 import {
-  anchorSelector,
   findPracticeScript,
   gateSatisfied,
+  PRACTICE_COMPACT_QUERY,
   practiceAutoPreparePlan,
   practiceKindLabel,
   practiceNodeOfKind,
   practiceReplayPatch,
+  practiceReplayTarget,
   practiceScopedGraphView,
   practiceScopedNodeOf,
   practiceSpotForNewNode,
+  practiceViewport,
   stepKeyOf,
   stepKindOf,
   type PracticePrepare,
   type PracticeStep,
 } from '~/utils/canvas-practice'
 import { consumePracticeRequest } from '~/utils/canvas-practice-gate'
-import { CAMERA_GLIDE_MS, canvasRevealShift } from '~/utils/canvas-viewport-tween'
+import { CAMERA_GLIDE_MS } from '~/utils/canvas-viewport-tween'
 import { DEFAULT_CAMERA_SETUP } from '~/utils/canvas-camera'
 import { normalizeTalkingData, talkingDuration } from '~/utils/canvas-talking'
 import { absPosition, isContentNode as isFlowContentNode, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
@@ -44,9 +44,6 @@ import { resolveCatalogModelId } from '~/utils/canvas-catalog-model'
  * 见设计 §3.0 的 `{ kind:'demo' }`：宿主在「备好 + 定位 + 停一拍」之后才把 step.id 写进 session.done。
  */
 const PRACTICE_DEMO_BEAT_MS = 800
-
-/** reveal 找不到目标时最多再等几帧（新节点渲染晚于 store 写入） */
-const REVEAL_MAX_WAIT_FRAMES = 3
 
 export function useCanvasPracticeHost(opts: {
   nodes: Ref<any[]>
@@ -110,10 +107,7 @@ export function useCanvasPracticeHost(opts: {
     { nodes: opts.nodes.value, edges: opts.edges.value },
     practiceBaselineIds.value,
   ))
-  /**
-   * 相机补间：reveal 与成片居中都走它，宿主把它作为返回值成员暴露（Workspace 要给
-   * @move-start / @node-click / @node-drag-start 绑 cancel：用户接管时镜头不再抢画面）。
-   */
+  /** 练习图取景与成片居中共用补间，用户开始操作时由 Workspace 取消。 */
   const camera = useCanvasCameraGlide({
     viewport: opts.viewport,
     setViewport: opts.setViewport,
@@ -122,8 +116,9 @@ export function useCanvasPracticeHost(opts: {
   const wanted = useState('canvas-practice-open', () => false)
   /** 菜单里先选好的剧本 id；空字符串则进画布后再弹选课 */
   const wantedScript = useState('canvas-practice-script', () => '')
-  /** 3 步新手引导（CanvasGuideTour）的开关：跟练与它是两套同 z-index 的聚光浮层，进跟练先把那边关掉 */
+  /** 3 步新手引导（CanvasGuideTour）的开关，进跟练先关掉。 */
   const canvasGuideOpen = useState('canvas-guide-open', () => false)
+  let entry = 0
 
   // 无论开没开成都复位（见 consumePracticeRequest）：被只读 / 锁定画布拒掉时 canEditCanvas 已经给过提示
   watch(wanted, () => {
@@ -142,6 +137,7 @@ export function useCanvasPracticeHost(opts: {
 
   onScopeDispose(() => {
     // 跨画布串会话的静默失效点：会话还活着就换到了另一张画布，这里把回放停掉、会话复位
+    entry++
     practice.stopReplay()
     if (session.value.active)
       practice.exit()
@@ -278,15 +274,27 @@ export function useCanvasPracticeHost(opts: {
     if (!node)
       return
     for (const item of opts.nodes.value)
-      item.selected = false
+      item.selected = item.id === node.id
     node.selected = true
+    opts.inspectorOpen.value = false
   }
 
   /** 新节点的落点：有上游就放它右侧 80px（与 graphOriginPoint 同口径），否则避开已有节点、画布空着才用视口中心 */
   function practiceNewNodeSpot(from?: CanvasFlowNode): { x: number, y: number } | null {
     if (from) {
       const abs = absPosition(from, opts.nodes.value)
-      return { x: abs.x + nodeSize(from).w + 80, y: abs.y }
+      const x = abs.x + nodeSize(from).w + 80
+      let y = abs.y
+      // 同一上游生成多个镜头时分行摆放，避免同坐标卡片互相遮住。
+      for (const item of view.value.nodes) {
+        const sibling = opts.findNode(item.id)
+        if (!isFlowContentNode(sibling))
+          continue
+        const point = absPosition(sibling, opts.nodes.value)
+        if (Math.abs(point.x - x) < 64)
+          y = Math.max(y, point.y + nodeSize(sibling).h + 80)
+      }
+      return { x, y }
     }
     const boxes = opts.nodes.value
       .filter(node => opts.isContentNode(node))
@@ -295,7 +303,10 @@ export function useCanvasPracticeHost(opts: {
         const box = nodeSize(node as CanvasFlowNode)
         return { x: abs.x, y: abs.y, w: box.w, h: box.h }
       })
-    return practiceSpotForNewNode(boxes)
+    const spot = practiceSpotForNewNode(boxes)
+    if (spot && !view.value.nodes.length)
+      spot.x += Math.max(960, canvasFlowPaneRect().width || 0)
+    return spot
   }
 
   /**
@@ -349,9 +360,9 @@ export function useCanvasPracticeHost(opts: {
    * 主体引用（API.md 10.2）：写 subjectIds + 锁定版本；主体库为空就写 session.notice 后照常继续。
    * await 之后会话可能已经退出，所以写完前必须再查一次 session.active。
    */
-  async function applySubjectRef(patch: Record<string, unknown>, kind: 'character' | 'scene' | 'prop') {
+  async function applySubjectRef(patch: Record<string, unknown>, kind: 'character' | 'scene' | 'prop', token: number) {
     const subject = await opts.resolveSubject(kind)
-    if (!session.value.active)
+    if (!session.value.active || token !== entry)
       return
     if (!subject) {
       writeNotice(opts.t('主体库还是空的：这一步按「不引用主体」演示'))
@@ -368,7 +379,7 @@ export function useCanvasPracticeHost(opts: {
    * 画布在跟练期间只读，不存在「用户已经写过的字」需要让位，所以字段一律写。
    * 写入全部落进沙盒：退出 loadGraph 还原。
    */
-  async function practicePrepareAction(prep: PracticePrepare, stepId: string) {
+  async function practicePrepareAction(prep: PracticePrepare, stepId: string, token: number) {
     if (!session.value.active)
       return
     switch (prep.kind) {
@@ -383,7 +394,6 @@ export function useCanvasPracticeHost(opts: {
         }
         focusPracticeNode(node)
         noteApplied(stepId, prep)
-        revealPracticeAnchorSoon(node.id)
         return
       }
       case 'add-connect': {
@@ -407,8 +417,6 @@ export function useCanvasPracticeHost(opts: {
         linkScopeNodes(from, to)
         focusPracticeNode(to)
         noteApplied(stepId, prep)
-        // 新节点落在 from 右侧，可能已经出屏：显式把它带回来（tools 锚点默认不追）
-        revealPracticeAnchorSoon(to.id)
         return
       }
       case 'add-text': {
@@ -423,7 +431,6 @@ export function useCanvasPracticeHost(opts: {
         opts.updateNodeData(node.id, { content: prep.content })
         focusPracticeNode(node)
         noteApplied(stepId, prep)
-        revealPracticeAnchorSoon(node.id)
         return
       }
       case 'image-setup': {
@@ -440,15 +447,14 @@ export function useCanvasPracticeHost(opts: {
         if (prep.prompt)
           patch.prompt = prep.prompt
         if (prep.subjectKind)
-          await applySubjectRef(patch, prep.subjectKind)
-        if (!session.value.active)
+          await applySubjectRef(patch, prep.subjectKind, token)
+        if (!session.value.active || token !== entry)
           return
         opts.updateNodeData(node.id, patch)
         if (prep.fromKey)
           linkFromKey(prep.fromKey, node)
         focusPracticeNode(node)
         noteAppliedPrep(stepId, prep, model)
-        revealPracticeAnchorSoon(node.id)
         return
       }
       case 'video-setup': {
@@ -498,8 +504,8 @@ export function useCanvasPracticeHost(opts: {
           patch.videoMode = prep.videoMode
         }
         if (prep.subjectKind)
-          await applySubjectRef(patch, prep.subjectKind)
-        if (!session.value.active)
+          await applySubjectRef(patch, prep.subjectKind, token)
+        if (!session.value.active || token !== entry)
           return
         if (prep.camera) {
           // 运镜是结构、prompt 只写动作：三处一起写（UI 的 chip 读 cameraMoves / fxPreset，提交侧读 params.fx）
@@ -516,7 +522,6 @@ export function useCanvasPracticeHost(opts: {
           linkFromKey(prep.fromKey, node)
         focusPracticeNode(node)
         noteAppliedPrep(stepId, prep, typeof patch.model === 'string' ? patch.model : undefined)
-        revealPracticeAnchorSoon(node.id)
         return
       }
       case 'audio-setup': {
@@ -533,7 +538,6 @@ export function useCanvasPracticeHost(opts: {
         })
         focusPracticeNode(node)
         noteApplied(stepId, prep)
-        revealPracticeAnchorSoon(node.id)
         return
       }
     }
@@ -546,7 +550,7 @@ export function useCanvasPracticeHost(opts: {
    * （Vue Flow 的 v-model 走 pre flush 微任务）」，而 practiceScopeNode 读的是 view（computed 自 nodes ref）。
    * 一步步等 nextTick，最多十来个微任务，用户看不到延迟。
    */
-  async function runPracticeAutoPrepare() {
+  async function runPracticeAutoPrepare(token: number) {
     const step = practice.currentStep()
     if (!step || !session.value.active)
       return
@@ -554,11 +558,11 @@ export function useCanvasPracticeHost(opts: {
     const plan = practiceAutoPreparePlan(steps, session.value.stepIndex, view.value)
     for (const prep of plan) {
       await nextTick()
-      if (!session.value.active)
+      if (!session.value.active || token !== entry)
         return
       // 计划是按剧本顺序推出来的：同一个 prep 对象在 steps 里唯一，用它反查这一步属于哪个 step
       const owner = steps.find(item => item.prepare === prep)?.id ?? step.id
-      await practicePrepareAction(prep, owner)
+      await practicePrepareAction(prep, owner, token)
     }
   }
 
@@ -568,12 +572,9 @@ export function useCanvasPracticeHost(opts: {
    * 优先复用跟练作用域内已有的同类节点（内容为空或已是同一 url），否则视口中心新建；
    * 居中走相机补间（滑过去的「到达感」），节点本身不做入场动画。
    */
-  async function ensurePracticeShowcase(step: PracticeStep) {
+  function ensurePracticeShowcase(step: PracticeStep) {
     const show = step.showcase
     if (!show || !session.value.active)
-      return
-    await nextTick()
-    if (!session.value.active)
       return
     const hit = practiceNodeOfKind(view.value, show.nodeKind)
     const picked = hit ? opts.findNode(hit.id) : undefined
@@ -595,20 +596,7 @@ export function useCanvasPracticeHost(opts: {
       params: { ...(show.params || {}) },
       practiceShowcase: true,
     })
-    for (const item of opts.nodes.value)
-      item.selected = false
-    node.selected = true
-    // setCenter 的口径：视口 = 舞台中心 - 目标画布坐标 * zoom；这里是补间版，zoom 不变
-    const pane = canvasFlowPaneRect()
-    const zoom = opts.viewport.value.zoom
-    const abs = absPosition(node, opts.nodes.value)
-    const box = nodeSize(node)
-    void camera.glideTo({
-      x: (pane.width ?? 0) / 2 - (abs.x + box.w / 2) * zoom,
-      y: (pane.height ?? 0) / 2 - (abs.y + box.h / 2) * zoom,
-      zoom,
-    }, { durationMs: CAMERA_GLIDE_MS })
-    opts.notify(opts.t('成片卡已放到画布中央'))
+    focusPracticeNode(node)
   }
 
   /** 点清单里的一行：跳过去；点的就是当前这行时重跑一次（成片卡重新居中，且是幂等的） */
@@ -619,102 +607,104 @@ export function useCanvasPracticeHost(opts: {
       void enterPracticeStep()
   }
 
-  /**
-   * 进入某一步：先自动备好 → 再成片卡（收尾步）→ 再替用户选中锚点节点（面板保持紧凑态）→ 最后把锚点带进视野。
-   *
-   * inspector-* 锚点不展开面板：跟练全程只读 + 紧凑态，展开的大面板会盖住画布；
-   * 选中节点只是为了让紧凑态 Inspector 里那几个 data-guide 锚点（生成按钮 / 主体 chip / 口播框）挂出来。
-   */
+  function focusLessonTarget(step: PracticeStep) {
+    const next = practiceReplayTarget(step, view.value)
+    const edge = step.gate?.kind === 'edge' ? step.gate : null
+    const kind = edge?.toKind ?? stepKindOf(step)
+    const node = next
+      ? opts.findNode(next.id)
+      : kind ? practiceScopeNode(kind, edge?.toKey ?? stepKeyOf(step) ?? undefined) : undefined
+    if (isFlowContentNode(node))
+      focusPracticeNode(node)
+  }
+
   async function enterPracticeStep() {
     const step = practice.currentStep()
     if (!step || !session.value.active)
       return
-    // 上一步的如实说明不带进这一步：这一步要是也解析不到，备好时会自动再写一条
+    const token = ++entry
+    camera.cancel()
     if (session.value.notice)
       session.value = { ...session.value, notice: '' }
-    await runPracticeAutoPrepare()
-    if (!session.value.active)
+    await runPracticeAutoPrepare(token)
+    await nextTick()
+    if (!session.value.active || token !== entry)
       return
-    await ensurePracticeShowcase(step)
-    if (!session.value.active)
+    if (step.showcase)
+      ensurePracticeShowcase(step)
+    else
+      focusLessonTarget(step)
+    await nextTick()
+    if (!session.value.active || token !== entry)
       return
-    if (step.anchor?.startsWith('inspector')) {
-      const kind = stepKindOf(step)
-      const node = kind ? practiceScopeNode(kind, stepKeyOf(step) ?? undefined) : undefined
-      if (node) {
-        for (const item of opts.nodes.value)
-          item.selected = false
-        node.selected = true
-        opts.inspectorOpen.value = false
-      }
-    }
-    // 等一拍：Inspector 要等选中节点落定后才挂出来，新节点也要等 Vue Flow 渲染
-    nextTick(() => revealPracticeAnchor())
-    // demo 步是纯讲解：演示摆出来之后停一拍再算完成（主按钮与清单的勾都读 session.done）
+    frameLesson()
     if (step.gate?.kind === 'demo')
       markDemoDone(step.id)
   }
 
   watch(() => session.value.stepIndex, () => {
-    if (!session.value.active)
-      return
-    void enterPracticeStep()
+    if (session.value.active)
+      void enterPracticeStep()
   })
 
-  /**
-   * 把这一步的高亮目标带进可视区。
-   *
-   * 跟练是“浮层指路”范式：卡片和聚光灯贴在锚点当前的屏幕位置上，而右侧 Inspector 是
-   * position:fixed 且上下左右都不夹界——节点靠近舞台下缘时，面板连同 inspector-run 那颗
-   * 生成按钮整块掉到窗外，用户既看不到也点不到。这里替用户把画布平移回来。
-   *
-   * 视口平移与元素的 client 位移是 1:1（zoom 不变），一轮就该收敛；面板重排要等一帧，
-   * 所以补间跑完再量一轮（最多两轮），吸收对话栏折叠那 240ms 宽度过渡造成的过期 pane。
-   * 目标元素可能还没渲染出来（刚建的节点晚于 store 写入、Inspector 晚于选中），最多再等三帧——
-   * 但补间在飞时不能量：锚点元素每帧都在动，这时算出来的 dx/dy 是错的。
-   */
-  async function revealPracticeAnchor(overrideNodeId?: string, wait = 0, measure = 0) {
-    if (!import.meta.client || !session.value.active)
+  /** 面板的主按钮只连接到内存回放，不调用模型提交、充值或真实重试。 */
+  function runLessonReplay() {
+    if (!session.value.active || session.value.replayBusy)
       return
-    const el = practiceAnchorElement(overrideNodeId)
-    if (!el) {
-      if (wait < REVEAL_MAX_WAIT_FRAMES && !camera.tweening.value)
-        requestAnimationFrame(() => void revealPracticeAnchor(overrideNodeId, wait + 1, measure))
+    const target = practiceReplayTarget(practice.currentStep(), view.value)
+    if (!target)
       return
-    }
+    const node = opts.findNode(target.id)
+    if (!isFlowContentNode(node))
+      return
+    focusPracticeNode(node)
+    practice.replaySubmit(node, { type: target.kind })
+  }
+
+  // 一次成功后聚焦下一条未完成支线；退出、切步或失败不会抢走当前选择。
+  watch(() => session.value.replayPercent, (percent) => {
+    if (percent !== 100)
+      return
+    const next = practiceReplayTarget(practice.currentStep(), view.value)
+    if (next)
+      focusPracticeNode(opts.findNode(next.id))
+    frameLesson()
+  }, { flush: 'post' })
+
+  function frameLesson() {
+    const step = practice.currentStep()
+    if (!import.meta.client || !session.value.active || !step || session.value.minimized)
+      return
     const pane = canvasFlowPaneRect()
-    const paneW = pane.width ?? 0
-    const paneH = pane.height ?? 0
-    if (paneW <= 0 || paneH <= 0)
+    const boxes = view.value.nodes.flatMap((item) => {
+      const node = opts.findNode(item.id)
+      if (!isFlowContentNode(node))
+        return []
+      return [{ ...absPosition(node, opts.nodes.value), ...nodeSize(node) }]
+    })
+    const inspector = Boolean(step.anchor?.startsWith('inspector') && !window.matchMedia(PRACTICE_COMPACT_QUERY).matches)
+    const target = practiceViewport(boxes, pane.width ?? 0, pane.height ?? 0, inspector)
+    if (target)
+      void camera.glideTo(target, { durationMs: CAMERA_GLIDE_MS })
+  }
+
+  // 练习栏展开、设备转向、视口变化后以实际画布区域重新取景。
+  watch(() => session.value.active && !session.value.minimized && session.value.scriptId, (scriptId, _, cleanup) => {
+    const pane = scriptId && import.meta.client ? document.querySelector('.canvas-flow') : null
+    if (!pane || typeof ResizeObserver === 'undefined')
       return
-    const r = el.getBoundingClientRect()
-    const { dx, dy } = canvasRevealShift(
-      { left: r.left, top: r.top, right: r.right, bottom: r.bottom, height: r.height },
-      { left: pane.left, top: pane.top, width: paneW, height: paneH },
-    )
-    if (!dx && !dy)
-      return
-    // 补间会覆盖旧目标（起点 = 旧补间的当前插值）：连续两次 reveal 不会打架，也不会瞬移
-    await camera.panBy(dx, dy)
+    const observer = new ResizeObserver(frameLesson)
+    observer.observe(pane)
+    cleanup(() => observer.disconnect())
+  }, { flush: 'post' })
+
+  /** 原有画布上的同类节点即使被手动选中也不能领到回放。 */
+  function replaySubmit(node: CanvasFlowNode, req: { type: string }) {
     if (!session.value.active)
-      return
-    if (measure < 2)
-      nextTick(() => void revealPracticeAnchor(overrideNodeId, wait, measure + 1))
-  }
-
-  /** reveal 的目标元素：常显轨道（tools / starts）不追，其余按当前步骤的锚点找 */
-  function practiceAnchorElement(overrideNodeId?: string) {
-    if (overrideNodeId)
-      return document.querySelector<HTMLElement>(`[data-id="${overrideNodeId}"]`)
-    const anchor = practice.currentStep()?.anchor
-    if (!anchor || anchor === 'tools' || anchor === 'starts')
-      return null
-    const selector = anchorSelector(anchor, view.value)
-    return selector ? document.querySelector<HTMLElement>(selector) : null
-  }
-
-  function revealPracticeAnchorSoon(nodeId?: string) {
-    nextTick(() => void revealPracticeAnchor(nodeId))
+      return false
+    if (practiceBaselineIds.value.has(node.id))
+      return true
+    return practice.replaySubmit(node, req)
   }
 
   return {
@@ -730,7 +720,8 @@ export function useCanvasPracticeHost(opts: {
     exit,
     gotoStep,
     skipStep,
-    replaySubmit: practice.replaySubmit,
+    replaySubmit,
+    runLessonReplay,
     next: practice.next,
     minimize: practice.minimize,
     restore: practice.restore,

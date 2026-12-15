@@ -1174,7 +1174,7 @@ onBeforeUnmount(deactivate)
 .media-tools, .media-kinds, .media-display, .media-views, .upload-retry, .selection-bar, .subject-images {
   display: flex; align-items: center; min-width: 0;
 }
-.media-tools { justify-content: space-between; flex-wrap: wrap; margin-top: 16px; gap: 12px; }
+.media-tools { justify-content: space-between; flex-wrap: wrap; margin-top: 12px; gap: 12px; }
 .media-kinds { flex-wrap: nowrap; align-items: center; }
 .media-kinds button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .media-display { gap: 6px; }
@@ -1258,14 +1258,12 @@ onBeforeUnmount(deactivate)
 @media (max-width: 1060px) {
   .media-display { gap: 0; }
   .media-tools { gap: 8px; }
-  .media-kinds { gap: 12px; }
   .media-total { display: none; }
 }
 @media (max-width: 760px) {
   .asset-library .projects-stick { margin-inline: 0; padding-inline: 0; position: static; }
-  .media-tools { margin-top: 12px; }
   .media-display, .media-kinds { width: 100%; }
-  .media-kinds { overflow-x: auto; scrollbar-width: none; gap: 6px; }
+  .media-kinds { overflow-x: auto; scrollbar-width: none; }
   .media-kinds button { flex: 1; gap: 5px; padding-inline: 6px; }
   .media-display :deep(.asset-filter-trigger) { max-width: calc(100% - 176px); font-size: 12px; }
   .media-display :deep(.asset-filter-trigger:last-of-type) { flex-shrink: 0; max-width: 35%; }

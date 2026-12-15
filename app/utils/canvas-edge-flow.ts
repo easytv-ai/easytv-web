@@ -6,11 +6,13 @@ export const CANVAS_EDGE_FLOW_PARTS = 7
 export const CANVAS_EDGE_CELL_GAP = 0
 /** 底线约 1.25px。光斑本体略粗于底线，外层按倍数铺开 */
 export const CANVAS_EDGE_THICKNESS = 3.6
-/** 滚动光斑走改版前的紫（--canvas-line）。静止底线仍是灰，不跟品牌色。 */
-export function canvasEdgeFlowColor() {
-  if (typeof document === 'undefined')
-    return ''
-  return getComputedStyle(document.documentElement).getPropertyValue('--canvas-line').trim()
+/** 只在初始化和切换主题时读取，悬停描边与运动光斑分开取色。 */
+export function canvasEdgeLineColors() {
+  const style = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
+  return {
+    hover: style?.getPropertyValue('--canvas-line').trim() ?? '',
+    flow: style?.getPropertyValue('--canvas-line-flow').trim() ?? '',
+  }
 }
 /**
  * 外层两圈浅色光晕，圆头。宽度是原来的一半。

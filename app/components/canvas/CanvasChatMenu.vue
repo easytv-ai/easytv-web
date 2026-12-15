@@ -6,6 +6,7 @@ import { shortModelName } from '~/utils/model-name'
 const props = defineProps<{
   kind: 'add' | 'genmodel' | 'model' | 'auto'
   root: HTMLElement | null
+  home?: boolean
   rows: GenerationModel[]
   price: (model: GenerationModel) => string
   loading: boolean
@@ -63,6 +64,18 @@ function place() {
   const edge = Math.min(anchor - 10, top + (view?.height ?? window.innerHeight) - 8)
   panel.style.width = Math.round(width) + 'px'
   panel.style.left = Math.round(Math.max(left + 8, Math.min(x, left + viewportWidth - width - 8))) + 'px'
+  if (props.home) {
+    // 首页在页面上方，还会随作品流滚动。选空间更大的一侧，列表在面板内滚动。
+    const bottom = top + (view?.height ?? window.innerHeight)
+    const below = bottom - hit.bottom - 18
+    const above = hit.top - top - 18
+    const down = below >= above
+    const height = Math.min(bottom - top - 16, Math.max(minRoom, above, below))
+    panel.style.maxHeight = Math.floor(height) + 'px'
+    panel.style.top = down ? Math.round(Math.min(hit.bottom + 10, bottom - height - 8)) + 'px' : 'auto'
+    panel.style.bottom = down ? 'auto' : Math.round(window.innerHeight - Math.max(hit.top - 10, top + height + 8)) + 'px'
+    return
+  }
   panel.style.bottom = Math.round(window.innerHeight - edge) + 'px'
   panel.style.maxHeight = Math.max(0, Math.floor(edge - top - 8)) + 'px'
 }
@@ -96,7 +109,11 @@ onMounted(() => {
     (search.value || menu.value)?.focus({ preventScroll: true })
 })
 useResizeObserver(() => [toolbar.value, props.root], place)
-useEventListener(toolbar, 'scroll', place, { capture: true, passive: true })
+useEventListener(() => props.home ? window : toolbar.value, 'scroll', (event) => {
+  if (event.target instanceof Node && menu.value?.contains(event.target))
+    return
+  place()
+}, { capture: true, passive: true })
 useEventListener('resize', place)
 useEventListener(() => window.visualViewport, ['resize', 'scroll'], place)
 
@@ -158,7 +175,7 @@ function moveFocus(event: KeyboardEvent) {
           <UIcon name="i-lucide-chevron-right" class="size-4" />
         </button>
         <button type="button" data-option @click="emit('library')">
-          <span class="glyph mint"><UIcon name="i-lucide-folder-open" /></span>
+          <span class="glyph"><UIcon name="i-lucide-folder-open" /></span>
           <span><strong>{{ t('canvas.chat.addFromLibrary') }}</strong><small>{{ t('canvas.chat.picker.libraryHint') }}</small></span>
           <UIcon name="i-lucide-chevron-right" class="size-4" />
         </button>
@@ -216,7 +233,7 @@ function moveFocus(event: KeyboardEvent) {
             class="model"
             @click="emit('select', row)"
           >
-            <span class="mark" :data-tone="shortModelName(row).charCodeAt(0) % 5">
+            <span class="mark">
               <CanvasModelIcon :icon="row.icon" :fallback="shortModelName(row)" />
               <span v-if="row.model === selected" class="check"><UIcon name="i-lucide-check" /></span>
             </span>
@@ -231,8 +248,7 @@ function moveFocus(event: KeyboardEvent) {
 
 <style scoped>
 .chat-menu {
-  --accent: var(--canvas-line);
-  --tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  --tint: color-mix(in srgb, var(--st-text) 9%, transparent);
   --quiet: color-mix(in srgb, var(--st-text-soft) 52%, var(--st-muted));
   position: fixed;
   z-index: 80;
@@ -245,9 +261,7 @@ function moveFocus(event: KeyboardEvent) {
   overscroll-behavior: contain;
   border: 1px solid color-mix(in srgb, var(--st-text) 14%, transparent);
   border-radius: 20px;
-  background:
-    radial-gradient(ellipse 90% 140px at 0 0, var(--tint), transparent),
-    var(--st-pop);
+  background: var(--st-pop);
   box-shadow: 0 16px 48px rgb(0 0 0 / 22%), 0 3px 10px rgb(0 0 0 / 9%);
   color: var(--st-text);
   font-size: 13px;
@@ -262,7 +276,7 @@ function moveFocus(event: KeyboardEvent) {
 }
 
 .chat-menu button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--st-text);
   outline-offset: -2px;
 }
 
@@ -295,8 +309,8 @@ function moveFocus(event: KeyboardEvent) {
   font-weight: 500;
 }
 
-.matching[aria-checked="true"] .iconify {
-  color: var(--accent);
+.chat-menu .matching[aria-checked="true"] {
+  color: var(--st-text);
 }
 
 .switch {
@@ -319,10 +333,11 @@ function moveFocus(event: KeyboardEvent) {
 }
 
 [aria-checked="true"] .switch {
-  background: var(--color-violet-600);
+  background: var(--st-on);
 }
 
 [aria-checked="true"] .switch::before {
+  background: var(--st-on-text);
   transform: translateX(12px);
 }
 
@@ -362,9 +377,9 @@ function moveFocus(event: KeyboardEvent) {
 }
 
 .media-tabs button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--st-text);
   background: var(--st-elevated);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 1px 4px rgb(0 0 0 / 9%);
+  box-shadow: inset 0 0 0 1px var(--st-border), 0 1px 4px rgb(0 0 0 / 9%);
   font-weight: 600;
 }
 
@@ -379,7 +394,7 @@ function moveFocus(event: KeyboardEvent) {
 }
 
 .search:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--st-text) 45%, transparent);
   box-shadow: 0 0 0 2px var(--tint);
 }
 
@@ -427,12 +442,9 @@ function moveFocus(event: KeyboardEvent) {
   height: 36px;
   border-radius: 11px;
   background: var(--tint);
-  color: var(--accent);
+  color: var(--st-text);
   font-size: 18px;
 }
-
-.mint { color: var(--color-teal-700); background: color-mix(in srgb, currentColor 12%, transparent); }
-html.dark .mint { color: var(--color-teal-300); }
 
 .radio {
   width: 16px;
@@ -441,7 +453,7 @@ html.dark .mint { color: var(--color-teal-300); }
   border: 1.5px solid var(--st-muted);
 }
 
-[aria-pressed="true"] .radio { border: 5px solid var(--accent); }
+[aria-pressed="true"] .radio { border: 5px solid var(--st-on); }
 
 .model-list {
   position: relative;
@@ -465,15 +477,10 @@ html.dark .mint { color: var(--color-teal-300); }
 }
 
 .mark {
-  --tone: var(--color-violet-600);
   position: relative;
   display: flex;
 }
 
-.mark[data-tone="0"] { --tone: var(--color-amber-600); }
-.mark[data-tone="1"] { --tone: var(--color-blue-600); }
-.mark[data-tone="2"] { --tone: var(--color-pink-600); }
-.mark[data-tone="4"] { --tone: var(--color-teal-600); }
 .mark :deep(.canvas-chat__model-logo) {
   width: 30px;
   height: 30px;
@@ -482,8 +489,8 @@ html.dark .mint { color: var(--color-teal-300); }
 }
 
 .mark :deep(.is-mark) {
-  background: color-mix(in srgb, var(--tone) 15%, transparent);
-  color: color-mix(in srgb, var(--tone) 60%, var(--st-text));
+  background: var(--tint);
+  color: var(--st-text-soft);
 }
 
 .check {
@@ -494,8 +501,8 @@ html.dark .mint { color: var(--color-teal-300); }
   height: 15px;
   border: 1px solid var(--st-pop);
   border-radius: 50%;
-  color: white;
-  background: var(--color-violet-600);
+  color: var(--st-on-text);
+  background: var(--st-on);
   font-size: 10px;
 }
 
@@ -506,10 +513,10 @@ html.dark .mint { color: var(--color-teal-300); }
 
 .choices button[aria-pressed="true"], .model[aria-pressed="true"] {
   background: var(--tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-text) 22%, transparent);
 }
 
-.model[aria-pressed="true"] small { color: var(--accent); }
+.model[aria-pressed="true"] small { color: var(--st-text); }
 
 .status {
   display: grid;
@@ -520,7 +527,7 @@ html.dark .mint { color: var(--color-teal-300); }
   color: var(--quiet);
 }
 
-.status button { color: var(--accent); }
+.status button { color: var(--st-text); text-decoration: underline; text-underline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .chat-menu { animation: chat-menu-open 145ms ease-out; }

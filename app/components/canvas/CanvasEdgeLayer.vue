@@ -16,7 +16,7 @@ import {
   CANVAS_EDGE_FLOW_CELLS,
   CANVAS_EDGE_FLOW_CELL_ALPHAS,
   CANVAS_EDGE_FLOW_CELL_SCALE,
-  canvasEdgeFlowColor,
+  canvasEdgeLineColors,
   CANVAS_EDGE_FLOW_COUNT,
   CANVAS_EDGE_FLOW_LAYERS,
   CANVAS_EDGE_FLOW_PERIOD,
@@ -136,9 +136,11 @@ const model = computed(() => {
 
 function palette() {
   const dark = import.meta.client && document.documentElement.classList.contains('dark')
-  return dark
-    ? { base: '#6e6e76', live: '#8a8a92', flow: canvasEdgeFlowColor() }
-    : { base: '#c4c4c8', live: '#a1a1aa', flow: canvasEdgeFlowColor() }
+  return {
+    base: dark ? '#6e6e76' : '#c4c4c8',
+    live: dark ? '#8a8a92' : '#a1a1aa',
+    ...canvasEdgeLineColors(),
+  }
 }
 
 function flowHost() {
@@ -256,7 +258,7 @@ function paintBase(camera = canvasEdgeCamera.value) {
   strokeBundle(ctx, live, colors.live, width)
   ctx.globalAlpha = 1
   if (hover)
-    strokeBundle(ctx, [hover], colors.flow, width * 1.5)
+    strokeBundle(ctx, [hover], colors.hover, width * 1.5)
 }
 
 /** 大量连线同时高亮时，按曲线位置合并描出短光迹，避免每条线反复计算虚线。 */

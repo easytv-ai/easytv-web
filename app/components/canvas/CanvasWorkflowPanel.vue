@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import workflowApi, { type CanvasWorkflow } from '~/api/workflow'
+import { projectAtlas } from '~/utils/canvas-atlas'
 import { groupedWorkflowPresets, type WorkflowPreset } from '~/utils/canvas-workflow-presets'
 
 const props = defineProps<{
@@ -19,7 +20,13 @@ const { t } = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()
 /** 官方预设按场景分组：通用 → 电商商品 → 本地生活 → 课程知识（组内顺序即配方库里的顺序） */
-const presetGroups = groupedWorkflowPresets()
+const presetGroups = groupedWorkflowPresets().map(group => ({
+  ...group,
+  items: group.items.map(preset => ({
+    preset,
+    preview: projectAtlas(preset.graph.nodes, preset.graph.edges),
+  })),
+}))
 const tab = ref<'official' | 'mine'>('official')
 const list = ref<CanvasWorkflow[]>([])
 const loading = ref(false)
@@ -205,14 +212,17 @@ onUnmounted(() => {
       @keydown.stop
     >
       <div
-        class="canvas-wf studio-modal"
+        class="canvas-wf canvas-wf--library studio-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="canvas-wf-title"
         @wheel.stop
       >
         <header class="canvas-wf__head">
-          <h2 id="canvas-wf-title">{{ t('工作流') }}</h2>
+          <h2 id="canvas-wf-title">
+            <span class="canvas-wf__mark"><UIcon name="i-lucide-workflow" class="size-5" /></span>
+            {{ t('工作流') }}
+          </h2>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-5" />
           </button>
@@ -237,18 +247,27 @@ onUnmounted(() => {
             {{ t('我的工作流') }}
           </button>
         </div>
-        <div class="canvas-wf__body">
+        <div :key="tab" class="canvas-wf__body">
           <section v-if="tab === 'official'" class="canvas-wf__section">
             <div class="canvas-wf__groups">
               <div v-for="group in presetGroups" :key="group.scenario" class="canvas-wf__group">
-                <p class="canvas-wf__group-title">
-                  <strong>{{ t(group.label) }}</strong>
-                  <em>{{ t(group.note) }}</em>
-                </p>
-                <ul>
-                  <li v-for="preset in group.items" :key="preset.id">
+                <details class="canvas-wf__group-title">
+                  <summary>
+                    {{ t(group.label) }}
+                    <UIcon name="i-lucide-chevron-down" class="size-3.5" />
+                  </summary>
+                  <p>{{ t(group.note) }}</p>
+                </details>
+                <ul class="canvas-wf__presets">
+                  <li v-for="{ preset, preview } in group.items" :key="preset.id">
                     <button type="button" class="canvas-wf__card" @click="emit('usePreset', preset)">
-                      <span class="canvas-wf__ph"><UIcon name="i-lucide-sparkles" class="size-4" /></span>
+                      <span class="canvas-wf__preview">
+                        <svg viewBox="0 0 280 112" aria-hidden="true">
+                          <path v-for="link in preview.links" :key="link.path" :d="link.path" fill="none" stroke="currentColor" stroke-width="6" opacity=".5" />
+                          <circle v-for="point in preview.points" :key="point.id" :cx="point.x" :cy="point.y" r="12" fill="currentColor" />
+                        </svg>
+                        {{ t('{n} 个节点', { n: preview.points.length }) }}
+                      </span>
                       <span class="canvas-wf__meta">
                         <strong>{{ t(preset.name) }}</strong>
                         <em class="canvas-wf__hint">{{ t(preset.hint) }}</em>
@@ -269,7 +288,7 @@ onUnmounted(() => {
                       :aria-label="t(preset.teachingPoint)"
                       @click.stop="toggleTeach(preset.id)"
                     >
-                      <UIcon name="i-lucide-info" class="size-3.5" />
+                      <UIcon name="i-lucide-info" class="size-4" />
                     </button>
                   </li>
                 </ul>
@@ -279,7 +298,7 @@ onUnmounted(() => {
           <section v-else class="canvas-wf__section">
             <label class="projects-search canvas-wf__search">
               <UIcon name="i-lucide-search" class="size-4" />
-              <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索工作流')" @keyup.enter="flushKeyword">
+              <input v-model="keyword" type="search" autocomplete="off" :aria-label="t('搜索工作流')" :placeholder="t('搜索工作流')" @keyup.enter="flushKeyword">
             </label>
             <p v-if="loading && !list.length" class="canvas-wf__empty">{{ t('加载中…') }}</p>
             <div v-else-if="loadError" class="canvas-wf__empty">
@@ -291,7 +310,7 @@ onUnmounted(() => {
                 ? t('common.shared.noMatch')
                 : t('还没有工作流。在画布上选中一串连好线的节点，点工具条「存为工作流」即可。') }}
             </p>
-            <ul v-else>
+            <ul v-else class="canvas-wf__saved">
               <li v-for="item in list" :key="item.id">
                 <button type="button" class="canvas-wf__card" @click="emit('use', item.id)">
                   <img v-if="item.cover_url" :src="item.cover_url" alt="">

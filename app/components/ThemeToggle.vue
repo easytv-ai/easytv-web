@@ -10,12 +10,12 @@ withDefaults(
 
 const { isDark, toggleTheme } = useTheme()
 
-// 主题只有客户端才知道（localStorage + prefers-color-scheme），服务端与客户端首帧统一按浅色渲染，挂载后再切换，避免 hydration 不一致
+// 首帧与服务端统一按默认深色渲染，挂载后显示用户保存的选择。
 const mounted = ref(false)
 onMounted(() => {
   mounted.value = true
 })
-const shownDark = computed(() => mounted.value && isDark.value)
+const shownDark = computed(() => !mounted.value || isDark.value)
 
 const ariaLabel = computed(() =>
   shownDark.value ? t('theme.toLight') : t('theme.toDark'),

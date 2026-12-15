@@ -1121,14 +1121,6 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
   overflow: hidden;
 }
 
-/* 首页的青紫氛围从顶栏背后开始，不要在顶栏下沿被纯色底截断 */
-html.dark .studio-main:has(.agent-page) {
-  background:
-    radial-gradient(680px 320px at 34% 0, rgba(var(--ea-brand-rgb), 0.18), transparent 70%),
-    radial-gradient(720px 340px at 74% 0, rgba(124, 92, 255, 0.14), transparent 72%),
-    var(--st-bg);
-}
-
 .studio-header {
   position: relative;
   z-index: 40;
@@ -1397,6 +1389,7 @@ html.dark .studio-chip--gold.is-on {
 
 .studio-content {
   --studio-content-pad-x: 28px;
+  --section-tab-height: 36px;
   /* 侧栏主入口页（首页 / 探索 / 创作 / 项目 / 技能 / 活动）统一的内容最大宽度 */
   --st-page-max: 1536px;
   position: relative;
@@ -1884,8 +1877,8 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   position: sticky;
   top: 0;
   z-index: 21;
-  margin: 0 -28px;
-  padding: 16px 28px 14px;
+  margin: 0 calc(-1 * var(--studio-content-pad-x));
+  padding: 16px var(--studio-content-pad-x) 0;
   background: var(--st-bg);
 }
 
@@ -1897,7 +1890,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   min-height: 32px;
 }
 
-/* 首页 / 项目的一级标签。必须放在布局样式里：放进导演台样式的话，刷新首页时加载不到，要先打开创作页再回来才出现。 */
+/* 一级标签跟随布局加载，直接打开页面时也需要这些样式。 */
 .section-tabs {
   display: flex;
   align-items: center;
@@ -1955,6 +1948,33 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 
   .section-tabs__item {
     font-size: 16px;
+  }
+}
+
+/* 探索和资产共用一级导航，指示线留在横向滚动区域内。 */
+.section-tabs--primary {
+  gap: 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.section-tabs--primary .section-tabs__item {
+  flex: none;
+  height: var(--section-tab-height);
+  padding: 4px 0 10px;
+  font-size: 16px;
+  line-height: 22px;
+  scroll-margin-inline: 10px;
+  outline-offset: -2px;
+}
+
+.section-tabs--primary .section-tabs__item.is-on::after {
+  bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .section-tabs--primary {
+    gap: 16px;
   }
 }
 
@@ -2226,7 +2246,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 }
 
 .show-tabs-bar ~ .show-toolbar {
-  top: 54px;
+  top: calc(16px + var(--section-tab-height));
 }
 
 .show-toolbar__row {
@@ -3083,12 +3103,6 @@ html:not(.dark) .home-board--item {
   max-width: var(--st-page-max);
 }
 
-.explore-page .show-tabs-bar,
-.follow-page .show-tabs-bar,
-.rank-page .show-tabs-bar {
-  padding: 16px 28px 8px;
-}
-
 /* 关注没有第二行筛选，把榜单工具栏到内容的那截间距补在顶栏下面 */
 .follow-page .show-tabs-bar {
   padding-bottom: 24px;
@@ -3096,8 +3110,8 @@ html:not(.dark) .home-board--item {
 
 .explore-page .agent-feed .show-toolbar,
 .rank-page .show-toolbar {
-  margin: 0 -28px 16px;
-  padding: 4px 28px 12px;
+  margin: 0 calc(-1 * var(--studio-content-pad-x)) 16px;
+  padding: 12px var(--studio-content-pad-x);
 }
 
 /* 探索 / 关注 / 榜单：两行顶栏合成一块吸顶，滚动时封面不会从缝里透出来 */
@@ -3105,7 +3119,7 @@ html:not(.dark) .home-board--item {
   position: sticky;
   top: 0;
   z-index: 22;
-  margin: 0 -28px 16px;
+  margin: 0 calc(-1 * var(--studio-content-pad-x)) 16px;
   background: var(--st-bg);
 }
 
@@ -3213,7 +3227,6 @@ html:not(.dark) .home-board--item {
   flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
-  gap: 4px 16px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -3224,6 +3237,38 @@ html:not(.dark) .home-board--item {
 
 .show-feed-bar .show-tags button {
   flex: none;
+}
+
+/* 仅在探索和资产的一级导航下使用圆角筛选，保留独立标签栏的下划线。 */
+:where(.explore-page, .rank-page, .projects-stick:has(.section-tabs--primary)) .show-tags {
+  gap: 6px;
+
+  & button {
+    height: 34px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    font-weight: 500;
+    outline-offset: -2px;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+
+  & button:hover {
+    background: var(--st-hover);
+  }
+
+  & button.is-on {
+    background: rgba(var(--ea-brand-rgb), 0.08);
+    font-weight: 500;
+  }
+
+  & button.is-on::after {
+    content: none;
+  }
+}
+
+.projects-toolbar__left:has(.section-tabs--primary) {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .show-feed-bar__tools {

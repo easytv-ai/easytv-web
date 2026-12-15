@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<{
   loadMore?: () => Promise<void> | void
   /** 请求失败且列表为空：不要显示「暂无」 */
   error?: boolean
+  /** 已有内容时静默刷新，保留首屏骨架和翻页提示 */
+  hideRefreshIndicator?: boolean
   /** 滚到底后不显示「没有更多数据了」 */
   hideEnd?: boolean
 }>(), {
@@ -107,7 +109,7 @@ watch(() => [props.loadingMore, props.hasMore, props.count, switchingLanguage.va
 
 <template>
   <div class="studio-paging" :aria-busy="showSkeleton || loading || loadingMore">
-    <StudioLoading v-if="loading && count > 0 && !switchingLanguage" :text="t('加载中…')" role="status" />
+    <StudioLoading v-if="!hideRefreshIndicator && loading && count > 0 && !switchingLanguage" :text="t('加载中…')" role="status" />
     <div v-if="showSkeleton" :class="gridClass" role="status" aria-busy="true">
       <slot name="skeleton">
         <div v-for="n in 6" :key="n" class="skill-card skill-card--skeleton">

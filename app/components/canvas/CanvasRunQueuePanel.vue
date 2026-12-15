@@ -162,6 +162,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       >
         <header class="canvas-wf__head">
           <h2 id="canvas-queue-title">
+            <span class="canvas-wf__mark"><UIcon name="i-lucide-list-checks" class="size-5" /></span>
             {{ t('运行队列') }}
             <b v-if="activeRows.length" class="canvas-queue__count">{{ activeRows.length }}</b>
           </h2>
@@ -190,7 +191,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       <p>{{ t('最近半小时没有进行中或刚结束的任务，更早的在任务中心。') }}</p>
     </div>
     <div v-else-if="!rows.length" class="canvas-queue__empty">
-      <UIcon name="i-lucide-list-checks" class="size-7" />
+      <UIcon name="i-lucide-inbox" class="size-7" />
       <p>{{ t('这张画布还没有跑过任务：选中节点点「生成」，任务会出现在这里。') }}</p>
     </div>
     <template v-else>
@@ -214,7 +215,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               :title="row.canLocate ? t('定位到节点') : row.reason"
               @click="emit('locate', row.task)"
             >
-              <span class="canvas-queue__icon" :class="`is-${row.task.type}`"><UIcon :name="row.icon" class="size-3.5" /></span>
+              <span class="canvas-queue__icon"><UIcon :name="row.icon" class="size-4" /></span>
               <span class="canvas-queue__meta">
                 <span class="canvas-queue__head">
                   <b class="canvas-queue__status" :class="`is-${row.task.status}`">
@@ -271,10 +272,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               :title="row.canLocate ? t('定位到节点') : row.reason"
               @click="emit('locate', row.task)"
             >
-              <span class="canvas-queue__icon" :class="`is-${row.task.type}`"><UIcon :name="row.icon" class="size-3.5" /></span>
+              <span class="canvas-queue__icon"><UIcon :name="row.icon" class="size-4" /></span>
               <span class="canvas-queue__meta">
                 <span class="canvas-queue__head">
-                  <b class="canvas-queue__status" :class="`is-${row.task.status}`">{{ t(row.statusKey) }}</b>
+                  <b class="canvas-queue__status" :class="`is-${row.task.status}`">
+                    <UIcon v-if="row.task.status === 'succeeded'" name="i-lucide-check" class="size-3.5" />
+                    {{ t(row.statusKey) }}
+                  </b>
                   <em>{{ row.model }}</em>
                 </span>
                 <span class="canvas-queue__line">
@@ -310,6 +314,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
         <footer class="canvas-wf__foot">
           <button type="button" class="canvas-queue__more" @click="openTaskCenter">
             {{ t('去任务中心看全部') }}
+            <UIcon name="i-lucide-arrow-right" class="size-4" />
           </button>
         </footer>
       </div>

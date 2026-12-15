@@ -18,23 +18,19 @@ export function findKindLabel(kind: string, tr: (key: string) => string = key =>
   return item ? tr(item.label) : kind
 }
 
-/** 星图展示全部命中，快捷查找保留前 20 条。 */
-export function matchingNodes<T extends CanvasFindItem>(list: T[], query: string): T[] {
-  const q = query.trim().toLowerCase()
-  if (!q)
-    return list
-  return list.filter(item =>
-    item.label.toLowerCase().includes(q)
+/** 目录与星图共用，传入已去除首尾空格并转为小写的关键词。 */
+export function matchesFindItem(item: CanvasFindItem, q: string) {
+  return item.label.toLowerCase().includes(q)
     || item.alias?.toLowerCase().includes(q)
     || item.kind.toLowerCase().includes(q)
     || item.kindLabel?.toLowerCase().includes(q)
     || item.prompt.toLowerCase().includes(q)
-    || item.id.toLowerCase().includes(q),
-  )
+    || item.id.toLowerCase().includes(q)
 }
 
-export function filterFindableNodes(list: CanvasFindItem[], query: string): CanvasFindItem[] {
-  return matchingNodes(list, query).slice(0, 20)
+export function matchingNodes<T extends CanvasFindItem>(list: T[], query: string): T[] {
+  const q = query.trim().toLowerCase()
+  return q ? list.filter(item => matchesFindItem(item, q)) : list
 }
 
 /** 在当前命中列表里按 delta 走一格，没有当前项时从两端进 */

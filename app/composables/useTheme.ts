@@ -1,20 +1,12 @@
 /**
  * 主题：未手动设置时默认深色；手动切换写入 localStorage（easytv-theme）。
  */
-export type ThemeExplicit = 'light' | 'dark'
-export type ThemeMode = 'system' | ThemeExplicit
+export type ThemeMode = 'light' | 'dark'
 
 const STORAGE_KEY = 'easytv-theme'
 export const THEME_TRANSITION_DISABLE_CLASS = 'theme-transition-disable'
 
 let themeViewTransition = false
-
-export function resolveThemeIsDark(explicit: ThemeExplicit | null, _systemDark: boolean): boolean {
-  if (explicit === 'light')
-    return false
-  // 未手动选择时默认深色，与 head 内联脚本一致
-  return true
-}
 
 /** 同步 html.dark，避免 useHead 注水与 inline script 互相覆盖 */
 export function syncDocumentTheme(isDark: boolean) {
@@ -33,59 +25,33 @@ export function syncDocumentTheme(isDark: boolean) {
   }
 }
 
-export function readStoredThemeExplicit(): ThemeExplicit | null {
+export function readStoredTheme(): ThemeMode {
   if (!import.meta.client)
-    return null
+    return 'dark'
   try {
-    const s = localStorage.getItem(STORAGE_KEY)
-    if (s === 'light' || s === 'dark')
-      return s
+    return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
   }
   catch {
-    /* ignore */
+    return 'dark'
   }
-  return null
 }
 
 export function useTheme() {
-  const explicit = useState<ThemeExplicit | null>('ea-theme-explicit', () => null)
-  const systemDark = useState<boolean>('ea-theme-system', () => false)
-
-  const themeMode = computed<ThemeMode>(() => {
-    if (explicit.value === 'light')
-      return 'light'
-    if (explicit.value === 'dark')
-      return 'dark'
-    return 'system'
-  })
-
-  const isDark = computed(() => resolveThemeIsDark(explicit.value, systemDark.value))
+  const themeMode = useState<ThemeMode>('ea-theme-mode', () => 'dark')
+  const isDark = computed(() => themeMode.value === 'dark')
 
   function applyThemeToDocument() {
     syncDocumentTheme(isDark.value)
   }
 
   function commitTheme(mode: ThemeMode) {
-    if (mode === 'system') {
-      explicit.value = null
-      if (import.meta.client) {
-        try {
-          localStorage.removeItem(STORAGE_KEY)
-        }
-        catch {
-          /* ignore */
-        }
+    themeMode.value = mode
+    if (import.meta.client) {
+      try {
+        localStorage.setItem(STORAGE_KEY, mode)
       }
-    }
-    else {
-      explicit.value = mode
-      if (import.meta.client) {
-        try {
-          localStorage.setItem(STORAGE_KEY, mode)
-        }
-        catch {
-          /* ignore */
-        }
+      catch {
+        // 禁用本地存储时，仍保留当前页面的选择。
       }
     }
 
@@ -93,12 +59,10 @@ export function useTheme() {
   }
 
   function setTheme(mode: ThemeMode, event?: Event) {
-    const nextExplicit = mode === 'system' ? null : mode
-    const nextDark = resolveThemeIsDark(nextExplicit, systemDark.value)
-    if (nextDark === isDark.value && explicit.value === nextExplicit) {
+    if (mode === themeMode.value) {
       return
     }
-    runThemeWipe(nextDark, event, () => commitTheme(mode))
+    runThemeWipe(mode === 'dark', event, () => commitTheme(mode))
   }
 
   function originFromEvent(event?: Event) {
@@ -173,8 +137,7 @@ export function useTheme() {
   }
 
   function toggleTheme(event?: Event) {
-    const nextDark = !isDark.value
-    runThemeWipe(nextDark, event, () => commitTheme(nextDark ? 'dark' : 'light'))
+    setTheme(isDark.value ? 'light' : 'dark', event)
   }
 
   return {
@@ -183,8 +146,5 @@ export function useTheme() {
     setTheme,
     toggleTheme,
     applyThemeToDocument,
-    explicit,
-    systemDark,
-    STORAGE_KEY,
   }
 }

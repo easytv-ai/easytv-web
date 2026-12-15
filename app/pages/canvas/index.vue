@@ -7,6 +7,7 @@ import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 import type { Asset, CanvasDetail } from '~/types/creative'
 import skillApi from '~/api/skill'
 import assetApi from '~/api/asset'
+import { remakeAssetId, type RemakeEntry } from '~/utils/remake-source'
 import canvasApi from '~/api/canvas'
 import bibleApi from '~/api/bible'
 import projectApi from '~/api/project'
@@ -82,6 +83,8 @@ const practiceScript = useState('canvas-practice-script', () => '')
 
 // ---- 新手跟练：沙盒语义。跟练期间不保存、不落库；退出把持久化状态还原回去 ----
 const practiceSession = useState<PracticeSession>('canvas-practice', practiceSessionDefault)
+// 跟练期间让出舞台，保留聊天草稿、停靠方式以及用户原来的展开状态。
+const showChat = computed(() => chatOpen.value && !practiceSession.value.active)
 /** 进跟练前钉住的持久化状态（画布 id / version / 名字 / 保存机），退出时整体还原 */
 let persistedBeforePractice: {
   canvasId: number
@@ -192,7 +195,11 @@ function closeSpine() {
 }
 const rawPrompt = String(route.query.prompt ?? '').trim()
 const skillIdHint = canvasId.value ? 0 : Number(route.query.skill) || 0
-const assetIdHint = canvasId.value ? 0 : Number(route.query.asset) || 0
+const remakeHint = !canvasId.value && !skillIdHint && route.query.from === 'remake'
+const assetIdHint = canvasId.value ? 0 : remakeHint ? remakeAssetId(route.query.asset) : Number(route.query.asset) || 0
+const remakeEntry = useState<RemakeEntry | null>('home-remake-entry', () => null)
+if (remakeHint)
+  chatOpen.value = false
 /** 带 skill 时由 applyEntryHints 用模板生成文本节点，这里不重复建 */
 const initialPrompt = canvasId.value || skillIdHint ? '' : rawPrompt
 const version = ref(1)
@@ -469,7 +476,7 @@ watch(workspace, () => flushPendingGraph())
 /** Agent 页带 skill / asset 进入：有画布模板就整块载入，否则激活对话里的技能 */
 let entryHintsApplied = false
 async function applyEntryHints() {
-  if (entryHintsApplied || !workspace.value || (!skillIdHint && !assetIdHint))
+  if (entryHintsApplied || !workspace.value || (!skillIdHint && !assetIdHint && !remakeHint))
     return
   entryHintsApplied = true
   if (skillIdHint) {
@@ -508,12 +515,27 @@ async function applyEntryHints() {
       markDirty()
     }
   }
-  if (assetIdHint) {
+  if (remakeHint) {
+    const entry = remakeEntry.value?.assetId === assetIdHint ? remakeEntry.value : null
+    const result = assetIdHint ? await assetApi.get(assetIdHint).catch(() => null) : null
+    if (pageLeft || !workspace.value)
+      return
+    if (!result?.success || !result.data || !await workspace.value.prepareViralRemake(result.data, entry)) {
+      notify(t('home.hero.remakeUnavailable'), 'error')
+    }
+    else if (!nameHint) {
+      draftName.value = t('home.hero.remake')
+      markDirty()
+    }
+    if (entry)
+      remakeEntry.value = null
+  }
+  else if (assetIdHint) {
     const res = await assetApi.get(assetIdHint)
     if (res?.success && res.data)
       workspace.value?.addAssetNodeAtCenter(res.data)
   }
-  await router.replace({ query: { ...route.query, skill: undefined, asset: undefined, prompt: undefined } })
+  await router.replace({ query: { ...route.query, from: remakeHint ? undefined : route.query.from, skill: undefined, asset: undefined, prompt: undefined } })
 }
 watch(workspace, () => void applyEntryHints())
 
@@ -1479,7 +1501,7 @@ function onResizeStart(event: PointerEvent) {
       </header>
       <div class="canvas-editor__end">
         <button
-          v-if="!chatOpen && !readonly"
+          v-if="!chatOpen && !readonly && !practiceSession.active"
           ref="chatLauncher"
           type="button"
           class="canvas-editor__agent"
@@ -1552,7 +1574,7 @@ function onResizeStart(event: PointerEvent) {
       </ClientOnly>
     </div>
     <div
-      v-if="chatOpen && chatMode === 'docked' && !readonly"
+      v-if="showChat && chatMode === 'docked' && !readonly"
       class="canvas-splitter"
       role="separator"
       aria-orientation="vertical"
@@ -1562,7 +1584,7 @@ function onResizeStart(event: PointerEvent) {
     <!-- 收起只隐藏，保留草稿和进行中的回复，避免卸载触发任务取消。 -->
     <Transition v-if="!readonly" name="chat-panel">
       <div
-        v-show="chatOpen"
+        v-show="showChat"
         class="canvas-editor__chat-panel"
         :class="{ 'is-floating': chatMode !== 'docked' }"
         :style="chatStyle"

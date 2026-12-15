@@ -69,7 +69,7 @@ function gotoTab(event: MouseEvent, item: SectionTab, navigate: (event?: MouseEv
 </script>
 
 <template>
-  <nav ref="nav" class="section-tabs" :aria-label="label">
+  <nav ref="nav" class="section-tabs section-tabs--primary" :aria-label="label">
     <NuxtLink
       v-for="item in items"
       :key="`${item.to}-${item.source ?? ''}`"

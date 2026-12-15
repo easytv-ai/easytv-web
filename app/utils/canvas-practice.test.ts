@@ -17,6 +17,8 @@ import {
   practiceReplayFailPatch,
   practiceReplayFor,
   practiceReplayPatch,
+  practiceReplayTarget,
+  practiceViewport,
   PRACTICE_ROLE_SCRIPT,
   practiceScopedGraphView,
   PRACTICE_SHOT_SCRIPT,
@@ -52,6 +54,32 @@ describe('practiceSpotForNewNode（跟练新建节点的落点）', () => {
 
 const node = (id: string, kind: string, data: Record<string, any> = {}) => ({ id, data: { kind, ...data } })
 const viewOf = (nodes: any[], edges: Array<{ source: string, target: string }> = []) => practiceGraphView({ nodes, edges })
+
+describe('课程面板与本地回放', () => {
+  it('多支线只匹配剧本中的未完成产物，重试时仍选中未完成节点', () => {
+    const step = findPracticeScript('scene-continuity')!.steps.find(item => item.id === 'run-videos')!
+    const hit = (near: string, far: string) => practiceReplayTarget(step, viewOf([
+      node('other', 'video'),
+      node('f', 'video', { practiceKey: 'far', content: far }),
+      node('n', 'video', { practiceKey: 'near', content: near }),
+    ]))
+    expect(hit('', '')?.id).toBe('n')
+    expect(hit('/images/tutorial/clip.mp4', '')?.id).toBe('f')
+    expect(hit('/images/tutorial/clip.mp4', '/images/tutorial/clip.mp4')).toBeNull()
+    expect(practiceReplayTarget(null, viewOf([]))).toBeNull()
+  })
+
+  it('按练习空间居中，忽略原有画布的初始缩放与平移', () => {
+    const boxes = [{ x: 50000, y: -50000, w: 320, h: 220 }, { x: 50400, y: -50000, w: 320, h: 220 }]
+    for (const [width, height, inspector] of [[1080, 780, true], [360, 360, false]] as const) {
+      const vp = practiceViewport(boxes, width, height, inspector)!
+      expect(vp.x + 50360 * vp.zoom).toBeCloseTo(width / 2)
+      expect(vp.y - 49890 * vp.zoom).toBeCloseTo((height - (inspector ? 220 : 0)) / 2)
+      expect(vp.zoom * 720).toBeLessThanOrEqual(width - 64)
+    }
+    expect(practiceViewport([], 360, 360, false)).toBeNull()
+  })
+})
 
 describe('practiceGraphView', () => {
   it('扁平化节点与连线，并丢掉指向不存在节点的连线', () => {
@@ -786,6 +814,11 @@ describe('跟练剧本（九条，从易到难）', () => {
         expect(step.title.trim(), where).not.toBe('')
         expect(step.summary.trim(), where).not.toBe('')
         expect([...step.summary].length, `${where} 的清单小字超过 24 字`).toBeLessThanOrEqual(24)
+        if (script.id === 'image-video-basics' && step.id === 'run-video') {
+          expect(step.body).toBe('canvas.rail.lessonVideo')
+          expect(step.summary).toBe('canvas.rail.videoStep')
+          return
+        }
         const opening = index === lastIndex
           ? PRACTICE_BODY_DONE
           : step.gate?.kind === 'result'
@@ -827,7 +860,8 @@ describe('跟练剧本（九条，从易到难）', () => {
           expect(track.url.startsWith('/images/tutorial/'), `${script.id}/${step.id}`).toBe(true)
           // 节点只认 /images 这类前缀（isMediaUrl），而且素材与节点类型要对得上
           expect(track.url.endsWith(expectedAsset[kind]!), `${script.id}/${step.id} 的 ${kind} 回放指向了 ${track.url}`).toBe(true)
-          expect(track.simulatedMs, `${script.id}/${step.id}`).toBeGreaterThanOrEqual(3000)
+          expect(track.simulatedMs, `${script.id}/${step.id}`).toBeGreaterThanOrEqual(1500)
+          expect(track.simulatedMs, `${script.id}/${step.id}`).toBeLessThanOrEqual(3000)
         }
       }
     }
@@ -843,12 +877,13 @@ describe('跟练剧本（九条，从易到难）', () => {
     }
   })
 
-  it('失败演练：每条剧本恰有一处 failOnce，落在第一个出片回放的第一份产物上', () => {
+  it('入门课直接出片，其余剧本只在第一份视频产物演练失败', () => {
     for (const script of PRACTICE_SCRIPTS) {
       const tracks = script.steps.flatMap(step => practiceReplayTracks(step))
-      expect(tracks.filter(item => item.track.failOnce).length, `${script.id} 的失败演练不是恰好一次`).toBe(1)
+      const trainer = script.level !== 'starter'
+      expect(tracks.filter(item => item.track.failOnce).length, script.id).toBe(trainer ? 1 : 0)
       const firstVideo = tracks.find(item => item.kind === 'video')!
-      expect(firstVideo.track.failOnce, `${script.id} 的失败演练不在第一个出片回放上`).toBe(true)
+      expect(Boolean(firstVideo.track.failOnce), script.id).toBe(trainer)
       // 出图与音频回放不演失败态（失败演练只教一次「重试就会成功」）
       for (const item of tracks) {
         if (item.kind !== 'video')
@@ -1078,7 +1113,13 @@ describe('跟练文案的翻译覆盖（t(step.summary) 这类非字面量写法
     // 标题 / 小字 / 正文去重后仍应覆盖全部剧本；少一大截就说明漏了整步的文案
     expect(keys.size).toBeGreaterThanOrEqual(110)
     for (const [name, table] of tables) {
-      const missing = [...keys].filter(key => !(key in table))
+      const missing = [...keys].filter((key) => {
+        const value = key in table ? table[key] : key.split('.').reduce<unknown>(
+          (obj, part) => obj && typeof obj === 'object' ? (obj as Record<string, unknown>)[part] : undefined,
+          table,
+        )
+        return typeof value !== 'string' || !value.trim()
+      })
       expect(missing, `${name} 缺译文`).toEqual([])
     }
   })

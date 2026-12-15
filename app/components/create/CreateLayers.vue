@@ -101,6 +101,11 @@ const batch = ref<GenerationBatch | null>(null)
 const batchBusy = ref(false)
 /** 预算上限（积分），空 = 不限 */
 const budgetInput = ref('')
+const budgetLimit = computed(() => {
+  const n = Number(budgetInput.value)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+})
+const batchSettingsOpen = ref(false)
 const waitingIds = computed(() => waitingNodeIds(batch.value))
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
@@ -159,6 +164,35 @@ const layers = computed<Layer[]>(() => [
   { key: 'audio', title: t('配音'), type: 'audio', nodes: audioNodes.value },
 ])
 
+const selectedLayer = ref<LayerKey>('character')
+const layerPicker = ref<HTMLElement | null>(null)
+const layerIcons: Record<LayerKey, string> = {
+  character: 'i-lucide-users',
+  shot: 'i-lucide-images',
+  video: 'i-lucide-video',
+  audio: 'i-lucide-mic',
+}
+
+// 切换长列表时回到该层开头，窄屏上让自动选中的分组也在视口内。
+watch(selectedLayer, () => {
+  const picker = layerPicker.value
+  const board = picker?.parentElement
+  if (!picker || !board)
+    return
+  if (board.getBoundingClientRect().top < picker.getBoundingClientRect().top)
+    board.scrollIntoView({ block: 'start' })
+  if (picker.scrollWidth > picker.clientWidth)
+    picker.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}, { flush: 'post' })
+
+/** 首次进入落在还有素材待制作的分组。轮询刷新时保留当前查看位置。 */
+function nextLayer() {
+  return layers.value.find(layer => !skipped[layer.key] && layer.nodes.length > successCount(layer))?.key
+    ?? layers.value.find(layer => layer.key === 'video' && layer.nodes.length)?.key
+    ?? layers.value.find(layer => layer.nodes.length)?.key
+    ?? 'character'
+}
+
 /** 有可用产物：成功过就算；后来的重试失败 / 取消不抹掉已有产物（时间线与合成也只认 assetId），只在卡片上另提示 */
 function isDone(node: FlowNode) {
   if (node.data.taskStatus === 'succeeded')
@@ -211,7 +245,10 @@ async function load() {
       loadError.value = res?.message || t('画布不存在或已删除')
       return
     }
+    const firstLoad = !graph.value
     graph.value = res.data.graph ?? { nodes: [], edges: [] }
+    if (firstLoad)
+      selectedLayer.value = nextLayer()
     version.value = res.data.version
     resultBase = snapshotTaskResults(graph.value)
     ensurePolling()
@@ -246,6 +283,7 @@ const gateOptions = computed<Array<{ value: ReviewGate, label: string }>>(() => 
   { value: 'rejected', label: t('create.layers.gate.reject') },
   { value: 'approved', label: t('create.layers.gate.approve') },
 ])
+const gateLabel = computed(() => gateOptions.value.find(item => item.value === reviewGate.value)?.label)
 
 const gateHint = computed(() => {
   if (timelineLocked.value)
@@ -406,13 +444,15 @@ function nodeStateClass(node: FlowNode) {
 }
 
 /** 「去审片」：滚到这个视频节点的分镜图卡片并高亮 */
-function goReview(video: FlowNode) {
+async function goReview(video: FlowNode) {
   const ref = refImageOf(video)
   if (!ref) {
     notify(t('create.layers.task.missingShot'))
     return
   }
-  document.getElementById(`create-node-${ref.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  selectedLayer.value = 'shot'
+  await nextTick()
+  document.getElementById(`create-node-${ref.id}`)?.scrollIntoView({ block: 'center' })
   highlightId.value = ref.id
   if (highlightTimer)
     clearTimeout(highlightTimer)
@@ -880,8 +920,7 @@ async function startBatch(targetLayers: Layer[]) {
     }
     // 先把本地节点状态存上，服务端按画布里的产物解析依赖
     await persist()
-    const budget = Number(budgetInput.value)
-    const res = await batchApi.create(props.canvasId, { items: final, budget_points: Number.isFinite(budget) && budget > 0 ? Math.floor(budget) : 0 })
+    const res = await batchApi.create(props.canvasId, { items: final, budget_points: budgetLimit.value })
     if (!res?.success || !res.data) {
       notify(res?.message || t('提交失败'), 'error')
       return
@@ -1091,6 +1130,7 @@ async function regenerate(layer: Layer, node: FlowNode) {
 
 function skipLayer(layer: Layer) {
   skipped[layer.key] = true
+  selectedLayer.value = nextLayer()
 }
 
 // ---- 轮询：一个定时器扫所有进行中的节点 ----
@@ -1231,32 +1271,45 @@ defineExpose({ reload: load, anyRunning })
             <UIcon name="i-lucide-sparkles" class="size-4" />
             {{ t('create.layers.batch.all') }}
           </button>
+          <p class="create-batch__tip">{{ t('create.layers.batch.serverOrder') }}</p>
+          <button
+            type="button"
+            class="batch-toggle"
+            :aria-expanded="batchSettingsOpen"
+            @click="batchSettingsOpen = !batchSettingsOpen"
+          >
+            <UIcon name="i-lucide-sliders-horizontal" class="size-4 shrink-0" />
+            <span>{{ t('create.layers.batch.budget') }} <b>{{ budgetLimit || t('不限') }}</b></span>
+            <span>{{ t('create.layers.gate.title') }} <b>{{ gateLabel }}</b></span>
+            <UIcon name="i-lucide-chevron-down" class="batch-toggle__arrow size-4 shrink-0" />
+          </button>
+        </div>
+        <div v-if="batchSettingsOpen" class="batch-settings">
           <label class="create-batch__budget">
             <span>{{ t('create.layers.batch.budget') }}</span>
             <input v-model="budgetInput" type="number" min="0" step="10" :placeholder="t('不限')" :disabled="batchBusy || batchActive(batch)" @wheel="holdNumberWheel">
             <small>{{ t('积分') }}</small>
           </label>
-          <p class="create-batch__tip">{{ t('create.layers.batch.serverOrder') }}</p>
-        </div>
-        <div class="create-gate" :class="{ 'is-locked': timelineLocked }">
-          <span class="create-gate__label">
-            <UIcon name="i-lucide-shield-check" class="size-4" />
-            {{ t('create.layers.gate.title') }}
-          </span>
-          <div class="create-gate__opts" role="radiogroup" :aria-label="t('create.layers.gate.title')">
-            <button
-              v-for="opt in gateOptions"
-              :key="opt.value || 'off'"
-              type="button"
-              class="studio-chip"
-              :class="{ 'is-on': reviewGate === opt.value }"
-              role="radio"
-              :aria-checked="reviewGate === opt.value"
-              :disabled="gateBusy || timelineLocked"
-              @click="setGate(opt.value)"
-            >{{ opt.label }}</button>
+          <div class="create-gate" :class="{ 'is-locked': timelineLocked }">
+            <span class="create-gate__label">
+              <UIcon name="i-lucide-shield-check" class="size-4" />
+              {{ t('create.layers.gate.title') }}
+            </span>
+            <div class="create-gate__opts" role="radiogroup" :aria-label="t('create.layers.gate.title')">
+              <button
+                v-for="opt in gateOptions"
+                :key="opt.value || 'off'"
+                type="button"
+                class="studio-chip"
+                :class="{ 'is-on': reviewGate === opt.value }"
+                role="radio"
+                :aria-checked="reviewGate === opt.value"
+                :disabled="gateBusy || timelineLocked"
+                @click="setGate(opt.value)"
+              >{{ opt.label }}</button>
+            </div>
+            <small class="create-gate__hint">{{ gateHint }}</small>
           </div>
-          <small class="create-gate__hint">{{ gateHint }}</small>
         </div>
         <div
           v-if="batch"
@@ -1289,143 +1342,169 @@ defineExpose({ reload: load, anyRunning })
           </ul>
         </div>
       </div>
-      <section
-        v-for="(layer, li) in layers"
-        :key="layer.key"
-        class="create-layer"
-        :class="{ 'is-locked': !layerEnabled(li), 'is-skipped': skipped[layer.key] }"
-      >
-        <header class="create-layer__head">
-          <div class="create-layer__title">
-            <span class="create-layer__no">{{ li + 1 }}</span>
-            <h3>{{ layer.title }}</h3>
-            <small v-if="layer.nodes.length">{{ successCount(layer) }}/{{ layer.nodes.length }}</small>
-            <small v-else>{{ t('create.layers.batch.none') }}</small>
-            <span v-if="skipped[layer.key]" class="create-layer__badge">{{ t('create.layers.batch.skipped') }}</span>
-          </div>
-          <div v-if="layer.nodes.length" class="create-layer__actions">
-            <StudioSelect
-              v-if="optionsOf(layer).length"
-              class="create-layer__model"
-              size="compact"
-              :model-value="modelOf(layer, layer.nodes[0]!)"
-              :options="optionsOf(layer)"
-              :sr-label="modelSr(layer)"
-              :disabled="batchBusy"
-              @update:model-value="onPickModel(layer, $event)"
-            />
-            <StudioSelect
-              v-if="layer.type === 'video' || layer.type === 'audio'"
-              class="create-layer__duration"
-              size="compact"
-              :model-value="durationShown(layer)"
-              :options="durationSelectOptions(layer.type)"
-              :sr-label="t('时长')"
-              :disabled="batchBusy"
-              @update:model-value="onPickDuration(layer, $event)"
-            />
-            <button
-              type="button"
-              class="studio-chip"
-              :disabled="!layerEnabled(li) || batchBusy || batchActive(batch) || activeCount(layer) > 0"
-              @click="runLayer(layer)"
-            >
-              <UIcon name="i-lucide-play" class="size-4" />
-              {{ successCount(layer) === layer.nodes.length ? t('create.layers.batch.regenAll') : successCount(layer) ? t('create.layers.batch.rest') : t('create.layers.batch.thisLayer') }}
-            </button>
-            <button
-              v-if="!skipped[layer.key] && successCount(layer) === 0"
-              type="button"
-              class="studio-chip"
-              :disabled="!layerEnabled(li)"
-              @click="skipLayer(layer)"
-            >
-              {{ t('跳过') }}
-            </button>
-          </div>
-        </header>
-
-        <div v-if="layer.nodes.length" class="create-layer__grid">
-          <article
-            v-for="(node, ni) in layer.nodes"
-            :id="`create-node-${node.id}`"
-            :key="node.id"
-            class="create-node"
-            :class="[nodeStateClass(node), `is-${layer.type}`, { 'is-highlight': highlightId === node.id, 'is-approved': reviewable(layer, node) && nodeReviewState(node) === 'approved', 'is-rejected': reviewable(layer, node) && nodeReviewState(node) === 'rejected' }]"
+      <div class="layer-board">
+        <div ref="layerPicker" class="layer-picker" role="group" :aria-label="t('create.studio.produce')">
+          <button
+            v-for="(layer, li) in layers"
+            :key="layer.key"
+            type="button"
+            :aria-pressed="selectedLayer === layer.key"
+            @click="selectedLayer = layer.key"
           >
-            <div class="create-node__media">
-              <button
-                v-if="layer.type === 'image' && isDone(node)"
-                type="button"
-                class="create-node__shot"
-                :aria-label="t('查看大图')"
-                @click="openPreview(node, layer, ni)"
-              >
-                <img :src="mediaUrl(node)" :alt="nodeLabel(layer, ni, node)" loading="lazy">
-              </button>
-              <video v-else-if="layer.type === 'video' && isDone(node)" :src="mediaUrl(node)" controls muted playsinline preload="metadata" />
-              <audio v-else-if="layer.type === 'audio' && isDone(node)" :src="mediaUrl(node)" controls preload="none" />
-              <div v-else class="create-node__placeholder">
-                <UIcon
-                  :name="isActive(node) ? 'i-lucide-loader-circle' : isBlocked(node) ? 'i-lucide-shield-alert' : node.data.taskStatus === 'failed' ? 'i-lucide-triangle-alert' : layer.type === 'video' ? 'i-lucide-play' : layer.type === 'audio' ? 'i-lucide-music' : 'i-lucide-image'"
-                  class="size-6"
-                  :class="{ 'animate-spin': isActive(node) }"
-                />
-                <span>{{ statusLabel(node) }}</span>
-                <i v-if="isActive(node)" class="create-node__bar" :style="{ width: `${Math.min(100, Math.max(6, Number(node.data.taskProgress) || 0))}%` }" />
+            <UIcon :name="layerIcons[layer.key]" class="layer-icon size-4" />
+            <span>{{ layer.title }}</span>
+            <small>
+              <UIcon v-if="!layerEnabled(li) && layer.nodes.length" name="i-lucide-lock-keyhole" class="size-3" />
+              <UIcon v-else-if="activeCount(layer)" name="i-lucide-loader-circle" class="size-3 animate-spin" />
+              <UIcon v-else-if="layer.nodes.length && successCount(layer) === layer.nodes.length" name="i-lucide-check" class="size-3.5" />
+              <template v-if="skipped[layer.key]">{{ t('create.layers.batch.skipped') }}</template>
+              <template v-else-if="layer.nodes.length">{{ successCount(layer) }}/{{ layer.nodes.length }}</template>
+              <template v-else>{{ t('create.layers.batch.none') }}</template>
+            </small>
+            <span class="layer-progress" aria-hidden="true">
+              <i v-if="layer.nodes.length" :style="{ width: (successCount(layer) / layer.nodes.length * 100) + '%' }" />
+            </span>
+          </button>
+        </div>
+        <template v-for="(layer, li) in layers" :key="layer.key">
+          <section
+            v-if="selectedLayer === layer.key"
+            class="create-layer"
+            :aria-label="layer.title"
+            :class="{ 'is-locked': !layerEnabled(li) }"
+          >
+            <header v-if="layer.nodes.length" class="create-layer__head">
+              <div class="create-layer__title">
+                <h3>{{ layer.title }}</h3>
+                <small v-if="activeCount(layer)">{{ t('生成中…') }} {{ activeCount(layer) }}</small>
               </div>
-            </div>
-            <div class="create-node__meta">
-              <strong>
-                {{ nodeLabel(layer, ni, node) }}
-                <small v-if="layer.type === 'video' || layer.type === 'audio'" class="create-node__tag">{{ t('{n} 秒', { n: resolvedDuration(layer, node) }) }}</small>
-                <small v-if="layer.type === 'audio' && segmentCount(node)" class="create-node__tag">{{ t('create.layers.batch.dialogue', { n: segmentCount(node) }) }}</small>
-              </strong>
-              <p :title="promptOf(layer, node)">{{ promptOf(layer, node) || t('create.layers.task.missingPrompt') }}</p>
-              <p v-if="isBlocked(node)" class="create-node__blocked">
-                {{ blockedText(node) }}
-                <button v-if="layer.type === 'video'" type="button" class="create-node__link" @click="goReview(node)">{{ t('create.layers.gate.review') }}</button>
-              </p>
-              <p v-else-if="node.data.taskStatus === 'failed'" class="create-node__error">{{ node.data.taskError || t('生成失败') }}</p>
-              <div v-if="reviewable(layer, node)" class="create-node__review">
-                <template v-if="nodeReviewState(node) === 'pending'">
-                  <button type="button" class="create-node__chip is-ok" :disabled="reviewBusy === nodeAssetId(node)" @click="submitReview(node, 'approved')">{{ t('通过') }}</button>
-                  <button type="button" class="create-node__chip is-bad" :disabled="reviewBusy === nodeAssetId(node)" @click="openReject(node)">{{ t('退回') }}</button>
-                </template>
-                <template v-else>
-                  <span class="create-node__verdict" :class="nodeReviewState(node) === 'approved' ? 'is-ok' : 'is-bad'">{{ nodeReviewText(node) }}</span>
-                  <button type="button" class="create-node__chip" :disabled="reviewBusy === nodeAssetId(node)" @click="submitReview(node, 'clear')">{{ t('撤销') }}</button>
-                </template>
-                <small v-if="nodeReview(node)?.note" class="create-node__note">{{ nodeReview(node)?.note }}</small>
-                <div v-if="rejectForm?.assetId === nodeAssetId(node)" class="create-node__reject">
-                  <StudioSelect
-                    size="compact"
-                    :model-value="rejectForm.reason"
-                    :options="reasonOptions"
-                    :sr-label="t('退回原因')"
-                    @update:model-value="rejectForm && (rejectForm.reason = $event as ShotReviewReason)"
-                  />
-                  <textarea v-model="rejectForm.note" rows="2" maxlength="500" :placeholder="t('给这条候选的具体意见（可选）')" />
-                  <div class="create-node__reject-ops">
-                    <button type="button" class="create-node__chip is-bad" :disabled="reviewBusy === nodeAssetId(node)" @click="confirmReject">{{ t('确认退回') }}</button>
-                    <button type="button" class="create-node__chip" @click="rejectForm = null">{{ t('取消') }}</button>
+              <div class="create-layer__actions">
+                <StudioSelect
+                  v-if="optionsOf(layer).length"
+                  class="create-layer__model"
+                  size="compact"
+                  :model-value="modelOf(layer, layer.nodes[0]!)"
+                  :options="optionsOf(layer)"
+                  :sr-label="modelSr(layer)"
+                  :disabled="batchBusy"
+                  @update:model-value="onPickModel(layer, $event)"
+                />
+                <StudioSelect
+                  v-if="layer.type === 'video' || layer.type === 'audio'"
+                  class="create-layer__duration"
+                  size="compact"
+                  :model-value="durationShown(layer)"
+                  :options="durationSelectOptions(layer.type)"
+                  :sr-label="t('时长')"
+                  :disabled="batchBusy"
+                  @update:model-value="onPickDuration(layer, $event)"
+                />
+                <button
+                  type="button"
+                  class="studio-chip"
+                  :disabled="!layerEnabled(li) || batchBusy || batchActive(batch) || activeCount(layer) > 0"
+                  @click="runLayer(layer)"
+                >
+                  <UIcon name="i-lucide-play" class="size-4" />
+                  {{ successCount(layer) === layer.nodes.length ? t('create.layers.batch.regenAll') : successCount(layer) ? t('create.layers.batch.rest') : t('create.layers.batch.thisLayer') }}
+                </button>
+                <button
+                  v-if="!skipped[layer.key] && successCount(layer) === 0"
+                  type="button"
+                  class="studio-chip"
+                  :disabled="!layerEnabled(li)"
+                  @click="skipLayer(layer)"
+                >
+                  {{ t('跳过') }}
+                </button>
+              </div>
+            </header>
+
+            <div v-if="layer.nodes.length" class="create-layer__grid" :class="{ 'is-audio': layer.type === 'audio' }">
+              <article
+                v-for="(node, ni) in layer.nodes"
+                :id="`create-node-${node.id}`"
+                :key="node.id"
+                class="create-node"
+                :class="[nodeStateClass(node), `is-${layer.type}`, { 'is-highlight': highlightId === node.id, 'is-approved': reviewable(layer, node) && nodeReviewState(node) === 'approved', 'is-rejected': reviewable(layer, node) && nodeReviewState(node) === 'rejected' }]"
+              >
+                <div class="create-node__media" :class="{ 'has-output': isDone(node) }">
+                  <button
+                    v-if="layer.type === 'image' && isDone(node)"
+                    type="button"
+                    class="create-node__shot"
+                    :aria-label="t('查看大图')"
+                    @click="openPreview(node, layer, ni)"
+                  >
+                    <img :src="mediaUrl(node)" :alt="nodeLabel(layer, ni, node)" loading="lazy">
+                  </button>
+                  <video v-else-if="layer.type === 'video' && isDone(node)" :src="mediaUrl(node)" controls muted playsinline preload="metadata" />
+                  <audio v-else-if="layer.type === 'audio' && isDone(node)" :src="mediaUrl(node)" controls preload="none" />
+                  <div v-else class="create-node__placeholder">
+                    <UIcon
+                      :name="isActive(node) ? 'i-lucide-loader-circle' : isBlocked(node) ? 'i-lucide-shield-alert' : node.data.taskStatus === 'failed' ? 'i-lucide-triangle-alert' : layer.type === 'video' ? 'i-lucide-play' : layer.type === 'audio' ? 'i-lucide-music' : 'i-lucide-image'"
+                      class="size-6"
+                      :class="{ 'animate-spin': isActive(node) }"
+                    />
+                    <span>{{ statusLabel(node) }}</span>
+                    <i v-if="isActive(node)" class="create-node__bar" :style="{ width: `${Math.min(100, Math.max(6, Number(node.data.taskProgress) || 0))}%` }" />
                   </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                class="create-node__redo"
-                :disabled="!layerEnabled(li) || isActive(node) || waitingIds.has(node.id) || batchBusy"
-                @click="regenerate(layer, node)"
-              >
-                <UIcon name="i-lucide-refresh-cw" class="size-3.5" />
-                {{ isDone(node) || node.data.taskStatus === 'failed' ? t('重新生成') : t('生成') }}
-              </button>
+                <div class="create-node__meta">
+                  <div class="node-heading">
+                    <strong>
+                      {{ nodeLabel(layer, ni, node) }}
+                      <small v-if="layer.type === 'video' || layer.type === 'audio'" class="create-node__tag">{{ t('{n} 秒', { n: resolvedDuration(layer, node) }) }}</small>
+                      <small v-if="layer.type === 'audio' && segmentCount(node)" class="create-node__tag">{{ t('create.layers.batch.dialogue', { n: segmentCount(node) }) }}</small>
+                    </strong>
+                    <button
+                      type="button"
+                      class="create-node__redo"
+                      :disabled="!layerEnabled(li) || isActive(node) || waitingIds.has(node.id) || batchBusy"
+                      @click="regenerate(layer, node)"
+                    >
+                      <UIcon name="i-lucide-refresh-cw" class="size-3.5" />
+                      {{ isDone(node) || node.data.taskStatus === 'failed' ? t('重新生成') : t('生成') }}
+                    </button>
+                  </div>
+                  <p :title="promptOf(layer, node)">{{ promptOf(layer, node) || t('create.layers.task.missingPrompt') }}</p>
+                  <p v-if="isBlocked(node)" class="create-node__blocked">
+                    {{ blockedText(node) }}
+                    <button v-if="layer.type === 'video'" type="button" class="create-node__link" @click="goReview(node)">{{ t('create.layers.gate.review') }}</button>
+                  </p>
+                  <p v-else-if="node.data.taskStatus === 'failed'" class="create-node__error">{{ node.data.taskError || t('生成失败') }}</p>
+                  <div v-if="reviewable(layer, node)" class="create-node__review">
+                    <template v-if="nodeReviewState(node) === 'pending'">
+                      <button type="button" class="create-node__chip is-ok" :disabled="reviewBusy === nodeAssetId(node)" @click="submitReview(node, 'approved')">{{ t('通过') }}</button>
+                      <button type="button" class="create-node__chip is-bad" :disabled="reviewBusy === nodeAssetId(node)" @click="openReject(node)">{{ t('退回') }}</button>
+                    </template>
+                    <template v-else>
+                      <span class="create-node__verdict" :class="nodeReviewState(node) === 'approved' ? 'is-ok' : 'is-bad'">{{ nodeReviewText(node) }}</span>
+                      <button type="button" class="create-node__chip" :disabled="reviewBusy === nodeAssetId(node)" @click="submitReview(node, 'clear')">{{ t('撤销') }}</button>
+                    </template>
+                    <small v-if="nodeReview(node)?.note" class="create-node__note">{{ nodeReview(node)?.note }}</small>
+                    <div v-if="rejectForm?.assetId === nodeAssetId(node)" class="create-node__reject">
+                      <StudioSelect
+                        size="compact"
+                        :model-value="rejectForm.reason"
+                        :options="reasonOptions"
+                        :sr-label="t('退回原因')"
+                        @update:model-value="rejectForm && (rejectForm.reason = $event as ShotReviewReason)"
+                      />
+                      <textarea v-model="rejectForm.note" rows="2" maxlength="500" :placeholder="t('给这条候选的具体意见（可选）')" />
+                      <div class="create-node__reject-ops">
+                        <button type="button" class="create-node__chip is-bad" :disabled="reviewBusy === nodeAssetId(node)" @click="confirmReject">{{ t('确认退回') }}</button>
+                        <button type="button" class="create-node__chip" @click="rejectForm = null">{{ t('取消') }}</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
             </div>
-          </article>
-        </div>
-        <p v-else class="create-layer__empty">{{ t('create.layers.batch.emptyLayer') }}</p>
-      </section>
+            <p v-else class="create-layer__empty">{{ t('create.layers.batch.emptyLayer') }}</p>
+          </section>
+        </template>
+      </div>
       <p v-if="otherNodeCount" class="create-layers__others">{{ t('create.layers.batch.others', { n: otherNodeCount }) }}</p>
     </template>
     <Teleport to="body">
@@ -1446,14 +1525,325 @@ defineExpose({ reload: load, anyRunning })
 </template>
 
 <style scoped>
+.create-layers {
+  container: production / inline-size;
+  min-width: 0;
+  gap: 16px;
+}
+
+.layer-board {
+  display: grid;
+  grid-template-columns: clamp(180px, 19%, 224px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.layer-picker {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: grid;
+  gap: 4px;
+  padding-right: 16px;
+  border-right: 1px solid var(--st-border);
+  background: var(--st-card);
+}
+
+.layer-picker button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  border-radius: var(--ea-radius-md);
+  color: var(--st-text-soft);
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.layer-picker small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.layer-picker button:hover {
+  background: var(--st-hover);
+}
+
+.layer-picker button[aria-pressed="true"] {
+  background: var(--st-on);
+  color: var(--st-on-text);
+  font-weight: 600;
+}
+
+.layer-progress {
+  grid-column: 2 / -1;
+  height: 3px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.layer-progress i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transition: width var(--st-motion-slow) ease-out;
+}
+
+.layer-picker button:focus-visible,
+.batch-toggle:focus-visible,
+.create-node__redo:focus-visible {
+  outline: 2px solid var(--st-on);
+  outline-offset: 2px;
+}
+
+.create-layer__actions .create-layer__duration {
+  min-width: 88px;
+}
+
+.create-layer__head {
+  margin-bottom: 16px;
+}
+
+.create-layer__grid {
+  gap: 20px 16px;
+}
+
+.create-node {
+  min-width: 0;
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.create-node .create-node__media {
+  border-radius: var(--ea-radius-md);
+  background: var(--st-hover);
+}
+
+.create-node.is-video .create-node__media.has-output {
+  background: var(--color-black);
+}
+
+.create-node .create-node__placeholder {
+  color: var(--st-text-soft);
+}
+
+.create-node__bar {
+  background: var(--st-text);
+}
+
+.create-node__meta {
+  padding: 6px 0 0;
+  gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.node-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+
+.node-heading strong {
+  font-size: 14px;
+}
+
+.create-node__tag {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--st-text-soft);
+}
+
+.create-node__redo {
+  margin: 0;
+  min-height: 32px;
+  text-decoration: none;
+}
+
+.create-node__redo:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.create-layer__grid.is-audio {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.create-node.is-audio {
+  display: grid;
+  grid-template-columns: minmax(240px, 38%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding-block: 12px;
+  border-top: 1px solid var(--st-border);
+}
+
+.create-node.is-audio .create-node__media {
+  aspect-ratio: auto;
+  height: 70px;
+}
+
+.create-node.is-audio .create-node__placeholder {
+  flex-direction: row;
+}
+
+.create-node.is-audio .create-node__meta {
+  padding-top: 0;
+}
+
+.batch-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--ea-radius-md);
+  font-size: 13px;
+  color: var(--st-text-soft);
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.batch-toggle:hover,
+.batch-toggle[aria-expanded="true"] {
+  background: var(--st-hover);
+}
+
+.batch-toggle[aria-expanded="true"] .batch-toggle__arrow {
+  transform: rotate(180deg);
+}
+
+.batch-toggle span + span {
+  padding-left: 8px;
+  border-left: 1px solid var(--st-border);
+}
+
+.batch-toggle b {
+  margin-left: 4px;
+  color: var(--st-text);
+  font-weight: 600;
+}
+
+.batch-settings,
 .create-gate {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 12px 20px;
+}
+
+.batch-settings {
+  padding: 12px 16px;
+  background: var(--st-bg);
+  border-radius: var(--ea-radius-md);
+}
+
+.create-gate {
+  flex: 1 1 500px;
   gap: 8px 12px;
-  padding: 10px 14px;
-  border: 1px dashed var(--st-border);
-  border-radius: 14px;
+}
+
+@container production (max-width: 760px) {
+  .layer-board {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .layer-picker {
+    display: flex;
+    padding: 4px 0;
+    border: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .layer-picker button {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .layer-picker button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .layer-icon,
+  .layer-progress,
+  .create-layer__title {
+    display: none;
+  }
+
+  .create-layer__actions {
+    width: 100%;
+  }
+
+  .create-layer__actions .create-layer__model {
+    flex: 1 1 148px;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .create-node {
+    scroll-margin-top: 80px;
+  }
+
+  .batch-toggle {
+    flex: 1 1 100%;
+    justify-content: center;
+    font-size: 12px;
+  }
+}
+
+@container production (max-width: 500px) {
+  .create-batch .create-batch__row {
+    gap: 4px 12px;
+  }
+
+  .create-batch .create-batch__run {
+    min-width: 0;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+
+  .create-batch .create-batch__tip {
+    flex-basis: 144px;
+  }
+
+  .create-node.is-audio {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .create-node__redo {
+    min-height: 40px;
+  }
+
+  .create-layer__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .create-layers .studio-chip {
+    height: auto;
+    min-height: 36px;
+    padding: 6px 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .create-gate.is-locked {
@@ -1489,19 +1879,20 @@ defineExpose({ reload: load, anyRunning })
   color: var(--st-muted);
 }
 
-.create-node.is-blocked {
-  border-color: rgba(245, 158, 11, 0.55);
+.create-node.is-blocked .create-node__media {
+  outline: 1px solid rgba(245, 158, 11, 0.55);
 }
 
-.create-node.is-approved {
-  border-color: rgba(34, 197, 94, 0.5);
+.create-node.is-approved .create-node__media {
+  outline: 1px solid rgba(34, 197, 94, 0.5);
 }
 
-.create-node.is-rejected {
-  border-color: rgba(244, 63, 94, 0.45);
+.create-node.is-failed .create-node__media,
+.create-node.is-rejected .create-node__media {
+  outline: 1px solid rgba(244, 63, 94, 0.45);
 }
 
-.create-node.is-highlight {
+.create-node.is-highlight .create-node__media {
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45);
   transition: box-shadow 0.3s ease;
 }
@@ -1682,7 +2073,8 @@ defineExpose({ reload: load, anyRunning })
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-bottom: 4px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--st-border);
 }
 
 .create-batch__row {
@@ -1694,7 +2086,7 @@ defineExpose({ reload: load, anyRunning })
 
 .create-batch__run {
   width: auto;
-  min-width: 168px;
+  min-width: 148px;
   min-height: 40px;
   padding: 0 18px;
   gap: 6px;

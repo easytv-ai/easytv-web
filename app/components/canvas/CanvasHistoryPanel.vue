@@ -135,15 +135,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
   <Teleport to="body">
     <div v-if="open" class="studio-modal-mask" @click.self="emit('close')" @pointerdown.stop @keydown.stop>
       <div class="studio-modal canvas-history" role="dialog" aria-modal="true" aria-labelledby="canvas-history-title">
-        <header class="canvas-history__head">
-          <div>
-            <h2 id="canvas-history-title">{{ t('版本历史') }}</h2>
-            <p>{{ t('自动保存 10 分钟内合并为一条，Ctrl+S 单独记录；最多保留 50 个版本') }}</p>
-          </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
-            <UIcon name="i-lucide-x" class="size-5" />
-          </button>
-        </header>
+        <CanvasToolHeader
+          title-id="canvas-history-title"
+          icon="i-lucide-history"
+          :title="t('版本历史')"
+          :subtitle="t('自动保存 10 分钟内合并为一条，Ctrl+S 单独记录；最多保留 50 个版本')"
+          @close="emit('close')"
+        />
 
         <div class="canvas-history__body">
           <div v-if="!canvasId" class="asset-picker__empty">{{ t('画布保存后才会有版本记录') }}</div>
@@ -158,17 +156,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           </div>
           <ul v-else class="canvas-history__list">
             <li v-for="item in visibleVersions" :key="item.id" :class="{ 'is-current': isCurrent(item) }">
-              <span class="canvas-history__dot" aria-hidden="true" />
+              <span class="canvas-history__dot" aria-hidden="true">
+                <UIcon :name="isCurrent(item) ? 'i-lucide-check' : (item.source === 'manual' ? 'i-lucide-save' : 'i-lucide-clock-3')" class="size-4" />
+              </span>
               <div class="canvas-history__main">
                 <div class="canvas-history__meta">
                   <strong>{{ formatTime(item.created_at) }}</strong>
-                  <span class="canvas-history__tag" :class="`is-${item.source}`">{{ t(SOURCE_LABEL[item.source]) }}</span>
+                  <span class="canvas-history__tag">v{{ item.version }}</span>
+                  <span class="canvas-history__source">{{ t(SOURCE_LABEL[item.source]) }}</span>
                   <span v-if="isCurrent(item)" class="canvas-history__tag is-now">{{ t('当前') }}</span>
                 </div>
-                <p>
-                  {{ item.name }} · {{ t('{n} 个节点', { n: item.node_count }) }} · v{{ item.version }}
-                  <template v-if="item.note"> · {{ item.note }}</template>
-                </p>
+                <p :title="item.name">{{ item.name }} · {{ t('{n} 个节点', { n: item.node_count }) }}</p>
+                <p v-if="item.note" class="canvas-history__note">{{ item.note }}</p>
               </div>
               <button
                 v-if="!isCurrent(item)"

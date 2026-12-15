@@ -124,6 +124,7 @@ const props = withDefaults(defineProps<{
   selection?: string[]
   /** Agent 页只放这一块输入：外观与发送前的选择和画布相同，点发送后把草稿交给画布再发 */
   entry?: boolean
+  industry?: import('~/api/content').Industry
   briefQuote?: (groups?: string[], models?: BriefMediaModels) => { count: number, points: number }
   /** 新手跟练进行中：对话栏照常可见，但不能发送、不建任务、不存会话（跟练不扣点、不写真实数据） */
   practice?: boolean
@@ -198,6 +199,7 @@ const toast = useToast()
 const { user } = useAuth()
 
 type ChatMsg = {
+  industry?: ChatEntryDraft['industry']
   id: number
   role: 'user' | 'assistant'
   text: string
@@ -277,6 +279,7 @@ type ChatSkill = {
 }
 
 // ---- Skill 推荐 ----
+const homeEntry = computed(() => props.entry && !props.skillDock)
 const skills = ref<ChatSkill[]>([])
 
 async function loadSkills() {
@@ -491,13 +494,17 @@ function skillRowOn(item: ChatSkill) {
   return activeSkills.value.some(skill => skill.id === item.id)
 }
 
-/** 从面板添加技能：已在输入框上的再点就拿掉，新的追加一个，不替换已有的 */
+/** 再次点选时移除技能。首页单选，画布可以追加多个技能。 */
 function pickSkillFromPanel(item: ChatSkill) {
   if (skillRowOn(item)) {
     removeSkill(item.id)
     return
   }
-  addSkill(item)
+  // 首页交给画布的草稿只携带一个技能，选择结果应与实际生效的技能一致。
+  if (homeEntry.value)
+    pickSkill(item)
+  else
+    addSkill(item)
   popover.value = null
 }
 
@@ -565,15 +572,20 @@ const modelTab = ref<GenerationModel['type']>('text')
  * Agent 自动选模型：开着时对话任务不固定用 chatModel——
  * 带图片附件的消息优先用后台看图文本模型（growth.vision_text_model），没配再按 pickVisionTextModel 的偏好挑；
  * 纯文字用第一个已定价文本模型；结合画布（askAgent）则不传 model，
- * 由服务端按 AgentModel → 第一个已定价文本模型兜底。
+ * 由服务端依次考虑平台指定模型、行业默认模型和平台兜底模型。
  */
 const AGENT_AUTO_MODEL_KEY = 'easytv-chat-agent-auto-model'
 const agentAutoModel = ref(false)
 /** 关掉自动后，工具栏和列表高亮用的模型；空则沿用当前对话模型 */
 const pickedModelId = ref('')
 const activeModelGroup = computed(() => modelGroups.value.find(group => group.type === modelTab.value))
+// 行业默认模型仅对当前入口生效，不改写用户的全局模型偏好。
+const selectedTextModel = computed(() => {
+  const preset = props.industry?.text_model
+  return pickedModelId.value || (preset && textModels.value.some(item => item.model === preset) ? preset : chatModel.value)
+})
 const displayModel = computed(() => {
-  const id = pickedModelId.value || chatModel.value
+  const id = selectedTextModel.value
   return models.value.find(item => item.model === id) || null
 })
 /** 画布浮窗在模型选择器的提示里显示配置来源。 */
@@ -820,6 +832,8 @@ const attachMenu = computed<AttachMenuItem[]>(() => {
   const video = { ...attachVideo, label: t('视频'), hint: `mp4, mov，${t('canvas.chat.attach.videoLimit')}` }
   const audio = { ...attachAudio, label: t('音频') }
   const script = { ...attachScript, label: t('canvas.chat.attach.script'), hint: `txt，${t('canvas.chat.attach.scriptLimit')}` }
+  if (homeEntry.value)
+    return [image, video, audio, script]
   if (activeSkill.value)
     return [image, video, script]
   if (!agentAutoModel.value)
@@ -958,6 +972,11 @@ async function placeScriptFile(file: File) {
     text = text.slice(0, SCRIPT_MAX)
     notify(t('canvas.chat.attach.scriptTrimmed'))
   }
+  if (homeEntry.value) {
+    prompt.value = [prompt.value, text].filter(Boolean).join('\n')
+    focusAssist()
+    return
+  }
   emit('insertText', text, scriptFileName(file.name))
 }
 
@@ -1062,6 +1081,10 @@ const composeIndex = ref(0)
 const composeTrigger = ref<ComposerTrigger | null>(null)
 let composeToken = 0
 const messages = ref<ChatMsg[]>([])
+const chatIndustry = ref<ChatEntryDraft['industry']>()
+function restoreIndustry() {
+  chatIndustry.value = [...messages.value].reverse().find(item => item.role === 'user')?.industry
+}
 const contextCirc = 2 * Math.PI * 6
 const contextUsed = computed(() => {
   const chunks = [prompt.value]
@@ -1092,58 +1115,34 @@ function homeCapsule() {
   return props.entry
 }
 
-/** 首页输入框按内容增高。空着时收成一行，聚焦后展开。 */
+/** 首页由布局分配剩余高度，只有技能页胶囊需要根据内容调整高度。 */
 function fitEntryInput() {
   const el = inputRef.value
   if (!homeCapsule() || !el)
     return
-  // 收起是单行胶囊：发送按钮用负边距叠在这一行上。这里若按展开高度撑到 64px，圆点、文字和箭头会上下错开。
-  if (props.skillDock && !homeOpen.value) {
+  if (homeEntry.value) {
+    syncSkillDockLine()
+    return
+  }
+  if (!homeOpen.value) {
     el.style.height = '34px'
     el.style.overflowY = 'hidden'
     return
   }
-  if (props.skillDock) {
+  // 长占位在胶囊还没拉宽时会折行，不能用它计算空框高度。
+  if (!prompt.value.trim()) {
+    el.style.height = '90px'
+    el.style.overflowY = 'hidden'
+  }
+  else {
     const cap = 160
-    // 试一试的长占位在胶囊还没拉宽时会折成好几行，scrollHeight 会把空框撑高。
-    // 空着时固定同一高度，和手动点开对齐；写了字再按内容增高。
-    if (!prompt.value.trim()) {
-      el.style.height = '90px'
-      el.style.overflowY = 'hidden'
-      syncSkillDockLine()
-      nextTick(syncSkillDockLine)
-      return
-    }
     el.style.height = '26px'
     const content = Math.max(el.scrollHeight, 90)
-    const next = Math.min(content, cap)
-    el.style.height = `${next}px`
+    el.style.height = `${Math.min(content, cap)}px`
     el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
-    syncSkillDockLine()
-    nextTick(syncSkillDockLine)
-    return
   }
-  if (!prompt.value.includes('\n') && !homeOpen.value) {
-    el.style.height = '34px'
-    el.style.overflowY = 'hidden'
-    return
-  }
-  if (homeOpen.value) {
-    const cap = 160
-    el.style.height = '26px'
-    const content = Math.max(el.scrollHeight, 64)
-    const next = Math.min(content, cap)
-    el.style.height = `${next}px`
-    el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
-    syncSkillDockLine()
-    nextTick(syncSkillDockLine)
-    return
-  }
-  el.style.height = 'auto'
-  const cap = props.skillDock ? 72 : 160
-  const next = Math.min(el.scrollHeight, cap)
-  el.style.height = `${Math.max(next, 0)}px`
-  el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
+  syncSkillDockLine()
+  nextTick(syncSkillDockLine)
 }
 
 /** 刚展开的这几百毫秒里，焦点滚进视口会触发滚动，不能据此把胶囊收回去 */
@@ -1870,6 +1869,7 @@ function persistSession() {
 
 async function openSession(item: ChatSession) {
   dropRun()
+  chatIndustry.value = undefined
   sessionId.value = item.id
   popover.value = null
   ensureOpenTab(item.id)
@@ -1878,6 +1878,7 @@ async function openSession(item: ChatSession) {
   const needBody = useRemoteChat() && sid > 0 && !item.messages.length && (item.messageCount || 0) > 0
   if (!needBody) {
     messages.value = item.messages.map(m => foldedTrace({ ...m }))
+    restoreIndustry()
     seq = Math.max(0, ...messages.value.map(m => m.id))
     scrollToEnd()
     return
@@ -1897,6 +1898,7 @@ async function openSession(item: ChatSession) {
   if (found)
     found.messages = list
   messages.value = list.map(m => foldedTrace({ ...m }))
+  restoreIndustry()
   seq = Math.max(0, ...messages.value.map(m => m.id))
   scrollToEnd()
 }
@@ -2036,7 +2038,8 @@ onMounted(() => {
   const warmChat = () => {
     warmChatIdle = 0
     warmChatTimer = 0
-    void loadSkills()
+    if (!homeEntry.value)
+      void loadSkills()
     void loadQuota()
     void loadAppConfig()
     void loadModels()
@@ -2058,6 +2061,11 @@ onUnmounted(() => {
 // ---- 顶部弹层 ----
 type Popover = 'history' | 'add' | 'skill' | 'model' | 'genmodel' | 'auto'
 const popover = ref<Popover | null>(null)
+const skillPopup = ref<HTMLElement | null>(null)
+
+onDeactivated(() => {
+  popover.value = null
+})
 const settingsOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 const toolsEl = ref<HTMLElement | null>(null)
@@ -2067,7 +2075,7 @@ let toolsObserver: ResizeObserver | null = null
 function placeChatPop() {
   if (!props.entry && popover.value !== 'skill')
     return
-  const floated = document.querySelector('.canvas-chat__pop--float') as HTMLElement | null
+  const floated = skillPopup.value
   if (floated && !props.entry) {
     const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
     if (!trigger)
@@ -2183,7 +2191,7 @@ function onSettingsKeydown(event: KeyboardEvent) {
     event.stopPropagation()
     closeSettings()
   }
-  else if (event.key === 'Escape' && !props.entry && popover.value) {
+  else if (event.key === 'Escape' && !props.skillDock && popover.value) {
     event.stopPropagation()
     popover.value = null
   }
@@ -2191,7 +2199,7 @@ function onSettingsKeydown(event: KeyboardEvent) {
 
 /** 首页选模型：贴在立方体右侧，和按钮垂直居中。 */
 function placeEntryGenPop(retry = 0) {
-  if (!props.entry || popover.value !== 'genmodel')
+  if (!props.skillDock || popover.value !== 'genmodel')
     return
   const pop = rootEl.value?.querySelector('.canvas-chat__pop--gen') as HTMLElement | null
   const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
@@ -2229,8 +2237,9 @@ function clearEntrySkillSlot() {
 function placeEntrySkillPop(retry = 0) {
   if (!props.entry || popover.value !== 'skill')
     return
-  const pop = rootEl.value?.querySelector('.canvas-chat__pop--skill') as HTMLElement | null
-  const field = rootEl.value?.querySelector('.canvas-chat__field') as HTMLElement | null
+  const pop = skillPopup.value
+  const anchor = homeEntry.value ? '.canvas-chat__input' : '.canvas-chat__field'
+  const field = rootEl.value?.querySelector(anchor) as HTMLElement | null
   if (!pop || !field) {
     if (retry < 8)
       requestAnimationFrame(() => placeEntrySkillPop(retry + 1))
@@ -2238,11 +2247,15 @@ function placeEntrySkillPop(retry = 0) {
   }
   clearEntrySkillSlot()
   const fieldRect = field.getBoundingClientRect()
-  const line = 24
-  const viewTop = fieldRect.top + line
-  const viewLeft = fieldRect.left
-  const width = Math.max(320, fieldRect.width)
-  const height = Math.min(448, Math.max(280, window.innerHeight - viewTop - 16))
+  const view = window.visualViewport
+  const left = (view?.offsetLeft ?? 0) + 12
+  const top = (view?.offsetTop ?? 0) + 12
+  const availableWidth = (view?.width ?? window.innerWidth) - 24
+  const availableHeight = (view?.height ?? window.innerHeight) - 24
+  const width = Math.min(availableWidth, Math.max(320, fieldRect.width))
+  const height = Math.min(448, availableHeight)
+  const viewLeft = Math.max(left, Math.min(fieldRect.left, left + availableWidth - width))
+  const viewTop = Math.max(top, Math.min(fieldRect.top + 24, top + availableHeight - height))
   pop.style.width = `${Math.round(width)}px`
   pop.style.height = `${height}px`
   pop.style.maxHeight = `${height}px`
@@ -2254,7 +2267,7 @@ function placeEntrySkillPop(retry = 0) {
 }
 
 function onEntryGenLayout() {
-  if (props.entry && popover.value === 'genmodel')
+  if (props.skillDock && popover.value === 'genmodel')
     placeEntryGenPop()
   if (props.entry && popover.value === 'skill')
     placeEntrySkillPop()
@@ -2268,11 +2281,12 @@ watch(popover, async (name) => {
   if (props.entry && name !== 'skill' && name !== 'genmodel')
     return
   await nextTick()
-  if (props.entry && name === 'genmodel')
+  if (props.skillDock && name === 'genmodel')
     placeEntryGenPop()
   else if (props.entry && name === 'skill') {
     placeEntrySkillPop()
-    window.setTimeout(() => placeEntrySkillPop(), 480)
+    if (props.skillDock)
+      window.setTimeout(() => placeEntrySkillPop(), 480)
   }
   else
     placeChatPop()
@@ -2351,7 +2365,7 @@ function onToolsScroll() {
 
 function onToolsResize() {
   placeChatPop()
-  placeEntryGenPop()
+  onEntryGenLayout()
   syncToolsOverflow()
 }
 
@@ -2360,6 +2374,7 @@ function bindTools() {
   if (!el)
     return
   el.addEventListener('pointerenter', placeToolTip, true)
+  el.addEventListener('focusin', placeToolTip)
   el.addEventListener('scroll', onToolsScroll, { passive: true })
   el.addEventListener('wheel', onToolsWheel, { passive: false })
   toolsObserver?.disconnect()
@@ -2373,6 +2388,7 @@ function bindTools() {
 function unbindTools() {
   const el = toolsNode()
   el?.removeEventListener('pointerenter', placeToolTip, true)
+  el?.removeEventListener('focusin', placeToolTip)
   el?.removeEventListener('scroll', onToolsScroll)
   el?.removeEventListener('wheel', onToolsWheel)
   toolsObserver?.disconnect()
@@ -2384,6 +2400,7 @@ onMounted(() => {
   window.addEventListener('keydown', onSettingsKeydown, true)
   window.addEventListener('resize', onToolsResize)
   window.addEventListener('scroll', onEntryGenLayout, true)
+  window.visualViewport?.addEventListener('resize', onEntryGenLayout)
   bindTools()
 })
 onUnmounted(() => {
@@ -2391,6 +2408,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onSettingsKeydown, true)
   window.removeEventListener('resize', onToolsResize)
   window.removeEventListener('scroll', onEntryGenLayout, true)
+  window.visualViewport?.removeEventListener('resize', onEntryGenLayout)
   unbindTools()
 })
 
@@ -2438,6 +2456,7 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 
 function newChat() {
   dropRun()
+  chatIndustry.value = undefined
   messages.value = []
   prompt.value = ''
   composerNodes.value = []
@@ -4584,9 +4603,10 @@ async function glanceForDirector(video: { name?: string, src?: string, url?: str
 function entryDraft(raw: string): ChatEntryDraft {
   return {
     prompt: raw,
+    industry: props.industry && props.industry.id > 0 ? { id: props.industry.id, name: props.industry.name, inputKind: props.industry.input_kind } : undefined,
     skill: activeSkill.value,
     agentAuto: agentAutoModel.value,
-    model: pickedModelId.value || chatModel.value,
+    model: selectedTextModel.value,
     styleId: activeStyleId.value,
     styleName: activeStyleName.value,
     stylePrompt: activeStylePrompt.value,
@@ -4632,8 +4652,10 @@ function send(text?: string) {
   if (props.entry) {
     if (!raw && props.skillDock && skillExample.value)
       raw = skillExample.value
-    if (!raw && !attachments.value.length && !(props.skillDock && activeSkills.value.length))
+    if (!raw && !attachments.value.length && !(props.skillDock && activeSkills.value.length)) {
+      focusAssist()
       return
+    }
     if (attachments.value.some(item => item.pending)) {
       notify(t('上传中…'))
       return
@@ -4687,7 +4709,7 @@ function send(text?: string) {
   const visible = [attachText, raw].filter(Boolean).join('\n')
   const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
   const value = spoken
-  messages.value.push({ id: ++seq, role: 'user', text: visible, mentions: mentions.length ? mentions : undefined })
+  messages.value.push({ id: ++seq, role: 'user', text: visible, industry: chatIndustry.value, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
   closeCompose()
@@ -4837,6 +4859,7 @@ function startSkillDraft(skill: ChatSkill) {
 }
 
 function applyEntryDraft(draft: ChatEntryDraft) {
+  chatIndustry.value = draft.industry
   prompt.value = draft.prompt || ''
   pickSkill(draft.skill ? { ...draft.skill, category: '' } : null)
   agentAutoModel.value = draft.skill ? true : Boolean(draft.agentAuto)
@@ -5001,7 +5024,11 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
 
 function fitAgentQuestion(text: string) {
   const chars = Array.from(text)
-  return chars.length <= 1000 ? text : chars.slice(0, 1000).join('')
+  const limit = chatIndustry.value?.inputKind === 'script' ? 6000 : 1000
+  if (chars.length <= limit)
+    return text
+  notify(t('canvas.chat.attach.questionTrimmed', { n: limit }))
+  return chars.slice(0, limit).join('')
 }
 
 function imageIdsOf(list: ChatAttachment[]) {
@@ -5037,9 +5064,10 @@ async function askAgent(value: string, reply: ChatMsg, attachments: ChatAttachme
     : ''
   const res = await canvasApi.agent(canvasId, {
     question: fitAgentQuestion(value + mediaNote),
+    industry_id: chatIndustry.value?.id,
     mode,
     // Agent 自动选模型开着时不指定，服务端按 AgentModel → 第一个已定价文本模型兜底
-    model: agentAutoModel.value ? undefined : (chatModel.value || undefined),
+    model: agentAutoModel.value ? undefined : (selectedTextModel.value || undefined),
     nodes,
     history: assistHistory(),
     skill_id: activeSkill.value?.id || undefined,
@@ -5216,7 +5244,12 @@ function focusAssist() {
   nextTick(() => inputRef.value?.focus())
 }
 
-defineExpose({ focusAssist, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
+function selectHomeSkill(item: Skill) {
+  pickSkillFromPanel(toChatSkill(item))
+  focusAssist()
+}
+
+defineExpose({ focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -5288,7 +5321,7 @@ function openGenModels() {
   }
   void warmModelIcons(genMediaTab.value)
   popover.value = 'genmodel'
-  if (!props.entry)
+  if (!props.skillDock)
     return
   nextTick(() => placeEntryGenPop())
   window.setTimeout(() => placeEntryGenPop(), 480)
@@ -5563,7 +5596,7 @@ const inputPlaceholder = computed(() => {
   if (props.skillDock)
     return t('skill.entry.prompt')
   if (props.entry)
-    return t('canvas.chat.emptyHintStart')
+    return props.industry?.placeholder || t('canvas.chat.emptyHintStart')
   if (props.assist) {
     const key = 'canvas.chat.emptyHintMention'
     const hint = t(key)
@@ -5612,7 +5645,7 @@ loadGenParams()
 watch([genRatio, genSeconds, genResolution], saveGenParams)
 
 function pickModel(item: GenerationModel) {
-  const current = pickedModelId.value || chatModel.value
+  const current = selectedTextModel.value
   if (!agentAutoModel.value && item.model === current) {
     enableAgentAuto()
     return
@@ -5642,7 +5675,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && !homeEntry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header
       v-if="!entry"
       class="canvas-chat__bar"
@@ -6203,7 +6236,7 @@ function promoOf(item: GenerationModel) {
 
       <div class="canvas-chat__dock">
         <input
-          v-if="!entry"
+          v-if="!skillDock"
           type="file"
           class="canvas-chat__attach-file"
           data-kind="any"
@@ -6221,6 +6254,11 @@ function promoOf(item: GenerationModel) {
           hidden
           @change="onAttachFile($event, item.kind)"
         >
+      <div v-if="!entry && chatIndustry" class="canvas-chat__context">
+        <button type="button" class="inline-flex items-center gap-1" :aria-label="t('home.clearIndustry', { name: chatIndustry.name })" @click="chatIndustry = undefined">
+          {{ chatIndustry.name }} <UIcon name="i-lucide-x" class="size-3.5" />
+        </button>
+      </div>
       <div v-if="practice" class="canvas-chat__context">
         <span>{{ t('canvas.practice.chatSendBlocked') }}</span>
       </div>
@@ -6337,6 +6375,7 @@ function promoOf(item: GenerationModel) {
             ref="inputRef"
             v-model="prompt"
             rows="3"
+            :aria-label="homeEntry ? inputPlaceholder : undefined"
             :disabled="practice"
             :placeholder="skillDock && !prompt.trim() ? inputPlaceholder : ((activeSkills.length || composerNodes.length) ? '' : inputPlaceholder)"
             :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
@@ -6362,9 +6401,9 @@ function promoOf(item: GenerationModel) {
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
             <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'add'" :class="{ 'is-on': popover === 'add' }" :aria-label="t('添加')" @click="togglePopover('add')">
               <UIcon name="i-lucide-plus" class="size-5" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.addAttachment') }}</span>
+              <span :class="skillDock ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ t('canvas.chat.addAttachment') }}</span>
             </button>
-            <div v-if="entry && popover === 'add'" class="canvas-chat__pop canvas-chat__pop--bottom">
+            <div v-if="skillDock && popover === 'add'" class="canvas-chat__pop canvas-chat__pop--bottom">
               <div class="canvas-chat__add-list">
                 <button v-for="item in attachMenu" :key="item.kind" type="button" @click="onAttachMenu(item)">
                   <UIcon :name="item.icon" class="size-4" />
@@ -6378,16 +6417,16 @@ function promoOf(item: GenerationModel) {
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
             <div class="canvas-chat__pop-wrap">
-            <button type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="t('技能')" @click="togglePopover('skill')">
+            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'skill'" :class="{ 'canvas-chat__tool': skillDock, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="t('技能')" @click="togglePopover('skill')">
               <UIcon name="i-lucide-sparkles" class="size-5" />
-              <template v-if="entry">
+              <template v-if="skillDock">
                 <span class="canvas-chat__model-name">{{ activeSkill?.title || t('技能') }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
               </template>
-              <span v-else class="canvas-tip canvas-tip--up">{{ t('技能') }}</span>
+              <span v-else class="canvas-tip canvas-tip--up">{{ activeSkill?.title || t('技能') }}</span>
             </button>
-            <Teleport to="body" :disabled="entry">
-            <div v-if="popover === 'skill'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--skill" :class="{ 'canvas-chat__pop--float': !entry }">
+            <Teleport to="body" :disabled="skillDock">
+            <div v-if="popover === 'skill'" ref="skillPopup" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--skill" :class="{ 'canvas-chat__pop--float': !skillDock }" role="dialog" :aria-label="t('技能')">
               <div class="canvas-chat__skill-side">
                 <nav class="canvas-chat__skill-nav" :aria-label="t('技能分类')">
                   <button
@@ -6481,11 +6520,11 @@ function promoOf(item: GenerationModel) {
             <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'genmodel'" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
               <CanvasModelIcon v-if="genTriggerModel" :icon="modelIconKey(genTriggerModel)" :fallback="modelMark(genTriggerModel)" />
               <UIcon v-else name="i-lucide-box" class="size-5" />
-              <span v-if="genTriggerModel" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
-              <UIcon v-if="entry && genTriggerModel" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
+              <span v-if="genTriggerModel && !homeEntry" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
+              <UIcon v-if="skillDock && genTriggerModel" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
+              <span :class="skillDock ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
             </button>
-            <div v-if="entry && popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen">
+            <div v-if="skillDock && popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen">
               <div class="canvas-chat__pop-head">
                 <strong>{{ t('canvas.chat.genModelSettings') }}</strong>
                 <span class="canvas-chat__switch">
@@ -6523,8 +6562,8 @@ function promoOf(item: GenerationModel) {
               </div>
             </div>
             </div>
-            <div class="canvas-chat__pop-wrap">
-            <button v-if="entry && agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
+            <div v-if="skillDock" class="canvas-chat__pop-wrap">
+            <button v-if="agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
               <UIcon name="i-lucide-bot" class="size-5" />
               <template v-if="entry">
                 <span>Auto</span>
@@ -6533,7 +6572,7 @@ function promoOf(item: GenerationModel) {
               <span v-else class="canvas-tip canvas-tip--up">Auto</span>
             </button>
             <Teleport to="body" :disabled="entry">
-            <div v-if="entry && popover === 'model'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide" :class="{ 'canvas-chat__pop--float': !entry }">
+            <div v-if="skillDock && popover === 'model'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide" :class="{ 'canvas-chat__pop--float': !entry }">
               <div class="canvas-chat__pop-head">
                 <strong>{{ t('模型') }}</strong>
                 <span class="canvas-chat__switch">
@@ -6603,14 +6642,14 @@ function promoOf(item: GenerationModel) {
             <button type="button" class="canvas-chat__pop-trigger canvas-chat__home-agent" :class="{ 'is-picked': !!activeStyleName }" :aria-label="activeStyleName || t('风格')" @click="popover = null; emit('openStyle')">
               <img v-if="styleCoverSrc && !styleCoverBroken" :src="styleCoverSrc" alt="" class="canvas-chat__style-cover" @error="styleCoverBroken = true">
               <UIcon v-else name="i-lucide-palette" class="size-5" />
-              <span v-if="entry" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
-              <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
-              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ activeStyleName || t('风格') }}</span>
+              <span v-if="skillDock" class="canvas-chat__model-name">{{ activeStyleName || t('风格') }}</span>
+              <UIcon v-if="skillDock" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
+              <span :class="skillDock ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ activeStyleName || t('风格') }}</span>
             </button>
-            <button v-if="entry" type="button" :class="{ 'canvas-chat__tool': entry }" :aria-label="t('资产')" @click="emit('pickAsset', false)">
+            <button v-if="entry" type="button" :class="{ 'canvas-chat__tool': skillDock }" :aria-label="t('资产')" @click="popover = null; emit('pickAsset', false)">
               <UIcon name="i-lucide-images" class="size-5" />
-              <span v-if="entry">{{ t('资产') }}</span>
-              <UIcon v-if="entry" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
+              <span v-if="skillDock">{{ t('资产') }}</span>
+              <UIcon v-if="skillDock" name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
               <span v-else class="canvas-tip canvas-tip--up">{{ t('资产') }}</span>
             </button>
             <div v-if="entry || assist" class="canvas-chat__pop-wrap canvas-chat__home-agent">
@@ -6625,9 +6664,9 @@ function promoOf(item: GenerationModel) {
                 <svg class="canvas-chat__hand" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
                 </svg>
-                <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('canvas.chat.autoGenDesc') : t('canvas.chat.manualGenDesc') }}</span>
+                <span :class="skillDock ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ settings.autoGenerate ? t('canvas.chat.autoGenDesc') : t('canvas.chat.manualGenDesc') }}</span>
               </button>
-              <div v-if="entry && popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode">
+              <div v-if="skillDock && popover === 'auto'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--genmode">
                 <button type="button" class="canvas-chat__genmode" :class="{ 'is-on': !settings.autoGenerate }" @click="setAutoGenerate(false)">
                   <svg class="canvas-chat__hand" viewBox="0 0 24 24" aria-hidden="true">
                     <path fill="currentColor" fill-rule="evenodd" d="M13 10.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-5a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-1.5 0v-4a.75.75 0 1 0-1.5 0v6.5a6.75 6.75 0 0 0 13.5 0V8.76c-.68.08-1.26.45-1.62 1Q17 10.3 17 11v1.3c0 .43-.26.81-.65.97A2.9 2.9 0 0 0 14.5 16a.75.75 0 0 1-1.5 0c0-1.7.98-3.26 2.5-4v-1q.01-1.03.5-1.87V5.25a.75.75 0 0 0-1.5 0v5a.75.75 0 0 1-1.5 0m4.5-2.57a4 4 0 0 1 1.75-.43c.69 0 1.25.56 1.25 1.25v5.25a8.25 8.25 0 0 1-16.5 0v-6.5a2.25 2.25 0 0 1 3-2.12 2.25 2.25 0 0 1 3.24-1.9 2.25 2.25 0 0 1 4.01 0q.46-.23 1-.23c1.24 0 2.25 1 2.25 2.25z" />
@@ -6680,7 +6719,7 @@ function promoOf(item: GenerationModel) {
               </svg>
               <span class="canvas-tip canvas-tip--up">{{ t('canvas.chat.contextUsed', { n: contextUsed }) }}</span>
             </button>
-            <div v-if="!entry" class="canvas-chat__pop-wrap">
+            <div v-if="!entry || (homeEntry && !activeSkill)" class="canvas-chat__pop-wrap">
               <button
                 type="button"
                 class="canvas-chat__pop-trigger canvas-chat__text-model"
@@ -6697,11 +6736,12 @@ function promoOf(item: GenerationModel) {
             <button
               type="button"
               class="canvas-chat__send"
-              :class="{ 'is-on': stopping || busy || (prompt.trim() && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
+              :class="{ 'is-on': stopping || busy || ((prompt.trim() || (homeEntry && attachments.length)) && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
               :disabled="stopping || mediaBusy || (!busy && (quotaExhausted || chatDisabled || practice))"
-              :aria-label="mediaBusy ? t('生成中') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送')"
+              :aria-label="homeEntry ? t('开始创作') : mediaBusy ? t('生成中') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送')"
               @click="busy && !mediaBusy ? stopReply() : send()"
             >
+              <span v-if="homeEntry" class="canvas-chat__send-label">{{ t('开始创作') }}</span>
               <i v-if="busy && !stopping && !mediaBusy" class="canvas-chat__stop-mark" />
               <UIcon v-else :name="(stopping || mediaBusy) ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-5" :class="{ 'animate-spin': stopping || mediaBusy }" />
               <span :class="entry ? 'canvas-tip canvas-tip--end' : 'canvas-tip canvas-tip--up'">{{ mediaBusy ? t('canvas.chat.submittedNoCancel') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送') }}</span>
@@ -6711,8 +6751,8 @@ function promoOf(item: GenerationModel) {
 
 
       </div>
-      <p v-if="entry" class="canvas-chat__note">{{ modelNote }}</p>
-      <p class="canvas-chat__note">{{ t('canvas.chat.msg.disclaimer') }}</p>
+      <p v-if="skillDock" class="canvas-chat__note">{{ modelNote }}</p>
+      <p v-if="!homeEntry" class="canvas-chat__note">{{ t('canvas.chat.msg.disclaimer') }}</p>
     </div>
     <button
       v-if="!entry && windowMode === 'floating'"
@@ -6725,15 +6765,16 @@ function promoOf(item: GenerationModel) {
   </aside>
 
   <CanvasChatMenu
-    v-if="!entry && popover && popover !== 'skill' && popover !== 'history'"
+    v-if="!skillDock && popover && popover !== 'skill' && popover !== 'history'"
     :key="popover"
     :kind="popover"
+    :home="homeEntry"
     :root="rootEl"
     :rows="popover === 'model' ? textModels : genMediaList"
     :price="priceHint"
     :loading="modelsLoading"
     :media="genMediaTab"
-    :selected="popover === 'model' ? (agentAutoModel ? '' : pickedModelId || chatModel) : chosenGenModel(genMediaTab)"
+    :selected="popover === 'model' ? (agentAutoModel ? '' : selectedTextModel) : chosenGenModel(genMediaTab)"
     :smart-match="genMatch"
     :auto-generate="settings.autoGenerate"
     @close="popover = null"

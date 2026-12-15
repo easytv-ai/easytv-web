@@ -98,6 +98,7 @@ export type CanvasNodeData = {
   viralClip?: boolean
   /** 爆款复刻拉片结果：分镜和可替换的角色 / 场景 / 元素。有它时悬浮条进入替换再生成，不再直接出片 */
   viralPlan?: import('~/utils/canvas-viral').ViralPlan | null
+  remakeOptions?: import('~/utils/remake-source').RemakeOptions
   /** 配乐节点生成完成后要混进的视频。混音作业提交成功后清掉 */
   bgmMix?: { videoNodeId: string, videoAssetId: number } | null
   /** 口播预设（API.md 24.9）：台词、语气、景别与手动时长 */

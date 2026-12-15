@@ -248,8 +248,10 @@
   --ea-brand-blue-deep: #0eaeb8;
   --ea-brand-purple: #a855f7;
 
-  /* 画布滚动光斑、对话栏左右拖动：品牌改成黑白后，这两处仍用改版前的紫。静止连线不走这个色。 */
-  --canvas-line: #7c3aed;
+  /* 普通连线和悬停保持中性，流光与星图使用紫色。 */
+  --canvas-line: #52525b;
+  --canvas-line-flow: #7c3aed;
+  --canvas-atlas-mark: #7c3aed;
 
   /* 圆角（DESIGN.md/rounded 全量） */
   --ea-radius-xs: 4px;
@@ -315,7 +317,9 @@ html.dark {
   --ea-brand-muted: rgba(var(--ea-brand-rgb), 0.1);
   --ea-on-text: #111111;
 
-  --canvas-line: #a78bfa;
+  --canvas-line: #c4c4cc;
+  --canvas-line-flow: #a78bfa;
+  --canvas-atlas-mark: #a78bfa;
 
   --ea-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   --ea-shadow-card: 0 4px 12px rgba(0, 0, 0, 0.3);

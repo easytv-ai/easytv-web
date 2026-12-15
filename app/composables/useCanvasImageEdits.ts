@@ -7,6 +7,7 @@ import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { hasNativeAudio } from '~/utils/canvas-talking'
+import { applyRemakePictures } from '~/utils/remake-source'
 import { buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralEffectiveRatio, viralEffectiveResolution, viralGenerationPrompt, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralShotBatchItems, viralShotSeconds, VIRAL_BATCH_LAYER, type ViralPlan } from '~/utils/canvas-viral'
 import { effectiveUnitPrice } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
@@ -71,7 +72,7 @@ import {
 import type { Asset, MediaAction, TaskInput } from '~/types/creative'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
 
-export function useCanvasImageEdits(opts: { blocked?: () => boolean } & Record<string, any>) {
+export function useCanvasImageEdits(opts: { blocked?: () => boolean, selectViralSource: (node: CanvasFlowNode) => Promise<void> } & Record<string, any>) {
   const {
     selected,
     selectedGroup,
@@ -958,8 +959,13 @@ const viralPlan = computed(() => {
   return plan?.shots?.length ? plan : null
 })
 
+function remakeVision(node: ReturnType<typeof currentViralNode>) {
+  const preferred = node?.data.remakeOptions?.visionModel
+  return preferred && generationModelList.value.some(item => item.type === 'text' && item.model === preferred) ? preferred : ''
+}
+
 const viralAnalyzePoints = computed(() => {
-  const vision = pickVisionTextModel(generationModelList.value, growthConfig.value?.vision_text_model)
+  const vision = remakeVision(currentViralNode()) || pickVisionTextModel(generationModelList.value, growthConfig.value?.vision_text_model)
   return vision ? estimateSpend(vision, {}) : 0
 })
 
@@ -1083,6 +1089,11 @@ function openViralBar() {
   closeOverlays(['smartEdit', 'depth', 'light', 'angle', 'crop', 'erase', 'outpaint', 'flip', 'mark', 'extendStrip', 'clipStrip', 'splitStrip', 'matting'])
   viralNodeId.value = node.id
   viralOpen.value = true
+  const preset = node.data.remakeOptions
+  if (!node.data.viralPlan && preset?.videoModel && viralModels(generationModelList.value).some(item => item.model === preset.videoModel)) {
+    viralModelId.value = preset.videoModel
+    viralResolutionPick.value = preset.resolution
+  }
   ensureViralModel()
   void loadViralDetail()
   void loadViralDuration(node)
@@ -1155,7 +1166,7 @@ watch(viralModelId, (id) => {
     rememberViralModel(id)
   if (viralOpen.value)
     void loadViralDetail(id)
-})
+}, { flush: 'sync' })
 
 function currentViralNode() {
   const node = findNode(viralNodeId.value) as CanvasFlowNode | undefined
@@ -1252,7 +1263,7 @@ async function onViralSubmit(extra?: string) {
     await generateViralShots(from)
     return
   }
-  await analyzeViral(from, typeof extra === 'string' ? extra : '')
+  await analyzeViral(from, (typeof extra === 'string' && extra.trim()) || from.data.remakeOptions?.direction || '')
 }
 
 async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, direction = '') {
@@ -1266,7 +1277,7 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
     notify(t('请先生成或添加一段视频'), 'error')
     return
   }
-  const vision = await resolveVisionTextModel()
+  const vision = remakeVision(from) || await resolveVisionTextModel()
   if (!vision) {
     notify(t('暂无看图模型，暂时不能拉片'), 'error')
     return
@@ -1314,10 +1325,17 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
       width,
       height,
       shots: parsed.shots,
-      entities: parsed.entities,
+      entities: applyRemakePictures(parsed.entities, from.data.remakeOptions),
       extra: direction.trim().slice(0, 300),
     }, true, from.id)
-    notify(t('拉片完成。替换角色、场景或元素后再生成，每个镜头会单独出一条视频'))
+    // 选中右侧拉片文本会收起原片工具条。复用入口恢复编辑，不再次提交任务。
+    const source = currentViralNode()
+    if (source?.id === from.id && !nodeFrozen(source) && (viralOpen.value || selected.value?.id === textNode.id)) {
+      await opts.selectViralSource(source)
+    }
+    else {
+      notify(t('拉片完成。替换角色、场景或元素后再生成，每个镜头会单独出一条视频'))
+    }
   }
   finally {
     viralBusy.value = false

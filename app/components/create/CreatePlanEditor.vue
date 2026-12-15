@@ -30,6 +30,7 @@ const { t } = useI18n()
 const props = defineProps<{
   plan: ScreenplayPlan
   disabled?: boolean
+  dirty?: boolean
   /** 有 id 才能调用整份翻译 / 正反打模板 */
   screenplayId?: number
   /** 当前台词语种，默认中文 */
@@ -38,6 +39,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   change: []
+  translating: [busy: boolean]
   'update:lang': [code: string]
   /** 整份翻译完成，父组件用新的 screenplay 覆盖本地 plan */
   localized: [row: Screenplay]
@@ -59,7 +61,12 @@ const showTranslated = computed(() => lang.value !== DEFAULT_LANG)
 async function translateLines() {
   if (!props.screenplayId || translating.value || lang.value === DEFAULT_LANG)
     return
+  if (props.dirty) {
+    toast.add({ title: t('create.studio.saveFirst'), color: 'neutral' })
+    return
+  }
   translating.value = true
+  emit('translating', true)
   try {
     const res = await screenplayApi.localize(props.screenplayId, lang.value)
     if (!res?.success || !res.data?.screenplay) {
@@ -71,6 +78,7 @@ async function translateLines() {
   }
   finally {
     translating.value = false
+    emit('translating', false)
   }
 }
 
@@ -242,7 +250,7 @@ function onReelDragStart(index: number, event: DragEvent) {
   if (row instanceof HTMLElement && event.dataTransfer) {
     clearDragGhost()
     const ghost = row.cloneNode(true) as HTMLElement
-    ghost.classList.remove('is-on', 'is-drag', 'is-over')
+    ghost.classList.remove('is-on', 'is-drag', 'is-before', 'is-after')
     ghost.classList.add('plan-reel__ghost')
     ghost.style.width = `${row.offsetWidth}px`
     document.body.appendChild(ghost)
@@ -283,8 +291,9 @@ function toggleShotCharacter(shot: ScreenplayShot, key: string) {
 }
 
 function onSeconds(shot: ScreenplayShot, event: Event) {
-  const raw = Number((event.target as HTMLInputElement).value)
-  shot.seconds = Math.min(MAX_SHOT_SECONDS, Math.max(MIN_SHOT_SECONDS, Math.round(raw) || MIN_SHOT_SECONDS))
+  const field = event.target as HTMLInputElement
+  shot.seconds = Math.min(MAX_SHOT_SECONDS, Math.max(MIN_SHOT_SECONDS, Math.round(Number(field.value)) || MIN_SHOT_SECONDS))
+  field.value = String(shot.seconds)
   touch()
 }
 
@@ -374,13 +383,11 @@ const canInsertDialogue = computed(() => Boolean(props.screenplayId) && props.pl
 const pane = ref<'shots' | 'characters' | 'scenes'>('shots')
 const shotIndex = ref(0)
 const statesOpen = ref(false)
-/** 四个角色色相拉开，只用于名字首字，不进数据色 */
-const CAST_HUES = [24, 200, 152, 332]
+const reel = ref<HTMLElement | null>(null)
 
 const openShot = computed(() => props.plan.shots[shotIndex.value] ?? null)
 
-watch(shotIndex, (index) => {
-  const shot = props.plan.shots[index]
+watch(openShot, (shot) => {
   statesOpen.value = Boolean(shot?.characters.some(key => (shot.states?.[key] ?? '').trim()))
 }, { immediate: true })
 
@@ -412,38 +419,46 @@ function shotNo(shot: ScreenplayShot) {
   return String(shot.no).padStart(2, '0')
 }
 
-function initialOf(name: string, key: string) {
-  const text = name.trim() || key
-  return text.slice(0, 1) || '?'
+function timecode(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':')
 }
 
-function castHue(key: string) {
-  const index = props.plan.characters.findIndex(item => item.key === key)
-  return CAST_HUES[(index < 0 ? 0 : index) % CAST_HUES.length]
-}
-
-/** 连续同一场景的镜头收成一组，换场才再写一次场景名 */
-const reelGroups = computed(() => {
-  const groups: { key: string, label: string, items: { shot: ScreenplayShot, index: number }[] }[] = []
-  props.plan.shots.forEach((shot, index) => {
-    const key = shot.scene || ''
-    let group = groups[groups.length - 1]
-    if (!group || group.key !== key) {
-      group = { key, label: sceneLabel(key), items: [] }
-      groups.push(group)
-    }
-    group.items.push({ shot, index })
+/** 各镜起点从时长累加，改时长或调整顺序后重新定位。 */
+const reelItems = computed(() => {
+  let offset = 0
+  return props.plan.shots.map((shot) => {
+    const start = timecode(offset)
+    offset += Number(shot.seconds) || 0
+    return { shot, start, summary: shotBlurb(shot) }
   })
-  return groups
 })
 
 function selectShot(index: number) {
+  const item = reel.value?.children[index] as HTMLElement | undefined
+  if (!item || !props.plan.shots[index])
+    return
   shotIndex.value = index
+  item.focus({ preventScroll: true })
 }
+
+// 只移动分镜条，避免切换镜头时让整个编辑区发生跳动。
+watch([shotIndex, pane], () => {
+  const rail = reel.value
+  const item = rail?.children[shotIndex.value] as HTMLElement | undefined
+  if (!rail || !item)
+    return
+  const end = item.offsetLeft + item.offsetWidth
+  if (item.offsetLeft < rail.scrollLeft)
+    rail.scrollLeft = item.offsetLeft
+  else if (end > rail.scrollLeft + rail.clientWidth)
+    rail.scrollLeft = end - rail.clientWidth
+}, { flush: 'post' })
+
+onBeforeUnmount(clearDragGhost)
 </script>
 
 <template>
-  <div class="plan-editor" :class="{ 'is-disabled': disabled }">
+  <div class="plan-editor" :class="{ 'is-disabled': disabled }" :inert="disabled">
     <header class="plan-mast">
       <input
         v-model="plan.title"
@@ -464,120 +479,114 @@ function selectShot(index: number) {
         @input="touch"
       >
       <div class="plan-mast__row">
+        <p class="plan-mast__meta num">
+          <UIcon name="i-lucide-clock-3" class="size-4 shrink-0" />
+          {{ t('共 {n} 秒', { n: totalSeconds }) }}
+        </p>
         <div class="publish-tags" role="group" :aria-label="t('画幅')">
           <button
             v-for="a in ASPECTS"
             :key="a"
             type="button"
             :class="{ 'is-on': plan.aspect === a }"
+            :aria-pressed="plan.aspect === a"
             :disabled="disabled"
             @click="plan.aspect = a; touch()"
           >
             {{ a }}
           </button>
         </div>
-        <p class="plan-mast__meta num">{{ t('共 {n} 秒', { n: totalSeconds }) }}</p>
       </div>
     </header>
 
-    <div class="plan-tabs" role="tablist">
-      <button type="button" role="tab" :aria-selected="pane === 'shots'" :class="{ 'is-on': pane === 'shots' }" @click="pane = 'shots'">
-        {{ t('镜头') }}
-        <small class="num">{{ plan.shots.length }}/{{ MAX_SHOTS }}</small>
-      </button>
-      <button type="button" role="tab" :aria-selected="pane === 'characters'" :class="{ 'is-on': pane === 'characters' }" @click="pane = 'characters'">
-        {{ t('角色') }}
-        <small class="num">{{ plan.characters.length }}/{{ MAX_CHARACTERS }}</small>
-      </button>
-      <button type="button" role="tab" :aria-selected="pane === 'scenes'" :class="{ 'is-on': pane === 'scenes' }" @click="pane = 'scenes'">
-        {{ t('场景') }}
-        <small class="num">{{ plan.scenes.length }}/{{ MAX_SCENES }}</small>
-      </button>
-    </div>
-
-    <div class="plan-toolbar">
-      <div v-if="pane === 'shots'" class="plan-lang">
-        <span class="plan-lang__label">{{ t('语言') }}</span>
-        <StudioSelect
-          size="compact"
-          :model-value="lang"
-          :options="langOptions"
-          :disabled="disabled"
-          :sr-label="t('语言')"
-          @update:model-value="lang = String($event)"
-        />
-        <button
-          type="button"
-          class="studio-chip"
-          :disabled="disabled || translating || !screenplayId || lang === DEFAULT_LANG"
-          :title="lang === DEFAULT_LANG ? t('中文即原文，选其它语种后可整份翻译台词') : t('译文会显示在每个镜头台词下方，可继续修改并随策划案保存')"
-          @click="translateLines"
-        >
-          <UIcon name="i-lucide-languages" class="size-4" />
-          {{ translating ? t('翻译中…') : t('翻译台词') }}
+    <div class="plan-controls">
+      <div class="plan-tabs" role="tablist">
+        <button type="button" role="tab" :aria-selected="pane === 'shots'" :class="{ 'is-on': pane === 'shots' }" @click="pane = 'shots'">
+          {{ t('镜头') }}
+          <small class="num">{{ plan.shots.length }}/{{ MAX_SHOTS }}</small>
+        </button>
+        <button type="button" role="tab" :aria-selected="pane === 'characters'" :class="{ 'is-on': pane === 'characters' }" @click="pane = 'characters'">
+          {{ t('角色') }}
+          <small class="num">{{ plan.characters.length }}/{{ MAX_CHARACTERS }}</small>
+        </button>
+        <button type="button" role="tab" :aria-selected="pane === 'scenes'" :class="{ 'is-on': pane === 'scenes' }" @click="pane = 'scenes'">
+          {{ t('场景') }}
+          <small class="num">{{ plan.scenes.length }}/{{ MAX_SCENES }}</small>
         </button>
       </div>
-      <button v-else-if="pane === 'characters'" type="button" class="studio-chip" :disabled="disabled || plan.characters.length >= MAX_CHARACTERS" @click="addCharacter">
-        <UIcon name="i-lucide-plus" class="size-4" />
-        {{ t('添加角色') }}
-      </button>
-      <button v-else type="button" class="studio-chip" :disabled="disabled || plan.scenes.length >= MAX_SCENES" @click="addScene">
-        <UIcon name="i-lucide-plus" class="size-4" />
-        {{ t('添加场景') }}
-      </button>
+
+      <div class="plan-toolbar">
+        <div v-if="pane === 'shots'" class="plan-lang">
+          <StudioSelect
+            size="compact"
+            :model-value="lang"
+            :options="langOptions"
+            :disabled="disabled"
+            :sr-label="t('语言')"
+            @update:model-value="lang = String($event)"
+          />
+          <button
+            type="button"
+            class="studio-chip"
+            :disabled="disabled || translating || !screenplayId || lang === DEFAULT_LANG"
+            :title="lang === DEFAULT_LANG ? t('中文即原文，选其它语种后可整份翻译台词') : t('译文会显示在每个镜头台词下方，可继续修改并随策划案保存')"
+            @click="translateLines"
+          >
+            <UIcon name="i-lucide-languages" class="size-4" />
+            {{ translating ? t('翻译中…') : t('翻译台词') }}
+          </button>
+        </div>
+        <button v-else-if="pane === 'characters'" type="button" class="studio-chip" :disabled="disabled || plan.characters.length >= MAX_CHARACTERS" @click="addCharacter">
+          <UIcon name="i-lucide-plus" class="size-4" />
+          {{ t('添加角色') }}
+        </button>
+        <button v-else type="button" class="studio-chip" :disabled="disabled || plan.scenes.length >= MAX_SCENES" @click="addScene">
+          <UIcon name="i-lucide-plus" class="size-4" />
+          {{ t('添加场景') }}
+        </button>
+      </div>
     </div>
 
     <div class="plan-stage">
       <div v-if="pane === 'shots'" class="plan-board">
-        <div class="plan-reel">
-          <div class="plan-reel__scroll">
-            <section v-for="group in reelGroups" :key="`${group.key}-${group.items[0]?.index}`" class="plan-reel__group">
-              <h3>{{ group.label }}</h3>
-              <div
-                v-for="item in group.items"
-                :key="item.shot.id || item.index"
-                class="plan-reel__item"
-                :class="{
-                  'is-on': item.index === shotIndex,
-                  'is-drag': dragFrom === item.index,
-                  'is-before': dragOver === item.index && dragFrom > item.index,
-                  'is-after': dragOver === item.index && dragFrom < item.index,
-                }"
-                :draggable="!disabled"
-                role="button"
-                tabindex="0"
-                :aria-current="item.index === shotIndex ? 'true' : undefined"
-                :title="t('create.plan.dragSort')"
-                @click="selectShot(item.index)"
-                @keydown.enter.prevent="selectShot(item.index)"
-                @keydown.space.prevent="selectShot(item.index)"
-                @dragstart="onReelDragStart(item.index, $event)"
-                @dragover="onReelDragOver(item.index, $event)"
-                @drop.prevent="onReelDrop(item.index)"
-                @dragend="onReelDragEnd"
-              >
-                <span class="plan-reel__grip" aria-hidden="true">
-                  <UIcon name="i-lucide-grip-vertical" class="size-3.5" />
-                </span>
-                <span class="plan-reel__no num">{{ shotNo(item.shot) }}</span>
-                <span class="plan-reel__body">
-                  <span class="plan-reel__line" :class="{ 'is-empty': !shotBlurb(item.shot) }">{{ shotBlurb(item.shot) || t('create.plan.noVisual') }}</span>
-                  <span class="plan-reel__sub">
-                    <span class="num">{{ item.shot.seconds }}{{ t('秒') }}</span>
-                    <span v-if="item.shot.characters.length" class="plan-reel__cast">
-                      <i
-                        v-for="key in item.shot.characters"
-                        :key="key"
-                        :style="{ '--hue': castHue(key) }"
-                      >{{ initialOf(characterName(key), key) }}</i>
-                    </span>
-                  </span>
-                </span>
-              </div>
-            </section>
+        <div class="plan-timeline">
+          <div ref="reel" class="plan-timeline__rail" role="group" :aria-label="t('镜头')">
+            <button
+              v-for="(item, index) in reelItems"
+              :key="item.shot.id || index"
+              type="button"
+              class="plan-reel__item"
+              :class="{
+                'is-on': index === shotIndex,
+                'is-drag': dragFrom === index,
+                'is-before': dragOver === index && dragFrom > index,
+                'is-after': dragOver === index && dragFrom < index,
+              }"
+              :style="{ flexGrow: item.shot.seconds }"
+              :draggable="!disabled"
+              :disabled="disabled"
+              :tabindex="index === shotIndex ? 0 : -1"
+              :aria-current="index === shotIndex ? 'true' : undefined"
+              :title="t('create.plan.dragSort')"
+              @click="selectShot(index)"
+              @keydown.left.prevent="selectShot(index - 1)"
+              @keydown.right.prevent="selectShot(index + 1)"
+              @keydown.home.prevent="selectShot(0)"
+              @keydown.end.prevent="selectShot(plan.shots.length - 1)"
+              @dragstart="onReelDragStart(index, $event)"
+              @dragover="onReelDragOver(index, $event)"
+              @drop.prevent="onReelDrop(index)"
+              @dragend="onReelDragEnd"
+            >
+              <strong class="num">{{ shotNo(item.shot) }}</strong>
+              <span class="plan-timeline__scene">{{ sceneLabel(item.shot.scene) }}</span>
+              <time class="num">{{ item.start }}</time>
+              <span class="plan-timeline__summary">{{ item.summary || t('create.plan.noVisual') }}</span>
+              <small class="num">{{ t('create.timeline.clip.seconds', { s: item.shot.seconds }) }}</small>
+            </button>
             <p v-if="!plan.shots.length" class="plan-editor__empty">{{ t('还没有镜头') }}</p>
           </div>
-          <div class="plan-reel__foot">
+          <div class="plan-timeline__actions">
             <button type="button" class="studio-chip" :disabled="disabled || plan.shots.length >= MAX_SHOTS" @click="addShot">
               <UIcon name="i-lucide-plus" class="size-4" />
               {{ t('添加镜头') }}
@@ -596,121 +605,127 @@ function selectShot(index: number) {
         </div>
 
         <article v-if="openShot" :key="openShot.id || openShot.no" class="plan-shot-page">
-          <header class="plan-shot__head">
-            <strong class="num">{{ t('镜头') }} {{ shotNo(openShot) }}</strong>
-            <StudioSelect
-              size="compact"
-              :model-value="openShot.scene"
-              :options="sceneOptions"
-              :disabled="disabled"
-              :sr-label="t('场景')"
-              @update:model-value="setShotScene(openShot, $event)"
-            />
-            <label class="plan-shot__seconds">
-              <input type="number" :min="MIN_SHOT_SECONDS" :max="MAX_SHOT_SECONDS" :value="openShot.seconds" :disabled="disabled" :title="t('create.plan.secondsRange', { min: MIN_SHOT_SECONDS, max: MAX_SHOT_SECONDS })" @wheel="holdNumberWheel" @change="onSeconds(openShot, $event)">
-              <span>{{ t('秒') }}</span>
-            </label>
-            <span class="plan-shot__spacer" />
-            <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled || plan.shots.length <= 1" @click="removeShot(shotIndex)">
-              <UIcon name="i-lucide-trash-2" class="size-4" />
-            </button>
-          </header>
-
-          <label class="publish-field plan-shot-page__prompt">
-            <span>{{ t('画面提示词') }}</span>
-            <textarea v-model="openShot.prompt" rows="4" maxlength="800" :disabled="disabled" :placeholder="t('create.plan.visualPlaceholder')" @input="touch" />
-          </label>
-          <label class="publish-field">
-            <span>{{ t('镜头运动') }}</span>
-            <input v-model="openShot.motion" maxlength="60" :disabled="disabled" :placeholder="t('例如：缓慢推进')" @input="touch">
-          </label>
-
-          <div v-if="plan.characters.length" class="plan-shot-page__cast">
-            <span>{{ t('出场') }}</span>
-            <div class="publish-tags">
-              <button
-                v-for="c in plan.characters"
-                :key="c.key"
-                type="button"
-                :class="{ 'is-on': openShot.characters.includes(c.key) }"
-                :disabled="disabled"
-                @click="toggleShotCharacter(openShot, c.key)"
-              >
-                <i class="plan-mark" :style="{ '--hue': castHue(c.key) }">{{ initialOf(c.name, c.key) }}</i>
-                {{ characterName(c.key) }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="openShot.characters.length" class="plan-states-fold">
-            <button type="button" class="plan-states-fold__toggle" :aria-expanded="statesOpen" @click="statesOpen = !statesOpen">
-              <UIcon :name="statesOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
-              {{ t('create.plan.shotState') }}
-            </button>
-            <div v-if="statesOpen" class="plan-states">
-              <label v-for="key in openShot.characters" :key="key" class="plan-state">
-                <span>{{ t('{name} 本镜状态', { name: characterName(key) }) }}</span>
-                <input
-                  :value="openShot.states?.[key] ?? ''"
-                  :maxlength="MAX_STATE"
-                  :disabled="disabled"
-                  :placeholder="t('如：穿病号服，左手缠绷带')"
-                  @input="onState(openShot, key, $event)"
-                >
-              </label>
-            </div>
-          </div>
-
-          <div class="plan-dialogue">
-            <div class="plan-dialogue__head">
-              <span>{{ t('对白') }} <small class="num">{{ linesOf(openShot).length }}/{{ MAX_DIALOGUE }}</small></span>
-              <button type="button" class="studio-chip" :disabled="disabled || linesOf(openShot).length >= MAX_DIALOGUE" @click="addLine(openShot)">
-                <UIcon name="i-lucide-plus" class="size-4" />
-                {{ t('添加对白') }}
-              </button>
-            </div>
-            <p v-if="!linesOf(openShot).length" class="plan-editor__empty">{{ t('没有对白则该镜头不配音') }}</p>
-            <div v-for="(item, li) in linesOf(openShot)" :key="li" class="plan-dialogue__row">
+          <div class="plan-shot-page__visual">
+            <header class="plan-shot__head">
+              <strong class="num">{{ t('镜头') }} {{ shotNo(openShot) }}</strong>
               <StudioSelect
                 size="compact"
-                :model-value="item.speaker"
-                :options="speakerOptions(openShot)"
+                :model-value="openShot.scene"
+                :options="sceneOptions"
                 :disabled="disabled"
-                :sr-label="t('说话人')"
-                @update:model-value="setLineSpeaker(openShot, li, $event)"
+                :sr-label="t('场景')"
+                @update:model-value="setShotScene(openShot, $event)"
               />
-              <input
-                class="plan-dialogue__text"
-                :value="item.text"
-                :maxlength="MAX_LINE_TEXT"
-                :disabled="disabled"
-                :placeholder="t('台词正文')"
-                @input="onLineText(openShot, li, $event)"
-              >
-              <input
-                class="plan-dialogue__emotion"
-                :value="item.emotion ?? ''"
-                :maxlength="MAX_EMOTION"
-                :disabled="disabled"
-                :placeholder="t('情绪')"
-                @input="onLineEmotion(openShot, li, $event)"
-              >
-              <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled" @click="removeLine(openShot, li)">
+              <label class="plan-shot__seconds">
+                <input type="number" :min="MIN_SHOT_SECONDS" :max="MAX_SHOT_SECONDS" :value="openShot.seconds" :disabled="disabled" :title="t('create.plan.secondsRange', { min: MIN_SHOT_SECONDS, max: MAX_SHOT_SECONDS })" @wheel="holdNumberWheel" @change="onSeconds(openShot, $event)">
+                <span>{{ t('秒') }}</span>
+              </label>
+              <span class="plan-shot__spacer" />
+              <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled || plan.shots.length <= 1" @click="removeShot(shotIndex)">
                 <UIcon name="i-lucide-trash-2" class="size-4" />
               </button>
-            </div>
-          </div>
+            </header>
 
-          <label v-if="showTranslated" class="publish-field plan-shot__line-i18n">
-            <span>{{ t('{lang}台词', { lang: langLabel(lang) }) }}</span>
-            <input
-              :value="translatedLine(openShot)"
-              maxlength="200"
-              :disabled="disabled"
-              :placeholder="t('留空则该语种回落到原文')"
-              @input="onTranslatedInput(openShot, $event)"
-            >
-          </label>
+            <label class="publish-field plan-shot-page__prompt">
+              <span>{{ t('画面提示词') }}</span>
+              <textarea v-model="openShot.prompt" rows="4" maxlength="800" :disabled="disabled" :placeholder="t('create.plan.visualPlaceholder')" @input="touch" />
+            </label>
+            <label class="publish-field">
+              <span>{{ t('镜头运动') }}</span>
+              <input v-model="openShot.motion" maxlength="60" :disabled="disabled" :placeholder="t('例如：缓慢推进')" @input="touch">
+            </label>
+          </div>
+          <div class="plan-shot-page__speech">
+            <div v-if="plan.characters.length" class="plan-shot-page__cast">
+              <span>{{ t('出场') }}</span>
+              <div class="publish-tags">
+                <button
+                  v-for="c in plan.characters"
+                  :key="c.key"
+                  type="button"
+                  :class="{ 'is-on': openShot.characters.includes(c.key) }"
+                  :aria-pressed="openShot.characters.includes(c.key)"
+                  :disabled="disabled"
+                  @click="toggleShotCharacter(openShot, c.key)"
+                >
+                  <UIcon v-if="openShot.characters.includes(c.key)" name="i-lucide-check" class="size-3.5 shrink-0" />
+                  <span>{{ characterName(c.key) }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div v-if="openShot.characters.length" class="plan-states-fold">
+              <button type="button" class="plan-states-fold__toggle" :aria-expanded="statesOpen" @click="statesOpen = !statesOpen">
+                <UIcon :name="statesOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
+                {{ t('create.plan.shotState') }}
+              </button>
+              <div v-if="statesOpen" class="plan-states">
+                <label v-for="key in openShot.characters" :key="key" class="plan-state">
+                  <span>{{ t('{name} 本镜状态', { name: characterName(key) }) }}</span>
+                  <input
+                    :value="openShot.states?.[key] ?? ''"
+                    :maxlength="MAX_STATE"
+                    :disabled="disabled"
+                    :placeholder="t('如：穿病号服，左手缠绷带')"
+                    @input="onState(openShot, key, $event)"
+                  >
+                </label>
+              </div>
+            </div>
+
+            <div class="plan-dialogue">
+              <div class="plan-dialogue__head">
+                <span>{{ t('对白') }} <small class="num">{{ linesOf(openShot).length }}/{{ MAX_DIALOGUE }}</small></span>
+                <button type="button" class="studio-chip" :disabled="disabled || linesOf(openShot).length >= MAX_DIALOGUE" @click="addLine(openShot)">
+                  <UIcon name="i-lucide-plus" class="size-4" />
+                  {{ t('添加对白') }}
+                </button>
+              </div>
+              <p v-if="!linesOf(openShot).length" class="plan-editor__empty">{{ t('没有对白则该镜头不配音') }}</p>
+              <div v-for="(item, li) in linesOf(openShot)" :key="li" class="plan-dialogue__row">
+                <StudioSelect
+                  size="compact"
+                  :model-value="item.speaker"
+                  :options="speakerOptions(openShot)"
+                  :disabled="disabled"
+                  :sr-label="t('说话人')"
+                  @update:model-value="setLineSpeaker(openShot, li, $event)"
+                />
+                <input
+                  class="plan-dialogue__text"
+                  :value="item.text"
+                  :maxlength="MAX_LINE_TEXT"
+                  :disabled="disabled"
+                  :aria-label="t('台词正文')"
+                  :placeholder="t('台词正文')"
+                  @input="onLineText(openShot, li, $event)"
+                >
+                <input
+                  class="plan-dialogue__emotion"
+                  :value="item.emotion ?? ''"
+                  :maxlength="MAX_EMOTION"
+                  :disabled="disabled"
+                  :aria-label="t('情绪')"
+                  :placeholder="t('情绪')"
+                  @input="onLineEmotion(openShot, li, $event)"
+                >
+                <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled" @click="removeLine(openShot, li)">
+                  <UIcon name="i-lucide-trash-2" class="size-4" />
+                </button>
+              </div>
+            </div>
+
+            <label v-if="showTranslated" class="publish-field plan-shot__line-i18n">
+              <span>{{ t('{lang}台词', { lang: langLabel(lang) }) }}</span>
+              <input
+                :value="translatedLine(openShot)"
+                maxlength="200"
+                :disabled="disabled"
+                :placeholder="t('留空则该语种回落到原文')"
+                @input="onTranslatedInput(openShot, $event)"
+              >
+            </label>
+          </div>
         </article>
       </div>
 
@@ -718,13 +733,13 @@ function selectShot(index: number) {
         <p v-if="!plan.characters.length" class="plan-editor__empty">{{ t('没有角色时只生成分镜图') }}</p>
         <article v-for="(c, i) in plan.characters" :key="c.key" class="plan-card">
           <header class="plan-card__bar">
-            <i class="plan-mark" :style="{ '--hue': castHue(c.key) }">{{ initialOf(c.name, c.key) }}</i>
-            <input v-model="c.name" class="plan-card__name" maxlength="20" :disabled="disabled" :placeholder="t('角色名')" @input="touch">
+            <span class="plan-card__key num">{{ String(i + 1).padStart(2, '0') }}</span>
+            <input v-model="c.name" class="plan-card__name" maxlength="20" :disabled="disabled" :aria-label="t('角色名')" :placeholder="t('角色名')" @input="touch">
             <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled" @click="removeCharacter(i)">
               <UIcon name="i-lucide-trash-2" class="size-4" />
             </button>
           </header>
-          <textarea v-model="c.look" class="plan-card__look" rows="2" maxlength="500" :disabled="disabled" :placeholder="t('外貌与服装提示词')" @input="touch" />
+          <textarea v-model="c.look" class="plan-card__look" rows="2" maxlength="500" :disabled="disabled" :aria-label="t('外貌与服装提示词')" :placeholder="t('外貌与服装提示词')" @input="touch" />
           <div class="plan-card__meta plan-voice">
             <span class="plan-voice__label">{{ t('音色') }}</span>
             <StudioSelect
@@ -740,7 +755,7 @@ function selectShot(index: number) {
               class="plan-voice__style"
               :maxlength="MAX_VOICE_STYLE"
               :disabled="disabled"
-              :placeholder="t('说话风格，如：沉稳')"
+              :aria-label="t('说话风格，如：沉稳')" :placeholder="t('说话风格，如：沉稳')"
               @input="touch"
             >
           </div>
@@ -752,12 +767,12 @@ function selectShot(index: number) {
         <article v-for="(s, i) in plan.scenes" :key="s.key" class="plan-card">
           <header class="plan-card__bar">
             <span class="plan-card__key num">{{ String(i + 1).padStart(2, '0') }}</span>
-            <input v-model="s.name" class="plan-card__name" maxlength="20" :disabled="disabled" :placeholder="t('场景名')" @input="touch">
+            <input v-model="s.name" class="plan-card__name" maxlength="20" :disabled="disabled" :aria-label="t('场景名')" :placeholder="t('场景名')" @input="touch">
             <button type="button" class="plan-editor__icon is-danger" :aria-label="t('删除')" :disabled="disabled" @click="removeScene(i)">
               <UIcon name="i-lucide-trash-2" class="size-4" />
             </button>
           </header>
-          <textarea v-model="s.look" class="plan-card__look" rows="2" maxlength="500" :disabled="disabled" :placeholder="t('场景提示词')" @input="touch" />
+          <textarea v-model="s.look" class="plan-card__look" rows="2" maxlength="500" :disabled="disabled" :aria-label="t('场景提示词')" :placeholder="t('场景提示词')" @input="touch" />
           <div class="plan-beats">
             <label>
               <span>{{ t('目标') }}</span>
@@ -777,3 +792,441 @@ function selectShot(index: number) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.plan-editor {
+  container: script / inline-size;
+  gap: 0;
+  min-width: 0;
+}
+
+.plan-mast {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr) auto;
+  align-items: center;
+  gap: 10px 24px;
+  padding-bottom: 12px;
+}
+
+.plan-mast__style {
+  padding-left: 18px;
+  border-left: 1px solid var(--st-border);
+}
+
+.plan-mast__row {
+  grid-area: auto;
+  flex-direction: row;
+  gap: 16px;
+}
+
+.plan-mast__meta {
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-mast .publish-tags {
+  padding: 3px;
+  border-radius: var(--ea-radius-md);
+  background: var(--st-hover);
+  gap: 2px;
+}
+
+.plan-mast .publish-tags button {
+  border: 0;
+  padding: 0 10px;
+  background: none;
+  border-radius: var(--ea-radius-sm);
+  color: var(--st-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-mast .publish-tags button.is-on {
+  background: var(--st-text);
+  color: var(--st-card);
+  font-weight: 600;
+}
+
+.plan-tabs {
+  gap: 4px 24px;
+}
+
+.plan-tabs [role="tab"] {
+  padding-block: 12px;
+}
+
+.plan-tabs [role="tab"].is-on {
+  color: var(--st-text);
+  border-color: currentColor;
+}
+
+.plan-toolbar .studio-select.is-compact {
+  width: 124px;
+  min-width: 0;
+}
+
+.plan-board {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.plan-timeline {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--st-border);
+}
+
+.plan-timeline__rail {
+  display: flex;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  align-items: stretch;
+  border-radius: var(--ea-radius-md);
+}
+
+.plan-timeline__rail p {
+  margin: auto;
+}
+
+.plan-reel__item {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  flex: 0 0 174px;
+  min-width: 0;
+  margin: 0;
+  padding: 11px 14px;
+  gap: 6px 10px;
+  align-items: center;
+  border-radius: var(--ea-radius-xs);
+  background: var(--st-hover);
+  color: var(--st-text);
+  font-size: 13px;
+}
+
+.plan-reel__item:hover {
+  background: var(--st-border);
+}
+
+.plan-reel__item.is-on {
+  background: var(--st-text);
+  color: var(--st-card);
+}
+
+.plan-reel__item.is-before {
+  box-shadow: inset 3px 0 currentColor;
+}
+
+.plan-reel__item.is-after {
+  box-shadow: inset -3px 0 currentColor;
+}
+
+.plan-reel__item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.plan-timeline__scene,
+.plan-timeline__summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plan-timeline__scene {
+  font-weight: 550;
+}
+
+.plan-timeline__summary {
+  grid-column: span 2;
+}
+
+.plan-reel__item time,
+.plan-reel__item small {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.plan-reel__item time,
+.plan-reel__item small,
+.plan-timeline__summary {
+  font-size: 12px;
+  color: var(--st-text-soft);
+}
+
+.plan-reel__item.is-on :is(time, small, .plan-timeline__summary) {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.plan-timeline__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  border-left: 1px solid var(--st-border);
+  padding-left: 12px;
+}
+
+.plan-editor .studio-chip,
+.plan-editor .plan-editor__icon.is-danger {
+  border-color: transparent;
+  border-radius: var(--ea-radius-md);
+  background: transparent;
+}
+
+.plan-editor .studio-chip:hover:not(:disabled),
+.plan-editor .plan-editor__icon:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.plan-editor .studio-chip {
+  min-height: 32px;
+  height: auto;
+  justify-content: flex-start;
+  white-space: normal;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.plan-shot-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0;
+  padding: 20px 0 4px;
+}
+
+.plan-shot-page__visual,
+.plan-shot-page__speech {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.plan-shot-page__visual {
+  padding-right: clamp(16px, 2.2cqi, 32px);
+}
+
+.plan-shot-page__speech {
+  border-left: 1px solid var(--st-border);
+  padding-inline: clamp(16px, 2.2cqi, 32px) 4px;
+}
+
+.plan-shot__head strong {
+  font-size: 16px;
+  margin-right: 6px;
+}
+
+.plan-shot__head .studio-select {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.plan-shot__seconds input {
+  background: transparent;
+  width: 58px;
+}
+
+.plan-shot-page__cast {
+  min-height: 36px;
+}
+
+.plan-shot-page__cast > span,
+.plan-shot-page .publish-field > span {
+  color: var(--st-text);
+  font-weight: 550;
+  font-size: 13px;
+}
+
+.plan-shot-page__cast .publish-tags {
+  min-width: 0;
+}
+
+.plan-shot-page__cast .publish-tags button {
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--ea-radius-sm);
+  padding-inline: 10px;
+}
+
+.plan-shot-page__cast button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plan-states {
+  margin-top: 8px;
+}
+
+.plan-shot-page__prompt textarea {
+  min-height: 104px;
+  line-height: 1.75;
+  font-size: 14px;
+}
+
+.plan-editor :is(.publish-field, .plan-shot__seconds, .plan-state, .plan-dialogue__row, .plan-card) :is(input, textarea) {
+  min-width: 0;
+  border: 1px solid var(--st-border);
+  border-radius: var(--ea-radius-md);
+  background: transparent;
+}
+
+.plan-editor :is(input, textarea):focus {
+  border-color: var(--st-text-soft);
+}
+
+.plan-dialogue__row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+}
+
+.plan-dialogue__row + .plan-dialogue__row {
+  padding-top: 8px;
+}
+
+.plan-dialogue__text {
+  grid-area: 2 / 1 / 3 / -1;
+}
+
+.plan-people {
+  gap: 0;
+}
+
+.plan-card {
+  background: transparent;
+  border-radius: 0;
+  padding: 20px 4px;
+  gap: 12px;
+}
+
+.plan-card + .plan-card {
+  border-top: 1px solid var(--st-border);
+}
+
+.plan-editor .plan-card input.plan-card__name {
+  border: 0;
+  padding-left: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.plan-card__name:focus-visible {
+  outline: 1px solid var(--st-text-soft);
+}
+
+@container script (max-width: 780px) {
+  .plan-mast {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 16px;
+  }
+
+  .plan-mast__row {
+    grid-area: 1 / 2 / 3 / 3;
+    flex-direction: column-reverse;
+    gap: 6px;
+    align-items: end;
+  }
+
+  .plan-mast__style {
+    border: 0;
+    padding-left: 0;
+  }
+
+  .plan-shot-page {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 14px;
+    gap: 16px;
+  }
+
+  .plan-shot-page__visual,
+  .plan-shot-page__speech {
+    padding: 0;
+    border: none;
+  }
+}
+
+@container script (max-width: 600px) {
+  .plan-mast {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-mast__row {
+    grid-area: auto;
+    flex-direction: row-reverse;
+    gap: 8px;
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .plan-tabs {
+    width: 100%;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--st-border);
+    gap: 0 8px;
+  }
+
+  .plan-toolbar .studio-select.is-compact {
+    width: 110px;
+  }
+
+  .plan-controls .plan-toolbar {
+    margin: 0;
+  }
+
+  .plan-timeline {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0 4px;
+  }
+
+  .plan-timeline__rail {
+    flex: none;
+  }
+
+  .plan-reel__item {
+    flex-basis: 149px;
+    gap: 4px 6px;
+    padding: 10px;
+  }
+
+  .plan-timeline__actions {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    padding: 0;
+    border: 0;
+  }
+
+  .plan-shot__head {
+    gap: 6px;
+  }
+
+  .plan-shot__head strong {
+    font-size: 14px;
+    margin: 0;
+  }
+
+  .plan-shot__spacer {
+    display: none;
+  }
+
+  .plan-card .plan-voice {
+    flex-wrap: wrap;
+  }
+
+  .plan-card .plan-voice__style {
+    flex-basis: 100%;
+  }
+
+  .plan-card .plan-beats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

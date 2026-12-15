@@ -27,7 +27,7 @@ import type { SubjectKind } from '~/types/creative'
 
 /** 回放的一次「生成」：一个节点生成完之后长什么样，以及要演多久 */
 export type PracticeReplayTrack = {
-  /** 模拟耗时（毫秒）。真实那次图片 42s、视频 111s，跟练压缩到十几秒，免得干等 */
+  /** 模拟耗时（毫秒），只影响内存回放。 */
   simulatedMs: number
   /** 回放的产物地址（public/images/tutorial 下，来自真实产物；节点只认 /images 这类前缀或绝对地址） */
   url: string
@@ -636,7 +636,48 @@ export function practiceReplayFor(
   return track
 }
 
-/** 回放时用的"假任务"：id 固定 0，既不会被轮询接管，也不会让节点上出现取消按钮 */
+/** 只选本次课程中与剧本轨道相符、还没有产物的目标。多分支按脚本定义顺序回放。 */
+export function practiceReplayTarget(step: PracticeStep | null, view: PracticeGraphView) {
+  const gate = step?.gate
+  if (gate?.kind !== 'result' || !step?.replay || gateSatisfied(gate, view))
+    return null
+  const tracks = step.replay.byKey
+  const keys = tracks ? Object.keys(tracks) : [gate.key]
+  for (const key of keys) {
+    const node = practiceScopedNodeOf(view, gate.nodeKind, key)
+    if (node && !node.hasResult && practiceReplayFor(step.replay, node.kind, node.key))
+      return node
+  }
+  return null
+}
+
+/** 与画布工具栏的窄屏分界一致，窄屏的生成操作统一留在跟练面板。 */
+export const PRACTICE_COMPACT_QUERY = '(max-width: 860px), (max-height: 609px)'
+
+/** 按这一步可见的练习节点整体取景。坐标相对于 .canvas-flow，左栏和底部面板无需重复扣减。 */
+export function practiceViewport(
+  boxes: Array<{ x: number, y: number, w: number, h: number }>,
+  width: number,
+  height: number,
+  inspector: boolean,
+) {
+  if (!boxes.length || width <= 0 || height <= 0)
+    return null
+  const left = Math.min(...boxes.map(box => box.x))
+  const right = Math.max(...boxes.map(box => box.x + box.w))
+  const top = Math.min(...boxes.map(box => box.y))
+  const bottom = Math.max(...boxes.map(box => box.y + box.h))
+  const centerHeight = height - (inspector ? 220 : 0)
+  const verticalPadding = inspector ? 160 : 112
+  const zoom = Math.max(0.12, Math.min(1, (width - 64) / Math.max(1, right - left), (centerHeight - verticalPadding) / Math.max(1, bottom - top)))
+  return {
+    x: (width - (left + right) * zoom) / 2,
+    y: (centerHeight - (top + bottom) * zoom) / 2,
+    zoom,
+  }
+}
+
+/** 回放的任务 ID 固定为 0，避免被真实任务轮询接管。 */
 const PRACTICE_REPLAY_TASK = { id: 0, result_text: '', result_asset_id: 0, error_msg: '' }
 
 /**
@@ -774,13 +815,13 @@ const IMAGE_VIDEO_STEPS: PracticeStep[] = [
       params: { ratio: '16:9', clarity: '2K', quality: 'std' },
       prompt: PRACTICE_IMAGE_PROMPT,
     },
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'run-video',
     title: '点生成看出片',
-    summary: '第一次会演失败',
-    body: practiceBody(PRACTICE_BODY_RUN, '视频用 Kling-2.5、5 秒；第一次先演失败，再点一次就成功。'),
+    summary: 'canvas.rail.videoStep',
+    body: 'canvas.rail.lessonVideo',
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'video' },
     gateHint: PRACTICE_RUN_HINT,
@@ -792,7 +833,7 @@ const IMAGE_VIDEO_STEPS: PracticeStep[] = [
       params: { duration: 5, resolution: '1080P', ratio: '16:9' },
       prompt: PRACTICE_VIDEO_PROMPT,
     },
-    replay: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
+    replay: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
   },
   {
     id: 'done',
@@ -846,7 +887,7 @@ const CHARACTER_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'image', key: 'cast-image' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'cast-video',
@@ -875,7 +916,7 @@ const CHARACTER_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'video', key: 'cast-video' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
+    replay: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
   },
   {
     id: 'done',
@@ -920,7 +961,7 @@ const SCENE_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'image', key: 'scene-image' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'near-shot',
@@ -971,11 +1012,11 @@ const SCENE_STEPS: PracticeStep[] = [
     gate: { kind: 'result', nodeKind: 'video', atLeast: 2 },
     gateHint: '两个镜头各点一次生成',
     replay: {
-      simulatedMs: 13000,
+      simulatedMs: 3000,
       url: '/images/tutorial/clip.mp4',
       byKey: {
-        near: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
-        far: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4' },
+        near: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
+        far: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
       },
     },
   },
@@ -1085,11 +1126,11 @@ const STORYBOARD_STEPS: PracticeStep[] = [
     gate: { kind: 'result', nodeKind: 'image', atLeast: 2 },
     gateHint: '两张首帧各点一次生成',
     replay: {
-      simulatedMs: 7000,
+      simulatedMs: 1600,
       url: '/images/tutorial/frame.jpg',
       byKey: {
-        's1-image': { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
-        's2-image': { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+        's1-image': { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
+        's2-image': { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
       },
     },
   },
@@ -1102,11 +1143,11 @@ const STORYBOARD_STEPS: PracticeStep[] = [
     gate: { kind: 'result', nodeKind: 'video', atLeast: 2 },
     gateHint: '两条链各点一次生成',
     replay: {
-      simulatedMs: 13000,
+      simulatedMs: 3000,
       url: '/images/tutorial/clip.mp4',
       byKey: {
-        's1-video': { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
-        's2-video': { simulatedMs: 13000, url: '/images/tutorial/clip.mp4' },
+        's1-video': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
+        's2-video': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
       },
     },
   },
@@ -1152,7 +1193,7 @@ const TALKING_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'image', key: 'host-image' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'talking-video',
@@ -1182,7 +1223,7 @@ const TALKING_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'video', key: 'talk' },
     gateHint: '听回放：这条是示例素材，视频没有音轨',
-    replay: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
+    replay: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
   },
   {
     id: 'audio-track',
@@ -1208,7 +1249,7 @@ const TALKING_STEPS: PracticeStep[] = [
     anchor: 'node:audio',
     gate: { kind: 'result', nodeKind: 'audio', key: 'voice' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 4000, url: '/images/tutorial/voice.mp3' },
+    replay: { simulatedMs: 1800, url: '/images/tutorial/voice.mp3' },
   },
   {
     id: 'done',
@@ -1253,7 +1294,7 @@ const SPEC_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'image', key: 'cover' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'spec-feed',
@@ -1318,12 +1359,12 @@ const SPEC_STEPS: PracticeStep[] = [
     gate: { kind: 'result', nodeKind: 'video', atLeast: 3 },
     gateHint: '三条支线各点一次生成',
     replay: {
-      simulatedMs: 13000,
+      simulatedMs: 3000,
       url: '/images/tutorial/clip.mp4',
       byKey: {
-        'v-feed': { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
-        'v-square': { simulatedMs: 11000, url: '/images/tutorial/clip.mp4' },
-        'v-wide': { simulatedMs: 9000, url: '/images/tutorial/clip.mp4' },
+        'v-feed': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
+        'v-square': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
+        'v-wide': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
       },
     },
   },
@@ -1372,7 +1413,7 @@ const CAMERA_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'video', key: 'shot' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
+    replay: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
   },
   {
     id: 'camera-notes',
@@ -1437,7 +1478,7 @@ const PREVIEW_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'video', key: 'preview' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
+    replay: { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
   },
   {
     id: 'done',
@@ -1481,7 +1522,7 @@ const COMPOSE_STEPS: PracticeStep[] = [
     anchor: 'inspector-run',
     gate: { kind: 'result', nodeKind: 'image', key: 'clip-a' },
     gateHint: PRACTICE_RUN_HINT,
-    replay: { simulatedMs: 7000, url: '/images/tutorial/frame.jpg' },
+    replay: { simulatedMs: 1600, url: '/images/tutorial/frame.jpg' },
   },
   {
     id: 'take-a',
@@ -1544,11 +1585,11 @@ const COMPOSE_STEPS: PracticeStep[] = [
     gate: { kind: 'result', nodeKind: 'video', atLeast: 2 },
     gateHint: '两段各点一次生成',
     replay: {
-      simulatedMs: 13000,
+      simulatedMs: 3000,
       url: '/images/tutorial/clip.mp4',
       byKey: {
-        'take-a': { simulatedMs: 13000, url: '/images/tutorial/clip.mp4', failOnce: true },
-        'take-b': { simulatedMs: 13000, url: '/images/tutorial/clip.mp4' },
+        'take-a': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4', failOnce: true },
+        'take-b': { simulatedMs: 3000, url: '/images/tutorial/clip.mp4' },
       },
     },
   },

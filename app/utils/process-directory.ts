@@ -1,20 +1,27 @@
 import type { WorkProcess } from '~/types/creative'
 
 export type ProcessNode = WorkProcess['nodes'][number]
+type DirectoryNode = Pick<ProcessNode, 'id' | 'kind' | 'label' | 'parent_id' | 'prompt' | 'content'>
 
 /** 侧栏使用分组关系，Vue Flow 继续使用接口返回的绝对坐标。 */
-export function processDirectory(nodes: ProcessNode[], filter: string, query: string, folded: Set<string>) {
+export function processDirectory<T extends DirectoryNode>(
+  nodes: T[],
+  filter: string,
+  query: string,
+  folded: Set<string>,
+  match?: (node: T, keyword: string) => boolean,
+) {
   const groups = new Map(nodes.filter(n => n.kind === 'group').map(n => [n.id, n]))
-  const children = new Map<string, ProcessNode[]>()
+  const children = new Map<string, T[]>()
   const keyword = query.trim().toLowerCase()
   const hits = new Set<string>()
-  const matches = (n: ProcessNode) => [n.label, n.prompt, n.kind === 'text' ? n.content : ''].some(s => s?.toLowerCase().includes(keyword))
+  const matches = (n: T) => match ? match(n, keyword) : [n.label, n.prompt, n.kind === 'text' ? n.content : ''].some(s => s?.toLowerCase().includes(keyword))
   for (const node of nodes) {
     const parent = node.parent_id || ''
     const siblings = children.get(parent) || []
     siblings.push(node)
     children.set(parent, siblings)
-    if (node.kind === 'group' || (filter && node.kind !== filter))
+    if ((!keyword && !filter) || (filter && node.kind !== filter))
       continue
     const path = [node]
     const seen = new Set([node.id])
@@ -27,9 +34,9 @@ export function processDirectory(nodes: ProcessNode[], filter: string, query: st
     if (!keyword || path.some(matches))
       path.forEach(n => hits.add(n.id))
   }
-  const rows: { node: ProcessNode, depth: number }[] = []
+  const rows: { node: T, depth: number }[] = []
   const visited = new Set<string>()
-  function visit(node: ProcessNode, depth: number) {
+  function visit(node: T, depth: number) {
     if (visited.has(node.id))
       return
     visited.add(node.id)

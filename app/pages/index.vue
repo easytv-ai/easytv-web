@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioHomeHero from '~/components/studio/StudioHomeHero.vue'
 import type { Asset, Style } from '~/types/creative'
 
 const { t } = useI18n()
@@ -37,7 +38,8 @@ function openAssets() {
   pickerOpen.value = true
 }
 
-const entryChat = ref<any>(null)
+const hero = useTemplateRef('hero')
+const entryChat = computed(() => hero.value?.chat)
 const styleOpen = ref(false)
 const styleEditOpen = ref(false)
 const styleEditTarget = ref<Style | null>(null)
@@ -75,26 +77,22 @@ watch(() => route.query.skill, gotoSkillFromQuery)
 </script>
 
 <template>
-  <section class="agent-page">
-    <div class="agent-hero is-canvas">
-      <StudioHomeCanvas />
-      <CanvasChat
-        ref="entryChat"
-        entry
-        :canvas-id="0"
-        @open-style="styleOpen = true"
-        @pick-asset="openAssets"
-        @create-skill="openCreate"
-      />
-    </div>
+  <section class="agent-page home-page">
+    <StudioHomeHero
+      ref="hero"
+      @open-style="styleOpen = true"
+      @pick-asset="openAssets"
+      @create-skill="openCreate"
+    />
 
     <div class="agent-feed">
-      <StudioWorkFeed featured :hot="false" />
+      <StudioWorkFeed featured :hot="false" :category="hero?.current?.work_category || ''" />
     </div>
 
     <StudioSkillEditor :open="editorOpen" :skill="null" @close="editorOpen = false" />
     <ClientOnly>
       <CanvasAssetPicker
+        canvas
         :open="pickerOpen"
         :title="t('从资产库选择')"
         @close="pickerOpen = false"
@@ -102,6 +100,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       />
       <CanvasStyleLibrary
         v-if="styleOpen"
+        from-chat
         :open="styleOpen"
         :value="entryChat?.activeStyleId || 0"
         :selected-name="entryChat?.activeStyleName || ''"
@@ -128,4 +127,8 @@ watch(() => route.query.skill, gotoSkillFromQuery)
 @import '~/assets/css/studio-parts/growth-pages.css';
 @import '~/assets/css/studio-parts/canvas.css';
 @import '~/assets/css/studio-parts/features.css';
+
+.agent-page.home-page {
+  padding-top: 0;
+}
 </style>
