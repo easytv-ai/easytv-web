@@ -2631,10 +2631,16 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 
 .agent-hero.is-canvas .canvas-chat.is-entry,
 .agent-hero .canvas-chat.is-entry {
-  width: min(100%, 860px);
+  width: min(100%, 440px);
   margin-top: 22px;
   margin-right: auto;
   margin-left: auto;
+  transition: width 0.46s cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+.agent-hero.is-canvas .canvas-chat.is-entry.is-open,
+.agent-hero .canvas-chat.is-entry.is-open {
+  width: min(100%, 920px);
 }
 
 .home-boards__head {

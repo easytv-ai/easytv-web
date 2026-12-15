@@ -4087,7 +4087,7 @@
       "manualGen": "Tạo thủ công",
       "manualGenDesc": "Tạo thủ công: đặt lên canvas trước, bạn bấm tạo mới ra video",
       "specFromBreakdown": "Theo kết quả phân tích cảnh",
-      "emptyHintStart": "Mô tả ý tưởng, tải ảnh tham chiếu hoặc nhập / để gọi kỹ năng, để Agent giúp bạn bắt đầu sáng tạo trên canvas",
+      "emptyHintStart": "Mô tả ý tưởng, tải ảnh tham chiếu hoặc chọn kỹ năng, để Agent giúp bạn bắt đầu sáng tạo trên canvas",
       "promptUpdated": "Prompt đã được sửa theo phần bổ sung của bạn.",
       "allThreeReceived": "Đã nhận, đủ ba mục: {replace}, {ratio}, {clarity}. Bắt đầu phân tích cảnh ngay.",
       "durationUnmarked": "Chưa ghi thời lượng",
@@ -4746,7 +4746,7 @@
     "entry": {
       "tryIt": "Thử ngay",
       "prompt": "Mô tả nội dung bạn muốn tạo",
-      "example": "Nhấn Tab để điền ví dụ sau: {example}"
+      "example": "Nhấn Tab để điền ví dụ sau:\n{example}"
     },
     "library": {
       "add": "Lưu",

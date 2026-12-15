@@ -4087,7 +4087,7 @@
       "manualGen": "Génération manuelle",
       "manualGenDesc": "Manuel : placé d'abord sur le canevas, généré seulement quand vous cliquez sur Générer",
       "specFromBreakdown": "Selon l'analyse des plans",
-      "emptyHintStart": "Décrivez une idée, importez une image de référence ou tapez / pour utiliser une compétence : l'Agent lance votre création sur le canevas",
+      "emptyHintStart": "Décrivez une idée, importez une image de référence ou choisissez une compétence : l'Agent lance votre création sur le canevas",
       "promptUpdated": "Le prompt a été mis à jour selon vos précisions.",
       "allThreeReceived": "Bien reçu, les trois éléments sont là : {replace}, {ratio}, {clarity}. Je lance l'analyse des plans.",
       "durationUnmarked": "Durée non indiquée",
@@ -4746,7 +4746,7 @@
     "entry": {
       "tryIt": "Essayer",
       "prompt": "Décrivez ce que vous souhaitez créer",
-      "example": "Appuyez sur Tab pour insérer cet exemple : {example}"
+      "example": "Appuyez sur Tab pour insérer cet exemple :\n{example}"
     },
     "library": {
       "add": "Favori",

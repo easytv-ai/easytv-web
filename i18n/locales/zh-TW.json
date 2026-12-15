@@ -4089,7 +4089,7 @@
       "manualGen": "手動生成",
       "manualGenDesc": "手動生成：先放上畫布，你點生成才出片",
       "specFromBreakdown": "按拉片結果",
-      "emptyHintStart": "描述想法、上傳參考圖或輸入 / 呼叫技能，讓 Agent 幫你開始畫布創作",
+      "emptyHintStart": "描述想法、上傳參考圖，或點選技能，讓 Agent 幫你開始畫布創作",
       "promptUpdated": "提示詞已按你的補充改過。",
       "allThreeReceived": "收到，三項已齊：{replace}、{ratio}、{clarity}。現在開始拉片。",
       "durationUnmarked": "時長未標",
@@ -4748,7 +4748,7 @@
     "entry": {
       "tryIt": "試一試",
       "prompt": "描述你的創作需求",
-      "example": "按下 Tab 鍵填入以下參考範例：{example}"
+      "example": "按下 Tab 鍵填入以下參考範例：\n{example}"
     },
     "library": {
       "add": "收藏",

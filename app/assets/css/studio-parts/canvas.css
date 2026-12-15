@@ -6096,6 +6096,110 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   display: none !important;
 }
 
+/* 选了技能：收起时球 + 技能名；没选则只留球，不占这一行 */
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__input {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__input-bar {
+  display: contents;
+  margin-top: 0;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__tools-wrap {
+  display: flex !important;
+  flex: none;
+  order: 2;
+  width: auto;
+  max-width: none;
+  max-height: 36px;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__tools-nudge {
+  display: none !important;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__tools {
+  overflow: visible;
+  gap: 2px;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__tools > :not(.canvas-chat__skill-tool) {
+  display: none !important;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__field {
+  display: contents;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__field::before {
+  order: 1;
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__field::after {
+  display: none;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__input textarea {
+  order: 3;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__input-end {
+  order: 4;
+  display: flex;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__input-bar .canvas-chat__pop-trigger,
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__tools > button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-muted);
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__skill-tool .canvas-chat__pop-trigger {
+  width: auto;
+  max-width: 180px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  color: var(--st-text);
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__skill-tool .canvas-chat__pop-trigger .size-5 {
+  color: var(--st-plan);
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__home-agent:not(.canvas-chat__skill-tool) .canvas-chat__model-name,
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__home-agent:not(.canvas-chat__skill-tool) .canvas-chat__tool-caret {
+  display: none;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__skill-tool .canvas-chat__model-name,
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__skill-tool .canvas-chat__gen-caret {
+  display: block;
+}
+
+.canvas-chat.is-entry.is-canvas-home.has-skill:not(.is-open) .canvas-chat__skill-tool .canvas-chat__model-name {
+  max-width: 96px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .canvas-chat.is-entry.is-canvas-home .canvas-chat__tools-wrap {
   flex: 0 1 auto;
   width: auto;
@@ -6221,6 +6325,38 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   white-space: nowrap;
 }
 
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__skill-tool .canvas-chat__pop-trigger {
+  width: auto;
+  max-width: 180px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked .canvas-chat__gen-name,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked .canvas-chat__gen-caret {
+  display: block;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked .canvas-chat__gen-name {
+  max-width: 5.5em;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__skill-tool .canvas-chat__model-name,
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__skill-tool .canvas-chat__gen-caret {
+  display: block;
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__skill-tool .canvas-chat__model-name {
+  max-width: 96px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__home-agent.is-picked .canvas-chat__style-cover {
   width: 16px;
   height: 16px;
@@ -6301,7 +6437,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 26px;
   transition: none;
 }
@@ -8575,6 +8711,21 @@ html.dark .canvas-brief {
   color: var(--st-text);
 }
 
+.canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__pop-trigger.is-picked .size-5 {
+  color: var(--st-plan);
+}
+
+.canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__model-name {
+  max-width: 96px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 侧栏收窄时优先保留整排工具，模型全名仍可悬停查看。 */
 @container chat-tools (width < 300px) {
   .canvas-chat:not(.is-entry) .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked:has(.canvas-chat__gen-name) {
@@ -8585,6 +8736,32 @@ html.dark .canvas-brief {
   }
 
   .canvas-chat__gen-name {
+    display: none;
+  }
+}
+
+/* 窄对话栏：技能只留图标，悬停看名称；够宽再把技能名铺开 */
+@container chat-tools (width < 420px) {
+  .canvas-chat:not(.is-entry) .canvas-chat__input-bar .canvas-chat__skill-tool .canvas-chat__pop-trigger.is-picked {
+    width: 30px;
+    max-width: 30px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__model-name,
+  .canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__gen-caret {
+    display: none;
+  }
+}
+
+@container chat-tools (width >= 420px) {
+  .canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__model-name,
+  .canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__gen-caret {
+    display: block;
+  }
+
+  .canvas-chat:not(.is-entry) .canvas-chat__skill-tool .canvas-chat__pop-trigger.is-picked > .canvas-tip {
     display: none;
   }
 }

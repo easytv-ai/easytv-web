@@ -6027,13 +6027,13 @@ html.dark .prompt-card:focus-visible {
 }
 
 .skill-dock > .canvas-chat.is-entry {
-  width: min(520px, 100%);
+  width: min(440px, 100%);
   pointer-events: auto;
   transition: width 0.46s cubic-bezier(0.33, 0, 0.2, 1);
 }
 
 .skill-dock > .canvas-chat.is-entry.is-open {
-  width: min(760px, 100%);
+  width: min(860px, 100%);
 }
 
 .studio-shell:has(.studio-sidebar.is-collapsed) .skill-dock {

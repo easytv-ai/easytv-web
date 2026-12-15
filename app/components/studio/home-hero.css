@@ -195,6 +195,32 @@ h1 {
   border: none;
 }
 
+.composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool .canvas-chat__pop-trigger),
+.composer :deep(.canvas-chat.is-entry .canvas-chat__tools .canvas-chat__pop-trigger.is-picked) {
+  width: auto;
+  max-width: 180px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  color: var(--st-text);
+}
+
+.composer :deep(.canvas-chat.is-entry .canvas-chat__model-name),
+.composer :deep(.canvas-chat.is-entry .canvas-chat__gen-name) {
+  display: block;
+  max-width: 96px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer :deep(.canvas-chat.is-entry .canvas-chat__gen-caret) {
+  display: block;
+}
+
 .composer :deep(.canvas-chat__tools button > :is(.iconify, .canvas-chat__hand)) {
   width: 18px;
   height: 18px;

@@ -4114,7 +4114,7 @@
       "manualGen": "Manual generation",
       "manualGenDesc": "Manual: placed on the canvas first, generated only when you click Generate",
       "specFromBreakdown": "Per shot breakdown",
-      "emptyHintStart": "Describe an idea, upload a reference image, or type / to use a skill, and let the Agent start your canvas",
+      "emptyHintStart": "Describe an idea, upload a reference image, or pick a skill, and let the Agent start your canvas",
       "promptUpdated": "The prompt has been updated with your additions.",
       "allThreeReceived": "Got it, all three are set: {replace}, {ratio}, {clarity}. Starting the shot breakdown now.",
       "durationUnmarked": "Duration not specified",
@@ -4773,7 +4773,7 @@
     "entry": {
       "tryIt": "Try it",
       "prompt": "Describe what you want to make",
-      "example": "Press Tab to fill this example: {example}"
+      "example": "Press Tab to fill this example:\n{example}"
     },
     "library": {
       "add": "Favorite",

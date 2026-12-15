@@ -4088,7 +4088,7 @@
       "manualGen": "手動生成",
       "manualGenDesc": "手動生成：先にキャンバスへ配置し、「生成」を押すと生成されます",
       "specFromBreakdown": "ショット分析の結果に準拠",
-      "emptyHintStart": "アイデアを伝える、参考画像をアップロードする、または / でスキルを呼び出して、Agent とキャンバス制作を始めましょう",
+      "emptyHintStart": "アイデアを伝える、参考画像をアップロードする、またはスキルを選んで、Agent とキャンバス制作を始めましょう",
       "promptUpdated": "補足内容に合わせてプロンプトを修正しました。",
       "allThreeReceived": "了解です。3 項目がそろいました：{replace}、{ratio}、{clarity}。ショット分析を始めます。",
       "durationUnmarked": "長さ未記載",
@@ -4747,7 +4747,7 @@
     "entry": {
       "tryIt": "試してみる",
       "prompt": "作りたい内容を入力してください",
-      "example": "Tab キーで次の例を入力：{example}"
+      "example": "Tab キーで次の例を入力：\n{example}"
     },
     "library": {
       "add": "お気に入り",

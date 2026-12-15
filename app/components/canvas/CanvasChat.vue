@@ -494,18 +494,22 @@ function skillRowOn(item: ChatSkill) {
   return activeSkills.value.some(skill => skill.id === item.id)
 }
 
-/** 再次点选时移除技能。首页单选，画布可以追加多个技能。 */
+/** 首页 / 技能页一次只用一个。画布可以追加多个。已选中的再点就取消。 */
 function pickSkillFromPanel(item: ChatSkill) {
   if (skillRowOn(item)) {
-    removeSkill(item.id)
+    pickSkill(null)
+    popover.value = null
     return
   }
-  // 首页交给画布的草稿只携带一个技能，选择结果应与实际生效的技能一致。
-  if (homeEntry.value)
+  if (props.entry)
     pickSkill(item)
   else
     addSkill(item)
   popover.value = null
+  if (props.entry) {
+    dockHoldUntil = Date.now() + 500
+    keepHomeComposer()
+  }
 }
 
 function createSkill() {
@@ -1158,13 +1162,11 @@ function setHomeOpen(open: boolean) {
 }
 
 function homeComposerBusy() {
-  // 技能页选中技能后仍要能收回成一行，芯片留在胶囊上
-  const pinned = props.skillDock ? 0 : activeSkills.value.length
-  return Boolean(prompt.value.trim() || attachments.value.length || pinned || composerNodes.value.length || popover.value)
+  return Boolean(prompt.value.trim() || attachments.value.length || composerNodes.value.length || popover.value)
 }
 
 function skillDockHeld() {
-  return props.skillDock && Date.now() < dockHoldUntil
+  return Date.now() < dockHoldUntil
 }
 
 /** 刷新时浏览器会把焦点还给输入框，这时还不能展开，否则胶囊会带着左侧圆点变成大块。 */
@@ -1437,6 +1439,9 @@ const composerNodes = ref<ComposerNode[]>([])
 const nextCitation = computed(() => props.selection.find(label => !composerNodes.value.some(node => node.label === label)))
 const suggestedSkills = computed(() => messages.value.length ? [] : skills.value.slice(0, nextCitation.value ? 2 : 3))
 const activeSkill = computed(() => activeSkills.value[0] || null)
+/** 技能显示在工具栏按钮上，输入框里不再贴芯片 */
+const composerSkillChips = computed(() => [] as ChatSkill[])
+const showComposerChips = computed(() => composerSkillChips.value.length + composerNodes.value.length > 0)
 const chipsEl = ref<HTMLElement | null>(null)
 const chipIndent = ref('0px')
 const chipPad = ref('0px')
@@ -1604,10 +1609,17 @@ function remapSessionId(from: string, to: string) {
 }
 
 function loadChatPrefs() {
-  const savedSkills = readStorage<ChatSkill[] | ChatSkill | null>(skillKey.value, null)
-  activeSkills.value = Array.isArray(savedSkills)
-    ? savedSkills.filter(item => item && item.id)
-    : (savedSkills?.id ? [savedSkills] : [])
+  if (props.entry) {
+    activeSkills.value = []
+  }
+  else {
+    const savedSkills = readStorage<ChatSkill[] | ChatSkill | null>(skillKey.value, null)
+    const loaded = Array.isArray(savedSkills)
+      ? savedSkills.filter(item => item && item.id)
+      : (savedSkills?.id ? [savedSkills] : [])
+    activeSkills.value = loaded.slice(-1)
+  }
+  updateSkillExample()
   const savedStyle = readStorage<{ id?: number, name?: string, prompt?: string, cover?: string } | string>(styleKey.value, '')
   if (typeof savedStyle === 'string') {
     activeStyleId.value = 0
@@ -1671,13 +1683,19 @@ function skillSample(skill: ChatSkill) {
   return (skill.description || '').replace(/\s+/g, ' ').trim()
 }
 
+function updateSkillExample() {
+  if (!props.entry) {
+    skillExample.value = ''
+    return
+  }
+  const skill = activeSkills.value[0]
+  skillExample.value = skill ? skillSample(skill) : ''
+}
+
 function setSkills(items: ChatSkill[]) {
   activeSkills.value = items
   writeStorage(skillKey.value, items)
-  if (!props.skillDock)
-    return
-  const last = items[items.length - 1]
-  skillExample.value = last ? skillSample(last) : ''
+  updateSkillExample()
 }
 
 /** 技能页点「试一试」：挂上这个技能并展开，例句先当提示，Tab 再填进去 */
@@ -1709,9 +1727,7 @@ function foldDock() {
 }
 
 function addSkill(item: ChatSkill) {
-  if (activeSkills.value.some(skill => skill.id === item.id))
-    return
-  setSkills([...activeSkills.value, item])
+  pickSkill(item)
 }
 
 function removeSkill(id: number) {
@@ -2233,35 +2249,38 @@ function clearEntrySkillSlot() {
   field?.style.removeProperty('min-height')
 }
 
-/** 首页技能面板叠在输入文字下面，不撑高输入框。 */
+/** 首页 / 技能页：技能面板跟选模型一样，贴在按钮右侧并垂直居中。 */
 function placeEntrySkillPop(retry = 0) {
   if (!props.entry || popover.value !== 'skill')
     return
   const pop = skillPopup.value
-  const anchor = homeEntry.value ? '.canvas-chat__input' : '.canvas-chat__field'
-  const field = rootEl.value?.querySelector(anchor) as HTMLElement | null
-  if (!pop || !field) {
+  const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
+  if (!pop || !trigger) {
     if (retry < 8)
       requestAnimationFrame(() => placeEntrySkillPop(retry + 1))
     return
   }
   clearEntrySkillSlot()
-  const fieldRect = field.getBoundingClientRect()
-  const view = window.visualViewport
-  const left = (view?.offsetLeft ?? 0) + 12
-  const top = (view?.offsetTop ?? 0) + 12
-  const availableWidth = (view?.width ?? window.innerWidth) - 24
-  const availableHeight = (view?.height ?? window.innerHeight) - 24
-  const width = Math.min(availableWidth, Math.max(320, fieldRect.width))
-  const height = Math.min(448, availableHeight)
-  const viewLeft = Math.max(left, Math.min(fieldRect.left, left + availableWidth - width))
-  const viewTop = Math.max(top, Math.min(fieldRect.top + 24, top + availableHeight - height))
-  pop.style.width = `${Math.round(width)}px`
-  pop.style.height = `${height}px`
-  pop.style.maxHeight = `${height}px`
+  pop.style.width = ''
+  pop.style.height = ''
+  pop.style.maxHeight = ''
   pop.style.left = '0px'
   pop.style.top = '0px'
   const origin = pop.getBoundingClientRect()
+  const triggerRect = trigger.getBoundingClientRect()
+  const pad = 12
+  const gap = 10
+  const width = origin.width || pop.offsetWidth || 760
+  const height = origin.height || pop.offsetHeight || 448
+  const maxLeft = Math.max(pad, window.innerWidth - width - pad)
+  let viewLeft = triggerRect.right + gap
+  if (viewLeft > maxLeft)
+    viewLeft = maxLeft
+  if (viewLeft < pad)
+    viewLeft = pad
+  const maxTop = Math.max(pad, window.innerHeight - height - pad)
+  let viewTop = triggerRect.top + triggerRect.height / 2 - height / 2
+  viewTop = Math.min(Math.max(pad, viewTop), maxTop)
   pop.style.left = `${Math.round(viewLeft - origin.left)}px`
   pop.style.top = `${Math.round(viewTop - origin.top)}px`
 }
@@ -4650,7 +4669,7 @@ function openCanvasWindow(draft: ChatEntryDraft) {
 function send(text?: string) {
   let raw = (text ?? prompt.value).trim()
   if (props.entry) {
-    if (!raw && props.skillDock && skillExample.value)
+    if (!raw && skillExample.value)
       raw = skillExample.value
     if (!raw && !attachments.value.length && !(props.skillDock && activeSkills.value.length)) {
       focusAssist()
@@ -5305,7 +5324,7 @@ watch(genTriggerModel, (row) => {
 
 const genModelTip = computed(() => {
   if (genMatch.value)
-    return t('canvas.chat.imageVideoModels')
+    return t('canvas.chat.smartMatch')
   const name = (kind: 'image' | 'video') => {
     const id = chosenGenModel(kind)
     const row = models.value.find(item => item.model === id && item.type === kind)
@@ -5414,11 +5433,16 @@ function openSkillPicker() {
   void loadSkillPanel(skillNav.value)
 }
 
+function skillChipTitle(title: string) {
+  return String(title || '').trim().replace(/^\/+/, '')
+}
+
 function onPromptInput() {
   const caret = inputRef.value?.selectionStart ?? prompt.value.length
   const trigger = composerTrigger(prompt.value, caret)
   if (trigger?.kind === 'slash') {
-    if (props.skillDock) {
+    // 首页 / 技能页用工具栏选技能，斜杠当普通文字
+    if (props.entry) {
       closeCompose()
       return
     }
@@ -5426,7 +5450,6 @@ function onPromptInput() {
     prompt.value = replaceComposerToken(prompt.value, trigger, '')
     closeCompose()
     openSkillPicker()
-    keepHomeComposer()
     nextTick(() => {
       const el = inputRef.value
       if (!el)
@@ -5591,7 +5614,7 @@ function onPromptKey(event: KeyboardEvent) {
 const inputPlaceholder = computed(() => {
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
-  if (props.skillDock && homeOpen.value && skillExample.value && !prompt.value.trim())
+  if (props.entry && homeOpen.value && skillExample.value && !prompt.value.trim())
     return t('skill.entry.example', { example: skillExample.value })
   if (props.skillDock)
     return t('skill.entry.prompt')
@@ -5675,7 +5698,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && !homeEntry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && !homeEntry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen, 'has-skill': entry && !!activeSkill }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header
       v-if="!entry"
       class="canvas-chat__bar"
@@ -6339,9 +6362,9 @@ function promoOf(item: GenerationModel) {
             <strong>{{ item.title }}</strong>
           </button>
         </div>
-        <div class="canvas-chat__field" :class="{ 'has-chips': activeSkills.length || composerNodes.length }" :style="{ '--chip-indent': chipIndent }" @pointerdown="focusEntryField">
-          <div v-if="activeSkills.length || composerNodes.length" ref="chipsEl" class="canvas-chat__skill-chips">
-            <div v-for="item in activeSkills" :key="item.id" class="canvas-chat__skill-chip">
+        <div class="canvas-chat__field" :class="{ 'has-chips': showComposerChips }" :style="{ '--chip-indent': chipIndent }" @pointerdown="focusEntryField">
+          <div v-if="showComposerChips" ref="chipsEl" class="canvas-chat__skill-chips">
+            <div v-for="item in composerSkillChips" :key="item.id" class="canvas-chat__skill-chip">
               <img
                 v-if="skillHasCover(item)"
                 :src="item.cover"
@@ -6350,7 +6373,7 @@ function promoOf(item: GenerationModel) {
                 @error="hideSkillCover(item.id)"
               >
               <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
-              <span>{{ item.title }}</span>
+              <span>{{ skillChipTitle(item.title) }}</span>
             </div>
             <button
               v-for="item in composerNodes"
@@ -6377,7 +6400,7 @@ function promoOf(item: GenerationModel) {
             rows="3"
             :aria-label="homeEntry ? inputPlaceholder : undefined"
             :disabled="practice"
-            :placeholder="skillDock && !prompt.trim() ? inputPlaceholder : ((activeSkills.length || composerNodes.length) ? '' : inputPlaceholder)"
+            :placeholder="skillDock && !prompt.trim() ? inputPlaceholder : (showComposerChips ? '' : inputPlaceholder)"
             :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
             @input="onPromptInput"
             @keydown="onPromptKey"
@@ -6416,14 +6439,15 @@ function promoOf(item: GenerationModel) {
             </div>
             </div>
             <span class="canvas-chat__bar-split" aria-hidden="true" />
-            <div class="canvas-chat__pop-wrap">
-            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'skill'" :class="{ 'canvas-chat__tool': skillDock, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="t('技能')" @click="togglePopover('skill')">
+            <div class="canvas-chat__pop-wrap canvas-chat__home-agent canvas-chat__skill-tool">
+            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'skill'" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'skill', 'is-picked': !!activeSkill }" :aria-label="activeSkill ? skillChipTitle(activeSkill.title) : t('技能')" @click="togglePopover('skill')">
               <UIcon name="i-lucide-sparkles" class="size-5" />
-              <template v-if="skillDock">
-                <span class="canvas-chat__model-name">{{ activeSkill?.title || t('技能') }}</span>
-                <UIcon name="i-lucide-chevron-down" class="size-4 canvas-chat__tool-caret" />
+              <template v-if="entry || activeSkill">
+                <span class="canvas-chat__model-name">{{ skillChipTitle(activeSkill?.title || '') || t('技能') }}</span>
+                <UIcon name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
               </template>
-              <span v-else class="canvas-tip canvas-tip--up">{{ activeSkill?.title || t('技能') }}</span>
+              <span v-if="!entry" class="canvas-tip canvas-tip--up">{{ skillChipTitle(activeSkill?.title || '') || t('技能') }}</span>
+              <span v-else-if="!activeSkill" class="canvas-tip canvas-tip--down">{{ t('技能') }}</span>
             </button>
             <Teleport to="body" :disabled="skillDock">
             <div v-if="popover === 'skill'" ref="skillPopup" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--skill" :class="{ 'canvas-chat__pop--float': !skillDock }" role="dialog" :aria-label="t('技能')">
@@ -6517,12 +6541,13 @@ function promoOf(item: GenerationModel) {
             </Teleport>
             </div>
             <div class="canvas-chat__pop-wrap canvas-chat__home-agent">
-            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'genmodel'" :class="{ 'is-on': popover === 'genmodel', 'is-picked': !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
+            <button type="button" class="canvas-chat__pop-trigger" :aria-expanded="popover === 'genmodel'" :class="{ 'is-on': popover === 'genmodel', 'is-picked': entry || !!genTriggerModel }" :aria-label="genModelTip" @click="openGenModels">
               <CanvasModelIcon v-if="genTriggerModel" :icon="modelIconKey(genTriggerModel)" :fallback="modelMark(genTriggerModel)" />
               <UIcon v-else name="i-lucide-box" class="size-5" />
-              <span v-if="genTriggerModel && !homeEntry" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
-              <UIcon v-if="skillDock && genTriggerModel" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
-              <span :class="skillDock ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
+              <span v-if="genTriggerModel" class="canvas-chat__gen-name">{{ shortModelName(genTriggerModel) }}</span>
+              <span v-else-if="entry" class="canvas-chat__gen-name">{{ t('canvas.chat.smartMatch') }}</span>
+              <UIcon v-if="entry" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
+              <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
             </button>
             <div v-if="skillDock && popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen">
               <div class="canvas-chat__pop-head">
