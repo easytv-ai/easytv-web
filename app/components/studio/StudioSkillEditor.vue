@@ -13,8 +13,8 @@ const props = defineProps<{
   open: boolean
   /** 传入表示编辑，否则新建 */
   skill: Skill | null
-  /** 新建时的预填（从画布「存为 Skill」） */
-  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, cover_url?: string } | null
+  /** 新建时的预填（从画布「存为 Skill」、蒸馏、导入） */
+  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, cover_url?: string, video_url?: string } | null
   /** 新建时把该画布作为模板一起保存 */
   canvasId?: number
   /** 画布节点数，仅展示用 */
@@ -66,7 +66,7 @@ watch(() => props.open, (open) => {
     description: src.description ?? '',
     category: src.category ?? '',
     cover_url: src.cover_url ?? '',
-    video_url: props.skill?.video_url ?? '',
+    video_url: props.skill?.video_url ?? props.preset?.video_url ?? '',
     guide: storedGuide || legacyPrompt,
     shared: props.skill?.shared === 1,
   })

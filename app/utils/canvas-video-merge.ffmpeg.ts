@@ -776,6 +776,80 @@ async function concatWithTimeline(
   return code
 }
 
+const DISTILL_FRAME_WIDTH = 1280
+const DISTILL_FRAME_INSET = 0.3
+
+function spreadInputName(source: Blob | string) {
+  const name = typeof source === 'string'
+    ? source.split('?')[0]?.split('#')[0] || ''
+    : ('name' in source ? String((source as File).name || '') : '')
+  const ext = name.split('.').pop()?.toLowerCase() || ''
+  if (ext === 'mov' || ext === 'webm' || ext === 'm4v' || ext === 'mkv')
+    return `spread-in.${ext}`
+  return 'spread-in.mp4'
+}
+
+/** 与后端 spreadFrameTimes 同一口径：均匀铺满，末尾内收 0.3 秒。 */
+export function spreadDistillFrameTimes(duration: number, count: number) {
+  const n = Math.max(1, Math.floor(count) || 1)
+  const end = Math.max(0, duration - DISTILL_FRAME_INSET)
+  if (end < 0.2 || n === 1)
+    return [0]
+  const times: number[] = []
+  for (let i = 0; i < n; i++)
+    times.push(Math.round((end * i) / (n - 1) * 1000) / 1000)
+  return times
+}
+
+/** 从视频里均匀抽出几张 jpg。本地 File 直接写进 wasm，不再走服务端 ffmpeg。 */
+async function extractSpreadFrameBlobsJob(
+  source: Blob | string,
+  duration: number,
+  count = 2,
+) {
+  if (!import.meta.client)
+    throw new MergeVideoError('browser')
+  const ffmpeg = await loadFfmpeg()
+  const { fetchFile } = await import('@ffmpeg/util')
+  const input = spreadInputName(source)
+  const outs: string[] = []
+  try {
+    if (typeof source === 'string')
+      await writeSource(ffmpeg, source, input)
+    else
+      await ffmpeg.writeFile(input, await fetchFile(source))
+    const blobs: Blob[] = []
+    for (const start of spreadDistillFrameTimes(duration, count)) {
+      const out = `spread-${outs.length}.jpg`
+      outs.push(out)
+      let at = start
+      let got = false
+      for (let attempt = 0; attempt < 3 && at >= 0; attempt++) {
+        const args = ['-y']
+        if (at > 0)
+          args.push('-ss', at.toFixed(3))
+        args.push('-i', input, '-vf', `scale=${DISTILL_FRAME_WIDTH}:-2`, '-frames:v', '1', '-q:v', '3', out)
+        const code = await ffmpeg.exec(args)
+        if (code === 0) {
+          got = true
+          break
+        }
+        await ffmpeg.deleteFile(out).catch(() => undefined)
+        at = Math.round(Math.max(0, at - 0.5) * 1000) / 1000
+      }
+      if (!got)
+        continue
+      blobs.push(await outputBlob(ffmpeg, out, 'image/jpeg'))
+    }
+    if (!blobs.length)
+      throw new MergeVideoError('encode')
+    return blobs
+  }
+  finally {
+    await Promise.all([input, ...outs].map(file => ffmpeg.deleteFile(file).catch(() => undefined)))
+  }
+}
+
 export const mergeVideoBlobs = serial(mergeVideoBlobsJob)
 export const extractSpeechBlob = serial(extractSpeechBlobJob)
 export const trimVideoBlob = serial(trimVideoBlobJob)
@@ -784,3 +858,4 @@ export const splitAvBlobs = serial(splitAvBlobsJob)
 export const removeSilenceBlob = serial(removeSilenceBlobJob)
 export const mixBgmBlobs = serial(mixBgmBlobsJob)
 export const cropVideoBlob = serial(cropVideoBlobJob)
+export const extractSpreadFrameBlobs = serial(extractSpreadFrameBlobsJob)

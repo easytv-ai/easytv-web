@@ -6269,6 +6269,7 @@ html.dark .prompt-card:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: 14px;
+  overflow-anchor: none;
 }
 
 .skill-lib__col {
@@ -6286,6 +6287,8 @@ html.dark .prompt-card:focus-visible {
   background: #141416;
   cursor: pointer;
   outline: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 .skill-lib-card:focus-visible {
@@ -6296,6 +6299,7 @@ html.dark .prompt-card:focus-visible {
   cursor: default;
   pointer-events: none;
   background: transparent;
+  content-visibility: visible;
 }
 
 .skill-lib-card--skeleton .skill-lib-card__skel {
@@ -6322,7 +6326,7 @@ html.dark .prompt-card:focus-visible {
   color: var(--st-muted);
 }
 
-.skill-lib-card__cover:not(:has(img)):not(:has(video)) {
+.skill-lib-card__cover.is-plain {
   aspect-ratio: 4 / 3;
 }
 
@@ -6333,6 +6337,12 @@ html.dark .prompt-card:focus-visible {
   height: auto;
   object-fit: cover;
   pointer-events: none;
+}
+
+.skill-lib-card__cover.has-photo video {
+  position: absolute;
+  inset: 0;
+  height: 100%;
 }
 
 .skill-lib-card__cover .skill-review-badge {

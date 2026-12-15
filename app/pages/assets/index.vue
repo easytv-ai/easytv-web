@@ -1029,9 +1029,9 @@ onBeforeUnmount(deactivate)
                 :aria-pressed="selectedTrash.includes(item.id)"
                 @click="toggleTrashItem(item.id)"
               >
-                <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy">
-                <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy">
-                <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="metadata" />
+                <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy" decoding="async">
+                <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy" decoding="async">
+                <video v-else-if="item.type === 'video'" :src="assetUrl(item)" muted preload="none" />
                 <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="projects-card__ph" />
                 <span class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
               </button>
@@ -1200,7 +1200,8 @@ onBeforeUnmount(deactivate)
 .media-views button { width: 31px; height: 28px; padding: 0; color: var(--st-muted); border-radius: 7px; }
 .media-views button[aria-pressed=true] { background: var(--st-elevated); color: var(--st-text); box-shadow: 0 1px 4px rgba(0,0,0,.09); }
 .media-body { container: assets / inline-size; }
-.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px,100%), 1fr)); gap: 26px 18px; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px,100%), 1fr)); gap: 26px 18px; overflow-anchor: none; }
+.asset-library :deep(.projects-card) { content-visibility: auto; contain-intrinsic-size: auto 210px; }
 .media-body :deep(.media-placeholder) { --ui-bg-elevated: var(--st-skel); }
 .media-grid.in-list { grid-template-columns: minmax(0,1fr); gap: 0; }
 .media-empty {

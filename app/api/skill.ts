@@ -22,6 +22,16 @@ export type MySkillPayload = {
   shared?: boolean
 }
 
+/** 蒸馏 / 导入返回的预填，还不落库 */
+export type SkillDraft = {
+  title: string
+  description: string
+  category?: string
+  guide: string
+  cover_url?: string
+  video_url?: string
+}
+
 /** 技能模板：公开 + 用户侧收藏 / 私有 Skill（API.md 1.6 / 2.1 / 2.2） */
 export const skillApi = {
   /** 官方 + 已上架的社区技能，带登录态时附 favorited；source 可筛官方 / 社区（API.md 8.3） */
@@ -54,6 +64,18 @@ export const skillApi = {
 
   create(data: MySkillPayload & { title: string }): Promise<ApiResponse<Skill>> {
     return http.post('/user/skill', data)
+  },
+
+  /** 从参考视频蒸馏草稿，不落库（API.md POST /user/skill/distill）。frameIds 由浏览器 ffmpeg 抽帧后上传。 */
+  distill(assetIds: number[], frameIds: number[] = []): Promise<ApiResponse<SkillDraft>> {
+    return http.post('/user/skill/distill', { asset_ids: assetIds, frame_ids: frameIds })
+  },
+
+  /** 从 SKILL.md / ZIP 导入草稿，不落库（API.md POST /user/skill/import） */
+  importPackage(file: File): Promise<ApiResponse<SkillDraft>> {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return http.post('/user/skill/import', form)
   },
 
   update(id: number, data: MySkillPayload): Promise<ApiResponse<null>> {

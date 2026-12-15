@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import skillApi from '~/api/skill'
+import { onClickOutside } from '@vueuse/core'
+import skillApi, { type SkillDraft } from '~/api/skill'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { Asset, Skill, SkillReviewStatus, Style } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
@@ -319,17 +320,59 @@ async function toggleLibrary(item: SkillCard) {
 // ---- 我创建的：新建 / 编辑 / 删除 ----
 const editorOpen = ref(false)
 const editing = ref<Skill | null>(null)
+const editorPreset = ref<SkillDraft | null>(null)
+const createMenuOpen = ref(false)
+const distillOpen = ref(false)
+const importOpen = ref(false)
+const createWrap = ref<HTMLElement | null>(null)
 
 function openSkill(item: SkillCard) {
   selectedSkill.value = item
 }
 
+function toggleCreateMenu() {
+  if (!requireLogin())
+    return
+  createMenuOpen.value = !createMenuOpen.value
+}
+
 function openCreate() {
   if (!requireLogin())
     return
+  createMenuOpen.value = false
   editing.value = null
+  editorPreset.value = null
   editorOpen.value = true
 }
+
+function openDistill() {
+  if (!requireLogin())
+    return
+  createMenuOpen.value = false
+  distillOpen.value = true
+}
+
+function openImport() {
+  if (!requireLogin())
+    return
+  createMenuOpen.value = false
+  importOpen.value = true
+}
+
+function applyDraft(draft: SkillDraft) {
+  editing.value = null
+  editorPreset.value = draft
+  editorOpen.value = true
+}
+
+function closeEditor() {
+  editorOpen.value = false
+  editorPreset.value = null
+}
+
+onClickOutside(createWrap, () => {
+  createMenuOpen.value = false
+})
 
 type SkillDock = {
   offerSkill: (skill: {
@@ -367,7 +410,10 @@ function hasVideo(item: SkillCard) {
 }
 
 const skillColCount = ref(4)
-const coverRatio = reactive<Record<number, number>>({})
+const coverRatioMap: Record<number, number> = {}
+const ratioEpoch = ref(0)
+const previewingId = ref<number | null>(null)
+let ratioTimer: number | undefined
 let masonryObserver: ResizeObserver | null = null
 
 function syncSkillCols() {
@@ -379,8 +425,17 @@ function rememberCoverRatio(id: number, event: Event) {
   const el = event.target as HTMLImageElement | HTMLVideoElement
   const w = 'naturalWidth' in el && el.naturalWidth ? el.naturalWidth : (el as HTMLVideoElement).videoWidth
   const h = 'naturalHeight' in el && el.naturalHeight ? el.naturalHeight : (el as HTMLVideoElement).videoHeight
-  if (w > 0 && h > 0)
-    coverRatio[id] = w / h
+  if (w <= 0 || h <= 0)
+    return
+  const ratio = w / h
+  if (coverRatioMap[id] === ratio)
+    return
+  coverRatioMap[id] = ratio
+  window.clearTimeout(ratioTimer)
+  // 滚动加载时每张图都重排列，卡片会在列之间搬家，视频也会被拆掉重挂
+  ratioTimer = window.setTimeout(() => {
+    ratioEpoch.value++
+  }, 480)
 }
 
 /** 按列往下填：矮的那列接着放，竖图不会把整行撑出空白。 */
@@ -395,9 +450,12 @@ function distributeColumns<T>(items: readonly T[], ratioOf: (item: T) => number)
   return cols.map(col => col.items)
 }
 
-const skillColumns = computed(() => distributeColumns(currentItems.value, item =>
-  coverRatio[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3),
-))
+const skillColumns = computed(() => {
+  void ratioEpoch.value
+  return distributeColumns(currentItems.value, item =>
+    coverRatioMap[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3),
+  )
+})
 
 /** 骨架也按列填，比例混排，避免网格把竖块撑出一行空白。 */
 const SKEL_RATIOS = [3 / 4, 16 / 9, 1, 4 / 3, 9 / 16, 16 / 9, 4 / 3, 1, 3 / 4, 16 / 9, 1, 4 / 3]
@@ -418,22 +476,17 @@ function showVideoFrame(event: Event) {
   catch {}
 }
 
-function playPreview(event: Event) {
-  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
-  if (!video)
-    return
-  video.muted = true
-  video.playsInline = true
-  void video.play().catch(() => {})
+function playPreview(item: SkillCard) {
+  if (hasVideo(item))
+    previewingId.value = item.id
 }
 
 function stopPreview(event: Event) {
   const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
+  previewingId.value = null
   if (!video)
     return
   video.pause()
-  if (video.poster)
-    video.currentTime = 0
 }
 
 function trySkill(item: SkillCard) {
@@ -453,11 +506,16 @@ function onDockScroll() {
   entryChat.value?.foldDock()
 }
 
+function unbindDockScroll() {
+  dockScroller?.removeEventListener('scroll', onDockScroll)
+  dockScroller = null
+}
+
 function bindDockScroll() {
   const next = pageEl.value?.closest('.studio-content')
   if (!(next instanceof HTMLElement) || next === dockScroller)
     return
-  dockScroller?.removeEventListener('scroll', onDockScroll)
+  unbindDockScroll()
   dockScroller = next
   dockScroller.addEventListener('scroll', onDockScroll, { passive: true })
 }
@@ -636,15 +694,17 @@ onActivated(() => {
   syncSkillCols()
 })
 
+onDeactivated(unbindDockScroll)
+
 watch(() => route.query.skill, () => {
   void openSkillFromQuery()
 })
 
 onBeforeUnmount(() => {
   window.clearTimeout(keywordTimer)
+  window.clearTimeout(ratioTimer)
   masonryObserver?.disconnect()
-  dockScroller?.removeEventListener('scroll', onDockScroll)
-  dockScroller = null
+  unbindDockScroll()
 })
 </script>
 
@@ -674,10 +734,35 @@ onBeforeUnmount(() => {
               <UIcon name="i-lucide-search" class="size-4" />
               <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索 Skill')">
             </label>
-            <button type="button" class="projects-tool-btn" @click="openCreate">
-              <UIcon name="i-lucide-plus" class="size-4" />
-              {{ t('新建 Skill') }}
-            </button>
+            <div ref="createWrap" class="skill-create" :class="{ 'is-open': createMenuOpen }">
+              <button type="button" class="projects-tool-btn" :class="{ 'is-on': createMenuOpen }" :aria-expanded="createMenuOpen" :aria-haspopup="true" @click="toggleCreateMenu">
+                <UIcon name="i-lucide-plus" class="size-4" />
+                {{ t('新建 Skill') }}
+              </button>
+              <div v-if="createMenuOpen" class="skill-create__menu" role="menu" :aria-label="t('studio.skillCreate.menuAria')">
+                <button type="button" role="menuitem" @click="openDistill">
+                  <span class="skill-create__icon"><UIcon name="i-lucide-clapperboard" class="size-4" /></span>
+                  <span>
+                    <strong>{{ t('studio.skillCreate.distillTitle') }}</strong>
+                    <small>{{ t('studio.skillCreate.distillDesc') }}</small>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" @click="openImport">
+                  <span class="skill-create__icon"><UIcon name="i-lucide-folder-up" class="size-4" /></span>
+                  <span>
+                    <strong>{{ t('studio.skillCreate.importTitle') }}</strong>
+                    <small>{{ t('studio.skillCreate.importDesc') }}</small>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" @click="openCreate">
+                  <span class="skill-create__icon"><UIcon name="i-lucide-pen-line" class="size-4" /></span>
+                  <span>
+                    <strong>{{ t('studio.skillCreate.manualTitle') }}</strong>
+                    <small>{{ t('studio.skillCreate.manualDesc') }}</small>
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </header>
         <div class="projects-toolbar projects-toolbar--filters">
@@ -734,22 +819,33 @@ onBeforeUnmount(() => {
               tabindex="0"
               @click="openSkill(item)"
               @keydown.enter="openSkill(item)"
-              @mouseenter="playPreview"
+              @mouseenter="playPreview(item)"
               @mouseleave="stopPreview"
             >
-              <div class="skill-lib-card__cover">
+              <div
+                class="skill-lib-card__cover"
+                :class="{ 'has-photo': hasCover(item), 'is-plain': !hasCover(item) && !hasVideo(item) }"
+              >
+                <img
+                  v-if="hasCover(item)"
+                  :src="item.cover"
+                  :alt="item.title"
+                  loading="lazy"
+                  decoding="async"
+                  @load="rememberCoverRatio(item.id, $event)"
+                >
                 <video
-                  v-if="hasVideo(item)"
+                  v-if="hasVideo(item) && (previewingId === item.id || !hasCover(item))"
                   :src="skillVideoSrc(item)"
                   :poster="hasCover(item) ? item.cover : undefined"
                   muted
                   loop
                   playsinline
-                  preload="metadata"
+                  :preload="previewingId === item.id ? 'auto' : 'none'"
+                  :autoplay="previewingId === item.id"
                   @loadeddata="(e) => { showVideoFrame(e); rememberCoverRatio(item.id, e) }"
                 />
-                <img v-else-if="hasCover(item)" :src="item.cover" :alt="item.title" loading="lazy" @load="rememberCoverRatio(item.id, $event)">
-                <UIcon v-else name="i-lucide-clapperboard" class="size-7" />
+                <UIcon v-else-if="!hasCover(item)" name="i-lucide-clapperboard" class="size-7" />
                 <em v-if="item.teamShared" class="skill-review-badge is-team">{{ t('团队共享 · {name}', { name: item.sharedAuthor || t('团队成员') }) }}</em>
                 <em
                   v-else-if="activeTab === 'mine' && item.mine"
@@ -806,7 +902,9 @@ onBeforeUnmount(() => {
     </div>
 
     <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" />
-    <StudioSkillEditor :open="editorOpen" :skill="editing" @close="editorOpen = false" @saved="onSaved" />
+    <StudioSkillEditor :open="editorOpen" :skill="editing" :preset="editorPreset" @close="closeEditor" @saved="onSaved" />
+    <StudioSkillDistillModal :open="distillOpen" @close="distillOpen = false" @ready="applyDraft" />
+    <StudioSkillImportModal :open="importOpen" @close="importOpen = false" @ready="applyDraft" />
     <div class="skill-dock">
       <CanvasChat
         ref="entryChat"

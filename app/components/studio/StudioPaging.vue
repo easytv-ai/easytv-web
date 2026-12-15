@@ -41,11 +41,13 @@ const pendingLocale = usePendingLocaleCode()
 const switchingLanguage = computed(() => pendingLocale.value !== null)
 const showSkeleton = computed(() => switchingLanguage.value || (props.loading && props.count <= 0))
 const scrollRoot = shallowRef<HTMLElement | null>(null)
+/** keepalive 页藏起来后仍挂在 .studio-content 上，滚动会带动所有缓存页一起算 */
+const pageActive = ref(true)
 
 const showEmpty = computed(() => !props.loading && !props.error && props.count <= 0)
 
 function canLoadMore() {
-  return !switchingLanguage.value && props.hasMore && !props.loading && !props.loadingMore
+  return pageActive.value && !switchingLanguage.value && props.hasMore && !props.loading && !props.loadingMore
 }
 
 async function onLoadMore() {
@@ -55,8 +57,20 @@ async function onLoadMore() {
 }
 
 function bindRoot() {
+  if (!pageActive.value)
+    return
   const el = document.querySelector(props.root)
   scrollRoot.value = el instanceof HTMLElement ? el : null
+}
+
+function pauseRoot() {
+  pageActive.value = false
+  scrollRoot.value = null
+}
+
+function resumeRoot() {
+  pageActive.value = true
+  bindRoot()
 }
 
 onMounted(async () => {
@@ -65,6 +79,7 @@ onMounted(async () => {
     await nextTick()
   bindRoot()
 })
+onDeactivated(pauseRoot)
 
 watch(() => props.root, () => {
   void nextTick(bindRoot)
@@ -74,6 +89,13 @@ const { reset } = useInfiniteScroll(scrollRoot, onLoadMore, {
   distance: props.distance,
   interval: 200,
   canLoadMore: () => canLoadMore(),
+})
+
+onActivated(async () => {
+  resumeRoot()
+  await nextTick()
+  if (canLoadMore())
+    reset()
 })
 
 watch(() => [props.loadingMore, props.hasMore, props.count, switchingLanguage.value], async () => {

@@ -28,7 +28,16 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const opened = ref(false)
+const menuReady = ref(false)
 const broken = ref(false)
+
+async function prepareMenu(open = false) {
+  menuReady.value = true
+  if (!open)
+    return
+  await nextTick()
+  opened.value = true
+}
 const cover = computed(() => resolveMediaUrl(props.item.type === 'video' ? props.item.cover_url : props.item.url))
 watch(cover, () => { broken.value = false })
 const icon = computed(() => ({
@@ -73,8 +82,8 @@ const actions = computed(() => {
   <article class="asset-tile" :class="{ 'as-row': list, 'is-picked': selected, 'show-pick': selecting, 'is-open': opened }">
     <div class="asset-art">
       <button type="button" class="asset-open" :aria-label="item.name" @click="selecting ? emit('select') : emit('preview')">
-        <img v-if="!broken && cover && (item.type === 'image' || item.type === 'video')" :src="cover" loading="lazy" alt="" @error="broken = true">
-        <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" preload="metadata" muted playsinline />
+        <img v-if="!broken && cover && (item.type === 'image' || item.type === 'video')" :src="cover" loading="lazy" decoding="async" alt="" @error="broken = true">
+        <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" preload="none" muted playsinline />
         <span v-else class="asset-fallback" :class="{ audio: item.type === 'audio' }">
           <UIcon :name="item.type === 'image' ? 'i-lucide-image-off' : icon" class="size-9" />
         </span>
@@ -112,7 +121,26 @@ const actions = computed(() => {
       <span class="row-size">{{ size || '—' }}</span>
       <time>{{ date }}</time>
     </template>
-    <UDropdownMenu v-model:open="opened" :items="actions" :modal="false" :content="{ align: 'end', sideOffset: 4 }" :ui="{ content: 'min-w-44 rounded-xl', item: 'py-2 cursor-pointer' }">
+    <button
+      v-if="!menuReady"
+      type="button"
+      class="asset-more"
+      :aria-label="t('更多') + ' ' + item.name"
+      :title="t('更多')"
+      @pointerenter="prepareMenu()"
+      @focus="prepareMenu()"
+      @click="prepareMenu(true)"
+    >
+      <UIcon name="i-lucide-ellipsis" class="size-5" />
+    </button>
+    <UDropdownMenu
+      v-else
+      v-model:open="opened"
+      :items="actions"
+      :modal="false"
+      :content="{ align: 'end', sideOffset: 4 }"
+      :ui="{ content: 'min-w-44 rounded-xl', item: 'py-2 cursor-pointer' }"
+    >
       <button type="button" class="asset-more" :aria-label="t('更多') + ' ' + item.name" :title="t('更多')">
         <UIcon name="i-lucide-ellipsis" class="size-5" />
       </button>
@@ -125,7 +153,9 @@ const actions = computed(() => {
   position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto;
   gap: 10px 4px; align-items: start; min-width: 0; color: var(--st-text);
   font-variant-numeric: tabular-nums;
+  content-visibility: auto; contain-intrinsic-size: auto 220px;
 }
+.asset-tile.as-row { contain-intrinsic-size: auto 72px; }
 button { cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-art {
@@ -135,9 +165,8 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: 1px solid var(--st-border); }
 .asset-open, .asset-open img, .asset-open video, .asset-fallback { display: block; width: 100%; height: 100%; object-fit: cover; }
 .asset-open:focus-visible { outline-offset: -4px; outline-color: white; }
-.asset-open img, .asset-open video { transition: transform var(--st-motion-slow) ease; }
 @media (prefers-reduced-motion: no-preference) {
-  .asset-art:hover :is(img,video) { transform: scale(1.04); }
+  .asset-art:hover :is(img,video) { transform: scale(1.04); transition: transform var(--st-motion-slow) ease; }
 }
 .asset-fallback { display: grid; place-items: center; color: var(--st-muted); background: var(--st-card); }
 .asset-fallback.audio { background: radial-gradient(ellipse at 25% 100%,#444470,transparent 80%), #20212e; color: #e5e5fc; }
@@ -145,7 +174,8 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 8px; width: 30px; height: 30px; font-size: 16px;
 }
-.asset-mark,.asset-star,.asset-quick button { background: #08090c95; color: white; backdrop-filter: blur(12px); }
+.asset-mark,.asset-star,.asset-quick button { background: #08090ce8; color: white; }
+.asset-tile:is(:hover,:focus-within,.is-open) :is(.asset-mark,.asset-star,.asset-quick button) { backdrop-filter: blur(12px); }
 .asset-mark { position: absolute; bottom: 10px; left: 10px; width: auto; height: 23px; font-size: 11px; gap: 5px; padding: 0 7px; border-radius: 6px; }
 .asset-star, .asset-quick, .asset-select { position: absolute; opacity: 0; transition: opacity var(--st-motion-fast) ease; }
 .asset-star { right: 10px; top: 10px; border-radius: 50%; }

@@ -5193,6 +5193,347 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   }
 }
 
+/* ===== 新建技能：三种入口 ===== */
+.skill-create {
+  position: relative;
+  z-index: 22;
+}
+
+.skill-lib .projects-stick:has(.skill-create.is-open),
+.skill-create.is-open {
+  z-index: 40;
+}
+
+.skill-create__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  width: min(340px, calc(100vw - 48px));
+  padding: 8px;
+  border: 1px solid var(--st-border);
+  border-radius: 14px;
+  background: var(--st-elevated, var(--st-card, #1a1a1a));
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.35);
+}
+
+@media (min-width: 861px) {
+  .skill-create__menu {
+    left: auto;
+    right: 0;
+  }
+}
+
+.skill-create__menu > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skill-create__menu > button:hover,
+.skill-create__menu > button:focus-visible {
+  background: var(--st-hover);
+}
+
+.skill-create__icon {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+.skill-create__menu strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.skill-create__menu small {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.skill-distill {
+  width: min(92vw, 640px);
+}
+
+.skill-distill__eyebrow {
+  margin: 0 0 4px;
+  color: var(--st-accent, #d946ef);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.skill-distill__steps {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 0 22px 2px;
+  list-style: none;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+
+.skill-distill__steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skill-distill__steps li + li::before {
+  width: 28px;
+  height: 1px;
+  margin: 0 10px 0 8px;
+  background: var(--st-border);
+  content: '';
+}
+
+.skill-distill__steps span {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--st-border);
+  border-radius: 50%;
+  background: var(--st-hover);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.skill-distill__steps li.is-on {
+  color: var(--st-text);
+  font-weight: 600;
+}
+
+.skill-distill__steps li.is-on span,
+.skill-distill__steps li.is-done span {
+  border-color: var(--st-on);
+  background: var(--st-on);
+  color: var(--st-on-text);
+}
+
+.skill-distill__steps li.is-done + li::before,
+.skill-distill__steps li.is-on + li::before {
+  background: color-mix(in srgb, var(--st-on) 55%, var(--st-border));
+}
+
+.skill-distill__drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 20px 0;
+  padding: 20px;
+  border: 1px dashed var(--st-border);
+  border-radius: 14px;
+  min-height: 188px;
+}
+
+.skill-distill .skill-distill__drop:not(.has-clips) {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+
+.skill-distill__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
+.skill-distill__drop.is-on {
+  border-color: var(--st-text-soft);
+  background: color-mix(in srgb, var(--st-on) 8%, transparent);
+}
+
+.skill-distill__drop > p {
+  margin: 0;
+  max-width: 36em;
+  color: var(--st-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.skill-distill__drop > small {
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.skill-distill .skill-distill__drop:not(.has-clips) > small {
+  text-align: center;
+}
+
+.skill-distill__clips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-distill__clips li {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #111;
+}
+
+.skill-distill__clips li.is-add {
+  background: transparent;
+}
+
+.skill-distill__clips video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.skill-distill__clips em {
+  position: absolute;
+  inset: auto 6px 6px;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.skill-distill__add {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px dashed var(--st-border);
+  border-radius: 10px;
+  background: var(--st-hover);
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.skill-distill__add:hover:not(:disabled) {
+  color: var(--st-text);
+  border-color: var(--st-text-soft);
+}
+
+.skill-distill__add:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.skill-distill__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.skill-distill .skill-distill__drop.has-clips .skill-distill__acts {
+  justify-content: flex-start;
+}
+
+.skill-distill__count {
+  color: var(--st-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-distill .skill-distill__drop:not(.has-clips) .skill-distill__count {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.skill-distill .skill-distill__drop.has-clips .skill-distill__count {
+  margin-left: auto;
+}
+
+.skill-distill__acts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--st-border);
+  border-radius: 999px;
+  background: var(--st-elevated, var(--st-card));
+  color: var(--st-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.skill-distill__acts button:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.skill-distill__acts button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.skill-distill__busy {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--st-pop) 82%, transparent);
+  color: var(--st-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.skill-distill__drop.is-busy {
+  pointer-events: none;
+}
+
+.skill-import {
+  width: min(92vw, 520px);
+}
+
+.skill-import__drop {
+  align-items: center;
+  text-align: center;
+}
+
+.skill-import__drop > .size-8 {
+  color: var(--st-muted);
+}
+
 .publish-check {
   display: flex;
   align-items: center;
