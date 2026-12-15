@@ -666,12 +666,11 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div v-else class="projects-toolbar projects-toolbar--filters">
-        <div class="projects-toolbar__left">
+        <div class="show-tags" role="tablist" :aria-label="t('类型')">
           <button
             v-for="tab in TYPE_TABS"
             :key="tab.value || 'all'"
             type="button"
-            class="projects-tool-btn"
             :class="{ 'is-on': typeFilter === tab.value }"
             @click="typeFilter = tab.value"
           >

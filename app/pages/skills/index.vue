@@ -4,7 +4,7 @@ import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { Asset, Skill, SkillReviewStatus, Style } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 /**
  * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（收藏，GET /user/skill/favorites）/
@@ -29,13 +29,13 @@ const publishing = ref<number | null>(null)
 type SkillCard = AgentSkill & { id: number, raw: Skill }
 type Tab = 'plaza' | 'fav' | 'mine'
 
-const TABS: { id: Tab, label: string, icon: string }[] = [
-  { id: 'plaza', label: '技能广场', icon: 'i-lucide-sparkles' },
-  { id: 'fav', label: '我的收藏', icon: 'i-lucide-library' },
-  { id: 'mine', label: '我创建的', icon: 'i-lucide-user-round' },
+const TABS: { id: Tab, label: string }[] = [
+  { id: 'plaza', label: '技能广场' },
+  { id: 'fav', label: '我的收藏' },
+  { id: 'mine', label: '我创建的' },
 ]
 
-const ALL_TAG = '全部技能'
+const ALL_TAG = '全部'
 const PAGE_SIZE = 24
 
 const selectedSkill = ref<SkillCard | null>(null)
@@ -119,12 +119,6 @@ const tabHasMore = computed(() => currentState.value.loaded && currentItems.valu
 // 只展示后台「内容分类」里的项。不要从当前页技能上补分类，否则未配置的分类会跟着筛选结果出现或消失。
 const tags = computed(() => [ALL_TAG, ...baseTags.value])
 
-const sectionTitle = computed(() => {
-  if (activeTab.value === 'plaza')
-    return t(activeTag.value)
-  return t(TABS.find(tab => tab.id === activeTab.value)?.label ?? '')
-})
-
 const emptyTitle = computed(() => {
   if (keyword.value.trim())
     return t('common.shared.noMatch')
@@ -154,7 +148,7 @@ function listQuery(tab: Tab, page: number) {
     page,
     page_size: PAGE_SIZE,
     keyword: q || undefined,
-    category: tab === 'plaza' && activeTag.value !== ALL_TAG ? activeTag.value : undefined,
+    category: activeTag.value !== ALL_TAG ? activeTag.value : undefined,
   }
 }
 
@@ -248,7 +242,9 @@ watch(activeTab, (tab) => {
 
 watch(activeTag, () => {
   lists.plaza.loaded = false
-  void loadList('plaza', true)
+  lists.fav.loaded = false
+  lists.mine.loaded = false
+  void loadList(activeTab.value, true)
 })
 
 /** 搜索词变了：只重拉当前标签，其他标签切过去时再拉 */
@@ -626,40 +622,16 @@ void loadCategories()
 void loadAppConfig()
 const plazaBoot = loadList('plaza', true)
 
-const tabsEl = ref<HTMLElement | null>(null)
-const tabIndicator = reactive({ left: 0, width: 0, ready: false })
-let tabsObserver: ResizeObserver | null = null
-
-function syncTabIndicator() {
-  const active = tabsEl.value?.querySelector<HTMLElement>('button.is-on')
-  if (!active?.offsetWidth)
-    return
-  tabIndicator.left = active.offsetLeft
-  tabIndicator.width = active.offsetWidth
-  tabIndicator.ready = true
-}
-
-watch([activeTab, locale], async () => {
-  await nextTick()
-  syncTabIndicator()
-})
-
 onMounted(() => {
   void plazaBoot.then(openSkillFromQuery)
-  syncTabIndicator()
   bindDockScroll()
   syncSkillCols()
   masonryObserver = new ResizeObserver(syncSkillCols)
   if (pageEl.value)
     masonryObserver.observe(pageEl.value)
-  if (tabsEl.value) {
-    tabsObserver = new ResizeObserver(syncTabIndicator)
-    tabsObserver.observe(tabsEl.value)
-  }
 })
 
 onActivated(() => {
-  syncTabIndicator()
   bindDockScroll()
   syncSkillCols()
 })
@@ -670,7 +642,6 @@ watch(() => route.query.skill, () => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(keywordTimer)
-  tabsObserver?.disconnect()
   masonryObserver?.disconnect()
   dockScroller?.removeEventListener('scroll', onDockScroll)
   dockScroller = null
@@ -678,66 +649,56 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="pageEl" class="skill-lib">
-    <header class="skill-lib__head">
-      <div>
-        <h1>{{ t('技能库') }}</h1>
-        <p>{{ t('把常用提示词、角色设定和创作方法，变成随时可用的能力。') }}</p>
-      </div>
-      <button type="button" class="plan-btn plan-btn--solid skill-lib__create" @click="openCreate">
-        <UIcon name="i-lucide-plus" class="size-3.5" />
-        {{ t('新建 Skill') }}
-      </button>
-    </header>
-
-    <div class="skill-lib__bar">
-      <div ref="tabsEl" class="skill-lib__tabs" :class="{ 'is-ready': tabIndicator.ready }" role="tablist">
-        <span
-          class="skill-lib__tabs-indicator"
-          aria-hidden="true"
-          :style="{ width: `${tabIndicator.width}px`, transform: `translateX(${tabIndicator.left}px)` }"
-        />
-        <button
-          v-for="tab in TABS"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === tab.id"
-          :class="{ 'is-on': activeTab === tab.id }"
-          @click="selectTab(tab.id)"
-        >
-          <UIcon :name="tab.icon" class="size-4" />
-          {{ t(tab.label) }}
-        </button>
-      </div>
-      <label class="projects-search">
-        <UIcon name="i-lucide-search" class="size-4" />
-        <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索 Skill')">
-      </label>
-    </div>
-
-    <div class="skill-lib__body">
-      <div class="skill-lib__main">
-        <div v-if="activeTab === 'plaza'" class="skill-lib__filters">
-          <div class="skill-lib__chips" role="tablist" :aria-label="t('技能广场分类')">
+  <section ref="pageEl" class="skill-lib projects-page">
+    <div class="show-page__inner">
+      <div class="projects-stick">
+        <header class="projects-toolbar">
+          <div class="projects-toolbar__left">
+            <h1 class="sr-only">{{ t('技能库') }}</h1>
+            <nav class="section-tabs" :aria-label="t('技能库')">
+              <button
+                v-for="tab in TABS"
+                :key="tab.id"
+                type="button"
+                class="section-tabs__item"
+                :class="{ 'is-on': activeTab === tab.id }"
+                :aria-current="activeTab === tab.id ? 'page' : undefined"
+                @click="selectTab(tab.id)"
+              >
+                {{ t(tab.label) }}
+              </button>
+            </nav>
+          </div>
+          <div class="projects-toolbar__right">
+            <label class="projects-search">
+              <UIcon name="i-lucide-search" class="size-4" />
+              <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索 Skill')">
+            </label>
+            <button type="button" class="projects-tool-btn" @click="openCreate">
+              <UIcon name="i-lucide-plus" class="size-4" />
+              {{ t('新建 Skill') }}
+            </button>
+          </div>
+        </header>
+        <div class="projects-toolbar projects-toolbar--filters">
+          <div class="show-tags" role="tablist" :aria-label="t('技能分类')">
             <button
               v-for="tag in tags"
               :key="tag"
               type="button"
-              role="tab"
-              :aria-selected="activeTag === tag"
               :class="{ 'is-on': activeTag === tag }"
+              :aria-selected="activeTag === tag"
               @click="selectTag(tag)"
             >
               {{ t(tag) }}
             </button>
           </div>
-          <span v-if="currentState.loaded">{{ t('{n} 个', { n: currentState.total }) }}</span>
+          <span v-if="currentState.loaded" class="skill-lib__count">{{ t('{n} 个', { n: currentState.total }) }}</span>
         </div>
-        <div v-else class="skill-lib__section">
-          <h2>{{ sectionTitle }}</h2>
-          <span v-if="currentState.loaded">{{ t('{n} 个', { n: currentState.total }) }}</span>
-        </div>
+      </div>
+
+    <div class="skill-lib__body">
+      <div class="skill-lib__main">
 
         <StudioPaging
           grid-class="skill-lib__masonry"
@@ -759,7 +720,7 @@ onBeforeUnmount(() => {
                 :style="{ '--skel-ratio': String(ratio) }"
                 aria-hidden="true"
               >
-                <USkeleton class="skill-lib-card__cover" />
+                <USkeleton class="skill-lib-card__skel" />
               </article>
             </div>
           </template>
@@ -841,6 +802,7 @@ onBeforeUnmount(() => {
           </div>
         </StudioPaging>
       </div>
+    </div>
     </div>
 
     <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" />

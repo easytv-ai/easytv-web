@@ -3336,8 +3336,8 @@ html.dark .plan-mark {
 }
 
 .agent-leader__list--skel .animate-pulse {
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card));
-  background-color: var(--ui-bg-elevated);
+  --ui-bg-elevated: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .agent-leader__list li {
@@ -3822,7 +3822,7 @@ html.dark .plan-mark {
 .campaign-feature--skeleton,
 .campaign-archive__card--skeleton {
   pointer-events: none;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .campaign-feature--skeleton .animate-pulse,
@@ -4626,8 +4626,8 @@ html.dark .plan-mark {
 }
 
 .rank-hero--skeleton .animate-pulse {
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
-  background-color: var(--ui-bg-elevated);
+  --ui-bg-elevated: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .rank-hero__cover {
@@ -5115,7 +5115,7 @@ html.dark .subject-card:not(.subject-card--skeleton):hover {
 
 .subject-card--skeleton {
   pointer-events: none;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-elevated));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .subject-card--skeleton .animate-pulse,
@@ -6128,7 +6128,7 @@ html.dark .prompt-card:focus-visible {
 .prompt-card--skeleton {
   pointer-events: none;
   cursor: default;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .prompt-card--skeleton .animate-pulse,
@@ -6244,227 +6244,25 @@ html.dark .prompt-card:focus-visible {
   color: var(--st-text);
 }
 
-/* ---- 技能库（/skills） ---- */
+/* ---- 技能库（/skills）：顶栏与探索页同一套 section-tabs + show-tags ---- */
 .skill-lib {
-  max-width: var(--st-page-max, 1480px);
-  margin: 0 auto;
-  padding: 28px 0 96px;
+  padding: 0 0 96px;
 }
 
-.skill-lib__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+.skill-lib .projects-stick {
+  margin: 0 calc(-1 * var(--studio-content-pad-x, 28px)) 12px;
+  padding: 16px var(--studio-content-pad-x, 28px) 8px;
 }
 
-.skill-lib__head h1 {
-  margin: 0;
-  color: var(--st-text);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.skill-lib__head p {
-  margin: 6px 0 0;
-  color: var(--st-muted);
-  font-size: 13px;
-}
-
-.skill-lib__head > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.skill-lib__head .skill-lib__create {
-  display: inline-flex;
-  width: auto;
-  height: 32px;
-  min-height: 32px;
+.skill-lib__count {
   flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.skill-lib__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 22px 0 18px;
-}
-
-/* 分段控件：浅色轨道 + 选中项白色凸起胶囊 */
-.skill-lib__tabs {
-  position: relative;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 14px;
-  background: #ededf0;
-}
-
-html.dark .skill-lib__tabs {
-  background: color-mix(in srgb, var(--ea-brand) 8%, var(--st-sidebar));
-}
-
-.skill-lib__tabs button {
-  display: inline-flex;
-  height: 38px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #6b6b73;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-
-html.dark .skill-lib__tabs button {
-  color: #a8a8b0;
-}
-
-.skill-lib__tabs button:hover {
-  color: var(--st-text);
-}
-
-.skill-lib__tabs button.is-on {
-  background: var(--st-nav-active);
-  color: var(--st-text);
-  box-shadow: none;
-}
-
-html.dark .skill-lib__tabs button.is-on {
-  background: var(--st-nav-active);
-  color: var(--st-text);
-  box-shadow: none;
-}
-
-.skill-lib__tabs button {
-  position: relative;
-  z-index: 1;
-}
-
-.skill-lib__tabs-indicator {
-  position: absolute;
-  top: 5px;
-  bottom: 5px;
-  left: 0;
-  border-radius: 10px;
-  background: var(--st-nav-active);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 6%);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    transform 0.36s cubic-bezier(0.32, 0.72, 0, 1),
-    width 0.36s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html.dark .skill-lib__tabs-indicator {
-  background: var(--st-nav-active);
-  box-shadow: none;
-}
-
-.skill-lib__tabs.is-ready .skill-lib__tabs-indicator {
-  opacity: 1;
-}
-
-.skill-lib__tabs.is-ready button.is-on,
-html.dark .skill-lib__tabs.is-ready button.is-on {
-  background: transparent;
-  box-shadow: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skill-lib__tabs-indicator {
-    transition: none;
-  }
+  margin-left: auto;
+  color: var(--st-muted);
+  font-size: 12px;
 }
 
 .skill-lib__body {
   display: block;
-}
-
-.skill-lib__filters {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.skill-lib__filters > span {
-  flex-shrink: 0;
-  color: var(--st-muted);
-  font-size: 12px;
-}
-
-.skill-lib__chips {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.skill-lib__chips::-webkit-scrollbar {
-  display: none;
-}
-
-.skill-lib__chips button {
-  height: 32px;
-  flex-shrink: 0;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--st-hover);
-  color: var(--st-text-soft, var(--st-muted));
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.skill-lib__chips button:hover {
-  color: var(--st-text);
-}
-
-.skill-lib__chips button.is-on {
-  background: var(--st-on);
-  color: var(--st-on-text);
-  font-weight: 600;
-}
-
-.skill-lib__section {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.skill-lib__section h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--st-text);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.skill-lib__section span {
-  color: var(--st-muted);
-  font-size: 12px;
 }
 
 .skill-lib__masonry {
@@ -6497,12 +6295,19 @@ html.dark .skill-lib__tabs.is-ready button.is-on {
 .skill-lib-card--skeleton {
   cursor: default;
   pointer-events: none;
+  background: transparent;
 }
 
-.skill-lib-card--skeleton .skill-lib-card__cover {
+.skill-lib-card--skeleton .skill-lib-card__skel {
+  display: block;
+  width: 100%;
   min-height: 0;
   height: auto;
   aspect-ratio: var(--skel-ratio, 4 / 3);
+  border-radius: 14px;
+  --ui-bg-elevated: var(--st-skel);
+  background: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .skill-lib-card__cover {

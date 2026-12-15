@@ -39,11 +39,11 @@ export const skillApi = {
     return http.post(`/user/skill/${id}/favorite`)
   },
 
-  favorites(query: PageQuery & { keyword?: string } = {}): Promise<ApiResponse<Paged<Skill>>> {
+  favorites(query: PageQuery & { category?: string, keyword?: string } = {}): Promise<ApiResponse<Paged<Skill>>> {
     return http.get('/user/skill/favorites', query)
   },
 
-  mine(query: PageQuery & { keyword?: string } = {}): Promise<ApiResponse<Paged<Skill>>> {
+  mine(query: PageQuery & { category?: string, keyword?: string } = {}): Promise<ApiResponse<Paged<Skill>>> {
     return http.get('/user/skill', query)
   },
 

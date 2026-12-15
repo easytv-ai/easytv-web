@@ -194,10 +194,9 @@ onUnmounted(() => {
       </header>
 
       <div v-if="tags.length" class="projects-toolbar projects-toolbar--filters">
-        <div class="projects-toolbar__left">
+        <div class="show-tags" role="tablist" :aria-label="t('分类')">
           <button
             type="button"
-            class="projects-tool-btn"
             :class="{ 'is-on': !activeTag }"
             @click="activeTag = ''"
           >
@@ -207,7 +206,6 @@ onUnmounted(() => {
             v-for="tag in tags"
             :key="tag"
             type="button"
-            class="projects-tool-btn"
             :class="{ 'is-on': activeTag === tag }"
             @click="activeTag = activeTag === tag ? '' : tag"
           >
@@ -216,10 +214,9 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="sources.length" class="projects-toolbar projects-toolbar--filters">
-        <div class="projects-toolbar__left">
+        <div class="show-tags" role="tablist" :aria-label="t('来源')">
           <button
             type="button"
-            class="projects-tool-btn"
             :class="{ 'is-on': !activeSource }"
             @click="activeSource = 0"
           >
@@ -229,7 +226,6 @@ onUnmounted(() => {
             v-for="src in sources"
             :key="src.id"
             type="button"
-            class="projects-tool-btn"
             :class="{ 'is-on': activeSource === src.id }"
             @click="activeSource = activeSource === src.id ? 0 : src.id"
           >

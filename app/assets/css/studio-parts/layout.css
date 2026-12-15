@@ -739,11 +739,17 @@ html.dark .studio-side-menu-pop button.is-danger {
   height: 36px;
   flex: none;
   border-radius: 8px;
+  --ui-bg-elevated: var(--st-skel);
+  background: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .studio-side-recents__skel-name {
   height: 12px;
   border-radius: 6px;
+  --ui-bg-elevated: var(--st-skel);
+  background: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .studio-side-recents__switch-skel {
@@ -1434,7 +1440,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   width: 96px;
   height: 14px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--st-text) 12%, transparent);
+  background: var(--st-skel);
 }
 
 .space-switch-veil__feed {
@@ -1452,7 +1458,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   display: block;
   height: 180px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+  background: var(--st-skel);
 }
 
 .studio-content.is-scroll-locked {
@@ -2263,12 +2269,12 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 .show-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
+  gap: 4px 16px;
 }
 
 .show-tags button {
   position: relative;
-  height: 32px;
+  height: 28px;
   padding: 0 2px;
   border: 0;
   border-radius: 0;
@@ -2330,7 +2336,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 .show-card--skeleton {
   pointer-events: none;
   cursor: default;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .show-card--skeleton:hover,
@@ -2338,8 +2344,10 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   z-index: 0;
 }
 
-.show-card--skeleton .animate-pulse {
-  background-color: var(--ui-bg-elevated);
+.show-card--skeleton .animate-pulse,
+.show-card--skeleton .show-card__cover {
+  background: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .show-card--skeleton .show-card__cover,
@@ -3193,7 +3201,7 @@ html:not(.dark) .home-board--item {
   flex: 1 1 auto;
   flex-wrap: nowrap;
   min-width: 0;
-  gap: 2px 20px;
+  gap: 4px 16px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -3400,7 +3408,7 @@ html:not(.dark) .home-board--item {
 .skill-card--skeleton {
   pointer-events: none;
   cursor: default;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .skill-card--skeleton:hover {
@@ -3409,8 +3417,10 @@ html:not(.dark) .home-board--item {
   transform: none;
 }
 
-.skill-card--skeleton .animate-pulse {
-  background-color: var(--ui-bg-elevated);
+.skill-card--skeleton .animate-pulse,
+.skill-card--skeleton .skill-card__cover {
+  background: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 .skill-card__cover {
@@ -3695,8 +3705,8 @@ html.dark .projects-trash__purge:hover:not(:disabled) {
   position: sticky;
   top: 0;
   z-index: 21;
-  margin: 0 -28px 16px;
-  padding: 16px 28px 12px;
+  margin: 0 calc(-1 * var(--studio-content-pad-x, 28px)) 12px;
+  padding: 16px var(--studio-content-pad-x, 28px) 8px;
   background: var(--st-bg);
   overflow-anchor: none;
 }
@@ -3712,7 +3722,7 @@ html.dark .projects-trash__purge:hover:not(:disabled) {
 
 .projects-stick .projects-toolbar + .projects-toolbar,
 .projects-stick .prompt-filters {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .settings-page {
@@ -3854,6 +3864,12 @@ html.dark .show-page .projects-search {
   gap: 6px;
 }
 
+.projects-toolbar--filters .show-tags {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+
 /* 数字框上下小箭头点不中、占位挤，调值用键盘 */
 .studio-shell input[type='number'] {
   appearance: textfield;
@@ -3965,11 +3981,17 @@ html.dark .asset-pickbar__trash {
 
 .projects-card--skeleton {
   pointer-events: none;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .projects-card--skeleton .animate-pulse {
-  background-color: var(--ui-bg-elevated);
+  background: var(--st-skel);
+  background-color: var(--st-skel);
+}
+
+.projects-card--skeleton .projects-card__thumb {
+  background: var(--st-skel);
+  border-color: transparent;
 }
 
 .projects-card--create {

@@ -4293,7 +4293,7 @@ html.dark .canvas-history__tag.is-now {
   gap: 10px;
   padding: 8px;
   pointer-events: none;
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-pop));
+  --ui-bg-elevated: var(--st-skel);
 }
 
 .agent-pop__skel span {

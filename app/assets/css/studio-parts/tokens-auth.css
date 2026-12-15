@@ -31,6 +31,7 @@
   --st-plan-text: var(--ea-on-text);
   --st-plan-soft: var(--ea-brand-soft);
   --st-nav-active: var(--st-elevated);
+  --st-skel: color-mix(in srgb, var(--st-text) 12%, var(--st-elevated));
 }
 
 html.dark {
@@ -64,12 +65,13 @@ html.dark {
   --st-plan-text: var(--ea-on-text);
   --st-plan-soft: var(--ea-brand-soft);
   --st-nav-active: color-mix(in srgb, var(--ea-brand) 16%, var(--st-sidebar));
+  --st-skel: color-mix(in srgb, var(--st-text) 12%, var(--st-elevated));
 }
 
-/* 骨架占位：Nuxt UI 默认亮色接近白、暗色接近底，都看不清。统一成文字色 22% 混底。 */
+/* 骨架占位：与侧栏最近列表同一浅灰，避免封面深色底把 USkeleton 盖成黑块。 */
 .animate-pulse {
-  --ui-bg-elevated: color-mix(in srgb, var(--st-text) 22%, var(--st-card, var(--st-elevated)));
-  background-color: var(--ui-bg-elevated);
+  --ui-bg-elevated: var(--st-skel);
+  background-color: var(--st-skel);
 }
 
 /* 盖过封面/缩略图自己的底色（与 .animate-pulse 同优先级时会把骨架灰盖掉） */
