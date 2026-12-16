@@ -2210,41 +2210,10 @@ function onSettingsKeydown(event: KeyboardEvent) {
     event.stopPropagation()
     closeSettings()
   }
-  else if (event.key === 'Escape' && !props.skillDock && popover.value) {
+  else if (event.key === 'Escape' && popover.value && (!props.skillDock || popover.value === 'genmodel')) {
     event.stopPropagation()
     popover.value = null
   }
-}
-
-/** 首页选模型：贴在立方体右侧，和按钮垂直居中。 */
-function placeEntryGenPop(retry = 0) {
-  if (!props.skillDock || popover.value !== 'genmodel')
-    return
-  const pop = rootEl.value?.querySelector('.canvas-chat__pop--gen') as HTMLElement | null
-  const trigger = rootEl.value?.querySelector('.canvas-chat__input .canvas-chat__pop-trigger.is-on') as HTMLElement | null
-  if (!pop || !trigger) {
-    if (retry < 8)
-      requestAnimationFrame(() => placeEntryGenPop(retry + 1))
-    return
-  }
-  pop.style.left = '0px'
-  pop.style.top = '0px'
-  pop.style.maxHeight = ''
-  const origin = pop.getBoundingClientRect()
-  const triggerRect = trigger.getBoundingClientRect()
-  const pad = 12
-  const gap = 10
-  const width = origin.width || pop.offsetWidth || 360
-  const height = origin.height || pop.offsetHeight || 440
-  const maxLeft = Math.max(pad, window.innerWidth - width - pad)
-  let viewLeft = triggerRect.right + gap
-  if (viewLeft > maxLeft)
-    viewLeft = maxLeft
-  const maxTop = Math.max(pad, window.innerHeight - height - pad)
-  let viewTop = triggerRect.top + triggerRect.height / 2 - height / 2
-  viewTop = Math.min(Math.max(pad, viewTop), maxTop)
-  pop.style.left = `${Math.round(viewLeft - origin.left)}px`
-  pop.style.top = `${Math.round(viewTop - origin.top)}px`
 }
 
 function clearEntrySkillSlot() {
@@ -2252,7 +2221,7 @@ function clearEntrySkillSlot() {
   field?.style.removeProperty('min-height')
 }
 
-/** 首页 / 技能页：技能面板跟选模型一样，贴在按钮右侧并垂直居中。 */
+/** 首页 / 技能页：技能面板贴在按钮右侧并垂直居中。 */
 function placeEntrySkillPop(retry = 0) {
   if (!props.entry || popover.value !== 'skill')
     return
@@ -2289,8 +2258,6 @@ function placeEntrySkillPop(retry = 0) {
 }
 
 function onEntryGenLayout() {
-  if (props.skillDock && popover.value === 'genmodel')
-    placeEntryGenPop()
   if (props.entry && popover.value === 'skill')
     placeEntrySkillPop()
 }
@@ -2300,12 +2267,10 @@ watch(popover, async (name) => {
     clearEntrySkillSlot()
   if (!name || name === 'history')
     return
-  if (props.entry && name !== 'skill' && name !== 'genmodel')
+  if (props.entry && name !== 'skill')
     return
   await nextTick()
-  if (props.skillDock && name === 'genmodel')
-    placeEntryGenPop()
-  else if (props.entry && name === 'skill') {
+  if (props.entry && name === 'skill') {
     placeEntrySkillPop()
     if (props.skillDock)
       window.setTimeout(() => placeEntrySkillPop(), 480)
@@ -5353,10 +5318,6 @@ function openGenModels() {
   }
   void warmModelIcons(genMediaTab.value)
   popover.value = 'genmodel'
-  if (!props.skillDock)
-    return
-  nextTick(() => placeEntryGenPop())
-  window.setTimeout(() => placeEntryGenPop(), 480)
 }
 
 function toggleGenMatch() {
@@ -6603,43 +6564,6 @@ function promoOf(item: GenerationModel) {
               <UIcon v-if="entry" name="i-lucide-chevron-down" class="canvas-chat__gen-caret" />
               <span :class="entry ? 'canvas-tip canvas-tip--down' : 'canvas-tip canvas-tip--up'">{{ genModelTip }}</span>
             </button>
-            <div v-if="skillDock && popover === 'genmodel'" class="canvas-chat__pop canvas-chat__pop--bottom canvas-chat__pop--wide canvas-chat__pop--gen">
-              <div class="canvas-chat__pop-head">
-                <strong>{{ t('canvas.chat.genModelSettings') }}</strong>
-                <span class="canvas-chat__switch">
-                  <span>{{ t('canvas.chat.smartMatch') }}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    :aria-checked="genMatch"
-                    :class="{ 'is-on': genMatch }"
-                    :aria-label="t('canvas.chat.smartMatch')"
-                    @click="toggleGenMatch"
-                  >
-                    <i />
-                  </button>
-                </span>
-              </div>
-              <div class="canvas-chat__model-tabs" role="tablist">
-                <button type="button" role="tab" :aria-selected="genMediaTab === 'video'" :class="{ 'is-on': genMediaTab === 'video' }" @click="genMediaTab = 'video'; void warmModelIcons('video')">{{ t('视频') }}</button>
-                <button type="button" role="tab" :aria-selected="genMediaTab === 'image'" :class="{ 'is-on': genMediaTab === 'image' }" @click="genMediaTab = 'image'; void warmModelIcons('image')">{{ t('图片') }}</button>
-              </div>
-              <div class="canvas-chat__model-list">
-                <p v-if="!genMediaList.length" class="canvas-chat__pop-empty">{{ t('canvas.chat.model.emptyCategory') }}</p>
-                <button
-                  v-for="item in genMediaList"
-                  :key="item.model"
-                  type="button"
-                  class="canvas-chat__model-row"
-                  :class="{ 'is-on': chosenGenModel(genMediaTab) === item.model }"
-                  @click="pickGenModel(item)"
-                >
-                  <CanvasModelIcon :icon="modelIconKey(item)" :fallback="modelMark(item)" />
-                  <span><strong>{{ shortModelName(item) }}</strong></span>
-                  <small class="canvas-chat__model-side">{{ priceHint(item) }}</small>
-                </button>
-              </div>
-            </div>
             </div>
             <div v-if="skillDock" class="canvas-chat__pop-wrap">
             <button v-if="agentAutoModel && !activeSkill" type="button" class="canvas-chat__pop-trigger" :class="{ 'canvas-chat__tool': entry, 'is-on': popover === 'model' }" :aria-label="t('canvas.chat.skill.agentModel')" @click="togglePopover('model')">
@@ -6844,10 +6768,11 @@ function promoOf(item: GenerationModel) {
   </aside>
 
   <CanvasChatMenu
-    v-if="!skillDock && popover && popover !== 'skill' && popover !== 'history'"
+    v-if="popover && popover !== 'skill' && popover !== 'history' && (!skillDock || popover === 'genmodel')"
     :key="popover"
     :kind="popover"
     :home="homeEntry"
+    :beside="popover === 'genmodel'"
     :root="rootEl"
     :rows="popover === 'model' ? textModels : genMediaList"
     :price="priceHint"

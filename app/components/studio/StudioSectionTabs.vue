@@ -4,7 +4,7 @@ import { useStudioNavigation } from '~/composables/useStudioNavigation'
  * 探索和资产页面的一级标签。
  * 各页面仍是独立路由，方便分享与刷新；同一页用 source 区分的标签走查询参数。
  */
-interface SectionTab { to: string, label: string, auth?: boolean, source?: 'all' | 'generated' | 'upload' | 'favorites' | 'styles' }
+interface SectionTab { to: string, label: string, auth?: boolean, source?: 'all' | 'generated' | 'upload' | 'favorites' | 'styles' | 'mine' }
 
 defineProps<{
   items: readonly SectionTab[]
@@ -46,7 +46,7 @@ function isOn(item: SectionTab) {
     return false
   const current = String(route.query.source ?? '')
   if (item.source === 'all')
-    return !['generated', 'upload', 'favorites', 'styles'].includes(current)
+    return !['generated', 'upload', 'favorites', 'styles', 'mine'].includes(current)
   if (item.source)
     return current === item.source
   return true
@@ -59,7 +59,7 @@ function tabTo(item: SectionTab) {
 }
 
 function gotoTab(event: MouseEvent, item: SectionTab, navigate: (event?: MouseEvent) => unknown) {
-  if (item.auth && !requireLogin(localePath(item.to))) {
+  if (item.auth && !requireLogin(tabTo(item))) {
     event.preventDefault()
     return
   }

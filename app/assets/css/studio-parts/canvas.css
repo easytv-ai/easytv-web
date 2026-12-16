@@ -5658,11 +5658,12 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
 @media (max-width: 720px) {
   .canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--skill {
     width: min(420px, calc(100vw - 16px));
+    max-width: min(420px, calc(100vw - 16px));
   }
 }
 
-/* 首页上传、手势从输入框上方展开。模型面板贴在立方体按钮右侧。 */
-.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--bottom:not(.canvas-chat__pop--gen):not(.canvas-chat__pop--skill) {
+/* 首页上传、手势从输入框上方展开。 */
+.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--bottom:not(.canvas-chat__pop--skill) {
   top: auto;
   bottom: calc(100% + 8px);
 }
@@ -5718,71 +5719,6 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
 }
 
 .canvas-chat.is-entry .canvas-chat__pop--genmode .canvas-chat__genmode small {
-  font-size: 12px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop-wrap > .canvas-chat__pop--gen {
-  position: fixed;
-  top: -9999px;
-  right: auto;
-  bottom: auto;
-  z-index: 80;
-  width: 360px;
-  min-width: 320px;
-  max-width: min(360px, calc(100vw - 24px));
-  max-height: min(440px, calc(100vh - 48px));
-  padding: 14px 14px 10px;
-  border-radius: 16px;
-  font-size: 13px;
-  transform: none;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__pop-head {
-  margin-bottom: 10px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__pop-head > strong {
-  font-size: 15px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__switch {
-  font-size: 13px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-tabs {
-  margin-bottom: 8px;
-  padding: 3px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-tabs button,
-.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__pop--gen .canvas-chat__model-tabs button {
-  height: 32px;
-  font-size: 13px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-list {
-  gap: 2px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-row {
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
-  border-radius: 10px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-row strong {
-  font-size: 13px;
-}
-
-.canvas-chat.is-entry .canvas-chat__pop--gen .canvas-chat__model-side {
   font-size: 12px;
 }
 
@@ -6172,6 +6108,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   max-width: 180px;
   gap: 6px;
   padding: 0 8px 0 4px;
+  background: var(--st-hover);
   color: var(--st-text);
 }
 
@@ -6310,6 +6247,7 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   max-width: 180px;
   gap: 6px;
   padding: 0 8px 0 4px;
+  background: var(--st-hover);
   color: var(--st-text);
 }
 
@@ -6330,6 +6268,12 @@ html.dark .canvas-chat.is-entry .canvas-chat__input:focus-within {
   max-width: 180px;
   gap: 6px;
   padding: 0 8px 0 4px;
+  background: var(--st-hover);
+  color: var(--st-text);
+}
+
+.canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__skill-tool .canvas-chat__pop-trigger .size-5 {
+  color: var(--st-plan);
 }
 
 .canvas-chat.is-entry.is-canvas-home.is-open .canvas-chat__input-bar .canvas-chat__pop-trigger.is-picked .canvas-chat__gen-name,
@@ -8911,53 +8855,6 @@ html.dark .canvas-brief {
 
 .canvas-chat__ctx-used.is-full {
   stroke: #e11d48;
-}
-
-.canvas-chat__pop--gen .canvas-chat__pop-head > strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch {
-  margin-left: auto;
-  padding: 0;
-  color: var(--st-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch button {
-  width: 36px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--st-text) 18%, transparent);
-  box-shadow: none;
-  color: inherit;
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch button i {
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  background: #fff;
-  box-shadow: none;
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch button.is-on {
-  background: var(--st-text);
-  box-shadow: none;
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch button.is-on i {
-  background: var(--st-pop);
-  transform: translateX(16px);
-}
-
-.canvas-chat__pop--gen .canvas-chat__switch button:hover {
-  color: inherit;
 }
 
 .canvas-chat__model-side {

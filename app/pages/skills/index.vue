@@ -8,8 +8,8 @@ import { formatCount, resolveMediaUrl } from '~/utils/media'
 const { t } = useI18n()
 
 /**
- * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（收藏，GET /user/skill/favorites）/
- * 我创建的（GET /user/skill）。后两个需要登录；加入、新建、编辑、删除也要登录。
+ * 技能库：技能广场（GET /skill，匿名可看）/ 我的收藏（?source=favorites，GET /user/skill/favorites）/
+ * 我创建的（?source=mine，GET /user/skill）。后两个需要登录；加入、新建、编辑、删除也要登录。
  */
 definePageMeta({
   layout: 'studio',
@@ -22,7 +22,9 @@ useHead(() => ({ title: t('技能库') }))
 const toast = useToast()
 const { confirm } = useConfirm()
 const route = useRoute()
+const router = useRouter()
 const { isLoggedIn, requireLogin } = useRequireLogin()
+const { skillTabs } = useStudioNav()
 const { growth, load: loadAppConfig } = useStudioAppConfig()
 const sharePct = computed(() => Math.round((growth.value?.skill_author_share ?? 0) * 100))
 const publishing = ref<number | null>(null)
@@ -30,18 +32,22 @@ const publishing = ref<number | null>(null)
 type SkillCard = AgentSkill & { id: number, raw: Skill }
 type Tab = 'plaza' | 'fav' | 'mine'
 
-const TABS: { id: Tab, label: string }[] = [
-  { id: 'plaza', label: '技能广场' },
-  { id: 'fav', label: '我的收藏' },
-  { id: 'mine', label: '我创建的' },
-]
+function parseSkillTab(source: unknown): Tab {
+  const raw = Array.isArray(source) ? source[0] : source
+  if (raw === 'favorites' || raw === 'fav')
+    return 'fav'
+  if (raw === 'mine')
+    return 'mine'
+  return 'plaza'
+}
+
+const activeTab = computed(() => parseSkillTab(route.query.source))
 
 const ALL_TAG = '全部'
 const PAGE_SIZE = 24
 
 const selectedSkill = ref<SkillCard | null>(null)
 const keyword = ref('')
-const activeTab = ref<Tab>('plaza')
 const activeTag = ref(ALL_TAG)
 const { names: baseTags, load: loadCategories } = useContentCategories('skill')
 const favoriting = ref<number | null>(null)
@@ -113,8 +119,18 @@ const fetchSeq: Record<Tab, number> = { plaza: 0, fav: 0, mine: 0 }
 
 const currentState = computed(() => lists[activeTab.value])
 const currentItems = computed(() => currentState.value.items)
-/** 还没成功也还没失败：先出骨架，避免刷新时闪「暂无 Skill」 */
-const tabLoading = computed(() => !currentState.value.failed && !currentState.value.loaded && currentItems.value.length === 0)
+
+/** 我的收藏 / 我创建的：匿名不打接口（需要 UserAuth），由标签链接引导登录 */
+function needsAuth(tab: Tab) {
+  return tab !== 'plaza'
+}
+
+/** 还没成功也还没失败：先出骨架，避免刷新时闪「暂无 Skill」。未登录的收藏 / 我的不打接口，别一直转骨架。 */
+const tabLoading = computed(() => {
+  if (needsAuth(activeTab.value) && !isLoggedIn.value)
+    return false
+  return !currentState.value.failed && !currentState.value.loaded && currentItems.value.length === 0
+})
 const tabHasMore = computed(() => currentState.value.loaded && currentItems.value.length < currentState.value.total)
 
 // 只展示后台「内容分类」里的项。不要从当前页技能上补分类，否则未配置的分类会跟着筛选结果出现或消失。
@@ -153,15 +169,15 @@ function listQuery(tab: Tab, page: number) {
   }
 }
 
-/** 我的收藏 / 我创建的：匿名不打接口（需要 UserAuth），由 selectTab 引导登录 */
-function needsAuth(tab: Tab) {
-  return tab !== 'plaza'
-}
-
-function selectTab(tab: Tab) {
-  if (needsAuth(tab) && !requireLogin())
+async function gotoSkillTab(tab: Tab) {
+  if (activeTab.value === tab)
     return
-  activeTab.value = tab
+  const query = { ...route.query }
+  if (tab === 'plaza')
+    delete query.source
+  else
+    query.source = tab === 'fav' ? 'favorites' : 'mine'
+  await router.replace({ path: route.path, query })
 }
 
 function selectTag(tag: string) {
@@ -237,8 +253,17 @@ async function loadMoreCurrent() {
 }
 
 watch(activeTab, (tab) => {
+  if (needsAuth(tab) && !isLoggedIn.value) {
+    requireLogin(route.fullPath)
+    return
+  }
   if (!lists[tab].loaded)
     void loadList(tab, true)
+})
+
+watch(isLoggedIn, (ok) => {
+  if (ok && !lists[activeTab.value].loaded)
+    void loadList(activeTab.value, true)
 })
 
 watch(activeTag, () => {
@@ -564,7 +589,7 @@ function openEdit(id: number) {
 
 async function onSaved() {
   lists.mine.loaded = false
-  activeTab.value = 'mine'
+  await gotoSkillTab('mine')
   await loadList('mine', true)
 }
 
@@ -678,10 +703,12 @@ async function openSkillFromQuery() {
 
 void loadCategories()
 void loadAppConfig()
-const plazaBoot = loadList('plaza', true)
+void loadList(activeTab.value, true)
 
 onMounted(() => {
-  void plazaBoot.then(openSkillFromQuery)
+  if (needsAuth(activeTab.value) && !isLoggedIn.value)
+    requireLogin(route.fullPath)
+  void openSkillFromQuery()
   bindDockScroll()
   syncSkillCols()
   masonryObserver = new ResizeObserver(syncSkillCols)
@@ -715,19 +742,7 @@ onBeforeUnmount(() => {
         <header class="projects-toolbar">
           <div class="projects-toolbar__left">
             <h1 class="sr-only">{{ t('技能库') }}</h1>
-            <nav class="section-tabs section-tabs--primary" :aria-label="t('技能库')">
-              <button
-                v-for="tab in TABS"
-                :key="tab.id"
-                type="button"
-                class="section-tabs__item"
-                :class="{ 'is-on': activeTab === tab.id }"
-                :aria-current="activeTab === tab.id ? 'page' : undefined"
-                @click="selectTab(tab.id)"
-              >
-                {{ t(tab.label) }}
-              </button>
-            </nav>
+            <StudioSectionTabs :items="skillTabs" :label="t('技能库')" />
           </div>
           <div class="projects-toolbar__right">
             <label class="projects-search">

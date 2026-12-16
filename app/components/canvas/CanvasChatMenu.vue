@@ -7,6 +7,8 @@ const props = defineProps<{
   kind: 'add' | 'genmodel' | 'model' | 'auto'
   root: HTMLElement | null
   home?: boolean
+  /** 首页 / 技能页选模型：贴在按钮右侧并垂直居中，和技能面板同一侧。 */
+  beside?: boolean
   rows: GenerationModel[]
   price: (model: GenerationModel) => string
   loading: boolean
@@ -47,10 +49,46 @@ const options = computed(() => {
 // 优先贴着输入框上缘，保留草稿。软键盘挤压可用高度时才退到工具行上方。
 let trigger: HTMLElement | null = null
 const toolbar = ref<HTMLElement | null>(null)
+function placeBeside() {
+  const panel = menu.value
+  if (!panel || !trigger)
+    return
+  const hit = trigger.getBoundingClientRect()
+  const view = window.visualViewport
+  const left = view?.offsetLeft ?? 0
+  const top = view?.offsetTop ?? 0
+  const viewportWidth = view?.width ?? window.innerWidth
+  const viewportHeight = view?.height ?? window.innerHeight
+  const pad = 12
+  const gap = 10
+  const width = Math.min(384, viewportWidth - pad * 2)
+  panel.style.width = `${Math.round(width)}px`
+  panel.style.maxHeight = `${Math.floor(viewportHeight - pad * 2)}px`
+  panel.style.bottom = 'auto'
+  const height = Math.min(panel.offsetHeight || 448, viewportHeight - pad * 2)
+  let viewLeft = hit.right + gap
+  const maxLeft = Math.max(left + pad, left + viewportWidth - width - pad)
+  if (viewLeft > maxLeft)
+    viewLeft = maxLeft
+  if (viewLeft < left + pad)
+    viewLeft = left + pad
+  const maxTop = Math.max(top + pad, top + viewportHeight - height - pad)
+  let viewTop = hit.top + hit.height / 2 - height / 2
+  viewTop = Math.min(Math.max(top + pad, viewTop), maxTop)
+  panel.style.left = `${Math.round(viewLeft)}px`
+  panel.style.top = `${Math.round(viewTop)}px`
+}
+
 function place() {
   const panel = menu.value
+  if (!panel || !trigger)
+    return
+  if (props.beside) {
+    placeBeside()
+    return
+  }
   const box = toolbar.value?.closest('.canvas-chat__input')?.getBoundingClientRect()
-  if (!panel || !trigger || !box)
+  if (!box)
     return
   const hit = trigger.getBoundingClientRect()
   const view = window.visualViewport
@@ -109,7 +147,7 @@ onMounted(() => {
     (search.value || menu.value)?.focus({ preventScroll: true })
 })
 useResizeObserver(() => [toolbar.value, props.root], place)
-useEventListener(() => props.home ? window : toolbar.value, 'scroll', (event) => {
+useEventListener(() => props.home || props.beside ? window : toolbar.value, 'scroll', (event) => {
   if (event.target instanceof Node && menu.value?.contains(event.target))
     return
   place()

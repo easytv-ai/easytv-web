@@ -220,7 +220,12 @@ h1 {
   padding: 0 8px 0 4px;
   overflow: visible;
   color: var(--st-text);
+  background: var(--st-hover);
   justify-content: flex-start;
+}
+
+.composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool .canvas-chat__pop-trigger .size-5) {
+  color: var(--st-plan);
 }
 
 .composer :deep(.canvas-chat.is-entry .canvas-chat__skill-tool) {

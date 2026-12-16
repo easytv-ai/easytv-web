@@ -34,6 +34,13 @@ export function useStudioNav() {
     { to: '/assets', label: 'canvas.styleLibrary.myStyles', source: 'styles' },
   ] as const
 
+  /** 技能库同一页用 source 区分广场 / 收藏 / 我创建的，方便复制链接。 */
+  const skillTabs = [
+    { to: '/skills', label: '技能广场', source: 'all' },
+    { to: '/skills', label: '我的收藏', source: 'favorites', auth: true },
+    { to: '/skills', label: '我创建的', source: 'mine', auth: true },
+  ] as const
+
   /** 新建项目：直接进空白画布，首次保存时生成项目 */
   function openNewProject() {
     void navigateTo(localePath('/canvas'))
@@ -55,6 +62,7 @@ export function useStudioNav() {
     resourceLinks,
     exploreTabs,
     libraryTabs,
+    skillTabs,
     openNewProject,
     openProject,
   }

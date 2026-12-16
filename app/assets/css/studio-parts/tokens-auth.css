@@ -30,7 +30,7 @@
   --st-plan: var(--ea-brand);
   --st-plan-text: var(--ea-on-text);
   --st-plan-soft: var(--ea-brand-soft);
-  --st-nav-active: var(--st-elevated);
+  --st-nav-active: color-mix(in srgb, var(--ea-brand) 12%, var(--st-sidebar));
   --st-skel: color-mix(in srgb, var(--st-text) 12%, var(--st-elevated));
 }
 
