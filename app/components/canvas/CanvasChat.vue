@@ -14,17 +14,26 @@ import { subjectUse, type SubjectUse } from '~/utils/subject-canvas'
 import aiChatApi, { type ChatQuota } from '~/api/ai-chat'
 import { agentModeFor, chatQuotaDisabled, chatQuotaExhausted, chatQuotaLabel, isChatQuotaExceeded, normalizeAgentAsk, pickedPoints, type AgentPlan, type AssistBridge } from '~/utils/canvas-assist'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
-import type { GenerationModel, Skill, Asset } from '~/types/creative'
+import type { GenerationModel, GenerationTask, Skill, Asset } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/canvas-video-frame'
 import { glanceVideo } from '~/utils/canvas-video-glance'
-import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
+import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
-import { isVisionTextModel } from '~/utils/image-input'
+import { isVisionTextModel, pickVisionTextModel } from '~/utils/image-input'
+import type { AgentAsk, AgentImage } from '~/utils/canvas-assist'
+import { agentContext, agentImages, mediaRequest } from '~/utils/canvas-agent-media'
+import CanvasBoardPicker from './CanvasBoardPicker.vue'
+import AgentProduction from './AgentProduction.vue'
+import AgentDraftCard from './AgentDraftCard.vue'
+import AgentQuestions from './AgentQuestions.vue'
+import { createDraft, draftChanges, draftSpecs, editDraft, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
+import { pauseProduction, productionRequest, productionScope, productionSteps, runProduction, type AgentDirection, type ProductionAction, type ProductionStep } from '~/utils/canvas-agent-run'
+import { reviewProductionTask } from '~/utils/canvas-agent-review'
 import { fetchLobeInlineSvg } from '~/utils/lobe-icon'
-import { startHiddenAwarePoll } from '~/utils/hidden-poll'
+import { agentTaskQuestion, savedChatRows, watchTextTask, type TextRun } from '~/utils/canvas-chat-text-run'
 import { CANVAS_AGENT_SETTINGS_KEY } from '~/composables/useCanvasAgentSettings'
 import {
   briefAnchorPrompt,
@@ -97,7 +106,7 @@ const { isMember } = useWallet()
 const { gotoPricing } = usePricingModal()
 const { settings, save: saveSettings, setPointsRemind, setPointsThreshold, confirmSpend } = useCanvasAgentSettings()
 
-const { t: tRaw } = useI18n()
+const { t: tRaw, locale } = useI18n()
 const localePath = useLocalePath()
 const { confirm } = useConfirm()
 
@@ -149,19 +158,6 @@ const assetApi = guardPracticeWrites(rawAssetApi, ['upload'], () => props.practi
 const canvasApi = guardPracticeWrites(rawCanvasApi, ['agent', 'agentRetry', 'chat.create', 'chat.update', 'chat.delete', 'chat.clear'], () => props.practice, practiceBlockedText)
 
 /** 爆款拉片复刻交给画布上的拉片条，不走纯文本规划 */
-type ViralChatRequest = {
-  nodeId?: string
-  assetId?: number
-  url?: string
-  name?: string
-  note?: string
-  generate?: boolean
-  place?: boolean
-  revise?: boolean
-  hold?: boolean
-  outputRatio?: string
-  outputClarity?: string
-}
 type ViralChatResult = ViralChatOutcome
 
 const emit = defineEmits<{
@@ -180,7 +176,7 @@ const emit = defineEmits<{
   trackMedia: [nodeId: string, taskId: number, done: (report: ChatMediaReport | null) => void]
   placeVideos: [shots?: string[]]
   composeBrief: [opts?: BriefComposeOpts]
-  pickAsset: [autoUpload: boolean]
+  pickAsset: [autoUpload: boolean, kind?: 'image' | 'video']
   /** 资产选择器选中的资产转成对话附件（输入框上方缩略图） */
   chatAssets: [assets: Asset[]]
   /** 打开画布风格库，选中后由页面回写 applyStyle */
@@ -201,6 +197,14 @@ const toast = useToast()
 const { user } = useAuth()
 
 type ChatMsg = {
+  textRun?: TextRun
+  direction?: AgentDirection
+  production?: ProductionStep[]
+  draft?: AgentDraft
+  group?: QuestionGroup
+  images?: AgentImage[]
+  memory?: AgentPlan['memory']
+  resetContext?: boolean
   subjects?: SubjectUse[]
   workCategory?: string
   id: number
@@ -229,15 +233,13 @@ type ChatMsg = {
    * 爆款拉片用过的参考视频。附件、@节点 引用、画布选中都会记进这里；
    * 追问画幅时这一轮没有附件，靠它找回原片。
    */
-  videoRef?: { assetId: number, url: string, name: string, nodeId?: string, planned?: boolean }
+  videoRef?: { assetId: number, url: string, name: string, nodeId?: string, planned?: boolean, pictures?: ViralChatRequest['pictures'] }
   /** 这轮挂上、还没提交的图片或视频节点 */
   placedMediaIds?: string[]
   /** 这些节点已经提交过生成 */
   placedGenerated?: boolean
   /** 这一轮要用户点选。点中一行就发出去，点「其他」再自己写 */
-  ask?: {
-    question: string
-    options: string[]
+  ask?: AgentAsk & {
     chosen: number
     note: string
     locked: boolean
@@ -863,10 +865,11 @@ function textModelAllows(kind: 'image' | 'video' | 'audio' | 'script') {
     return true
   const id = model.model.toLowerCase()
   const abilities = (model.abilities || []).join(' ').toLowerCase()
+  const vision = isVisionTextModel(model) || /omni|vl|vision|image/.test(id) || /vision|image/.test(abilities)
   if (kind === 'image')
-    return isVisionTextModel(model) || /omni|vl|vision|image/.test(id) || /vision|image/.test(abilities)
+    return vision
   if (kind === 'video')
-    return /omni|video/.test(id) || /video/.test(abilities)
+    return /omni|video/.test(id) || /video/.test(abilities) || (!!props.assist && !props.entry && vision)
   if (kind === 'audio')
     return /omni|audio|transcribe/.test(id) || /audio|transcribe/.test(abilities)
   return true
@@ -994,12 +997,13 @@ async function onAttachFile(event: Event, kind: AttachMenuKind) {
     await placeScriptFile(file)
     return
   }
-  if (kind === 'video') {
-    const duration = await videoDuration(file)
-    if (duration > 61) {
-      notify(t('canvas.chat.attach.videoTooLong'), 'error')
-      return
-    }
+  if (file.type && attachKindOf(file) !== kind) {
+    notify(t('上传失败，请稍后重试'), 'error')
+    return
+  }
+  if (!textModelAllows(kind)) {
+    rejectUnsupported(kind)
+    return
   }
   // reactive 包装后再入列：后续改 pending / url / assetId 才会触发视图更新
   const item = reactive<ChatAttachment>({
@@ -1009,7 +1013,19 @@ async function onAttachFile(event: Event, kind: AttachMenuKind) {
     pending: true,
   })
   attachments.value.push(item)
-  const res = await assetApi.upload(file)
+  if (kind === 'video') {
+    const duration = await videoDuration(file)
+    if (!attachments.value.includes(item))
+      return
+    if (duration > 61) {
+      notify(t('canvas.chat.attach.videoTooLong'), 'error')
+      removeAttachment(item.key)
+      return
+    }
+  }
+  const res = await assetApi.upload(file).catch(() => null)
+  if (!attachments.value.includes(item))
+    return
   item.pending = false
   if (!res?.success || !res.data) {
     notify(res?.message || t('上传失败，请稍后重试'), 'error')
@@ -1086,6 +1102,30 @@ const composeIndex = ref(0)
 const composeTrigger = ref<ComposerTrigger | null>(null)
 let composeToken = 0
 const messages = ref<ChatMsg[]>([])
+const project = computed(() => agentContext(messages.value))
+const contextStart = computed(() => messages.value.findLastIndex(item => item.resetContext) + 1)
+const boardKind = ref<AgentAsk['kind']>()
+const boardItems = computed(() => (props.assist?.mediaNodes?.() ?? [])
+  .filter(node => node.kind === boardKind.value)
+  .map(node => ({ ...node, label: node.name })))
+
+function pickBoardMedia(id: string) {
+  const node = boardItems.value.find(item => item.id === id)
+  boardKind.value = undefined
+  if (!node || busy.value || props.practice || attachments.value.some(item => item.assetId === node.assetId))
+    return
+  attachments.value.push({ key: `node-${id}`, kind: node.kind, assetId: node.assetId, src: node.url, url: node.url, name: node.name })
+}
+
+function resetAgentContext() {
+  const last = messages.value.at(-1)
+  if (!last || busy.value)
+    return
+  last.resetContext = true
+  if (last.ask)
+    last.ask.locked = true
+  persistSession()
+}
 const chatCategory = ref<string>()
 function restoreCategory() {
   chatCategory.value = [...messages.value].reverse().find(item => item.role === 'user')?.workCategory
@@ -1566,19 +1606,14 @@ function enqueueChat(job: () => Promise<void>) {
 }
 
 function sessionPayload(session: ChatSession) {
-  const messages = session.messages
-    .filter(item => !item.pending)
-    .slice(-200)
-    .map(({ undoToken: _token, ...item }) => {
-      const next = { ...item }
-      delete next.pending
-      return next
-    })
+  const messages = savedChatRows(session.messages).slice(-200)
   return { title: session.title, messages }
 }
 
 /** 思考结束后默认收起。历史里以前展开保存的，打开时也收回去。 */
 function foldedTrace(message: ChatMsg): ChatMsg {
+  if (message.production)
+    pauseProduction(message.production)
   if (message.pending || !message.trace?.length || !message.traceOpen)
     return message
   return { ...message, traceOpen: false }
@@ -1860,9 +1895,7 @@ function persistSession() {
   // 跟练期间的对话不落库也不写本机
   if (props.practice)
     return
-  const clean = messages.value
-    .filter(item => !item.pending)
-    .map(({ undoToken: _token, ...item }) => (item.planState === 'applying' ? { ...item, planState: 'ready' as const } : item))
+  const clean = savedChatRows(messages.value)
   if (!clean.length)
     return
   const wasDraft = !sessionId.value
@@ -1887,25 +1920,30 @@ function persistSession() {
 
 async function openSession(item: ChatSession) {
   dropRun()
+  boardKind.value = undefined
+  attachments.value = []
+  composerNodes.value = []
   composerSubjects.value = []
   chatCategory.value = undefined
   sessionId.value = item.id
   popover.value = null
   ensureOpenTab(item.id)
   persistOpenTabs()
+  const guard = runId
   const sid = serverSessionId(item.id)
   const needBody = useRemoteChat() && sid > 0 && !item.messages.length && (item.messageCount || 0) > 0
   if (!needBody) {
     messages.value = item.messages.map(m => foldedTrace({ ...m }))
     restoreCategory()
     seq = Math.max(0, ...messages.value.map(m => m.id))
+    resumeTextReply()
     scrollToEnd()
     return
   }
   messages.value = []
   const canvasId = Number(props.canvasId)
   const res = await canvasApi.chat.detail(canvasId, sid)
-  if (sessionId.value !== item.id)
+  if (!runAlive(guard) || sessionId.value !== item.id || canvasId !== Number(props.canvasId))
     return
   if (!res?.success) {
     notify(res?.message || t('加载失败'), 'error')
@@ -1919,6 +1957,7 @@ async function openSession(item: ChatSession) {
   messages.value = list.map(m => foldedTrace({ ...m }))
   restoreCategory()
   seq = Math.max(0, ...messages.value.map(m => m.id))
+  resumeTextReply()
   scrollToEnd()
 }
 
@@ -2005,6 +2044,12 @@ watch(() => props.canvasId, (id, prev) => {
   if (holdingEntry.value || (busy.value && !prev && id))
     return
   dropRun()
+  if (prev) {
+    messages.value = []
+    sessions.value = []
+    sessionId.value = ''
+    openTabIds.value = []
+  }
   void (async () => {
     try {
       await syncSessions()
@@ -2012,7 +2057,7 @@ watch(() => props.canvasId, (id, prev) => {
     catch {
       notify(t('加载失败'), 'error')
     }
-    if (!busy.value)
+    if (!busy.value && props.canvasId === id)
       restoreActive()
   })()
   void loadQuota()
@@ -2043,6 +2088,7 @@ let warmChatIdle = 0
 let warmChatTimer = 0
 
 onMounted(() => {
+  const initialRun = runId
   void (async () => {
     try {
       await syncSessions()
@@ -2050,7 +2096,7 @@ onMounted(() => {
     catch {
       notify(t('加载失败'), 'error')
     }
-    if (!busy.value)
+    if (!busy.value && runAlive(initialRun))
       restoreActive()
   })()
   // 模型、技能、额度不是画布第一屏要的。让开网络，节点上的图和视频先出来。
@@ -2074,6 +2120,7 @@ onUnmounted(() => {
     cancelIdleCallback(warmChatIdle)
   if (warmChatTimer)
     window.clearTimeout(warmChatTimer)
+  syncToken++
   dropRun()
 })
 
@@ -2443,6 +2490,8 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 
 function newChat() {
   dropRun()
+  boardKind.value = undefined
+  attachments.value = []
   chatCategory.value = undefined
   messages.value = []
   prompt.value = ''
@@ -2555,10 +2604,12 @@ function runAlive(id: number) {
   return id === runId
 }
 
-/** 离开当前轮：停掉轮询，并把已经创建的任务取消掉，避免切对话后还在扣积分 */
+/** 切会话或卸载只停本地跟踪。已入队的任务由原会话接回，取消必须由用户点停止。 */
 function dropRun() {
-  const taskId = runTaskId
-  const holdMedia = mediaBusy.value
+  stopProduction()
+  const reply = activeReply()
+  if (reply)
+    stopAgentTrace(reply)
   if (briefBatchEpoch)
     briefStoppedEpoch = briefBatchEpoch
   nextRun()
@@ -2566,15 +2617,14 @@ function dropRun() {
   busy.value = false
   stopping.value = false
   pendingBriefBatch.clear()
-  // 出片已经提交的不取消：上游停不掉，取消只会把积分退给用户
-  if (taskId && !holdMedia)
-    void taskApi.cancel(taskId)
+  pendingChatRefs.clear()
 }
 
 function finishReply(msg: ChatMsg, text: string, error = false, insert = !error) {
   stopAgentTrace(msg)
   runTaskId = 0
   msg.pending = false
+  delete msg.textRun
   if (msg.trace?.length)
     msg.traceOpen = false
   msg.error = error
@@ -2585,7 +2635,7 @@ function finishReply(msg: ChatMsg, text: string, error = false, insert = !error)
   scrollToEnd()
   // 每次发送结束都刷新次数：账在服务端，前端不自己减
   void loadQuota()
-  if (!error && looksLikeComposeReport(visible)) {
+  if (!error && insert && looksLikeComposeReport(visible)) {
     msg.text = t('canvas.chat.brief.composeStarted')
     persistSession()
     void fulfillComposeFromChat(msg)
@@ -2619,44 +2669,16 @@ async function ask(value: string, reply: ChatMsg, attachments: ChatAttachment[] 
   const inputs = attachments
     .filter(item => item.assetId)
     .map(item => ({ asset_id: item.assetId!, role: item.kind }))
-  const res = await taskApi.create({
+  await submitTextReply(reply, id, {
+    kind: 'dialogue', refs: pendingChatRefs.get(reply.id), batch: pendingBriefBatch.get(reply.id),
+  }, taskApi.create({
     type: 'text',
     model: dialogueTextModel(attachments),
     prompt: value,
     inputs: inputs.length ? inputs : undefined,
     canvas_id: props.canvasId || undefined,
     skill_id: activeSkill.value?.id || undefined,
-  })
-  if (!runAlive(id)) {
-    if (res?.success && res.data?.id)
-      void taskApi.cancel(res.data.id)
-    return
-  }
-  if (!res?.success || !res.data) {
-    failReply(reply, res?.message || t('canvas.chat.msg.sendFail'), res?.data as { reason?: string } | undefined)
-    return
-  }
-  reply.taskId = res.data.id
-  runTaskId = res.data.id
-  emit('taskStarted')
-  stopPolling()
-  stopChatPoll = startHiddenAwarePoll(async () => {
-    if (!runAlive(id))
-      return
-    const poll = await taskApi.get(reply.taskId!)
-    if (!runAlive(id) || !poll?.success || !poll.data)
-      return
-    const task = poll.data
-    if (task.status === 'pending' || task.status === 'running')
-      return
-    stopPolling()
-    if (task.status === 'succeeded')
-      settleDialogueReply(reply, task.result_text || t('canvas.chat.msg.empty'), id)
-    else if (task.status === 'cancelled')
-      finishReply(reply, t('canvas.chat.msg.stopped'), false, false)
-    else
-      failReply(reply, task.error_msg || t('生成失败'))
-  }, 2000)
+  }))
 }
 
 function activeReply() {
@@ -2702,6 +2724,10 @@ function markStopped(reply: ChatMsg | null) {
 async function stopReply() {
   if (!busy.value || stopping.value)
     return
+  if (productionController) {
+    stopProduction()
+    return
+  }
   if (mediaBusy.value) {
     notify(t('canvas.chat.submittedNoCancel'))
     return
@@ -2717,10 +2743,15 @@ async function stopReply() {
   const reply = activeReply() || lockedMediaReply()
   const taskId = runTaskId
   const agent = runAgent
+  if (!taskId && submittingText?.id === runId)
+    submittingText.stopped = true
+  const guard = runId
   try {
     if (taskId) {
       const res = await taskApi.cancel(taskId)
       const poll = res?.success ? null : await taskApi.get(taskId)
+      if (!runAlive(guard) || runTaskId !== taskId)
+        return
       const task = poll?.success ? poll.data : null
       const status = res?.success ? 'cancelled' : task?.status
       if ((status === 'succeeded' || status === 'failed') && reply?.card?.kind === 'media-confirm' && adoptOrphanChatMediaRuns([reply])) {
@@ -2735,7 +2766,7 @@ async function stopReply() {
         nextRun()
         stopPolling()
         if (reply && agent)
-          await presentAgentPlan(reply, taskId)
+          await presentAgentPlan(reply, taskId, runId, props.canvasId, true)
         else if (reply)
           finishReply(reply, task?.result_text || t('canvas.chat.msg.empty'))
         else
@@ -2768,9 +2799,15 @@ async function stopReply() {
 }
 
 function messageHistoryText(item: ChatMsg) {
-  if (item.role === 'user')
-    return withoutStylePrefix(item.text)
-  const base = item.text || (item.card ? briefHistoryText(item.card, t) : '')
+  if (item.role === 'user') {
+    const nodes = item.mentions?.filter(mention => mention.kind === 'node').map(mention => `@节点「${mention.title}」`)
+    return [...(nodes || []), withoutStylePrefix(item.text)].filter(Boolean).join('\n')
+  }
+  const progress = item.production?.map(step => [step.label, step.state, step.finding].filter(Boolean).join(' ')).join('\n')
+  const specs = item.planState === 'ready' && item.draft
+    ? [t('canvas.chat.draft.title'), ...item.draft.items.map(row => row.label + ' ' + draftSpecs(row))].join('\n')
+    : ''
+  const base = [progress, specs, item.text || (item.card ? briefHistoryText(item.card, t) : '')].filter(Boolean).join('\n')
   const question = item.ask?.question?.trim()
   if (question && !base.includes(question))
     return `${base}\n${question}`
@@ -2947,50 +2984,21 @@ function parseVoiceNames(note: string) {
   return String(note || '').split(/[,，、;；\s]+/).map(item => item.trim()).filter(Boolean)
 }
 
-function waitTextTask(taskId: number, id: number) {
-  return new Promise<any>((resolve) => {
-    const stop = startHiddenAwarePoll(async () => {
-      if (!runAlive(id)) {
-        stop()
-        resolve(null)
-        return
-      }
-      const poll = await taskApi.get(taskId)
-      const task = poll?.success ? poll.data : null
-      if (!task || task.status === 'pending' || task.status === 'running')
-        return
-      stop()
-      resolve(task)
-    }, 2000)
-  })
-}
-
-async function runBriefText(prompt: string, id: number) {
+async function runBriefText(prompt: string, id: number, reply: ChatMsg, run: TextRun) {
   const model = agentAutoModel.value ? autoChatModel() : chatModel.value
-  if (!model || !runAlive(id))
-    return null
-  const res = await taskApi.create({
+  if (!runAlive(id))
+    return
+  if (!model) {
+    failReply(reply, t('生成失败'))
+    return
+  }
+  await submitTextReply(reply, id, run, taskApi.create({
     type: 'text',
     model,
     prompt,
     canvas_id: props.canvasId || undefined,
     skill_id: activeSkill.value?.id || undefined,
-  })
-  if (!runAlive(id)) {
-    if (res?.success && res.data?.id)
-      void taskApi.cancel(res.data.id)
-    return null
-  }
-  if (!res?.success || !res.data)
-    return null
-  runTaskId = res.data.id
-  emit('taskStarted')
-  const task = res.data.status === 'succeeded'
-    ? res.data
-    : await waitTextTask(res.data.id, id)
-  if (!runAlive(id) || !task || task.status !== 'succeeded')
-    return null
-  return String(task.result_text || '')
+  }))
 }
 
 async function startBrief(script: string, subjects?: SubjectUse[]) {
@@ -3001,9 +3009,10 @@ async function startBrief(script: string, subjects?: SubjectUse[]) {
   messages.value.push(reply)
   persistSession()
   scrollToEnd()
-  const raw = await runBriefText(briefAskPrompt(script), id)
-  if (!runAlive(id))
-    return
+  await runBriefText(briefAskPrompt(script), id, reply, { kind: 'briefAsk', script })
+}
+
+function finishBriefAsk(reply: ChatMsg, script: string, raw: string) {
   const parsed = raw ? parseBriefAsk(raw) : null
   const title = parsed?.title || briefTitle(script)
   if (!raw && !parsed) {
@@ -3748,15 +3757,19 @@ async function confirmBriefAsk(item: ChatMsg) {
   persistSession()
   scrollToEnd()
   const id = nextRun()
+  const prompt = path === 'stills'
+    ? briefAnchorPrompt({ title: card.title, script: card.script, picks, draft: card.script })
+    : briefDraftPrompt({
+        title: card.title,
+        script: card.script,
+        picks,
+        extra: path === 'teaser' ? t('canvas.chat.brief.teaserExtra') : '',
+      })
+  await runBriefText(prompt, id, reply, { kind: 'briefDraft', title: card.title, path })
+}
+
+function finishBriefDraft(reply: ChatMsg, title: string, path: BriefPath, raw: string) {
   if (path === 'stills') {
-    const raw = await runBriefText(briefAnchorPrompt({
-      title: card.title,
-      script: card.script,
-      picks,
-      draft: card.script,
-    }), id)
-    if (!runAlive(id))
-      return
     const characters = briefCharacters(raw || '')
     const scenes = briefScenes(raw || '')
     const propItems = briefProps(raw || '')
@@ -3768,34 +3781,25 @@ async function confirmBriefAsk(item: ChatMsg) {
     const next: BriefDocCard = {
       kind: 'anchors',
       locked: true,
-      title: card.title,
+      title,
       thinking: parseBriefDoc(raw || '').thinking,
-      label: parseBriefDoc(raw || '').label || t('canvas.chat.brief.anchorsLabel', { title: card.title }),
+      label: parseBriefDoc(raw || '').label || t('canvas.chat.brief.anchorsLabel', { title }),
       body,
       characters,
       scenes,
       props: propItems,
       placed: false,
     }
-    placeBriefDoc(next, item.subjects)
+    placeBriefDoc(next, reply.subjects)
     reply.pending = false
-    reply.text = decision
     reply.card = next
-    pushGenerateCard(card.title)
+    pushGenerateCard(title)
     busy.value = false
     runTaskId = 0
     persistSession()
     scrollToEnd()
     return
   }
-  const raw = await runBriefText(briefDraftPrompt({
-    title: card.title,
-    script: card.script,
-    picks,
-    extra: path === 'teaser' ? t('canvas.chat.brief.teaserExtra') : '',
-  }), id)
-  if (!runAlive(id))
-    return
   const doc = parseBriefDoc(raw || '')
   if (!doc.body) {
     failReply(reply, t('生成失败'))
@@ -3804,15 +3808,14 @@ async function confirmBriefAsk(item: ChatMsg) {
   const next: BriefDocCard = {
     kind: 'draft',
     locked: path === 'script',
-    title: card.title,
+    title,
     thinking: doc.thinking,
-    label: doc.label || t('canvas.chat.brief.draftLabel', { title: card.title }),
+    label: doc.label || t('canvas.chat.brief.draftLabel', { title }),
     body: doc.body,
     placed: false,
   }
-  placeBriefDoc(next, item.subjects)
+  placeBriefDoc(next, reply.subjects)
   reply.pending = false
-  reply.text = decision
   reply.card = next
   busy.value = false
   runTaskId = 0
@@ -3849,11 +3852,14 @@ async function confirmBriefDoc(item: ChatMsg) {
     anchorProps.length ? `道具\n${anchorProps.map(row => `${row.name}，${row.look}`).join('\n')}` : '',
     card.body,
   ].filter(Boolean).join('\n')
-  const raw = await runBriefText(nextKind === 'anchors'
+  const prompt = nextKind === 'anchors'
     ? briefAnchorPrompt({ title: card.title, script, picks, draft: draftBody })
-    : briefBoardPrompt({ title: card.title, picks, draft: draftBody, anchors: anchorText }), id)
-  if (!runAlive(id))
-    return
+    : briefBoardPrompt({ title: card.title, picks, draft: draftBody, anchors: anchorText })
+  await runBriefText(prompt, id, reply, { kind: 'briefDoc', title: card.title, stage: nextKind, path, picks })
+}
+
+function finishBriefDoc(reply: ChatMsg, run: Extract<TextRun, { kind: 'briefDoc' }>, raw: string) {
+  const { stage: nextKind, title, path, picks } = run
   const doc = parseBriefDoc(raw || '')
   const characters = nextKind === 'anchors' ? briefCharacters(raw || '') : []
   const scenes = nextKind === 'anchors' ? briefScenes(raw || '') : []
@@ -3870,9 +3876,9 @@ async function confirmBriefDoc(item: ChatMsg) {
   const next: BriefDocCard = {
     kind: nextKind,
     locked: nextKind === 'board' || stopAtAnchors,
-    title: card.title,
+    title,
     thinking: doc.thinking,
-    label: doc.label || t(nextKind === 'anchors' ? 'canvas.chat.brief.anchorsLabel' : 'canvas.chat.brief.boardLabel', { title: card.title }),
+    label: doc.label || t(nextKind === 'anchors' ? 'canvas.chat.brief.anchorsLabel' : 'canvas.chat.brief.boardLabel', { title }),
     body,
     characters,
     scenes,
@@ -3881,9 +3887,8 @@ async function confirmBriefDoc(item: ChatMsg) {
     frameRatio: nextKind === 'board' ? briefFrameRatio(picks) : undefined,
     placed: false,
   }
-  placeBriefDoc(next, item.subjects)
+  placeBriefDoc(next, reply.subjects)
   reply.pending = false
-  reply.text = nextKind === 'board' ? t('canvas.chat.brief.boardDone') : lead
   reply.card = next
   if (nextKind === 'board') {
     const voices = briefVoices(shots)
@@ -3895,7 +3900,7 @@ async function confirmBriefDoc(item: ChatMsg) {
         card: {
           kind: 'voice',
           locked: false,
-          title: card.title,
+          title,
           questions: defaultVoiceQuestions(),
           voices,
           placed: false,
@@ -3903,11 +3908,11 @@ async function confirmBriefDoc(item: ChatMsg) {
       })
     }
     else {
-      pushGenerateCard(card.title)
+      pushGenerateCard(title)
     }
   }
   else if (stopAtAnchors) {
-    pushGenerateCard(card.title)
+    pushGenerateCard(title)
   }
   busy.value = false
   runTaskId = 0
@@ -3972,13 +3977,14 @@ function mediaKindLabel(kind: ChatFreeMediaKind) {
   return t('canvas.chat.media.kindImage')
 }
 
-function settleDialogueReply(reply: ChatMsg, raw: string, id: number) {
+function settleDialogueReply(reply: ChatMsg, raw: string, id: number, restored = false) {
   const batch = pendingBriefBatch.get(reply.id)
   if (batch) {
     pendingBriefBatch.delete(reply.id)
     const visible = stripChatGenerateAction(stripBriefGenerateAction(raw)) || raw
     finishReply(reply, visible, false, false)
-    void applyBriefGenerateIntent(batch.title, parseBriefGenerateAction(raw), batch.models)
+    if (!restored)
+      void applyBriefGenerateIntent(batch.title, parseBriefGenerateAction(raw), batch.models)
     return
   }
   const action = parseChatGenerateAction(raw)
@@ -3986,7 +3992,7 @@ function settleDialogueReply(reply: ChatMsg, raw: string, id: number) {
   const refs = pendingChatRefs.get(reply.id) || []
   pendingChatRefs.delete(reply.id)
   if (!action) {
-    finishReply(reply, visible)
+    finishReply(reply, visible, false, !restored)
     return
   }
   const card: ChatMediaConfirmCard = seedChatMediaCard({
@@ -4262,7 +4268,7 @@ watch(() => messages.value, () => void resumeWaitingMedia())
 
 /** 画布上的对话走导演：先问缺的信息，说清了就改画布。爆款拉片复刻另走拉片。没接上画布时才退回普通文本 */
 function dispatchChat(value: string, reply: ChatMsg, attachments: ChatAttachment[] = [], id = runId) {
-  pendingChatRefs.set(reply.id, chatMediaRefsOf(attachments))
+  persistSession()
   if (props.assist && !props.entry) {
     runAgent = false
     busy.value = true
@@ -4270,6 +4276,7 @@ function dispatchChat(value: string, reply: ChatMsg, attachments: ChatAttachment
     void runDirector(value, reply, attachments, id)
     return
   }
+  pendingChatRefs.set(reply.id, chatMediaRefsOf(attachments))
   const hinted = styleRequestPrefix() + value + dialogueToolHint()
   runAgent = false
   busy.value = true
@@ -4335,7 +4342,7 @@ function viralResultText(result: ViralChatResult) {
  * 只要 nodeId 在，startViralFromChat 就能按 id 找回节点。
  */
 function rememberedViralVideo() {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
+  for (let i = messages.value.length - 1; i >= contextStart.value; i--) {
     const ref = messages.value[i]?.videoRef
     if (ref && ((ref.assetId && ref.url) || ref.nodeId))
       return ref
@@ -4344,7 +4351,7 @@ function rememberedViralVideo() {
 }
 
 function rememberViralVideo(video: { assetId: number, url: string, name: string }, nodeId?: string) {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
+  for (let i = messages.value.length - 1; i >= contextStart.value; i--) {
     const item = messages.value[i]
     if (!item?.videoRef)
       continue
@@ -4368,7 +4375,7 @@ function rememberViralVideo(video: { assetId: number, url: string, name: string 
 
 /** 拉片把参考视频落成了画布节点：补上节点 id，后面说「开始生成」不用再找一次 */
 function attachViralNode(nodeId: string) {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
+  for (let i = messages.value.length - 1; i >= contextStart.value; i--) {
     const ref = messages.value[i]?.videoRef
     if (!ref)
       continue
@@ -4391,7 +4398,7 @@ function wantsDirectorHold(text: string) {
 }
 
 function pendingPlacedReply() {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
+  for (let i = messages.value.length - 1; i >= contextStart.value; i--) {
     const item = messages.value[i]
     if (item?.role === 'assistant' && item.placedMediaIds?.length && !item.placedGenerated)
       return item
@@ -4414,8 +4421,26 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   else if (selected?.id)
     rememberViralVideo({ assetId: selected.assetId, url: selected.url, name: selected.label }, selected.id)
   const remembered = rememberedViralVideo()
-  const intake = foldViralIntake(messages.value.map(item => ({ role: item.role, text: item.text || '' })))
-  const route = activeSkills.value.some(item => isViralRemakeSkill(item))
+  const intake = foldViralIntake(messages.value.slice(contextStart.value).map(item => ({ role: item.role, text: item.text || '' })))
+  const remake = activeSkills.value.some(item => isViralRemakeSkill(item))
+  if (remake && remembered) {
+    const pictures = [...(remembered.pictures || [])]
+    const collect = (assetId: number, url: string, assetName: string) => {
+      if (assetId && url && !pictures.some(item => item.assetId === assetId))
+        pictures.push({ assetId, url, assetName })
+    }
+    for (const item of attachments) {
+      if (item.kind === 'image')
+        collect(item.assetId || 0, item.src || item.url || '', item.name)
+    }
+    for (const name of citedNodeNames(ask)) {
+      const node = props.assist?.citedNode?.(name)
+      if (node?.kind === 'image')
+        collect(node.assetId, node.url, node.label)
+    }
+    remembered.pictures = pictures
+  }
+  const route = remake
     ? viralRoute(ask, {
         hasVideoRef: Boolean(video?.assetId || cited),
         hasSource: Boolean(remembered || cited || selected),
@@ -4427,12 +4452,28 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
 
   // 除了「确实在说这条视频」的话，其余一律交给导演：技能激活不等于每句话都要拉片
   if (route === 'agent') {
-    const pending = pendingPlacedReply()
+    const request = !attachments.length && !citedNodeNames(ask).length && productionRequest(ask)
+    if (request && props.assist?.production) {
+      const plan = messages.value.slice(contextStart.value).reverse().find(item => item.production?.length)
+      const steps = plan?.production || []
+      const action = request.generate ? 'generateReview' : 'review'
+      if (plan && productionScope(steps, action).size) {
+        msgFinish(reply, t('canvas.chat.production.follow'))
+        await startProduction(plan, action, request.autoFix)
+        return
+      }
+    }
+    const pending = attachments.length || citedNodeNames(ask).length ? null : pendingPlacedReply()
     if (pending && wantsDirectorHold(ask)) {
       msgFinish(reply, t('canvas.chat.holdOffNodeKept'))
       return
     }
     if (pending && wantsDirectorGenerate(ask) && props.assist?.generatePlaced) {
+      if (pending.production?.length && props.assist.production) {
+        msgFinish(reply, t('canvas.chat.production.follow'))
+        await startProduction(pending, 'generate')
+        return
+      }
       const points = planPoints(pending)
       if (!(await confirmSpend(points))) {
         msgFinish(reply, t('canvas.chat.holdOffNodeKept'))
@@ -4456,20 +4497,11 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   }
   // 这句在要拉片，可手边没有参考视频：只说这一句，不进拉片问卷
   if (route === 'ask-video') {
+    reply.ask = { kind: 'video', question: t('canvas.chat.needRefVideo'), options: [], chosen: -1, note: '', locked: false }
     msgFinish(reply, t('canvas.chat.needRefVideo'))
     return
   }
   if (route === 'viral') {
-    if (video?.assetId)
-      rememberViralVideo({ assetId: video.assetId, url: video.src || video.url || '', name: video.name || '' })
-    // @节点 引用、画布上选中的那条：这一轮没附件时它们才是参考视频，得连同节点一起记下来，
-    // 否则下一句问画幅时又认不出「已经有一条参考视频」。
-    else if (cited)
-      rememberViralVideo({ assetId: cited.assetId, url: cited.url, name: cited.label }, cited.id)
-    else if (selected?.id)
-      rememberViralVideo({ assetId: selected.assetId, url: selected.url, name: selected.label }, selected.id)
-    const remembered = rememberedViralVideo()
-    const intake = foldViralIntake(messages.value.map(item => ({ role: item.role, text: item.text || '' })))
     const pendingAsk = nextViralAsk(intake)
     // 拉没拉过片看节点上的 viralPlan（或对话里记下的 planned），不看有没有 nodeId：
     // 引用一句就等于认下了节点，那时还没有分镜
@@ -4523,6 +4555,7 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
         assetId: nodeId ? undefined : remembered?.assetId,
         url: nodeId ? undefined : remembered?.url,
         name: nodeId ? undefined : remembered?.name,
+        pictures: remembered?.pictures,
         note: viralNote(intake),
         generate,
         place,
@@ -4534,12 +4567,14 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
     })
     if (!runAlive(id))
       return
-    if (result.nodeId) {
+    if (result.nodeId && result.status !== 'failed') {
+      if (remembered)
+        remembered.pictures = undefined
       attachViralNode(result.nodeId)
       rememberViralVideo(remembered || { assetId: 0, url: '', name: '' }, result.nodeId)
     }
-    result.outputRatio = intake.ratio
-    result.outputClarity = intake.clarity
+    result.outputRatio ??= intake.ratio
+    result.outputClarity ??= intake.clarity
     if (revise)
       result.adjust = intake.adjust
     msgFinish(reply, viralResultText(result))
@@ -4553,16 +4588,16 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
     return
   }
   // 引用了画布上的视频、又轮到导演去改图：也抽几帧给它看，不然它会说没看到画面
-  const shotSource = video || (cited?.url ? { kind: 'video' as const, name: cited.label, assetId: cited.assetId, src: cited.url, url: '' } : null)
+  const source = cited || (!attachments.length && !citedNodeNames(ask).length ? selected : null)
+  const shotSource = video || (source?.url ? { kind: 'video' as const, name: source.label, assetId: source.assetId, src: source.url, url: '' } : null)
   reply.text = shotSource ? t('canvas.chat.watchingRef') : t('canvas.chat.arrangingCanvas')
-  const glance = shotSource ? await glanceForDirector(shotSource, id) : null
+  const glance = shotSource && project.value.images.length < 4 ? await glanceForDirector(shotSource, id) : null
   if (!runAlive(id))
     return
   reply.skillDrive = true
-  runAgent = true
   const glanceNote = glance?.note || (shotSource ? t('canvas.chat.refVideoNoFrames') : '')
   const question = `${styleRequestPrefix()}${value}${glanceNote ? `\n\n${glanceNote}` : ''}`
-  await askAgent(question, reply, attachments, id, canvasId, glance?.imageIds)
+  await askAgent(question, reply, id, canvasId, glance?.imageIds)
 }
 
 async function glanceForDirector(video: { name?: string, src?: string, url?: string, assetId?: number }, id: number) {
@@ -4573,7 +4608,7 @@ async function glanceForDirector(video: { name?: string, src?: string, url?: str
   return glanceVideo({
     src,
     name: video.name,
-    maxFrames: 4,
+    maxFrames: 4 - project.value.images.length,
     durationOf: async () => {
       const probed = await probeMediaDuration(src).catch(() => 0)
       if (probed > 0 || !(assetId > 0))
@@ -4663,8 +4698,46 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
   }
   if ((!raw && !attachments.value.length && !composerNodes.value.length && !composerSubjects.value.length && !activeSkills.value.length) || busy.value)
     return
+  if (attachments.value.some(item => item.pending)) {
+    notify(t('上传中…'))
+    return
+  }
   const openBrief = [...messages.value].reverse().find(row => row.card?.kind === 'ask' && !row.card.locked)
-  const startBriefNow = shouldOpenBrief(raw)
+  const openAgentAsk = messages.value.slice(contextStart.value).reverse().find(row => row.ask && !row.ask.locked)
+  if (!openBrief && !openAgentAsk && !attachments.value.length && !composerNodes.value.length && !composerSubjects.value.length) {
+    const plan = messages.value.at(-1)
+    if (plan?.draft && plan.planState === 'ready' && messages.value.indexOf(plan) >= contextStart.value) {
+      const edited = editDraft(raw, plan.draft, models.value, props.assist?.production?.estimate)
+      const request = productionRequest(raw)
+      const confirmDraft = wantsDirectorGenerate(raw) || request?.generate
+      if (edited != null || confirmDraft) {
+        if (edited === false) {
+          notify(t('canvas.chat.draft.invalid'), 'error')
+          return
+        }
+        if (confirmDraft) {
+          plan.draft.page = plan.draft.items.length
+          if (request?.generate && draftReviewPrice.value != null) {
+            plan.draft.review = true
+            plan.draft.retry = request.autoFix
+          }
+        }
+        prompt.value = ''
+        // 继续用同一份草稿，上一条只保留文字，避免两个可提交的副本。
+        const user: ChatMsg = { id: ++seq, role: 'user', text: raw, images: project.value.images }
+        const next = { ...plan, id: ++seq, text: t('canvas.chat.draft.updated'), trace: undefined, taskId: undefined }
+        delete plan.draft
+        delete plan.plan
+        delete plan.planState
+        delete plan.direction
+        messages.value.push(user, next)
+        persistSession()
+        scrollToEnd()
+        return
+      }
+    }
+  }
+  const startBriefNow = shouldOpenBrief(raw, !!openAgentAsk || !!attachments.value.length || !!composerNodes.value.length)
   if (chatDisabled.value && !startBriefNow && !openBrief) {
     notify(t('canvas.chat.msg.disabled'))
     return
@@ -4674,11 +4747,20 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
     return
   }
   skipOpenMediaConfirms()
-  const openAgentAsk = [...messages.value].reverse().find(row => row.ask && !row.ask.locked)
+  const uploads = attachments.value.flatMap(item => item.kind === 'image' && item.assetId && item.src
+    ? [{ assetId: item.assetId, url: item.src, name: item.name }] : [])
+  const images = props.assist && !startBriefNow && !openBrief
+    ? agentImages(uploads, composerNodes.value.map(node => node.id), props.assist.mediaNodes?.() ?? [],
+        attachments.value.length || openAgentAsk?.ask?.kind ? [] : project.value.images, !!props.selection.length)
+    : []
+  if (images.length > 4) {
+    notify(t('canvas.chat.imageLimit'), 'error')
+    return
+  }
   const subjects = composerSubjects.value.length ? [...composerSubjects.value] : followUpSubjects ?? openAgentAsk?.subjects
   if (openAgentAsk?.ask) {
     openAgentAsk.ask.chosen = -1
-    openAgentAsk.ask.note = raw
+    openAgentAsk.ask.note = raw || attachmentSummary(attachments.value)
     openAgentAsk.ask.locked = true
   }
   const attachText = attachmentSummary(attachments.value)
@@ -4702,7 +4784,7 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
   const visible = [attachText, named, raw].filter(Boolean).join('\n')
   const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
   const value = spoken
-  messages.value.push({ id: ++seq, role: 'user', text: visible, subjects, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
+  messages.value.push({ id: ++seq, role: 'user', text: visible, images, subjects, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
   composerSubjects.value = []
@@ -4779,7 +4861,7 @@ async function rerunReply(item: ChatMsg) {
   }
   messages.value = messages.value.slice(0, cut)
   const replay = withoutStylePrefix(question)
-  if (shouldOpenBrief(replay)) {
+  if (shouldOpenBrief(replay, !!project.value.images.length || !!messages.value.at(-2)?.ask)) {
     void startBrief(replay, item.subjects)
     return
   }
@@ -4912,7 +4994,7 @@ async function acceptEntry(draft: ChatEntryDraft) {
 
 // ---- 结合画布（API.md 16 / 32）----
 function assistHistory() {
-  return messages.value
+  return messages.value.slice(contextStart.value)
     .filter(item => !item.pending && !item.error && messageHistoryText(item).trim())
     .slice(0, -1) // 末尾是刚发出的这句（占位回复是 pending，已被滤掉）
     .map(item => ({ role: item.role, content: messageHistoryText(item) }))
@@ -4930,7 +5012,7 @@ function pickAgentLine(item: ChatMsg, index: number) {
 
 function skipAgentAsk(item: ChatMsg) {
   const ask = item.ask
-  if (!ask || ask.locked || busy.value)
+  if (!ask || ask.locked || busy.value || attachments.value.length)
     return
   ask.chosen = -1
   ask.note = ''
@@ -4960,15 +5042,22 @@ function agentAskAnswer(item: ChatMsg) {
 
 function submitAgentAsk(item: ChatMsg) {
   const ask = item.ask
-  if (!ask || ask.locked || busy.value || !agentAskAnswer(item))
+  if (!ask || ask.locked || busy.value || attachments.value.some(item => item.pending))
     return
+  if (ask.kind) {
+    if (attachments.value.some(item => item.kind === ask.kind && item.assetId))
+      send(prompt.value.trim(), item.subjects)
+    return
+  }
   const text = agentAskAnswer(item)
+  if (!text)
+    return
   ask.locked = true
   send(text, item.subjects)
 }
 
 /** 任务已经成功时补上方案卡。guard 有值时，这一轮已被停止就不再改气泡 */
-async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, canvasId = props.canvasId) {
+async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, canvasId = props.canvasId, restored = false) {
   const plan = await canvasApi.agentPlan(canvasId, taskId)
   if (guard != null && !runAlive(guard))
     return
@@ -4977,10 +5066,13 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
     return
   }
   const data = plan.data
-  const ask = normalizeAgentAsk(data.ask)
+  reply.direction = data.direction
+  reply.memory = data.memory
   const noChanges = !data.changes.length
   // 纯问答：changes 为空、校验通过（后端 allowNoChange 豁免，reply 非空）→ 不挂方案卡，按普通消息渲染。
   const plainReply = noChanges && (!data.validate || data.validate.ok)
+  const choice = normalizeAgentAsk(data.ask)
+  const ask = choice?.kind || !plainReply ? choice : mediaRequest(choice?.question || data.reply) || choice
   if (!noChanges) {
     reply.plan = data
     reply.picked = data.changes.map(() => true)
@@ -4995,15 +5087,31 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
   // 方案卡片自己展示修改，回复里只放说明；不自动写进文本节点
   const fallback = plainReply ? t('canvas.chat.plan.noChanges') : noChanges ? t('canvas.chat.msg.empty') : t('canvas.chat.plan.suggest')
   let text = data.reply || fallback
-  if (!noChanges) {
-    const generate = settings.value.autoGenerate || wantsDirectorGenerate(questionBefore(reply))
+  const question = questionBefore(reply)
+  const hold = /先(?:不|别|出方案)|不要生成|暂不|等我确认|只(?:看|要)方案|do not generate|don't generate/i.test(question)
+    || question.trim() === t('canvas.chat.ignore')
+  const auto = !restored && !hold && settings.value.autoGenerate
+  const generate = !restored && !hold && (auto || wantsDirectorGenerate(question))
+  if (!noChanges && data.validate?.ok !== false && !auto && props.assist?.production?.estimate) {
+    if (!models.value.length)
+      await loadModels()
+    if (guard != null && !runAlive(guard))
+      return
+    reply.draft = createDraft(data.changes, models.value, resolvedGenModel, {
+      images: agentContext(messagesUpTo(reply)).images, targets: data.reference_nodes,
+    }, props.assist.context())
+  }
+  if (!restored && !noChanges && !reply.draft && data.validate?.ok !== false) {
     await applyPlan(reply, generate)
     if (guard != null && !runAlive(guard))
       return
     if (reply.planState === 'applied' && reply.applyNote)
       text = `${text}\n\n${reply.applyNote}`
-    if (reply.planState === 'applied' && reply.placedMediaIds?.length && !settings.value.autoGenerate && !reply.placedGenerated)
+    if (reply.planState === 'applied' && reply.placedMediaIds?.length && !reply.production?.length && !generate && !reply.placedGenerated)
       text = `${text}\n\n${t('canvas.chat.nodeBuiltHint')}`
+  }
+  else if (data.validate?.ok === false) {
+    text = [t('canvas.chat.production.invalid'), ...data.validate.errors.map(issue => issue.message)].join('\n')
   }
   const streamed = data.thinking?.trim()
   const trace = streamed
@@ -5016,7 +5124,11 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
   }
   if (ask && noChanges)
     reply.ask = { ...ask, chosen: 0, note: '', locked: false, open: true }
+  if (ask && noChanges && (ask.multiple || ask.more?.length))
+    reply.group = { page: 0, answers: [ask, ...ask.more || []].map(() => ({ picks: [], note: '' })) }
   msgFinish(reply, text)
+  if (generate && reply.production?.length && (guard == null || runAlive(guard)))
+    await startProduction(reply, 'generate')
 }
 
 function fitAgentQuestion(text: string) {
@@ -5028,12 +5140,7 @@ function fitAgentQuestion(text: string) {
   return chars.slice(0, limit).join('')
 }
 
-function imageIdsOf(list: ChatAttachment[]) {
-  const ids = list.filter(item => item.kind === 'image' && item.assetId).map(item => item.assetId!).slice(0, 4)
-  return ids.length ? ids : undefined
-}
-
-/** 图片和视频帧一起最多 4 张。有视频帧时各留一半，避免参考图把画面挤掉 */
+/** 用户明确选的图优先，剩余位置放视频帧。 */
 function mergeSeenImages(userIds: number[] | undefined, frameIds: number[]) {
   const users = userIds || []
   const frames = frameIds.filter(id => id > 0)
@@ -5041,7 +5148,7 @@ function mergeSeenImages(userIds: number[] | undefined, frameIds: number[]) {
     return users.length ? users.slice(0, 4) : undefined
   if (!users.length)
     return frames.slice(0, 4)
-  const merged = [...frames.slice(0, 2), ...users.slice(0, 2)]
+  const merged = [...new Set([...users, ...frames])].slice(0, 4)
   return merged.length ? merged : undefined
 }
 
@@ -5051,41 +5158,28 @@ function mergeSeenImages(userIds: number[] | undefined, frameIds: number[]) {
  * 空画布、或用户在对话栏打开了「从零搭图」→ generate；否则 patch（在现有图上小改）。
  * 选中技能时由 runActiveSkill 进入，并把 skill_id 交给服务端写进规划提示词。
  */
-async function askAgent(value: string, reply: ChatMsg, attachments: ChatAttachment[] = [], id = runId, canvasId = props.canvasId, frameIds: number[] = []) {
+async function askAgent(value: string, reply: ChatMsg, id = runId, canvasId = props.canvasId, frameIds: number[] = []) {
   runTaskId = 0
   const nodes = props.assist!.context()
   const mode = agentModeFor(nodes.length, settings.value.buildFromScratch)
-  // 结合画布的 agent 接口没有 inputs 字段，媒体附件以「参考素材」清单写进问题文本
-  const mediaNote = attachments.length
-    ? `\n[${t('参考素材')}：${attachments.map(item => item.name).join('、')}]`
-    : ''
-  const res = await canvasApi.agent(canvasId, {
+  const { images, memory } = project.value
+  const imageIds = mergeSeenImages(images.map(image => image.assetId), frameIds)
+  const mediaNote = images.length ? `\n[前${images.length}张为创作参考图，按顺序为${JSON.stringify(images.map(item => item.name.slice(0, 80)))}。其余为视频抽帧。]` : ''
+  await submitTextReply(reply, id, { kind: 'agent' }, canvasApi.agent(canvasId, {
     question: fitAgentQuestion(value + mediaNote),
     work_category: chatCategory.value,
     mode,
-    // Agent 自动选模型开着时不指定，服务端按 AgentModel → 第一个已定价文本模型兜底
-    model: agentAutoModel.value ? undefined : (selectedTextModel.value || undefined),
+    // 后台指定的 AgentModel 仍优先，自动模式有图时优先推荐可看图的模型。
+    model: agentAutoModel.value ? (imageIds?.length ? pickVisionTextModel(models.value, growthConfig.value?.vision_text_model) : undefined) : (selectedTextModel.value || undefined),
     nodes,
+    memory,
     history: assistHistory(),
     skill_id: activeSkill.value?.id || undefined,
-    image_ids: mergeSeenImages(imageIdsOf(attachments), frameIds),
+    image_ids: imageIds,
     skill_ids: activeSkills.value.map(item => item.id),
     image_model: chosenGenModel('image') || undefined,
     video_model: chosenGenModel('video') || undefined,
-  })
-  if (!runAlive(id)) {
-    if (res?.success && res.data?.id)
-      void taskApi.cancel(res.data.id)
-    return
-  }
-  if (!res?.success || !res.data) {
-    failReply(reply, res?.message || t('canvas.chat.msg.sendFail'), res?.data as { reason?: string } | undefined)
-    return
-  }
-  reply.taskId = res.data.id
-  runTaskId = res.data.id
-  emit('taskStarted')
-  pollAgentPlan(reply, id, canvasId)
+  }))
 }
 
 const agentTracePump = new Map<number, number>()
@@ -5157,38 +5251,135 @@ function showAgentTrace(reply: ChatMsg, full: string) {
   pump()
 }
 
-/** 轮询 agent 任务。跑着的时候把已经写出的思考拉下来；结束再取计划 */
-function pollAgentPlan(reply: ChatMsg, id = runId, canvasId = props.canvasId) {
-  stopPolling()
-  const poll = async () => {
-    if (!runAlive(id))
-      return
-    const task = await taskApi.get(reply.taskId!)
-    if (!runAlive(id) || !task?.success || !task.data)
-      return
-    if (task.data.status === 'pending' || task.data.status === 'running') {
-      const plan = await canvasApi.agentPlan(canvasId, reply.taskId!)
-      if (runAlive(id) && reply.pending)
-        showAgentTrace(reply, plan?.data?.thinking || '')
-      return
-    }
-    stopPolling()
-    if (task.data.status === 'cancelled') {
-      finishReply(reply, t('canvas.chat.msg.stopped'), false, false)
-      return
-    }
-    if (task.data.status !== 'succeeded') {
-      failReply(reply, task.data.error_msg || t('生成失败'))
-      return
-    }
-    await presentAgentPlan(reply, reply.taskId!, id, canvasId)
+/** 记录已受理的任务。正在提交时切走，也只把迟到的任务编号写回原会话。 */
+let submittingText: { id: number, stopped: boolean } | undefined
+
+async function submitTextReply(reply: ChatMsg, id: number, run: TextRun, request: ReturnType<typeof taskApi.create>) {
+  const ticket = { id, stopped: false }
+  submittingText = ticket
+  const canvasId = props.canvasId
+  const original = sessionId.value
+  const res = await request.catch(() => null)
+  if (submittingText === ticket)
+    submittingText = undefined
+  if (!res?.success || !res.data?.id) {
+    if (runAlive(id))
+      failReply(reply, res?.message || t('canvas.chat.msg.sendFail'), res?.data as { reason?: string } | undefined)
+    return
   }
-  stopChatPoll = startHiddenAwarePoll(() => poll(), 800)
+  const taskId = res.data.id
+  if (ticket.stopped) {
+    void taskApi.cancel(taskId)
+    return
+  }
+  if (!runAlive(id)) {
+    const sid = resolvedSessionId(original)
+    const session = sessions.value.find(row => row.id === sid)
+    if (!session || canvasId !== props.canvasId || session.messages.some(row => row.id >= reply.id))
+      return
+    const waiting = { ...reply, taskId, textRun: run }
+    if (sessionId.value === sid && !busy.value && !messages.value.some(row => row.id >= reply.id)) {
+      messages.value.push(waiting)
+      seq = Math.max(seq, waiting.id)
+      persistSession()
+      resumeTextReply()
+      return
+    }
+    session.messages.push(...savedChatRows([waiting]))
+    if (useRemoteChat()) {
+      const payload = sessionPayload(session)
+      void enqueueChat(() => saveRemoteSession(canvasId, sid, payload))
+    }
+    else {
+      persistLocalSessions()
+    }
+    return
+  }
+  reply.taskId = taskId
+  reply.textRun = run
+  persistSession()
+  emit('taskStarted')
+  followTextReply(reply, run, id, false)
+}
+
+function resumeTextReply() {
+  const reply = messages.value.at(-1)
+  if (busy.value || props.practice || reply?.role !== 'assistant' || !reply.taskId || !reply.textRun)
+    return
+  reply.pending = true
+  reply.error = false
+  busy.value = true
+  followTextReply(reply, reply.textRun, nextRun(), true)
+}
+
+function followTextReply(reply: ChatMsg, run: TextRun, id: number, restored: boolean) {
+  const taskId = reply.taskId!
+  const canvasId = props.canvasId
+  runTaskId = taskId
+  runAgent = run.kind === 'agent'
+  stopPolling()
+  const active = () => runAlive(id) && runTaskId === taskId && reply.pending && props.canvasId === canvasId
+  stopChatPoll = watchTextTask({
+    taskId, canvasId,
+    get: async (key) => {
+      const poll = await taskApi.get(key)
+      return poll?.success ? poll.data ?? null : null
+    },
+    progress: run.kind === 'agent' ? (text) => {
+      if (active())
+        showAgentTrace(reply, text)
+    } : undefined,
+    settled: (task) => {
+      if (!active())
+        return
+      if (!task) {
+        stopAgentTrace(reply)
+        runTaskId = 0
+        busy.value = false
+        reply.pending = false
+        reply.error = true
+        reply.text = t('加载失败')
+        return
+      }
+      if (task.status === 'cancelled') {
+        finishReply(reply, t('canvas.chat.msg.stopped'), false, false)
+        return
+      }
+      if (task.status !== 'succeeded') {
+        failReply(reply, task.error_msg || t('生成失败'))
+        return
+      }
+      if (run.kind === 'agent') {
+        void presentAgentPlan(reply, taskId, id, canvasId, restored).catch(() => {
+          if (active())
+            failReply(reply, t('canvas.chat.plan.loadFail'))
+        })
+        return
+      }
+      runTaskId = 0
+      delete reply.textRun
+      const raw = task.result_text || ''
+      if (run.kind === 'briefAsk')
+        finishBriefAsk(reply, run.script, raw)
+      else if (run.kind === 'briefDraft')
+        finishBriefDraft(reply, run.title, run.path, raw)
+      else if (run.kind === 'briefDoc')
+        finishBriefDoc(reply, run, raw)
+      else {
+        if (run.refs)
+          pendingChatRefs.set(reply.id, run.refs)
+        if (run.batch)
+          pendingBriefBatch.set(reply.id, run.batch)
+        settleDialogueReply(reply, raw || t('canvas.chat.msg.empty'), id, restored)
+      }
+    },
+  })
 }
 
 function msgFinish(msg: ChatMsg, text: string) {
   runTaskId = 0
   msg.pending = false
+  delete msg.textRun
   msg.error = false
   if (msg.trace?.length)
     msg.traceOpen = false
@@ -5198,21 +5389,59 @@ function msgFinish(msg: ChatMsg, text: string) {
   scrollToEnd()
 }
 
+const draftReviewPrice = computed(() => {
+  const name = pickVisionTextModel(models.value.filter(m => m.priced), growthConfig.value?.vision_text_model)
+  const found = models.value.find(m => m.model === name)
+  return found ? effectiveUnitPrice(found, isMember.value) : undefined
+})
+
+async function acceptDraft(msg: ChatMsg, run: boolean) {
+  if (busy.value || props.practice || !msg.draft || msg.planState !== 'ready' || !props.assist?.production)
+    return
+  const canvas = props.canvasId
+  const { review, retry } = msg.draft
+  busy.value = true
+  try {
+    await applyPlan(msg, false)
+  }
+  catch {
+    if (!msg.production?.length) {
+      msg.planState = 'ready'
+      notify(t('canvas.chat.plan.loadFail'), 'error')
+    }
+    return
+  }
+  finally {
+    busy.value = false
+  }
+  if (run && props.canvasId === canvas && msg.production?.length && messages.value.includes(msg))
+    await startProduction(msg, review ? 'generateReview' : 'generate', review && retry)
+}
+
 async function applyPlan(msg: ChatMsg, generate: boolean) {
   if (!msg.plan || !props.assist || msg.planState === 'applying')
     return
-  const changes = pinGenModels(msg.plan.changes.filter((_, i) => msg.picked?.[i] !== false))
+  const changes = msg.draft
+    ? draftChanges(msg.plan.changes, msg.draft).filter((_, i) => msg.picked?.[i] !== false)
+    : pinGenModels(msg.plan.changes.filter((_, i) => msg.picked?.[i] !== false))
   if (!changes.length) {
     notify(t('canvas.chat.plan.pickOne'))
     return
   }
-  if (generate && !(await confirmSpend(planPoints(msg))))
+  const immediatePoints = props.assist.production ? pickedPoints(changes, changes.map(() => true)) : planPoints(msg)
+  if (generate && immediatePoints && !(await confirmSpend(immediatePoints)))
     return
   msg.planState = 'applying'
-  const result = await props.assist.apply(changes, generate, msg.subjects)
+  const images = agentContext(messagesUpTo(msg)).images
+  const bridge = props.assist.production
+  const result = await props.assist.apply(changes, generate, msg.subjects, { images, targets: msg.plan.reference_nodes, deferPlaced: !!bridge })
   if (result.placedMediaIds?.length)
     msg.placedMediaIds = result.placedMediaIds
-  if (generate && result.generated)
+  if (bridge && result.placedMediaIds?.length) {
+    await nextTick()
+    msg.production = productionSteps(result.placedMediaIds, bridge.read)
+  }
+  if (generate && result.generated && !msg.production?.length)
     msg.placedGenerated = true
   if (!result.applied && !result.generated) {
     msg.planState = 'ready'
@@ -5233,7 +5462,124 @@ async function applyPlan(msg: ChatMsg, generate: boolean) {
 }
 
 function planPoints(msg: ChatMsg) {
-  return msg.plan ? pickedPoints(msg.plan.changes, msg.picked ?? []) : 0
+  return msg.plan ? pickedPoints(msg.plan.changes, msg.picked ?? []) + (msg.plan.estimate?.points || 0) : 0
+}
+
+let productionController: AbortController | null = null
+const producing = ref<number>()
+
+function stopProduction() {
+  if (!productionController)
+    return
+  productionController.abort()
+  productionController = null
+  const msg = messages.value.find(item => item.id === producing.value)
+  if (msg?.production)
+    pauseProduction(msg.production)
+  producing.value = undefined
+  busy.value = false
+  persistSession()
+}
+
+/** 每次授权只针对这批节点。普通「开始生成」只做产物检查，不隐式追加视觉模型费用。 */
+async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix = false, target?: ProductionStep) {
+  const bridge = props.assist?.production
+  // 首次自动执行时传入的可能是 push 前的原始消息，始终通过响应式列表写进度。
+  const steps = messages.value.find(item => item.id === msg.id)?.production
+  const canvasId = props.canvasId
+  if (busy.value || props.practice || !bridge || !steps?.length || !canvasId || productionController)
+    return
+  if (action === 'repair' && (!target?.correction || target.state !== 'revise' || target.attempts !== 1 || !steps.includes(target)))
+    return
+  const visual = action !== 'generate'
+  const controller = new AbortController()
+  productionController = controller
+  const signal = controller.signal
+  producing.value = msg.id
+  busy.value = true
+  try {
+    if (!models.value.length)
+      await loadModels()
+    if (visual)
+      await loadAppConfig()
+    if (signal.aborted)
+      return
+    const model = visual ? pickVisionTextModel(models.value.filter(item => item.priced), growthConfig.value?.vision_text_model) : ''
+    if (visual && !model) {
+      notify(t('canvas.chat.production.noVision'), 'error')
+      return
+    }
+    const scope = productionScope(steps, action, target)
+    if (!scope.size)
+      return
+    const queued = steps.filter(step => scope.has(step.id) && step.state !== 'done')
+    const checks = visual ? steps.filter(step => scope.has(step.id) && step.kind !== 'audio') : []
+    const price = models.value.find(item => item.model === model)
+    const reviewPrice = price ? effectiveUnitPrice(price, isMember.value) : 0
+    const snapshots = steps.map(step => bridge.read(step.id))
+    const quote = (step: ProductionStep) => snapshots[steps.indexOf(step)]?.points || 0
+    const points = queued.reduce((sum, row) => sum + quote(row), 0)
+    const extra = autoFix ? checks.filter(step => step !== target && step.attempts < 2) : []
+    const total = points + reviewPrice * (checks.length + extra.length) + extra.reduce((sum, row) => sum + quote(row), 0)
+    if (queued.some(step => {
+      const node = snapshots[steps.indexOf(step)]
+      return !node || node.priced === false || !node.model || node.locked
+    })) {
+      notify(t('canvas.chat.draft.unpriced'), 'error')
+      return
+    }
+    const lines = queued.map((step) => {
+      const node = snapshots[steps.indexOf(step)]!
+      return [node.label, node.model, node.specs, t('canvas.chat.draft.points', { n: node.points })].filter(Boolean).join(' · ')
+    })
+    const detail = visual
+      ? t('canvas.chat.production.confirm', { n: queued.length, k: checks.length + extra.length, r: extra.length, points: total, model })
+      : t('canvas.chat.draft.confirm', { n: queued.length, points: total })
+    const ok = visual || msg.draft || !settings.value.autoGenerate
+      ? await confirm({
+          title: t('canvas.chat.production.title'),
+          message: [...lines, detail].join('\n'),
+          confirmText: t('继续'),
+        })
+      : await confirmSpend(points)
+    if (!ok || signal.aborted || canvasId !== props.canvasId || props.practice)
+      return
+    if (steps.some((step, i) => {
+      const live = bridge.read(step.id)
+      return live?.points !== snapshots[i]?.points || live?.signature !== snapshots[i]?.signature || live?.taskId !== snapshots[i]?.taskId || live?.assetId !== snapshots[i]?.assetId
+    })) {
+      notify(t('canvas.chat.production.changed'), 'error')
+      return
+    }
+    if (target && action === 'repair')
+      target.state = 'ready'
+    msg.placedGenerated = true
+    const persist = () => {
+      if (!signal.aborted && canvasId === props.canvasId)
+        persistSession()
+    }
+    await runProduction(steps, {
+      bridge, canvasId, signal, scope, autoFix: visual && autoFix, persist,
+      review: !visual ? undefined : (task, step) => reviewProductionTask(task, step, {
+        tasks: taskApi, assets: assetApi, model, signal, direction: msg.direction,
+        goal: [msg.memory?.goal, msg.memory?.constraints, msg.plan?.question].filter(Boolean).join('\n'),
+        locale: locale.value,
+        started: () => {
+          emit('taskStarted')
+          persist()
+        },
+      }),
+    })
+  }
+  finally {
+    if (productionController === controller) {
+      productionController = null
+      producing.value = undefined
+      busy.value = false
+      persistSession()
+      scrollToEnd()
+    }
+  }
 }
 
 /** 节点右键「问助手」：打开对话并聚焦输入框 */
@@ -5246,7 +5592,37 @@ function selectHomeSkill(item: Skill) {
   focusAssist()
 }
 
-defineExpose({ focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
+/** 旧版本没有保存任务关联时，只按队列明确选中的 Agent 任务找回，不能猜测归属。 */
+async function openAgentTask(task: GenerationTask) {
+  const question = agentTaskQuestion(task)
+  if (!question || task.canvas_id !== props.canvasId || props.practice || !props.assist)
+    return
+  const matches = (row: ChatMsg) => row.role === 'assistant' && row.taskId === task.id
+  if (!messages.value.some(matches)) {
+    const session = sessions.value.find(item => item.messages.some(matches))
+    if (session) {
+      await openSession(session)
+    }
+    else {
+      if (busy.value && !activeReply()?.textRun)
+        return
+      const reply: ChatMsg = { id: 2, role: 'assistant', text: '', taskId: task.id, textRun: { kind: 'agent' } }
+      await openSession({
+        id: 'sagent-' + task.id, title: tabTitle(question), updatedAt: Date.now(),
+        messages: [{ id: 1, role: 'user', text: question }, reply],
+      })
+      if (messages.value.some(matches))
+        persistSession()
+    }
+  }
+  else if (messages.value.at(-1)?.textRun && !busy.value) {
+    resumeTextReply()
+  }
+  await nextTick()
+  bodyRef.value?.querySelector('[data-chat-task="' + task.id + '"]')?.scrollIntoView({ block: 'nearest' })
+}
+
+defineExpose({ openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -5807,6 +6183,7 @@ function promoOf(item: GenerationModel) {
           v-for="item in messages"
           :key="item.id"
           class="canvas-chat__turn"
+          :data-chat-task="item.taskId"
           :class="[item.role, { 'is-crew': !!item.card }]"
         >
           <div
@@ -5892,7 +6269,55 @@ function promoOf(item: GenerationModel) {
               </ClientOnly>
               <div v-else-if="item.error" class="canvas-chat__plain">{{ item.text }}</div>
             </template>
-            <div v-if="item.ask && !item.pending" class="canvas-chat__ask">
+            <button
+              v-if="item.error && item.textRun && item === messages.at(-1)"
+              type="button"
+              class="canvas-chat__ask-go"
+              :disabled="busy || practice"
+              @click="resumeTextReply"
+            >
+              {{ t('canvas.chat.plan.reloadReply') }}
+            </button>
+            <button
+              v-if="!item.pending && !item.draft && item.planState === 'ready' && item.plan?.changes.length && item.plan.validate?.ok !== false && assist"
+              type="button"
+              class="canvas-chat__ask-go"
+              :disabled="busy || practice || messages.indexOf(item) < contextStart"
+              @click="applyPlan(item, false)"
+            >
+              {{ t('canvas.chat.plan.apply') }}
+            </button>
+            <AgentProduction
+              v-if="!item.pending && (item.direction || item.production?.length)"
+              :read="assist?.production?.read"
+              :direction="item.direction"
+              :steps="item.production || []"
+              :running="producing === item.id"
+              :disabled="busy || practice || !assist || messages.indexOf(item) < contextStart"
+              @run="(action, fix, target) => startProduction(item, action, fix, target)"
+              @stop="stopProduction"
+              @locate="locateMention"
+            />
+            <AgentDraftCard
+              v-if="item.draft && item.planState === 'ready' && !item.pending"
+              :draft="item.draft"
+              :models="models"
+              :estimate="assist?.production?.estimate"
+              :review-price="draftReviewPrice"
+              :disabled="busy || practice || !assist || messages.indexOf(item) < contextStart"
+              @save="persistSession"
+              @apply="acceptDraft(item, $event)"
+            />
+            <AgentQuestions
+              v-if="item.ask && !item.ask.locked && item.group && !item.pending"
+              :ask="item.ask"
+              :group="item.group"
+              :disabled="busy || practice || attachments.some(file => file.pending) || messages.indexOf(item) < contextStart"
+              @save="persistSession"
+              @skip="skipAgentAsk(item)"
+              @submit="send($event, item.subjects)"
+            />
+            <div v-else-if="item.ask && !item.pending" class="canvas-chat__ask">
               <div v-if="!item.ask.locked" class="canvas-chat__live" role="status" :aria-label="t('canvas.chat.asking')">
                 <svg class="canvas-chat__ico" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M15.2 2.5c1.73 0 3.13 1.4 3.13 3.13v7.5c0 1.72-1.4 3.12-3.12 3.12h-2.4a.2.2 0 0 0-.13.05l-1.75 1.45c-.54.45-1.33.44-1.86 0L7.34 16.3a.2.2 0 0 0-.13-.05H4.79a3.1 3.1 0 0 1-3.12-3.12v-7.5c0-1.73 1.4-3.13 3.12-3.13zM4.8 3.75c-1.04 0-1.88.84-1.88 1.88v7.5c0 1.03.84 1.87 1.87 1.87h2.42q.52 0 .94.34l1.72 1.44a.2.2 0 0 0 .26 0l1.75-1.44c.26-.22.6-.34.93-.34h2.4c1.03 0 1.87-.84 1.87-1.87v-7.5c0-1.04-.84-1.88-1.87-1.88zM10 12.5a.83.83 0 1 1 0 1.67.83.83 0 0 1 0-1.67m.27-6.73c.54.03 1.09.21 1.52.58.43.38.71.93.71 1.6 0 1.02-.72 1.6-1.15 1.98-.49.42-.72.68-.72 1.11a.63.63 0 0 1-1.25 0c0-1.06.7-1.66 1.14-2.05.52-.45.73-.67.73-1.04q-.02-.44-.28-.65a1.3 1.3 0 0 0-.77-.28c-.66-.04-1.28.29-1.48.89a.63.63 0 0 1-1.19-.4c.43-1.28 1.68-1.8 2.74-1.74" fill="currentColor" />
@@ -5924,7 +6349,34 @@ function promoOf(item: GenerationModel) {
                   <div class="canvas-chat__ask-head">
                     <p>{{ item.ask.question }}</p>
                   </div>
-                  <div class="canvas-chat__ask-list">
+                  <div v-if="item.ask.kind" class="agent-media">
+                    <div v-if="attachments.some(file => file.kind === item.ask?.kind)" class="agent-media__files">
+                      <div v-for="file in attachments.filter(file => file.kind === item.ask?.kind)" :key="file.key" class="agent-media__row">
+                        <UIcon v-if="file.pending" name="i-lucide-loader-circle" class="size-4 animate-spin" />
+                        <button v-else type="button" :aria-label="t('放大查看')" @click="openAttachPreview(file)">
+                          <img v-if="file.kind === 'image'" :src="file.url" :alt="file.name">
+                          <video v-else :src="file.src" muted playsinline preload="metadata" />
+                        </button>
+                        <span class="truncate">{{ file.pending ? t('上传中…') : file.name }}</span>
+                        <button type="button" :aria-label="t('移除')" class="ml-auto p-1" @click="removeAttachment(file.key)">
+                          <UIcon name="i-lucide-x" class="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <button type="button" class="agent-media__upload" :disabled="busy || practice" @click="pickAttachFile(item.ask.kind)">
+                      <UIcon :name="item.ask.kind === 'image' ? 'i-lucide-image-plus' : 'i-lucide-video'" class="size-5" />
+                      {{ t(item.ask.kind === 'image' ? 'canvas.chat.requestImage' : 'canvas.chat.requestVideo') }}
+                    </button>
+                    <div class="agent-media__sources">
+                      <button type="button" :disabled="busy || practice" @click="emit('pickAsset', false, item.ask.kind)">
+                        <UIcon name="i-lucide-folder-open" class="size-4 shrink-0" />{{ t('从资产库选择') }}
+                      </button>
+                      <button type="button" :disabled="busy || practice" @click="boardKind = item.ask.kind">
+                        <UIcon name="i-lucide-layout-grid" class="size-4 shrink-0" />{{ t('从画布选择') }}
+                      </button>
+                    </div>
+                  </div>
+                  <div v-else class="canvas-chat__ask-list">
                     <button
                       v-for="(choice, ci) in item.ask.options"
                       :key="choice"
@@ -5955,10 +6407,10 @@ function promoOf(item: GenerationModel) {
                     </div>
                   </div>
                   <div class="canvas-chat__ask-foot">
-                    <button type="button" class="canvas-chat__ask-skip" :disabled="busy" @click="skipAgentAsk(item)">
+                    <button type="button" class="canvas-chat__ask-skip" :disabled="busy || !!attachments.length" @click="skipAgentAsk(item)">
                       {{ t('canvas.chat.ignore') }}
                     </button>
-                    <button type="button" class="canvas-chat__ask-go" :disabled="busy || !agentAskAnswer(item)" @click="submitAgentAsk(item)">
+                    <button type="button" class="canvas-chat__ask-go" :disabled="busy || practice || attachments.some(file => file.pending) || (item.ask.kind ? !attachments.some(file => file.kind === item.ask?.kind && file.assetId) : !agentAskAnswer(item))" @click="submitAgentAsk(item)">
                       {{ t('继续') }}
                     </button>
                   </div>
@@ -6278,6 +6730,19 @@ function promoOf(item: GenerationModel) {
           hidden
           @change="onAttachFile($event, item.kind)"
         >
+      <div v-if="!entry && !busy && (project.images.length || project.memory?.goal)" class="agent-memory">
+        <details>
+          <summary>
+            <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0" />
+            <img v-for="image in project.images" :key="image.assetId" :src="image.url" :alt="image.name">
+            <span class="truncate">{{ project.memory?.goal || t('参考素材') }}</span>
+          </summary>
+          <p v-if="project.memory?.constraints">{{ project.memory.constraints }}</p>
+          <p v-if="project.memory?.stage">{{ project.memory.stage }}</p>
+          <p v-if="project.images.length">{{ project.images.map(image => image.name).join(' · ') }}</p>
+          <button type="button" class="underline" @click="resetAgentContext">{{ t('canvas.chat.forgetContext') }}</button>
+        </details>
+      </div>
       <div v-if="!entry && chatCategory" class="canvas-chat__context">
         <button type="button" class="inline-flex items-center gap-1" :aria-label="t('home.clearCategory', { name: chatCategory })" @click="chatCategory = undefined">
           {{ chatCategory }} <UIcon name="i-lucide-x" class="size-3.5" />
@@ -6908,6 +7373,13 @@ function promoOf(item: GenerationModel) {
     :caption="attachPreview?.caption || ''"
     @close="attachPreview = null"
   />
+  <CanvasBoardPicker
+    v-if="boardKind"
+    open
+    :items="boardItems"
+    @close="boardKind = undefined"
+    @pick="pickBoardMedia"
+  />
   <StudioSkillModal
     :skill="skillDetail"
     @close="closeSkillDetail"
@@ -6922,3 +7394,85 @@ function promoOf(item: GenerationModel) {
     @saved="onSkillDetailSaved"
   />
 </template>
+
+<style scoped>
+.agent-media,
+.agent-media__files {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-media {
+  padding: 0 12px;
+}
+
+.agent-media__row,
+.agent-media__upload,
+.agent-media__sources button,
+.agent-memory summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.agent-media__row img,
+.agent-media__row video {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.agent-media__sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.agent-media__upload,
+.agent-media__sources button {
+  justify-content: center;
+  padding: 9px 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  cursor: pointer;
+}
+
+.agent-media__upload {
+  min-height: 64px;
+  border: 1px dashed color-mix(in srgb, currentColor 28%, transparent);
+  font-weight: 600;
+}
+
+.agent-media__upload:hover,
+.agent-media__sources button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.agent-memory {
+  margin: 0 12px 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.agent-memory summary {
+  cursor: pointer;
+  min-height: 24px;
+}
+
+.agent-memory details[open] summary > :first-child {
+  transform: rotate(90deg);
+}
+
+.agent-memory img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+</style>

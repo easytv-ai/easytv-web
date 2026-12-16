@@ -16,6 +16,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   scope.stop()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
@@ -43,6 +44,47 @@ describe('首页按照精选成片分类推荐技能', () => {
       page_size: tag === '商业广告' ? 24 : 8,
       category,
     })
+  })
+
+  it('快速切换不清空技能，慢请求才显示骨架，缓存命中后取消计时', async () => {
+    vi.useFakeTimers()
+    const items = [{ id: 1 }]
+    api.list.mockResolvedValueOnce({ success: true, data: { items } })
+      .mockImplementation(() => new Promise(() => {}))
+    const state = setup('电影美学')
+    await mount()
+    state.active.value = '短剧'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(state.loading.value).toBe(true)
+    expect(state.shortcuts.value).toEqual(items)
+    state.active.value = '电影美学'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(state.loading.value).toBe(false)
+    expect(state.shortcuts.value).toEqual(items)
+    state.active.value = '音乐 MV'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(state.loading.value).toBe(true)
+    expect(state.shortcuts.value).toEqual([])
+  })
+
+  it('切换失败不显示旧分类的技能，可重试当前分类', async () => {
+    api.list.mockResolvedValueOnce({ success: true, data: { items: [{ id: 1 }] } })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ success: true, data: { items: [{ id: 2 }] } })
+    const state = setup('电影美学')
+    await mount()
+    state.active.value = '短剧'
+    await nextTick()
+    await nextTick()
+    expect(state.failed.value).toBe(true)
+    expect(state.shortcuts.value).toEqual([])
+    await state.retry()
+    expect(state.failed.value).toBe(false)
+    expect(state.shortcuts.value).toEqual([{ id: 2 }])
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: '短剧漫剧' }))
   })
 
   it('切换后忽略旧请求，切回已有结果时使用缓存', async () => {

@@ -59,7 +59,6 @@ import {
   FX_PRESET_ITEMS,
   isDepthMotionNode,
   isFramePullNode,
-  isCanvasSourceAsset,
   isQuietImageResult,
   isHdNode,
   isImageHdNode,
@@ -93,8 +92,12 @@ import { rangeToSeconds, retakeChargeSeconds } from '~/utils/canvas-media-job'
 import { composeRetakePrompt } from '~/utils/canvas-extend-studio'
 import { clipStripMetrics } from '~/utils/canvas-strip-keys'
 import { addNodeDataPatch, buildAssistNodes, orderAssistChanges, updatePromptPatch, type AssistChange, type AssistNodeSummary, type CitedNode } from '~/utils/canvas-assist'
-import { CANVAS_STALE_KEY, computeStaleMap, snapshotNodeInput, type InputSnapshot } from '~/utils/canvas-upstream'
+import { CANVAS_STALE_KEY, computeStaleMap, hashSignature, snapshotNodeInput, type InputSnapshot } from '~/utils/canvas-upstream'
+import { pickNodeParams } from '~/utils/canvas-node-params'
 import { splitAssistChangesByLock } from '~/utils/canvas-assist-lock'
+import type { AgentMediaNode, AgentReferences } from '~/utils/canvas-assist'
+import { agentReferenceTargets } from '~/utils/canvas-agent-media'
+import type { ProductionNode } from '~/utils/canvas-agent-run'
 import { fetchDownloadBlob } from '~/utils/canvas-download'
 import { useCanvasPracticeHost } from '~/composables/useCanvasPracticeHost'
 import { findPracticeScript, PRACTICE_COMPACT_QUERY } from '~/utils/canvas-practice'
@@ -108,6 +111,7 @@ import { canPickNodeCandidate, nodeCandidatePatch } from '~/utils/canvas-node-hi
 import { useCanvasVideoTools } from '~/composables/useCanvasVideoTools'
 import { useCanvasMatrix } from '~/composables/useCanvasMatrix'
 import { useCanvasCompose } from '~/composables/useCanvasCompose'
+import { useCanvasViralAssembly } from '~/composables/useCanvasViralAssembly'
 import { useCanvasVideoMerge } from '~/composables/useCanvasVideoMerge'
 import { useCanvasRunQueue } from '~/composables/useCanvasRunQueue'
 import { useTaskActivity } from '~/composables/useTaskActivity'
@@ -123,7 +127,8 @@ import { canvasMergeRunning, flushMergeUploads, publishMergeProgress, trackMerge
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
 import type { RemakeEntry } from '~/utils/remake-source'
 import { hasVideoReference } from '~/utils/canvas-viral'
-import { viralOutcomeFromPlan, type ViralChatOutcome } from '~/utils/canvas-chat-compose'
+import { waitingNodeIds } from '~/utils/create-batch'
+import { viralOutcomeFromPlan, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { canvasViewportSettled } from '~/utils/canvas-viewport-tween'
 import { subtitleSourceNodes } from '~/utils/timeline'
 import { parseStyleExtract, styleExtractInstruction } from '~/utils/canvas-style-extract'
@@ -142,8 +147,9 @@ import {
   clampCanvasZoom,
 } from '~/utils/canvas-wheel-zoom'
 import { runQueueBadge } from '~/utils/canvas-run-queue'
+import { agentTaskQuestion } from '~/utils/canvas-chat-text-run'
 import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
-import { canvasRefSupport, canvasThumbIssue } from '~/utils/canvas-reference-support'
+import { canvasRefSupport, canvasThumbIssue, videoReferenceIssue } from '~/utils/canvas-reference-support'
 import { canvasFlowPaneRect, canvasFlowToClient, canvasPanelBelowNode } from '~/utils/canvas-panel-layout'
 import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
@@ -276,6 +282,13 @@ const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetai
 /** 模型清单是否已拉过（与 Inspector / 各弹窗同一份 useState 键）：一稿多版面板打开时会补拉一次 */
 const generationModelsLoaded = useState('generation-models-loaded', () => false)
 let skipSpendConfirm = 0
+// 对话助手和分镜连跑由浏览器逐个提交。每次操作独立停止，已发请求继续由任务轮询接收。
+const localRuns = reactive(new Set<{ remaining: number, stopped: boolean }>())
+function beginLocalRun(total: number) {
+  const run = reactive({ remaining: total, stopped: false })
+  localRuns.add(run)
+  return run
+}
 /** 剧本批量生成排队：同时只跑一条，上一条结束再交下一条 */
 let briefGenerateTail = Promise.resolve()
 
@@ -659,7 +672,7 @@ const showInspector = computed(() => {
   if (canvasNodeUploadingId.value === node.id)
     return false
   // 上传 / 资产库素材只留上方工具条，底部生成框留给还要写提示词或重跑的节点
-  if (isCanvasSourceAsset(node.data) || isQuietImageResult(node.data))
+  if (isSourceAssetNode(node) || isQuietImageResult(node.data))
     return false
   // 高清 / 逐帧拉片节点用专用参数面板，不走普通 Inspector
   if (isHdNode(node.data) || isImageHdNode(node.data) || isFramePullNode(node.data) || isDepthMotionNode(node.data))
@@ -1952,6 +1965,7 @@ const emit = defineEmits<{
   comment: [nodeId: string]
   /** 节点右键「问助手」：由页面打开对话栏并切到结合画布 */
   assist: [nodeId: string]
+  'chat-task': [task: GenerationTask]
   /** 打开 3D 导演台独立页 */
   'open-director': [nodeId: string]
   /** 对话附件模式：资产选择器选中的资产交给对话区（输入框上方缩略图） */
@@ -2120,6 +2134,7 @@ const {
 })
 
 const {
+  isSourceAssetNode,
   connectedTextPrompt,
   syncConnectedPrompt,
   followConnectedText,
@@ -2435,6 +2450,8 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
   }
   if (!await gateSpend(quote.points))
     return report
+  const run = beginLocalRun(targets.length)
+  const shouldStop = () => run.stopped || Boolean(opts?.shouldStop?.())
   skipSpendConfirm++
   try {
     if (opts?.shouldStop?.()) {
@@ -2444,10 +2461,11 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
     notify(tx('开始按顺序生成 {n} 条，同时只跑一条', { n: targets.length }))
     let index = 0
     for (const node of targets) {
-      if (opts?.shouldStop?.()) {
+      if (shouldStop()) {
         report.stopped = true
         break
       }
+      run.remaining--
       index++
       const label = isContentNode(node) ? String(node.data.label || node.data.tag || node.id) : node.id
       opts?.onProgress?.({ index, total: targets.length, label, status: 'start' })
@@ -2465,15 +2483,15 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
       }, node)
       let status = String(node.data.taskStatus || '')
       const taskId = Number(node.data.taskId) || 0
-      if (opts?.shouldStop?.()) {
+      if (shouldStop()) {
         report.stopped = true
         noteBriefSubmitted(report, taskId, status)
         break
       }
       if (taskId > 0 && (status === 'pending' || status === 'running')) {
         const timeout = node.data.kind === 'video' ? 600_000 : node.data.kind === 'audio' ? 360_000 : 180_000
-        const task = await waitTask(node.id, taskId, timeout, opts?.shouldStop)
-        if (opts?.shouldStop?.()) {
+        const task = await waitTask(node.id, taskId, timeout, shouldStop)
+        if (shouldStop()) {
           report.stopped = true
           noteBriefSubmitted(report, taskId, String(task?.status || node.data.taskStatus || status))
           break
@@ -2496,6 +2514,7 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
       notify(tx('已完成 {n} 条生成', { n: report.ok }))
   }
   finally {
+    localRuns.delete(run)
     skipSpendConfirm--
   }
   return report
@@ -2603,14 +2622,14 @@ function nodeTaskView(id: string): NodeTaskView | null {
   }
 }
 
-const chatTaskSettle = useCanvasTaskSettle(nodeTaskView)
+const { track: trackTask } = useCanvasTaskSettle(nodeTaskView)
 
 /**
  * 对话栏那条出片还没到终态：盯着节点等后端结果（状态由已有的任务轮询写回，这里不另起定时器）。
  * 回 null = 节点被删或换了任务，画布上已经看不到这条，对话栏自己去问后端。
  */
 function trackChatMedia(nodeId: string, taskId: number, done: (report: ChatMediaGenerateReport | null) => void) {
-  return chatTaskSettle.track(nodeId, taskId, (result) => {
+  return trackTask(nodeId, taskId, (result) => {
     done(result.state === 'settled' ? chatMediaReport(nodeId, result.view, chatMediaTexts()) : null)
   })
 }
@@ -2969,9 +2988,10 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
 }
 
 /** 对话栏 / 左侧工具条「资产 / 上传」 */
-function pickAssetFromChat(autoUpload = false) {
+function pickAssetFromChat(autoUpload = false, kind?: 'image' | 'video') {
   openAssetPicker({
     mode: 'add',
+    accept: kind ? [kind] : undefined,
     autoUpload,
     title: autoUpload ? t('上传资产') : t('从资产库选择'),
     chatPick: assets => emit('chat-assets', assets),
@@ -2990,7 +3010,20 @@ function shownNodeName(node: CanvasFlowNode) {
 /** 选中节点的名字，对话栏据此提示「围绕哪些节点提问」 */
 const selectionLabels = computed(() => selectedNodes.value.map(node => shownNodeName(node)))
 
-/** 发给助手的节点摘要：选中节点及上下游，没选中时整张画布。名字和角标一致 */
+/** 仅列出有资产 id 的可用画面，列表供本地选择，不把整张画布发给模型。 */
+function assistMediaNodes(): AgentMediaNode[] {
+  const items: AgentMediaNode[] = []
+  for (const node of nodes.value) {
+    if (!isContentNode(node) || (node.data.kind !== 'image' && node.data.kind !== 'video'))
+      continue
+    const url = nodeMediaUrl(node)
+    const assetId = Number(node.data.assetId)
+    if (assetId > 0 && url)
+      items.push({ id: node.id, name: shownNodeName(node), assetId, kind: node.data.kind, url: resolveMediaUrl(url), selected: !!node.selected })
+  }
+  return items
+}
+
 function assistContext(): AssistNodeSummary[] {
   const rows = buildAssistNodes(nodes.value as Parameters<typeof buildAssistNodes>[0], edges.value, node => nodePlainText(node as CanvasFlowNode))
   return rows.map((row) => {
@@ -3031,7 +3064,7 @@ let assistSeq = 0
  * 应用助手方案：连线 / 加节点 / 改提示词合成一步撤销历史；generate=true 时再对「重新生成」逐个提交任务。
  * 返回撤销凭据（0 表示没有可撤销的改动）与各项计数。
  */
-async function applyAssistChanges(changes: AssistChange[], generate: boolean, subjects?: SubjectUse[]) {
+async function applyAssistChanges(changes: AssistChange[], generate: boolean, subjects?: SubjectUse[], refs?: AgentReferences) {
   const result = { undoToken: 0, applied: 0, skipped: 0, generated: 0, locked: 0, placedMediaIds: [] as string[] }
   const mediaKind = new Set(['image', 'video', 'audio', 'panorama', 'director'])
   if (props.readonly || canvasLocked.value) {
@@ -3043,6 +3076,34 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
   result.locked = byLock.locked.length
   const before = historySnaps.value[historyIndex.value]
   const regenerate: AssistChange[] = []
+  const targets = agentReferenceTargets(changes, refs)
+  const incomplete = new Set<string>()
+  const bindImages = (id: string, key: string) => {
+    if (!refs || !targets.has(key))
+      return
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (!node || !isContentNode(node) || !['image', 'video'].includes(node.data.kind))
+      return
+    const items = uploadedRefList(node.data)
+    const upstream = connectedRefThumbs(id).filter(item => item.kind === 'image')
+    if (upstream.length && !refs.targets)
+      return
+    let added = 0
+    for (const image of refs.images) {
+      if ([...items, ...upstream].some(item => item.assetId === image.assetId || item.url === image.url))
+        continue
+      const issue = refAddIssue(node, 'image', added)
+      if (issue) {
+        notify(issue, 'error')
+        incomplete.add(id)
+        break
+      }
+      items.push(image)
+      added++
+    }
+    if (added)
+      updateNodeData(id, syncRefFields(items))
+  }
   gate.lock = true
   try {
     for (const change of orderAssistChanges(byLock.open)) {
@@ -3057,6 +3118,8 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           Object.assign(node.data, subjectPatch(node.data.kind, subjects))
         addNodes(placed.nodes as any)
         addEdges(placed.edges.map(edge => ({ ...edge, ...defaultEdgeOptions })) as any)
+        for (const [original, id] of placed.idMap)
+          bindImages(id, original)
         for (const node of placed.nodes) {
           const kind = String(node.data?.kind || '')
           if (mediaKind.has(kind))
@@ -3091,6 +3154,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           linkNodes({ source: from.id, target: id, sourceHandle: 'out', targetHandle: 'in' })
         // model / params / content 也一并写进新节点（契约 3.2），Inspector 初始化时读它们
         updateNodeData(id, { ...addNodeDataPatch(change), ...subjectPatch(change.kind || '', subjects) })
+        bindImages(id, change.label || '')
         if (mediaKind.has(String(change.kind || '')))
           result.placedMediaIds.push(id)
         result.applied++
@@ -3103,6 +3167,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
         }
         // 文本节点显示 / 下游取用的是 data.content，写 prompt 用户看不到变化
         updateNodeData(node.id, { ...updatePromptPatch(change, node.data.kind, node.data.params), ...subjectPatch(node.data.kind, subjects) })
+        bindImages(node.id, node.id)
         result.applied++
       }
       else if (change.action === 'regenerate') {
@@ -3121,11 +3186,21 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
       assistUndo.set(result.undoToken, { before, after })
     }
   }
-  if (generate) {
+  if (incomplete.size) {
+    result.skipped += incomplete.size
+    result.placedMediaIds = []
+    return result
+  }
+  const immediate = refs?.deferPlaced ? [] : result.placedMediaIds
+  if (generate && (immediate.length || regenerate.length)) {
+    const run = beginLocalRun(immediate.length + regenerate.length)
     skipSpendConfirm++
     try {
       await nextTick()
-      for (const id of result.placedMediaIds) {
+      for (const id of immediate) {
+        if (run.stopped)
+          break
+        run.remaining--
         const node = findNode(id) as CanvasFlowNode | undefined
         if (!node || !isContentNode(node) || !node.data.model) {
           result.skipped++
@@ -3135,10 +3210,17 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           result.skipped++
           continue
         }
+        const previous = node.data.taskId
         await onGenerate({ model: node.data.model, params: { ...(node.data.params || {}) } }, node)
-        result.generated++
+        if (node.data.taskId && node.data.taskId !== previous)
+          result.generated++
+        else
+          result.skipped++
       }
       for (const change of regenerate) {
+        if (run.stopped)
+          break
+        run.remaining--
         const node = change.node_id ? findNode(change.node_id) as CanvasFlowNode | undefined : undefined
         if (!node || !isContentNode(node) || !change.model) {
           result.skipped++
@@ -3152,18 +3234,128 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
         if (subjects?.length)
           updateNodeData(node.id, subjectPatch(node.data.kind, subjects))
         const edit = change.params?.edit
+        const previous = node.data.taskId
         if (typeof edit === 'string' && edit)
           await runImageEdit(edit as import('~/utils/canvas-image-edit').ImageEditAction, node.data.prompt, change.model, node)
         else
           await onGenerate({ model: change.model, params: { ...(change.params || {}) } }, node)
-        result.generated++
+        if (node.data.taskId && node.data.taskId !== previous)
+          result.generated++
+        else
+          result.skipped++
       }
     }
     finally {
+      if (run.stopped)
+        result.skipped += run.remaining
+      localRuns.delete(run)
       skipSpendConfirm--
     }
   }
   return result
+}
+
+function estimateProduction(model: string, params: Record<string, unknown>, inputs: { role: string, duration?: number }[]) {
+  if (generationModels.value.some(row => row.model === model && row.priced))
+    return estimateSpend(model, params, 1, inputs)
+}
+
+function readProductionNode(id: string): ProductionNode | null {
+  const node = findNode(id) as CanvasFlowNode | undefined
+  if (!node || !isContentNode(node))
+    return null
+  const { data } = node
+  const kind = data.kind === 'director' ? 'video' : data.kind === 'panorama' ? 'image' : data.kind
+  if (kind !== 'image' && kind !== 'video' && kind !== 'audio')
+    return null
+  const parents: string[] = []
+  for (const edge of edges.value) {
+    if (edge.target !== id)
+      continue
+    const parent = findNode(edge.source) as CanvasFlowNode | undefined
+    if (!parent || (isContentNode(parent) && ['image', 'video', 'audio', 'panorama', 'director'].includes(parent.data.kind)))
+      parents.push(edge.source)
+  }
+  const model = String(data.model || '')
+  const prompt = String(data.prompt || '')
+  const mode = data.params?.mode
+  const inputs = buildTaskInputs(node, String(mode || data.videoMode || ''), model)
+  // 上游尚未生成时也计入参考素材，否则确认价会漏掉参考图倍率。
+  const queuedInputs = parents.flatMap((parentId) => {
+    const node = findNode(parentId) as CanvasFlowNode | undefined
+    if (!node || !isContentNode(node) || node.data.assetId)
+      return []
+    if (node.data.kind === 'image' || node.data.kind === 'panorama')
+      return [{ role: 'reference_image', duration: 0 }]
+    if (node.data.kind === 'video' || node.data.kind === 'director')
+      return [{ role: 'reference_video', duration: Number(node.data.params?.duration) || 0 }]
+    return []
+  })
+  return {
+    id, label: data.label || shownNodeName(node), model, kind, prompt, parents,
+    specs: [data.params?.ratio, data.params?.resolution, data.params?.duration && String(data.params.duration) + 's'].filter(Boolean).join(' · '),
+    priced: generationModels.value.some(row => row.model === model && row.priced),
+    taskId: Number(data.taskId) || 0, assetId: Number(data.assetId) || 0,
+    points: estimateSpend(model, data.params, 1, [...inputs, ...queuedInputs]),
+    ready: !!data.assetId && !!nodeMediaUrl(node) && (!data.taskStatus || data.taskStatus === 'succeeded'),
+    locked: !!(props.readonly || practiceLocked.value || canvasLocked.value || nodeLocked(node)
+      || data.taskStatus === 'running' || data.taskStatus === 'pending'),
+    signature: hashSignature(JSON.stringify([
+      kind, model, prompt, parents, pickNodeParams(data.params), data.videoMode, data.subjectIds,
+      data.refItems?.map(item => item.assetId), data.lastAssetId, data.styleAssetId, data.castAssetId, data.setAssetId,
+    ])),
+  }
+}
+
+async function submitProductionNode(snapshot: ProductionNode, prompt: string, signal: AbortSignal) {
+  const node = findNode(snapshot.id) as CanvasFlowNode | undefined
+  if (!node || !isContentNode(node) || !snapshot.model)
+    return 0
+  const canvasId = props.canvasId
+  const parentAssets = snapshot.parents.map(id => readProductionNode(id)?.assetId)
+  const valid = () => {
+    const live = readProductionNode(snapshot.id)
+    return !signal.aborted && canvasId === props.canvasId && !!live && !live.locked
+      && live.taskId === snapshot.taskId && live.assetId === snapshot.assetId && live.signature === snapshot.signature
+      && live.parents.every((id, i) => {
+        const upstream = readProductionNode(id)
+        return upstream?.ready && upstream.assetId === parentAssets[i]
+      })
+  }
+  let accepted = 0
+  await onGenerate({ model: snapshot.model, prompt, params: { ...node.data.params, count: 1 } }, node, {
+    valid,
+    quotedPoints: snapshot.points,
+    accepted: (taskId) => {
+      accepted = taskId
+      if (prompt !== snapshot.prompt && node.data.prompt === snapshot.prompt && canvasId === props.canvasId)
+        updateNodeData(node.id, { prompt })
+    },
+  })
+  return accepted
+}
+
+/** 复用画布的轮询，终态再核对一次任务归属及产物，旧结果不能冒充新结果。 */
+async function waitProductionNode(id: string, taskId: number, signal: AbortSignal) {
+  if (signal.aborted || nodeTaskView(id)?.taskId !== taskId)
+    return null
+  const settled = await new Promise<boolean>((resolve) => {
+    let stop: (() => void) | undefined
+    const abort = () => finish(false)
+    const timer = setTimeout(abort, 20 * 60_000)
+    function finish(ok: boolean) {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', abort)
+      stop?.()
+      resolve(ok)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    stop = trackTask(id, taskId, result => finish(result.state === 'settled'))
+  })
+  if (!settled || signal.aborted)
+    return null
+  const res = await taskApi.get(taskId)
+  return res?.success ? res.data ?? null : null
 }
 
 /** 手动确认之后，提交刚才挂上、还没跑的媒体节点。积分确认由对话栏先做 */
@@ -4162,6 +4354,12 @@ const inspectorAttachThumbs = computed(() => {
     })
   }
   const thumbs = [...connected, ...uploaded, ...extras]
+  // 复刻重试发的是已裁片段。连线保留原片，只能用片段的时长校验。
+  if (data.viralReferenceAssetId && data.viralReferenceAssetId !== data.viralSourceAssetId) {
+    const source = connected.find(item => item.kind === 'video' && item.assetId === data.viralSourceAssetId)
+    if (source)
+      source.duration = Number(mediaSeconds.value[`asset:${data.viralReferenceAssetId}`]) || 0
+  }
   const uniq = new Set<string>()
   return thumbs.filter((item) => {
     const mark = item.url || item.key
@@ -5781,6 +5979,16 @@ function onSelAction(name: string) {
     }
     if (!canEditCanvas('放入'))
       return
+    const sources = new Map(composeSources.value.map(item => [item.id, item]))
+    if (props.canvasId && clips.length <= 24 && clips.every(clip => sources.has(clip.id)) && mediaActions.value.some(a => a.action === 'compose' && a.available)) {
+      const ordered = clips.map(clip => ({ ...sources.get(clip.id)!, trimIn: 0, trimOut: 0 }))
+      const first = ordered[0]!
+      const aspect = composeGuessAspect(first.ratio || (first.w < first.h ? '9:16' : first.w === first.h ? '1:1' : '16:9'))
+      void submitCompose(ordered, {
+        aspect, resolution: '720p', subtitles: false, voice: false, lang: 'zh', bgmAssetId: 0, bgmVolume: 0, preview: false, package: false,
+      })
+      return
+    }
     void mergeSelectedVideos(clips)
     return
   }
@@ -5917,6 +6125,22 @@ async function finishBgmMix(audioId: string, audioAssetId?: number) {
     return
   }
   bgmMixStarted.add(audioId)
+  if (assetId && mediaActions.value.some(a => a.action === 'mix_bgm' && a.available)) {
+    try {
+      const mixed = spawnMediaNode(from, 'video', '配乐成片', t('配乐成片'), {
+        at: from.id === audio.id ? undefined : { x: audio.position.x, y: audio.position.y + (Number(audio.height) || 140) + 36 },
+        data: { prompt: from.data.prompt }, select: true, link: true,
+      })
+      if (await submitMediaJob(mixed, 'mix_bgm', { asset_id: plan.videoAssetId }, { audio_asset_id: assetId, volume: 0.2 }, { label: '配乐成片', dropOnFail: [mixed.id] }))
+        updateNodeData(audioId, { bgmMix: null })
+      else
+        bgmMixStarted.delete(audioId)
+    }
+    finally {
+      bgmPending.delete(plan.videoNodeId)
+    }
+    return
+  }
   canvasMergeRunning.value = true
   publishMergeProgress({ phase: 'loading', progress: 0, job: 'mix' })
   try {
@@ -6298,6 +6522,7 @@ const {
   stopPolling,
   pollMediaJob: pollMediaJobRaw,
   resumePolling,
+  waitMediaJob,
   waitTask,
 } = useCanvasJobPolling({
   findNode,
@@ -6346,6 +6571,7 @@ const {
   submitMediaJob,
   submitDerivedTask,
 } = useCanvasMediaJobs({
+  requestSave: async () => { await props.requestSave?.() },
   findNode: id => findNode(id) as CanvasFlowNode | undefined,
   updateNodeData,
   updateNode,
@@ -6423,8 +6649,21 @@ const { running: mergeRunning, mergeClips: mergeSelectedVideos } = useCanvasVide
   blocked: () => practiceLocked.value,
 })
 
+useCanvasViralAssembly({
+  nodes,
+  canvasId: () => Number(props.canvasId),
+  blocked: () => props.readonly || canvasLocked.value || practiceLocked.value,
+  running: mergeRunning,
+  merge: mergeSelectedVideos,
+  finish: (id) => {
+    updateNodeData(id, { viralAssembly: undefined })
+    pushHistory()
+  },
+})
+
 const { run: composeRun, submit: submitCompose, resume: composeResume } = useCanvasCompose({
   canvasId: () => props.canvasId,
+  serverAvailable: () => mediaActions.value.some(a => a.action === 'compose' && a.available),
   nodes,
   findNode: id => findNode(id) as CanvasFlowNode | undefined,
   updateNodeData,
@@ -6615,6 +6854,25 @@ async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData
   }
 }
 
+async function trimReference(assetId: number, start: number, end: number): Promise<number | null> {
+  if (!assetId || end - start < 0.3 || !mediaActions.value.some(a => a.action === 'trim' && a.available))
+    return null
+  const canvas = props.canvasId
+  const res = await mediaApi.create({
+    action: 'trim', asset_id: assetId, canvas_id: canvas || undefined, params: { start, end, accurate: true },
+  })
+  if (!res?.success || !res.data?.id) {
+    notify(res?.message || t('提交失败'), 'error')
+    return 0
+  }
+  const job = await waitMediaJob(res.data.id, 900000)
+  if (canvas !== props.canvasId || !job || job.status !== 2 || !job.output_asset_id || job.source_asset_id !== assetId) {
+    notify(job?.error || t('处理失败'), 'error')
+    return 0
+  }
+  return job.output_asset_id
+}
+
 async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNodeData }, payload?: GeneratePayload) {
   if (practiceBlocked())
     return
@@ -6656,12 +6914,19 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
   }
   const pickedDuration = Number(payload?.params?.duration)
   const span = pickedDuration > 0 ? pickedDuration : retakeChargeSeconds(seconds.end - seconds.start)
+  const wholeClip = seconds.start <= 0.15 && duration - seconds.end <= 0.15
+  const inputSeconds = wholeClip ? duration : seconds.end - seconds.start
+  const issue = videoReferenceIssue(await loadModelDetail(model), [inputSeconds], span)
+  if (issue) {
+    notify(issue.params ? t(issue.key, issue.params) : t(issue.key), 'error')
+    return
+  }
   const resolution = typeof payload?.params?.resolution === 'string' ? payload.params.resolution.trim() : ''
   const ratio = typeof payload?.params?.ratio === 'string' ? payload.params.ratio.trim() : ''
   const audio = typeof payload?.params?.audio === 'boolean' ? payload.params.audio : undefined
   // 报价和下面真正提交的参数同一份：分辨率、有声、参考视频（就是圈出来的这一段）都影响扣点
   const quoteParams = { duration: span, ...(resolution ? { resolution } : {}), ...(audio !== undefined ? { audio } : {}) }
-  if (!await gateSpend(estimateSpend(model, quoteParams, 1, [{ role: 'reference_video', duration: seconds.end - seconds.start }])))
+  if (!await gateSpend(estimateSpend(model, quoteParams, 1, [{ role: 'reference_video', duration: inputSeconds }])))
     return
   // 裁参考片段和上传都在创建任务之前。先转起来，避免节点先播着原片干等。
   updateNodeData(node.id, { taskStatus: 'pending', taskProgress: 0, taskError: '' })
@@ -6686,8 +6951,11 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
     fallback: t('canvas.workspace.reshootPrompt'),
   })
   const sourceAssetId = isContentNode(sourceNode) ? Number(sourceNode.data.assetId) || 0 : 0
-  const wholeClip = seconds.start <= 0.15 && duration - seconds.end <= 0.15
-  let videoId = wholeClip && sourceAssetId > 0 ? sourceAssetId : 0
+  let videoId = wholeClip && sourceAssetId > 0 ? sourceAssetId : await trimReference(sourceAssetId, seconds.start, seconds.end)
+  if (videoId === 0 || !findNode(node.id)) {
+    clearRetakePending()
+    return
+  }
   if (!videoId) {
     if (canvasMergeRunning.value) {
       clearRetakePending()
@@ -6744,6 +7012,17 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
   applyTaskToNode(node.id, res.data)
   pushHistory()
   void refreshWallet()
+  if (sourceAssetId && res.data.status !== 'failed' && res.data.status !== 'cancelled'
+    && mediaActions.value.some(a => a.action === 'retake_stitch' && a.available)) {
+    const accepted = await submitMediaJob(node, 'retake_stitch', { asset_id: sourceAssetId }, {
+      clip_task_id: res.data.id, start: seconds.start, end: seconds.end, duration,
+    }, { label: '片段重拍' })
+    if (accepted) {
+      updateNodeData(node.id, { retakeStitch: undefined })
+      await props.requestSave?.()
+      return
+    }
+  }
   if (res.data.status === 'pending' || res.data.status === 'running') {
     notify(t('已提交 {label}', { label: t('片段重拍') }))
     pollTask(node.id, res.data.id)
@@ -7412,19 +7691,7 @@ async function prepareViralRemake(asset: Asset, entry: RemakeEntry | null) {
  * 对话栏的爆款拉片复刻：新视频先落成节点再拉片；已有分镜时记下替换说明，用户说开始生成才出片。
  * 和视频节点上的爆款复刻是同一条：先看画面拆镜头，再替换，再逐镜出视频。
  */
-async function startViralFromChat(req: {
-  nodeId?: string
-  assetId?: number
-  url?: string
-  name?: string
-  note?: string
-  generate?: boolean
-  place?: boolean
-  revise?: boolean
-  hold?: boolean
-  outputRatio?: string
-  outputClarity?: string
-}): Promise<ViralChatOutcome> {
+async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutcome> {
   if (props.readonly || canvasLocked.value)
     return { status: 'failed' }
   let node: CanvasFlowNode | undefined
@@ -7451,58 +7718,36 @@ async function startViralFromChat(req: {
     return { status: 'need-video' }
   await selectViralSource(node)
   const note = (req.note || '').trim().slice(0, 500)
+  if (viralNodeId.value !== node.id || viralBusy.value || nodeLocked(node))
+    return { status: 'failed' }
   const hadPlan = Boolean(node.data.viralPlan?.shots?.length)
-  if (!hadPlan) {
+  if (!hadPlan)
     await onViralSubmit(note)
-    const after = findNode(node.id) as CanvasFlowNode | undefined
-    if (!after || !isContentNode(after) || !after.data.viralPlan?.shots?.length)
-      return { status: 'failed' }
-    const planned = findNode(node.id) as CanvasFlowNode | undefined
-    const data = planned && isContentNode(planned) ? planned.data : after.data
-    return { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', data.viralPlan, data.label, note), nodeId: node.id }
+  const plan = await applyViralOptions(node.id, req)
+  if (!plan)
+    return { status: 'failed' }
+  const base = {
+    ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', plan, node.data.label, note), nodeId: node.id,
+    outputRatio: viralRatioValue.value, outputClarity: viralResolutionValue.value,
+    clipSeconds: viralClipSeconds.value,
   }
-  if (note)
-    onViralExtra(note)
-  const latest = findNode(node.id) as CanvasFlowNode | undefined
-  const data = latest && isContentNode(latest) ? latest.data : node.data
-  const plan = data.viralPlan
-  const base = { ...viralOutcomeFromPlan(note ? 'noted' : 'analyzed', plan, data.label, note), nodeId: node.id }
-  if (!plan || !plan.shots.length)
-    return { status: 'failed', nodeId: node.id }
-  const ratio = req.outputRatio || ''
-  const clarity = req.outputClarity || ''
-  const merge = plan.shots.length <= 1 || (plan.duration > 0 && plan.duration <= 15)
+  if (!hadPlan)
+    return base
   if (req.generate) {
-    if (!merge) {
-      await onViralSubmit()
-      return { status: 'submitted', nodeId: node.id }
-    }
-    const clip = await ensureMergedViralClip(node, plan, ratio, clarity)
-    if (!clip)
-      return { status: 'failed', nodeId: node.id }
-    const submitted = await submitMergedViralClip(node, clip, plan)
-    return submitted
-      ? { status: 'submitted', nodeId: node.id, nodeLabel: clip.data.label }
-      : { ...base, status: 'placed', nodeLabel: clip.data.label }
+    const submitted = await onViralSubmit()
+    return { ...base, status: submitted ? 'submitted' : 'failed' }
   }
-  if (req.place) {
-    if (!merge)
-      return { ...base, status: 'ready' }
-    const clip = await ensureMergedViralClip(node, plan, ratio, clarity)
-    if (!clip)
-      return { status: 'failed', nodeId: node.id }
-    return { ...base, status: 'placed', nodeLabel: clip.data.label }
+  if (req.place || req.revise || req.hold) {
+    const single = base.clipSeconds.length === 1
+    const clip = single ? ensureMergedViralClip(node, plan, Boolean(req.place)) : null
+    if (req.place && !clip)
+      return { ...base, status: base.clipSeconds.length > 1 ? 'ready' : 'failed' }
+    return { ...base, status: req.place ? 'placed' : req.hold ? 'held' : 'revised', nodeLabel: clip?.data?.label }
   }
-  if (req.revise) {
-    const clip = refreshMergedViralClip(plan, ratio, clarity)
-    return { ...base, status: 'revised', nodeLabel: clip?.data?.label }
-  }
-  if (req.hold)
-    return { ...base, status: 'held', nodeLabel: refreshMergedViralClip(plan, ratio, clarity)?.data?.label }
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -7950,9 +8195,12 @@ function groupNodeList(ids: string[], options?: { label?: string, layout?: impor
 
 const {
   collectRefImages,
+  buildTaskInputs,
   onGenerate,
   submitting: generating,
+  pendingCopies,
 } = useCanvasGenerate({
+  mediaDuration: id => Number(mediaSeconds.value[`asset:${id}`]) || 0,
   selected,
   inspectorRef,
   canvasId: () => props.canvasId,
@@ -8400,7 +8648,7 @@ const runQueue = useCanvasRunQueue({
   applyTaskToNode,
   confirm: options => confirm(options),
 })
-const runQueueActive = runQueue.activeCount
+const runQueueActive = computed(() => runQueue.activeCount.value + pendingCount.value + localStops.value.reduce((n, item) => n + item.count, 0))
 /** 画布内刚提交了任务就查一次队列（提交路径见上面的 pollTask，对话栏走 refreshRunQueue） */
 runQueueNotify.submitted = () => { void runQueue.noteSubmitted() }
 /** 工具轨入口上的角标：超过 99 显示 99+ */
@@ -8425,6 +8673,7 @@ function toggleRunQueue() {
   matrixPanelOpen.value = false
   // 打开就查一次：面板不能停在进画布那次的旧数据上
   void runQueue.refresh()
+  void restoreViralBatch()
 }
 
 /** 对话栏提交了任务（文本 / 结合画布）：页面从这里通知队列（与提交路径的 pollTask 同一个出口） */
@@ -8476,6 +8725,11 @@ function expandRunQueueAncestors(nodeId: string) {
 
 /** 点队列里的一条：选中它挂的节点并居中（复用画布既有的选中 / setCenter） */
 function onRunQueueLocate(task: GenerationTask) {
+  if (agentTaskQuestion(task)) {
+    runQueueOpen.value = false
+    emit('chat-task', task)
+    return
+  }
   if (task.node_id)
     locateNode(task.node_id)
 }
@@ -8571,10 +8825,29 @@ const {
   openMattingBar,
   onMattingSubmit,
   viralPlan,
+  viralReviewPlan,
+  viralSourceUrl,
+  viralAudioBusy,
+  viralTranscribing,
+  onViralTranscribe,
+  onViralRhythm,
+  onViralBind,
+  onViralMerge,
+  onViralDialogue,
+  onViralOutput,
+  onViralUseSource,
+  onViralTarget,
+  trackedBatch,
+  viralBackground,
+  retryViralBatch,
+  stopPendingBatch,
+  restoreViralBatch,
   viralDurationReady,
   viralAnalyzePoints,
   viralGeneratePoints,
   viralSpecReady,
+  viralImageIssues,
+  viralCheckingImages,
   viralModelChoices,
   viralRatioValue,
   viralRatioOptions,
@@ -8583,8 +8856,8 @@ const {
   openViralBar,
   onViralSubmit,
   ensureMergedViralClip,
-  refreshMergedViralClip,
-  submitMergedViralClip,
+  applyViralOptions,
+  viralClipSeconds,
   onViralReset,
   onViralPick,
   onViralClear,
@@ -8620,6 +8893,7 @@ const {
   ensureNodeImageAsset,
   runImageEdit,
 } = useCanvasImageEdits({
+  waitMediaJob,
   selected,
   selectViralSource,
   selectedGroup,
@@ -8652,7 +8926,7 @@ const {
   applyTaskToNode,
   pollTask,
   refreshWallet,
-  waitTask,
+  trackTask,
   applyMediaNodeSize,
   openAssetPicker,
   canvasId: () => props.canvasId,
@@ -8791,6 +9065,7 @@ const {
   extendStudioModels,
   extendStudioRefs,
   extendStudioBusy,
+  pendingExtensions,
   extendStudioTotal,
   extendStudioRange,
   openExtendStudio,
@@ -8799,6 +9074,7 @@ const {
   onNodeMenuUpscale,
   retakeClip,
 } = useCanvasVideoOps({
+  trimReference,
   selected,
   canvasLocked,
   nodeMenu,
@@ -8843,6 +9119,75 @@ const styleLibValue = computed(() => {
 
 const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatStyleName || '' : '')
 
+const pendingBatch = computed(() => {
+  const matrix = matrixRun.value?.batch
+  const tracked = trackedBatch.value
+  if (matrix && matrix.canvas_id === Number(props.canvasId) && (!tracked || matrix.id > tracked.id))
+    return matrix
+  if (matrix && matrix.id === tracked?.id && matrix.status !== 'running' && matrix.status !== 'paused')
+    return matrix
+  return tracked
+})
+const pendingCount = computed(() => waitingNodeIds(pendingBatch.value).size)
+const localStops = computed(() => {
+  const stops = [...localRuns].filter(run => !run.stopped && run.remaining > 0).map(run => ({
+    count: run.remaining, stop: () => { run.stopped = true },
+  }))
+  for (const pending of [pendingCopies, pendingExtensions]) {
+    if (pending.value > 0)
+      stops.push({ count: pending.value, stop: () => { pending.value = 0 } })
+  }
+  return stops
+})
+const remakeStatus = computed(() => {
+  const b = pendingBatch.value
+  if (!b?.remake_stage || b.status === 'cancelled' || (b.status === 'done' && !b.failed))
+    return ''
+  if (b.status === 'paused')
+    return b.pause_reason || t('canvas.remix.failed')
+  if (b.status === 'done')
+    return b.remake_error || b.items?.find(item => item.error)?.error || t('canvas.remix.failed')
+  if (b.remake_stage === 'generating')
+    return t('canvas.remix.generating') + ' ' + b.succeeded + '/' + b.total
+  return (b.remake_stage === 'trimming' ? t('canvas.remix.trimming') : t('canvas.remix.composing')) + ' ' + (b.remake_progress || 0) + '%'
+})
+const stoppingBatch = ref(false)
+async function resumeRemake() {
+  const batch = pendingBatch.value
+  if (!batch?.remake_stage || stoppingBatch.value)
+    return
+  stoppingBatch.value = true
+  try {
+    const amount = batch.status === 'paused' && batch.estimate_points > batch.budget_points ? batch.estimate_points : undefined
+    if (amount && !await confirm({ message: t('canvas.remix.approve', { n: amount }) }))
+      return
+    await retryViralBatch(batch, amount)
+  }
+  catch {
+    notify(t('提交失败'), 'error')
+    void restoreViralBatch()
+  }
+  finally {
+    stoppingBatch.value = false
+  }
+}
+async function stopFollowing() {
+  const batch = pendingBatch.value
+  if (!batch || !pendingCount.value || stoppingBatch.value)
+    return
+  stoppingBatch.value = true
+  try {
+    if (await confirm({ message: t('canvas.shared.queueTip'), confirmText: t('canvas.shared.stopPending', { n: pendingCount.value }), danger: true }))
+      await stopPendingBatch(batch.id)
+  }
+  catch {
+    notify(t('取消失败'), 'error')
+    void restoreViralBatch()
+  }
+  finally {
+    stoppingBatch.value = false
+  }
+}
 </script>
 
 <template>
@@ -8992,6 +9337,25 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
 
     <CanvasShortcutsModal :open="showHelp" @close="showHelp = false" />
 
+    <div
+      v-if="!readonly && !runQueueOpen && (remakeStatus || pendingCount || localStops.length)"
+      class="absolute top-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/15 bg-zinc-900 px-4 py-2 text-xs text-white shadow-lg"
+      @pointerdown.stop
+    >
+      <button type="button" class="flex items-center gap-1.5" @click="toggleRunQueue()">
+        <UIcon name="i-lucide-list-checks" class="size-4" />{{ t('运行队列') }}
+      </button>
+      <template v-if="remakeStatus">
+        <span class="max-w-[35vw] truncate" :title="remakeStatus">{{ remakeStatus }}</span>
+        <button v-if="pendingBatch?.status === 'paused' || pendingBatch?.status === 'done'" type="button" class="text-amber-300" :disabled="stoppingBatch" @click="resumeRemake">
+          {{ pendingBatch.status === 'paused' ? t('canvas.remix.resume') : t('canvas.remix.retry') }}
+        </button>
+      </template>
+      <button v-if="pendingCount" type="button" class="text-rose-300" :disabled="stoppingBatch" :title="t('canvas.shared.queueTip')" @click="stopFollowing">
+        {{ t('canvas.shared.stopPending', { n: pendingCount }) }}
+      </button>
+      <button v-for="(entry, index) in localStops" :key="index" type="button" class="text-rose-300" @click="entry.stop()">{{ t('canvas.shared.stopCopies', { n: entry.count }) }}</button>
+    </div>
     <CanvasToolsRail
       v-if="!readonly && !practiceLocked"
       :is-mac="isMac"
@@ -9073,11 +9437,19 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :unsaved="!canvasId"
       :refreshed-at="runQueueRefreshedAt"
       @close="runQueueOpen = false"
-      @refresh="runQueue.refresh()"
+      @refresh="runQueue.refresh(); restoreViralBatch()"
       @locate="onRunQueueLocate"
       @cancel="runQueue.cancelTask"
       @retry="onRunQueueRetry"
-    />
+    >
+      <template v-if="pendingCount || localStops.length" #pending>
+        <div class="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-white/5 p-3 text-xs">
+          <span class="flex-1">{{ t('canvas.shared.queueTip') }}</span>
+          <button v-if="pendingCount" type="button" class="studio-chip" :disabled="stoppingBatch" @click="stopFollowing">{{ t('canvas.shared.stopPending', { n: pendingCount }) }}</button>
+          <button v-for="(entry, index) in localStops" :key="index" type="button" class="studio-chip" @click="entry.stop()">{{ t('canvas.shared.stopCopies', { n: entry.count }) }}</button>
+        </div>
+      </template>
+    </CanvasRunQueuePanel>
 
     <CanvasDock
       v-show="!lessonVisible"
@@ -9221,14 +9593,27 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
     />
 
     <CanvasViralBar
+      :background="viralBackground"
       v-if="viralOpen"
       :open="viralOpen"
       :panel-style="viralBarStyle"
       :stage="viralPlan ? 'review' : 'confirm'"
       :points="viralPlan ? viralGeneratePoints : (viralDurationReady ? viralAnalyzePoints : null)"
       :duration-ready="viralDurationReady"
-      :spec-ready="viralSpecReady"
-      :plan="viralPlan"
+      :spec-ready="viralSpecReady && !viralCheckingImages"
+      :image-issues="viralImageIssues"
+      :plan="viralReviewPlan"
+      :clip-seconds="viralClipSeconds"
+      :source-url="viralSourceUrl"
+      :audio-busy="viralAudioBusy"
+      :transcribing="viralTranscribing"
+      @bind="onViralBind"
+      @merge="onViralMerge"
+      @rhythm="onViralRhythm"
+      @transcribe="onViralTranscribe"
+      @dialogue="onViralDialogue"
+      @source="onViralUseSource"
+      @target="onViralTarget"
       :submitting="viralBusy"
       :step="viralStep"
       :models="viralModelChoices"
@@ -9237,9 +9622,9 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :ratios="viralRatioOptions"
       :resolution="viralResolutionValue"
       :resolutions="viralResolutionOptions"
-      @update:model-id="viralModelId = $event"
-      @update:ratio="viralRatioPick = $event"
-      @update:resolution="viralResolutionPick = $event"
+      @update:model-id="onViralOutput('model', $event)"
+      @update:ratio="onViralOutput('ratio', $event)"
+      @update:resolution="onViralOutput('resolution', $event)"
       @close="viralOpen = false"
       @submit="onViralSubmit"
       @reset="onViralReset"
@@ -9629,6 +10014,8 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :models="extendStudioModels"
       :refs="extendStudioRefs"
       :submitting="extendStudioBusy"
+      :pending-copies="pendingExtensions"
+      @stop-pending="pendingExtensions = 0"
       :fallback-duration="stripAssetDuration"
       :total="extendStudioTotal"
       :initial-range="extendStudioRange"

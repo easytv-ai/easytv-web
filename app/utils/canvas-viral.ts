@@ -1,5 +1,7 @@
 import type { BatchItemRequest, GenerationModel, TaskInput } from '~/types/creative'
 import { modelAbilities } from '~/utils/canvas-talking'
+import { durationOptions } from '~/utils/canvas-video-spec'
+import type { videoReferenceLimits } from '~/utils/canvas-reference-support'
 
 /** 参考视频能力位（API.md 23.1 model_price.abilities）：视频模型能接收 reference_video 素材 */
 export const VIDEO_REFERENCE_ABILITY = 'video_reference'
@@ -14,6 +16,7 @@ export const VIRAL_BATCH_LAYER = 'viral_shot'
 
 export type ViralShotBatch = {
   nodeId: string
+  waitOnly?: boolean
   prompt: string
   params: Record<string, unknown>
   /** 这一镜自己的素材。不传就用整批共用的 inputs */
@@ -45,7 +48,7 @@ export function viralInputsForChain(inputs: TaskInput[], excluded: Set<string> |
   })
 }
 
-/** 逐镜复刻的批次：第一镜只带静态参考，后面每一镜等上一镜的末帧当首帧 */
+/** 空 role 只等待上游成功，不把上游视频作为素材。换图时每镜独立使用已确认的参考图。 */
 export function viralShotBatchItems(model: string, shots: ViralShotBatch[], inputs: TaskInput[]): BatchItemRequest[] {
   return shots.map((shot, index) => ({
     node_id: shot.nodeId,
@@ -57,7 +60,9 @@ export function viralShotBatchItems(model: string, shots: ViralShotBatch[], inpu
     inputs: shot.inputs ?? inputs,
     depends: index === 0
       ? []
-      : [{ node_id: shots[index - 1]!.nodeId, role: 'first_frame', from: 'last_frame' }],
+      : shot.waitOnly
+        ? [{ node_id: shots[index - 1]!.nodeId, role: '' }]
+        : [{ node_id: shots[index - 1]!.nodeId, role: 'first_frame', from: 'last_frame' }],
   }))
 }
 
@@ -156,28 +161,9 @@ export function viralParamOptions(
   }
   const declaredRatios = uniqueStrings([...enumOf('aspect_ratio'), ...enumOf('ratio')])
   const declaredResolutions = enumOf('resolution')
-  let durations = (model?.durations || []).map(n => Number(n) || 0).filter(n => n > 0)
-  if (!durations.length) {
-    for (const props of groups) {
-      const spec = props.duration as { enum?: unknown, min?: unknown, max?: unknown } | undefined
-      if (!spec)
-        continue
-      const enumList = Array.isArray(spec.enum)
-        ? spec.enum.map(n => Number(n) || 0).filter(n => n > 0)
-        : []
-      if (enumList.length) {
-        durations = enumList
-        break
-      }
-      const min = Number(spec.min) || 0
-      const max = Number(spec.max) || 0
-      // 连续区间只在跨度合理时展开成逐秒档位，否则视为不限（只有自动）
-      if (min > 0 && max >= min && max - min <= 20) {
-        durations = Array.from({ length: max - min + 1 }, (_, i) => min + i)
-        break
-      }
-    }
-  }
+  const listedDurations = (model?.durations || []).map(Number).filter(n => n > 0)
+  const declared = groups.map(props => durationOptions(props.duration as Parameters<typeof durationOptions>[0]).values).find(list => list.length)
+  const durations = declared || listedDurations
   const audio = groups.some(props => 'generate_audio' in props || 'audio' in props)
   const resolutions = declaredResolutions.length
     ? declaredResolutions
@@ -232,11 +218,23 @@ export function viralEffectiveResolution(
   const fromDefault = matchViralOption(options.resolutionDefault, declared)
   if (fromDefault)
     return fromDefault
-  if (listed?.length)
-    return viralResolution(listed)
   if (declared.length)
-    return viralResolution(declared)
-  return ''
+    return matchViralOption(viralResolution(declared), declared)
+  return viralResolution(listed)
+}
+
+/** 参考素材时长与输出时长是两套限制。整片超限才裁，短镜头向相邻画面扩展到最低时长。 */
+export function viralReferenceWindow(duration: number, shot: Pick<ViralShot, 'start' | 'end'>, output: number, limits: ReturnType<typeof videoReferenceLimits>) {
+  const max = Math.min(limits.max, limits.combined - output)
+  if (!(duration > 0) || duration < limits.min || max < limits.min || max <= 0)
+    return null
+  if (duration <= max)
+    return { start: 0, end: duration, trim: false }
+  // 为重编码后的音视频帧边界留余量，成品还会复测。
+  const margin = Math.min(0.1, (max - limits.min) / 2)
+  const span = Math.min(max - margin, Math.max(limits.min + margin, shot.end - shot.start))
+  const start = Math.max(0, Math.min(shot.start, duration - span))
+  return { start, end: start + span, trim: true }
 }
 
 /**
@@ -500,16 +498,20 @@ export function viralCarryRefs(input: {
   return { refItems, linkIds }
 }
 
-/** 一次拉片最多拆这么多镜，再多的截掉，避免一次提交太多视频任务 */
-export const VIRAL_SHOT_MAX = 8
+/** 分镜数量与生成任务数量独立。过长的分析不静默截掉结尾。 */
+export const VIRAL_SHOT_MAX = 32
 
 export type ViralEntityKind = 'role' | 'scene' | 'element'
 
 export type ViralShot = {
+  /** 未指定时沿用全片素材；空数组表示此镜不替换。 */
+  entityIds?: string[]
+  dialogue?: string
   start: number
   end: number
   /** 拿去生成的这一镜。有替换时是改写后的画面 */
   text: string
+  edited?: boolean
   /** 原片这一镜。没有替换，或模型没分开写时为空 */
   source?: string
   style?: string
@@ -522,7 +524,10 @@ export type ViralShot = {
 
 export type ViralEntity = {
   id: string
+  target?: string
   kind: ViralEntityKind
+  width?: number
+  height?: number
   name: string
   note: string
   assetId?: number
@@ -532,6 +537,16 @@ export type ViralEntity = {
 
 /** 挂在原片节点上的拉片结果。替换素材和额外要求也写在这里，随画布保存 */
 export type ViralPlan = {
+  autoMerge?: boolean
+  transcriptId?: string
+  accents?: number[]
+  rhythmJobId?: number
+  /** 离开画布后再次确认生成，可接回同一批仍在裁剪的参考片段。 */
+  trimJob?: { id: number, key: string }
+  outputModel?: string
+  outputRatio?: string
+  outputClarity?: string
+  useSourceVideo?: boolean
   sourceAssetId: number
   duration: number
   width: number
@@ -553,25 +568,31 @@ export type ViralFrameHint = {
  * 只要 JSON，解析失败时再退回时间轴列表。
  */
 export function viralAnalysisInstruction(locale: string | undefined, frames: ViralFrameHint[], durationSec: number, direction = '') {
-  const lines = frames.map(frame => `图${frame.index}：约 ${frame.timeSec.toFixed(1)}s（建议覆盖 ${frame.startSec}-${frame.endSec}s）`)
+  const groupSize = Math.max(1, Math.ceil(frames.length / 4))
+  const lines = frames.map((frame, i) => {
+    const image = Math.floor(i / groupSize) + 1
+    const cell = groupSize > 1 && (image - 1) * groupSize + 1 < frames.length ? `第${i % groupSize + 1}格` : ''
+    return `图${image}${cell}：约 ${frame.timeSec.toFixed(1)}s（建议覆盖 ${frame.startSec}-${frame.endSec}s）`
+  })
   const seconds = Math.max(0, Math.round(durationSec * 10) / 10)
   const zh = (locale || 'zh').toLowerCase().startsWith('zh')
   const body = [
     '你在做爆款视频拉片。下面按时间顺序给出同一段视频的关键帧。',
     `视频总时长约 ${seconds} 秒。`,
+    '按图片顺序和格内编号从左到右、从上到下阅读。忽略拼图编号、间隔与空白格。采样时间不等于真实剪辑点。',
     '关键帧：',
     ...lines,
     `把整段拆成不超过 ${VIRAL_SHOT_MAX} 个连续镜头，并标出可以换成用户自己素材的角色、场景和元素。`,
     '只输出一个 JSON 对象，不要 Markdown、不要前言。格式：',
     '{"shots":[{"start":0,"end":3,"text":"原片这一镜的主体、动作、景别、运镜、场景和光线","rewrite":"","style":"","size":"","angle":"","move":"","light":"","sound":""}],"roles":[{"name":"角色名","note":"外观"}],"scenes":[{"name":"场景名","note":"环境"}],"elements":[{"name":"道具名","note":"外观"}]}',
     'shots 的 start/end 是秒，首尾相接并覆盖整段。text 写原片这一镜，要具体，写清主体、动作、景别、运镜、场景和光线。',
-    'style 画面风格，size 景别，angle 机位，move 运镜，light 光线，sound 人声或环境音。只填这一帧里看得到的，看不清就留空字符串。不要编焦距、帧率，也不要补没出现的镜头。',
+    'style 画面风格，size 景别，angle 机位，move 运镜，light 光线。只填画面中有依据的内容，没有音轨，sound 留空。不要编焦距、帧率，也不要补没出现的镜头。',
     'roles / scenes / elements 只写画面里真正出现、适合替换的对象，没有就给空数组。名字短，不要重复。',
   ]
   const brief = direction.trim()
   if (brief) {
     body.push(`用户已经确认：${brief}`)
-    body.push('text 保持原片。rewrite 写成替换之后的这一镜，运镜、景别、光线、时长和声音仍对齐原片，不要先反问。')
+    body.push('只有用户明确指定替换对象和目标时才填写 rewrite，不能擅自把主角改成用户本人。只要求沿用节奏、运镜时 rewrite 留空。text 保持原片，主体名称和 roles 一致。')
   }
   else {
     body.push('没有替换要求时 rewrite 留空。')
@@ -675,11 +696,20 @@ function extractJsonObject(text: string): unknown {
   const end = body.lastIndexOf('}')
   if (start < 0 || end <= start)
     return null
+  const object = body.slice(start, end + 1)
   try {
-    return JSON.parse(body.slice(start, end + 1))
+    return JSON.parse(object)
   }
   catch {
-    return null
+    // 部分模型用中文引号包住键值，或在数组末项后多写逗号。跳过正常字符串，保留其中的对白。
+    const normalized = object.replace(/"(?:\\.|[^"\\])*"|“([^“”]*)”|,(?=\s*[}\]])/g,
+      (token, quoted) => token === ',' ? '' : quoted === undefined ? token : JSON.stringify(quoted))
+    try {
+      return JSON.parse(normalized)
+    }
+    catch {
+      return null
+    }
   }
 }
 
@@ -699,7 +729,7 @@ function clampShots(shots: ViralShot[], durationSec: number) {
     })
     .filter((shot): shot is ViralShot => Boolean(shot))
     .sort((a, b) => a.start - b.start)
-  return next.slice(0, VIRAL_SHOT_MAX)
+  return next.length <= VIRAL_SHOT_MAX ? next : []
 }
 
 function readEntities(raw: unknown, kind: ViralEntityKind, keys: string[], taken: Set<string>) {
@@ -754,6 +784,127 @@ export function viralMappedEntities(entities: ViralEntity[]) {
   return entities.filter(item => Number(item.assetId) > 0)
 }
 
+export function viralShotEntities(entities: ViralEntity[], shot: ViralShot) {
+  const ids = shot.entityIds
+  return viralMappedEntities(entities).filter(item => !ids || ids.includes(item.id))
+}
+
+/** 引用编号按每镜实际提交的图片顺序计算，编辑后改变绑定也要同步。 */
+function syncShotReferences(shot: ViralShot, before: ViralEntity[], after: ViralEntity[]) {
+  if (!shot.edited)
+    return shot
+  const text = shot.text.replace(/参考图(\d+)(?:中的)?|reference image (\d+)/gi, (raw, zh, en) => {
+    const old = before[Number(zh || en) - 1]
+    if (!old)
+      return raw
+    const index = after.findIndex(item => item.id === old.id)
+    if (index < 0)
+      return zh && raw.endsWith('中的') ? '' : old.name
+    return raw.replace(/\d+/, String(index + 1))
+  })
+  return { ...shot, text }
+}
+
+export function viralChangeEntities(plan: ViralPlan, entities: ViralEntity[]): ViralPlan {
+  const shots = plan.shots.map(shot => syncShotReferences(shot, viralShotEntities(plan.entities, shot), viralShotEntities(entities, shot)))
+  return { ...plan, entities, shots }
+}
+
+export function viralBindShot(plan: ViralPlan, index: number, entityIds?: string[]): ViralPlan {
+  const shots = plan.shots.map((shot, i) => {
+    if (i !== index)
+      return shot
+    const next = { ...shot, entityIds }
+    return syncShotReferences(next, viralShotEntities(plan.entities, shot), viralShotEntities(plan.entities, next))
+  })
+  return { ...plan, shots }
+}
+
+function reviewShot(shot: ViralShot, mapped: ViralEntity[], zh: boolean) {
+  if (shot.edited || !mapped.length)
+    return shot
+  const replacements = mapped.map((entity, index) => {
+    const label = entity.target?.trim()
+    const target = zh
+      ? `参考图${index + 1}中的${label || (entity.kind === 'role' ? '主体' : KIND_LABEL_ZH[entity.kind])}`
+      : `the ${label || KIND_LABEL_EN[entity.kind]} in reference image ${index + 1}`
+    return { name: entity.name, target }
+  }).filter(item => item.name).sort((a, b) => b.name.length - a.name.length)
+  if (!replacements.length)
+    return shot
+  const names = new RegExp(replacements.map(item => item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+  const original = shot.source && replacements.some(item => shot.source!.includes(item.name)) ? shot.source : shot.text
+  const text = original.replace(names, name => replacements.find(item => item.name === name)!.target)
+  return { ...shot, source: shot.source || shot.text, text }
+}
+
+export function viralReviewShots(plan: ViralPlan, locale = 'zh') {
+  return plan.shots.map(shot => reviewShot(shot, viralShotEntities(plan.entities, shot), locale.startsWith('zh')))
+}
+
+export function viralUseSource(plan: ViralPlan) {
+  return plan.useSourceVideo ?? !viralMappedEntities(plan.entities).length
+}
+
+/** 素材绑定不同的镜头分开提交，避免另一镜的角色或商品被带进来。 */
+export function viralSegments(shots: ViralShot[], limit: number, locale = 'zh'): ViralShot[] {
+  if (!Number.isFinite(limit) || limit <= 0)
+    return []
+  const groups: ViralShot[][] = []
+  for (const shot of shots) {
+    const span = shot.end - shot.start
+    const count = Math.ceil(span / limit - 1e-8)
+    if (!Number.isFinite(count) || count < 1 || count > VIRAL_SHOT_MAX)
+      return []
+    for (let i = 0; i < count; i++) {
+      const start = i === 0 ? shot.start : Math.round((shot.start + span * i / count) * 1000) / 1000
+      const end = i === count - 1 ? shot.end : Math.round((shot.start + span * (i + 1) / count) * 1000) / 1000
+      const group = groups.at(-1)
+      // 一个长镜头可能拆成多次生成，口播仅在首段提示一次。
+      const line = i === 0 && shot.dialogue?.trim()
+      const text = line ? shot.text + (locale.startsWith('zh') ? '\n口播：' : '\nSpeech: ') + line : shot.text
+      const part = { ...shot, start, end, text }
+      if (group && JSON.stringify(group[0]!.entityIds) === JSON.stringify(shot.entityIds) && end - group[0]!.start <= limit + 1e-6 && Math.abs(group.at(-1)!.end - start) < 0.05)
+        group.push(part)
+      else
+        groups.push([part])
+    }
+  }
+  return groups.map((group) => {
+    const start = group[0]!.start
+    const end = group.at(-1)!.end
+    const time = (n: number) => Math.round((n - start) * 100) / 100
+    const text = group.length === 1 ? group[0]!.text : group.map(s => `[${time(s.start)}–${time(s.end)}s] ${s.text}`).join('\n')
+    return { start, end, text, ...(group[0]!.entityIds ? { entityIds: group[0]!.entityIds } : {}) }
+  })
+}
+
+export type ViralPicture = { assetId: number, url: string, assetName: string }
+
+/** 先按指令中点名的对象匹配，再按类别预填。未识别的图片也在面板上保留。 */
+export function viralAttachPictures(plan: ViralPlan, pictures: ViralPicture[], note: string): ViralPlan {
+  const entities = [...plan.entities]
+  const used = new Set<string>()
+  for (const picture of pictures) {
+    if (!(picture.assetId > 0) || entities.some(item => item.assetId === picture.assetId))
+      continue
+    const kind = /场景|背景|scene|background/i.test(note) ? 'scene'
+      : /产品|商品|道具|物品|product|prop/i.test(note) ? 'element' : 'role'
+    const choices = entities.filter(item => !used.has(item.id))
+    const named = choices.filter(item => item.name && note.includes(item.name)).sort((a, b) => note.indexOf(a.name) - note.indexOf(b.name))
+    const match = named[0] || choices.find(item => item.kind === kind && !item.assetId)
+      || choices.find(item => !item.assetId)
+    const entity = match || { id: 'chat-' + picture.assetId, name: picture.assetName, note: '', kind }
+    const next: ViralEntity = { ...entity, ...picture, width: undefined, height: undefined, target: undefined }
+    if (match)
+      entities[entities.indexOf(match)] = next
+    else
+      entities.push(next)
+    used.add(next.id)
+  }
+  return viralChangeEntities(plan, entities)
+}
+
 /**
  * 单镜提示词。替换素材按「参考图1、参考图2」写明，调用方按同一顺序放进 inputs。
  */
@@ -766,6 +917,7 @@ export function buildViralShotPrompt(opts: {
   continues?: boolean
   /** 模型不允许首帧和参考图一起交，提示词里不再点名参考图 */
   frameOnly?: boolean
+  imageOnly?: boolean
 }): string {
   const zh = (opts.locale || 'zh').toLowerCase().startsWith('zh')
   const shot = opts.shot
@@ -775,10 +927,12 @@ export function buildViralShotPrompt(opts: {
     const refs = opts.frameOnly
       ? '人物、场景和道具沿用上一镜末帧，不要中途换人。'
       : mapped.length
-        ? mapped.map((item, index) => `参考图${index + 1}替换${KIND_LABEL_ZH[item.kind]}「${item.name}」`).join('，') + '。'
-        : '主体、场景与道具可以重新设计，但要保持同样的节奏与镜头语言。'
+        ? mapped.map((item, index) => opts.imageOnly
+            ? `${KIND_LABEL_ZH[item.kind]}以参考图${index + 1}为准${item.target?.trim() ? '（' + item.target.trim() + '）' : ''}`
+            : `参考图${index + 1}替换${KIND_LABEL_ZH[item.kind]}「${item.name}」`).join('，') + '。只替换指定对象，保持其外形和比例，按真实身体结构自然完成动作。'
+        : opts.imageOnly ? '可重新设计主体与场景，按分镜保留叙事节奏。' : '保留原片的主体动作、场景、运镜和节奏。'
     const lines = [
-      `复刻原片 ${shot.start}-${shot.end}s 这一镜，景别、运镜和节奏与原片一致。`,
+      opts.imageOnly || opts.frameOnly ? '按分镜顺序拍摄，保留指定的动作和镜头节奏。' : `复刻原片 ${shot.start}-${shot.end}s 这一段，景别、运镜和节奏与原片一致。`,
       refs,
     ]
     if (extra)
@@ -791,10 +945,10 @@ export function buildViralShotPrompt(opts: {
   const refs = opts.frameOnly
     ? 'Keep the people, setting and props from the previous shot\'s last frame. Do not swap them midway.'
     : mapped.length
-      ? mapped.map((item, index) => `reference image ${index + 1} replaces the ${KIND_LABEL_EN[item.kind]} "${item.name}"`).join('; ') + '.'
-      : 'The subjects, setting and props may be redesigned while keeping the same pacing and camera language.'
+      ? mapped.map((item, index) => opts.imageOnly ? `Use reference image ${index + 1} for the ${KIND_LABEL_EN[item.kind]}` : `reference image ${index + 1} replaces the ${KIND_LABEL_EN[item.kind]} "${item.name}"`).join('; ') + '. Preserve species, appearance and proportions. Adapt the action to the subject’s anatomy.'
+      : opts.imageOnly ? 'Reinterpret the subjects and settings while preserving the story rhythm.' : 'Preserve the original actions, setting, camera motion and timing.'
   const lines = [
-    `Recreate the ${shot.start}-${shot.end}s shot from the original. Match its framing, camera move and pacing.`,
+    opts.imageOnly || opts.frameOnly ? 'Follow the storyboard in order, preserving actions and pacing.' : `Recreate the ${shot.start}-${shot.end}s segment from the original. Match its framing, camera move and pacing.`,
     refs,
   ]
   if (extra)

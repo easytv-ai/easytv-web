@@ -450,14 +450,11 @@ export function removeSilenceAudioArgs(input: string, output: string, expr: stri
  * 放在 -i 前面会落到前一个关键帧，成片起点比用户标的更早。
  * 没有音轨时第二次去掉音频。
  */
-export function trimVideoArgs(input: string, output: string, start: number, end: number, withAudio: boolean) {
-  const args = [
-    '-i', input,
-    '-ss', ffmpegClock(start),
-    '-to', ffmpegClock(end),
-    '-c:v', 'libx264',
-    '-preset', 'veryfast',
-  ]
+export function trimVideoArgs(input: string, output: string, start: number, end: number, withAudio: boolean, usage?: 'reference') {
+  // 参考片段先定位到起点附近再精确解码，避免每一段都从原片开头解码。
+  const args = usage === 'reference'
+    ? ['-ss', ffmpegClock(start), '-i', input, '-t', ffmpegClock(end - start), '-c:v', 'libx264', '-preset', 'superfast']
+    : ['-i', input, '-ss', ffmpegClock(start), '-to', ffmpegClock(end), '-c:v', 'libx264', '-preset', 'veryfast']
   if (withAudio)
     args.push('-c:a', 'aac')
   else

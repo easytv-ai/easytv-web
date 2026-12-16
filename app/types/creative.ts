@@ -329,6 +329,8 @@ export type MediaAction = {
 
 /** 作业产物；逐帧拉片的解读文本带 task_id，前端再去轮询 /user/task/:id */
 export type MediaOutput = {
+  duration?: number
+  size_bytes?: number
   asset_id: number
   url: string
   type: 'image' | 'video' | 'audio' | 'text' | string
@@ -1495,7 +1497,7 @@ export type TimelineLockResult = { locked: boolean, locked_at: number, locked_by
 export type BatchStatus = 'running' | 'paused' | 'done' | 'cancelled'
 /** blocked：被审批门禁拦下（API.md 26.1），error 写原因；retry-failed 会一并重置 */
 export type BatchItemStatus = 'waiting' | 'submitted' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'blocked'
-export type BatchAction = 'pause' | 'resume' | 'cancel' | 'retry-failed'
+export type BatchAction = 'pause' | 'resume' | 'cancel' | 'stop-pending' | 'retry-failed'
 
 export type BatchItemRequest = {
   node_id: string
@@ -1522,6 +1524,8 @@ export type GenerationBatchItem = {
   asset_id: number
   /** 上一镜末帧抽好的图片。下一镜用它填首帧槽。还没抽到时没有这个字段 */
   frame_asset_id?: number
+  trim_asset_id?: number
+  trim_url?: string
   attempts: number
   error: string
   seq: number
@@ -1542,6 +1546,14 @@ export type GenerationBatch = {
   created_at: number
   finished_at: number
   items?: GenerationBatchItem[]
+  remake_stage?: 'trimming' | 'generating' | 'composing' | 'done'
+  remake_progress?: number
+  trim_job_id?: number
+  compose_job_id?: number
+  merge_node_id?: string
+  remake_error?: string
+  output_asset_id?: number
+  output_url?: string
 }
 
 /** 合成后质检（API.md 12.3） */

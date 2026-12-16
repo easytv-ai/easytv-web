@@ -8,6 +8,7 @@ import { MergeVideoError } from '~/utils/canvas-video-merge'
 import {
   composeNodeSize,
   composeReady,
+  composeTimeline,
   type ComposeOptions,
   type ComposeSource,
 } from '~/utils/canvas-compose'
@@ -35,10 +36,10 @@ export type ComposeSubmitHooks = {
 }
 
 /**
- * 画布多段合成：在浏览器里按入出点裁切后拼接，可选混入配乐。
- * 结果先落在选区右侧的视频节点上。以前没跑完的服务端合成仍会接着轮询。
+ * 优先提交到后台时间线合成，旧版服务沿用浏览器拼接。
  */
 export function useCanvasCompose(opts: {
+  serverAvailable?: () => boolean
   canvasId: () => number
   nodes: Ref<CanvasFlowNode[]>
   findNode: (id: string) => CanvasFlowNode | undefined
@@ -114,7 +115,7 @@ export function useCanvasCompose(opts: {
     if (!current || !jobId)
       return
     const res = await composeApi.get(jobId)
-    if (!res?.success || !res.data)
+    if (run.value?.job?.id !== jobId || !res?.success || !res.data)
       return
     applyJob(current.nodeId, res.data)
     patchRun({ job: res.data })
@@ -206,6 +207,29 @@ export function useCanvasCompose(opts: {
         job: { id: 0, status: 1, progress: 5 } as ComposeJob,
       })
 
+      const canvas = Number(opts.canvasId())
+      if (canvas && ordered.length <= 24 && opts.serverAvailable?.()) {
+        await opts.requestSave?.()
+        const res = await composeApi.create(canvas, {
+          timeline: composeTimeline(ordered, options), preview: options.preview, package: options.package,
+        })
+        if (!res?.success || !res.data?.id)
+          throw new Error(res?.message || opts.t('canvas.compose.submitFail'))
+        const job = res.data
+        patchRun({ job })
+        applyJob(sibling.id, job)
+        opts.pushHistory()
+        void opts.requestSave?.().catch(() => {})
+        if (job.status === 2 || job.status === -1) {
+          patchRun({ busy: false, error: job.error || '' })
+          settleSubmit({ ok: job.status === 2, nodeId: sibling.id, error: job.error })
+        }
+        else {
+          watchJob()
+          opts.notify(opts.t('canvas.remix.accepted'))
+        }
+        return
+      }
       const { mergeVideoBlobs, trimVideoBlob, mixBgmBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
       const urls: string[] = []
       for (const item of ordered) {
@@ -299,13 +323,13 @@ export function useCanvasCompose(opts: {
       const status = node.data.taskStatus
       if (node.data.content && status === 'succeeded')
         continue
-      if (status !== 'pending' && status !== 'running' && status !== 'failed')
+      if (status !== 'pending' && status !== 'running')
         continue
       run.value = {
         nodeId: node.id,
         sourceIds: [],
-        job: { id: jobId, status: status === 'failed' ? -1 : 1, progress: Number(node.data.taskProgress) || 0 } as ComposeJob,
-        error: status === 'failed' ? String(node.data.taskError || '') : '',
+        job: { id: jobId, status: 1, progress: Number(node.data.taskProgress) || 0 } as ComposeJob,
+        error: '',
         busy: status === 'pending' || status === 'running',
       }
       if (status === 'pending' || status === 'running')

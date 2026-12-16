@@ -16,16 +16,28 @@ export function useHomeSkills(activeTag: () => string) {
   const failed = ref(false)
   const cache = new Map<string, Skill[]>()
   let revision = 0
-  const shortcuts = computed(() => otherHomeSkills(items.value, activeTag()))
+  const shortcuts = shallowRef<Skill[]>([])
+
+  // 快请求直接替换技能，慢请求再切到骨架。等待期间旧技能不可点击。
+  watch(loading, (busy, _, onCleanup) => {
+    if (!busy || !shortcuts.value.length)
+      return
+    const timer = setTimeout(() => { shortcuts.value = [] }, 160)
+    onCleanup(() => clearTimeout(timer))
+  })
 
   async function refresh(tag: string) {
     const request = ++revision
     const category = skillCategories.get(tag) ?? tag
     failed.value = false
-    items.value = cache.get(category) ?? []
-    loading.value = !cache.has(category)
-    if (!loading.value)
+    const cached = cache.get(category)
+    loading.value = !cached
+    if (cached) {
+      items.value = cached
+      shortcuts.value = otherHomeSkills(cached, tag)
       return
+    }
+    items.value = []
     try {
       const result = await skillApi.list({
         page: 1,
@@ -39,6 +51,7 @@ export function useHomeSkills(activeTag: () => string) {
         return
       }
       items.value = result.data.items
+      shortcuts.value = otherHomeSkills(items.value, tag)
       cache.set(category, items.value)
     }
     catch {
@@ -46,12 +59,15 @@ export function useHomeSkills(activeTag: () => string) {
         failed.value = true
     }
     finally {
-      if (request === revision)
+      if (request === revision) {
+        if (failed.value)
+          shortcuts.value = []
         loading.value = false
+      }
     }
   }
 
   onMounted(() => refresh(activeTag()))
   watch(activeTag, refresh)
-  return { shortcuts, items, loading, failed }
+  return { shortcuts, items, loading, failed, retry: () => refresh(activeTag()) }
 }

@@ -44,6 +44,12 @@ import {
 } from './canvas-chat-brief'
 
 describe('shouldOpenBrief', () => {
+  it('改图、人物追问和已进行的创作不会误入问卷', () => {
+    expect(shouldOpenBrief('保持人物不变，只把背景换成海边日落')).toBe(false)
+    expect(shouldOpenBrief('帮我把这张图里的人物换成红衣服')).toBe(false)
+    expect(shouldOpenBrief('人物的衣服应该是什么颜色？')).toBe(false)
+    expect(shouldOpenBrief('第一集：' + '甲'.repeat(180), true)).toBe(false)
+  })
   it('短句不开确认卡', () => {
     expect(shouldOpenBrief('1+1等于几')).toBe(false)
   })

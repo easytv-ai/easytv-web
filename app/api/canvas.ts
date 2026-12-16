@@ -106,7 +106,8 @@ export const canvasApi = {
       skill_id?: number
       skill_ids?: number[]
       work_category?: string
-      /** 本轮附带的图片，第一轮规划会看画面 */
+      memory?: AgentPlan['memory']
+      /** 本次规划各轮共享的图片 */
       image_ids?: number[]
       /** 指定出图模型。空着则用后台向导默认图片模型 */
       image_model?: string

@@ -735,6 +735,9 @@ html:has(.lp-root)::-webkit-scrollbar-thumb:hover {
 }
 
 .studio-confirm p {
+  max-height: 50dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--st-text-soft);
   font-size: 13px;

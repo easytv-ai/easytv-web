@@ -21,6 +21,7 @@ export const EXTEND_STUDIO_SECONDS_MAX = 30
 export type ExtendStudioRef = {
   /** 素材库 id，提交时作为 inputs 的 asset_id */
   assetId: number
+  duration?: number
   kind: 'image' | 'video' | 'audio'
   url: string
   name?: string
@@ -98,7 +99,7 @@ export function retakeOutputSeconds(spanSeconds: number, allowed?: readonly numb
   const list = (allowed || []).filter(n => n > 0).slice().sort((a, b) => a - b)
   if (!list.length)
     return base
-  return list.find(n => n >= base) ?? list[list.length - 1]!
+  return list.find(n => n >= need) ?? list[list.length - 1]!
 }
 
 function ratioNumber(token: string): number {

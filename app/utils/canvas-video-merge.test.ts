@@ -93,6 +93,13 @@ describe('mergeShotIndex', () => {
 })
 
 describe('trimVideoArgs', () => {
+  it('复刻参考片段先定位再解码，按片段时长裁剪，保留音轨', () => {
+    expect(trimVideoArgs('in.mp4', 'ref.mp4', 7.7, 17, true, 'reference')).toEqual([
+      '-ss', '7.700', '-i', 'in.mp4', '-t', '9.300',
+      '-c:v', 'libx264', '-preset', 'superfast', '-c:a', 'aac', '-movflags', '+faststart', 'ref.mp4',
+    ])
+  })
+
   it('按起止秒裁切，没有音轨时去掉音频', () => {
     expect(ffmpegClock(1.2)).toBe('1.200')
     expect(trimVideoArgs('cut-in.mp4', 'cut-out.mp4', 1.25, 4.5, true)).toEqual([

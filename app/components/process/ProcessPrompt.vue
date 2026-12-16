@@ -2,7 +2,7 @@
 import type { WorkProcess } from '~/types/creative'
 import type { ProcessNode } from '~/utils/process-directory'
 import { resolveCatalogModelId } from '~/utils/canvas-catalog-model'
-import { processPromptParts, processReferences } from '~/utils/process-preview'
+import { processPromptParts, processPromptText, processReferences } from '~/utils/process-preview'
 import CanvasModelIcon from '~/components/canvas/CanvasModelIcon.vue'
 
 const props = defineProps<{ node: ProcessNode, graph: WorkProcess }>()
@@ -20,7 +20,7 @@ const modelIcon = computed(() => {
   return models.value.find(item => item.model === id)?.icon
 })
 const references = computed(() => processReferences(props.node, props.graph))
-const prompt = computed(() => (props.node.kind === 'text' ? props.node.content : props.node.prompt)?.trim() || '')
+const prompt = computed(() => processPromptText(props.node))
 const parts = computed(() => processPromptParts(prompt.value, references.value))
 const characters = computed(() => parts.value.reduce((n, part) => n + Array.from(part.text).length, 0))
 const video = computed(() => props.node.kind === 'video')

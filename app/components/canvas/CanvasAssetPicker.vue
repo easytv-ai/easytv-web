@@ -487,8 +487,8 @@ onUnmounted(() => {
               :title="item.name"
               @click="togglePick(item)"
             >
-              <button v-if="canvas" type="button" class="picker-toggle" :aria-label="item.name" :aria-pressed="isPicked(item.id)" @click.stop="togglePick(item)" />
-              <div class="asset-picker__thumb" :class="{ 'is-on': isPicked(item.id) }">
+              <button type="button" class="picker-toggle" :aria-label="item.name" :aria-pressed="isPicked(item.id)" @click.stop="togglePick(item)" />
+              <div class="asset-picker__thumb">
                 <img v-if="item.type === 'image'" :src="resolveMediaUrl(item.url)" :alt="item.name" loading="lazy">
                 <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy">
                 <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" muted preload="metadata" />
@@ -725,7 +725,7 @@ onUnmounted(() => {
   gap: 18px 16px;
 }
 
-.is-canvas .asset-picker__item {
+.asset-picker__item {
   position: relative;
   min-width: 0;
 }
@@ -742,21 +742,17 @@ onUnmounted(() => {
 .is-canvas .asset-picker__item .asset-picker__thumb {
   aspect-ratio: 3 / 2;
   border-radius: 12px;
-  transform: none;
+}
+
+.is-canvas .asset-picker__item:not(.is-on) .asset-picker__thumb {
   box-shadow: 0 0 0 1px var(--st-border);
 }
 
-.is-canvas .asset-picker__item:hover .asset-picker__thumb {
+.is-canvas .asset-picker__item:not(.is-on):hover .asset-picker__thumb {
   box-shadow: 0 0 0 1px var(--st-text-soft);
 }
 
-.is-canvas .asset-picker__item.is-on .asset-picker__thumb {
-  box-shadow: 0 0 0 2px var(--st-pop), 0 0 0 4px var(--st-on);
-}
-
 .is-canvas .asset-picker__check {
-  background: rgb(0 0 0 / 32%);
-  box-shadow: inset 0 0 0 1.5px #fff;
   color: #111;
   font-size: 12px;
   font-weight: 600;
@@ -764,7 +760,6 @@ onUnmounted(() => {
 
 .is-canvas .asset-picker__check.is-on {
   background: white;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 32%);
 }
 
 .is-canvas .asset-picker__time { pointer-events: none; }

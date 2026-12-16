@@ -130,6 +130,7 @@ const tab = ref<'list' | 'trash'>('list')
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
 const purging = ref(false)
+const trashPending = computed(() => restoring.value || purging.value)
 /** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
 const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)
@@ -225,8 +226,6 @@ function daysLeftText(deletedAt: string | null) {
   return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
 }
 
-const selectedTrashText = computed(() => t('已选择 {n} 项', { n: selectedTrash.value.length }))
-
 function toggleMenu(id: number) {
   menuFor.value = menuFor.value === id ? null : id
 }
@@ -313,7 +312,7 @@ function toggleAllTrash() {
 }
 
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value || purging.value)
+  if (!selectedTrash.value.length || trashPending.value)
     return
   restoring.value = true
   try {
@@ -334,7 +333,7 @@ async function restoreTrash() {
 
 async function purgeTrash() {
   const ids = selectedTrash.value.slice()
-  if (!ids.length || restoring.value || purging.value)
+  if (!ids.length || trashPending.value)
     return
   const picked = trashItems.value.filter(item => ids.includes(item.id))
   const only = picked.length === 1 ? picked[0] : undefined
@@ -750,13 +749,17 @@ watch(keyword, () => {
       </div>
     </Teleport>
 
-    <div v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }">
+    <div
+      v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }"
+      @keydown.esc="!trashPending && (selectedTrash = [])"
+    >
       <div class="projects-trash__head">
         <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的内容') }}</p>
         <button
           v-if="trashItems.length"
           type="button"
           class="projects-trash__all"
+          :disabled="trashPending"
           @click="toggleAllTrash"
         >
           {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
@@ -797,6 +800,7 @@ watch(keyword, () => {
               class="projects-card__thumb"
               :aria-label="item.name"
               :aria-pressed="selectedTrash.includes(item.id)"
+              :disabled="trashPending"
               @click="toggleTrashItem(item.id)"
             >
               <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
@@ -812,20 +816,11 @@ watch(keyword, () => {
           </article>
         </div>
       </StudioPaging>
-      <div v-if="selectedTrash.length" class="projects-trash__bar">
-        <span>{{ selectedTrashText }}</span>
-        <div class="projects-trash__bar-actions">
-          <button type="button" class="projects-trash__clear" :disabled="restoring || purging" @click="selectedTrash = []">
-            {{ t('取消') }}
-          </button>
-          <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
-            {{ purging ? t('删除中…') : t('common.shared.purge') }}
-          </button>
-          <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">
-            {{ restoring ? t('恢复中…') : t('恢复') }}
-          </button>
-        </div>
-      </div>
+      <StudioTrashSelectionBar
+        :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('common.shared.selectAll')"
+        :restoring="restoring" :purging="purging"
+        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
+      />
     </div>
     </div>
   </section>

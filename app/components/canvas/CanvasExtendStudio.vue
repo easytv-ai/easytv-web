@@ -11,6 +11,7 @@ import { viralParamOptions } from '~/utils/canvas-viral'
 import { estimateTaskPoints, effectiveUnitPrice, priceFactorOf } from '~/utils/model-price'
 import assetApi from '~/api/asset'
 import type { GenerationModel, GenerationModelDetail } from '~/types/creative'
+import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
 import {
   EXTEND_STUDIO_COUNTS,
   EXTEND_STUDIO_FORMATS,
@@ -37,6 +38,7 @@ const props = withDefaults(defineProps<{
   models?: Array<{ id: string, name: string, desc: string, priced: boolean, icon?: string, videoReference?: boolean }>
   refs?: ExtendStudioRef[]
   submitting?: boolean
+  pendingCopies?: number
   /** 浏览器读不到视频时的时长兜底（秒），来自资产库 */
   fallbackDuration?: number
   /** extend=智能续写（默认）；retake=片段重拍：类型固定，发送前可选生成秒数和分辨率 */
@@ -50,6 +52,7 @@ const props = withDefaults(defineProps<{
   models: () => [],
   refs: () => [],
   submitting: false,
+  pendingCopies: 0,
   fallbackDuration: 0,
   variant: 'extend',
   total: 5,
@@ -60,6 +63,7 @@ const emit = defineEmits<{
   close: []
   /** 让工作区打开资产选择器（回调把素材写回 refs） */
   'pick-refs': []
+  'stop-pending': []
   'remove-ref': [index: number]
   /** 打开画布风格库，选中后由工作区回写 applyStyle */
   'open-style': []
@@ -197,6 +201,16 @@ const generationModels = useState<GenerationModel[]>('generation-models', () => 
 const { isMember } = useWallet()
 const { load: loadModelDetail } = useGenerationModelDetail()
 const retakeModelDetail = ref<GenerationModelDetail | null>(null)
+const { issues: imageIssues, warning: imageWarning, pending: checkingImages } = useCanvasReferenceImages(
+  () => retakeModelDetail.value,
+  () => {
+    const images = props.refs.filter(item => item.kind === 'image')
+    const frame = type.value === 'fl2v'
+    return (frame ? images.slice(0, 1) : images).map(item => ({
+      key: String(item.assetId), url: item.url, role: frame ? 'last_frame' : 'reference_image',
+    }))
+  }, t,
+)
 const retakeDetailStatus = ref<'loading' | 'ready' | 'missing'>('loading')
 const currentGenerationModel = computed(() => generationModels.value.find(item => item.model === modelId.value))
 const retakeParamHint = computed(() => retakeDetailStatus.value === 'loading' ? t('canvas.extendStudio.loadingParams') : t('canvas.extendStudio.paramUnsupported'))
@@ -218,7 +232,7 @@ watch(modelId, (id) => {
 const retakeParamOptions = computed(() => viralParamOptions(retakeModelDetail.value, currentGenerationModel.value))
 const retakeDurations = computed(() => retakeParamOptions.value.durations.slice().sort((a, b) => a - b))
 const retakeRatios = computed(() => retakeParamOptions.value.ratiosDeclared ? retakeParamOptions.value.ratios : [])
-const retakeResolutions = computed(() => retakeParamOptions.value.resolutionsDeclared ? retakeParamOptions.value.resolutions : [])
+const retakeResolutions = computed(() => retakeParamOptions.value.resolutions)
 const retakeSupportsAudio = computed(() => retakeParamOptions.value.audio)
 const retakeSpecLabel = computed(() => `${ratioLabel(ratio.value)} · ${resolution.value || '—'} · ${seconds.value}s`)
 const retakeDurationChoices = computed(() => retakeDurations.value)
@@ -235,10 +249,15 @@ function selectionSpanSeconds() {
 
 /** 没手改过时长时，跟着选区落到模型允许的档位；换模型后手选的档不在清单里也会抬上去 */
 function syncRetakeOutput() {
-  if (!isRetake.value)
-    return
   if (retakeResolutions.value.length)
     resolution.value = retakeOutputResolution(resolution.value, retakeResolutions.value)
+  if (!isRetake.value) {
+    if (retakeRatios.value.length && !retakeRatios.value.includes(ratio.value))
+      ratio.value = retakeParamOptions.value.ratioDefault || '智能'
+    if (retakeDurations.value.length && !retakeDurations.value.includes(seconds.value))
+      seconds.value = retakeOutputSeconds(seconds.value, retakeDurations.value)
+    return
+  }
   if (retakeRatios.value.length) {
     ratio.value = retakeOutputRatio({
       current: ratio.value,
@@ -305,7 +324,7 @@ defineExpose({ applyStyle, clearStyle, styleId })
 function stepSeconds(delta: number) {
   if (isRetake.value)
     secondsTouched.value = true
-  const list = isRetake.value ? retakeDurations.value : []
+  const list = retakeDurations.value
   if (list.length) {
     const index = list.findIndex(item => item >= seconds.value)
     const at = index < 0 ? list.length - 1 : index
@@ -587,11 +606,11 @@ watch(() => [props.open, props.src] as const, ([open, src], prev) => {
   void captureFrames(src)
 }, { immediate: true })
 
-watch([duration, () => retakeDurations.value[0] ?? 0, () => retakeRatios.value.join('|'), modelId, frameWidth, frameHeight], () => {
-  if (!props.open || !isRetake.value)
+watch([duration, retakeParamOptions, modelId, frameWidth, frameHeight], () => {
+  if (!props.open)
     return
   syncRetakeOutput()
-  if (duration.value > 0)
+  if (isRetake.value && duration.value > 0)
     snapRetakeWindow('fit', secondsTouched.value ? seconds.value : undefined)
 })
 
@@ -633,7 +652,7 @@ async function uploadTailFrame(): Promise<number | null> {
 }
 
 function onSubmit() {
-  if (props.submitting || tailFrameBusy.value)
+  if (props.submitting || tailFrameBusy.value || imageWarning.value || checkingImages.value || retakeDetailStatus.value === 'loading')
     return
   void (async () => {
     let firstFrameAssetId: number | undefined
@@ -643,11 +662,12 @@ function onSubmit() {
         return
       firstFrameAssetId = id
     }
-    if (isRetake.value && modelId.value) {
+    if (modelId.value) {
       const name = modelId.value
       const detail = await loadModelDetail(name)
-      if (modelId.value === name)
-        retakeModelDetail.value = detail
+      if (modelId.value !== name || !props.open)
+        return
+      retakeModelDetail.value = detail
       syncRetakeOutput()
     }
     emit('submit', {
@@ -660,7 +680,7 @@ function onSubmit() {
       ratio: ratio.value,
       resolution: resolution.value,
       videoFormat: videoFormat.value,
-      audio: isRetake.value && !retakeSupportsAudio.value ? undefined : audio.value,
+      audio: retakeModelDetail.value?.params && !retakeSupportsAudio.value ? undefined : audio.value,
       count: count.value,
       range: { start: start.value, end: end.value, duration: duration.value },
       refs: [...props.refs],
@@ -863,13 +883,16 @@ const retakeSecondTicks = computed(() => {
                 v-for="(item, index) in refs"
                 :key="item.assetId"
                 class="ext-studio__ref"
+                :title="imageIssues[item.assetId]"
               >
                 <img v-if="item.kind === 'image'" :src="item.url" alt="">
                 <UIcon v-else :name="item.kind === 'video' ? 'i-lucide-film' : 'i-lucide-music'" class="size-4" />
+                <i v-if="imageIssues[item.assetId]" class="canvas-ref-invalid" aria-hidden="true">×</i>
                 <button type="button" class="ext-studio__ref-x" :aria-label="t('移除')" @click="emit('remove-ref', index)">
                   <UIcon name="i-lucide-x" class="size-3" />
                 </button>
               </span>
+              <span v-if="imageWarning" class="text-xs text-red-400" role="alert">{{ imageWarning }}</span>
               <span class="ext-studio__clip">
                 <em>[{{ dialogTitle }}]</em>
                 <UIcon name="i-lucide-clapperboard" class="size-3" />
@@ -899,6 +922,9 @@ const retakeSecondTicks = computed(() => {
             />
 
             <div class="ext-studio__bar">
+              <button v-if="pendingCopies" type="button" class="ext-studio__bar-btn" :title="t('canvas.shared.queueTip')" @click="emit('stop-pending')">
+                {{ t('canvas.shared.stopPending', { n: pendingCopies }) }}
+              </button>
               <div class="ext-studio__bar-left">
                 <button type="button" class="ext-studio__bar-btn is-model" data-pop="model" @click="popover = popover === 'model' ? '' : 'model'">
                   <CanvasModelIcon :icon="modelIconOf(modelId)" :fallback="modelMeta?.name || ''" />
@@ -945,7 +971,7 @@ const retakeSecondTicks = computed(() => {
                 <button
                   type="button"
                   class="ext-studio__send"
-                  :disabled="submitting"
+                  :disabled="submitting || checkingImages || Boolean(imageWarning) || retakeDetailStatus === 'loading'"
                   :aria-label="t('发送')"
                   @click="onSubmit"
                 >
@@ -1071,7 +1097,7 @@ const retakeSecondTicks = computed(() => {
               <h5>{{ t('比例') }}</h5>
               <div class="ext-studio__picks">
                 <button
-                  v-for="item in EXTEND_STUDIO_RATIOS"
+                  v-for="item in retakeRatios.length ? retakeRatios : EXTEND_STUDIO_RATIOS"
                   :key="item"
                   type="button"
                   class="ext-studio__pick"
@@ -1083,7 +1109,7 @@ const retakeSecondTicks = computed(() => {
               </div>
               <h5>{{ t('时长') }}</h5>
               <div class="ext-studio__sec">
-                <span>1-{{ EXTEND_STUDIO_SECONDS_MAX }} {{ t('秒') }}</span>
+                <span>{{ retakeDurations[0] || 1 }}-{{ retakeDurations.at(-1) || EXTEND_STUDIO_SECONDS_MAX }} {{ t('秒') }}</span>
                 <span class="ext-studio__sec-step">
                   <button type="button" :aria-label="t('减少')" @click="stepSeconds(-1)">−</button>
                   <em>{{ seconds }}s</em>
@@ -1093,7 +1119,7 @@ const retakeSecondTicks = computed(() => {
               <h5>{{ t('分辨率') }}</h5>
               <div class="ext-studio__picks">
                 <button
-                  v-for="item in EXTEND_STUDIO_RESOLUTIONS"
+                  v-for="item in retakeResolutions.length ? retakeResolutions : EXTEND_STUDIO_RESOLUTIONS"
                   :key="item"
                   type="button"
                   class="ext-studio__pick"
@@ -1116,7 +1142,7 @@ const retakeSecondTicks = computed(() => {
                   {{ item.toUpperCase() }}
                 </button>
               </div>
-              <div class="ext-studio__sec is-audio">
+              <div v-if="retakeSupportsAudio || !retakeModelDetail?.params" class="ext-studio__sec is-audio">
                 <span>{{ t('输出声音') }}</span>
                 <button
                   type="button"

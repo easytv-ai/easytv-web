@@ -11,7 +11,8 @@ import { modelKeepInfo } from '~/utils/canvas-reroll'
 import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, modelPromoDisplay, priceFactorOf, smartDurationSeconds } from '~/utils/model-price'
 import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
-import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, type CanvasRefRole } from '~/utils/canvas-reference-support'
+import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, videoReferenceIssue, type CanvasRefRole } from '~/utils/canvas-reference-support'
+import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
 import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModelPresets, presetsForModel, upsertModelPreset, type CanvasModelPreset } from '~/utils/canvas-model-presets'
 import { prettyModelSlug, shortModelName } from '~/utils/model-name'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
@@ -790,6 +791,9 @@ function refCheckMode() {
   return isImage.value ? 'imageRef' : activeMode.value
 }
 function thumbBan(item: { key: string, kind: 'image' | 'video' | 'audio' }) {
+  return imageIssues.value[item.key] || videoIssues.value[item.key] || thumbBanByMode(item)
+}
+function thumbBanByMode(item: { key: string, kind: 'image' | 'video' | 'audio' }) {
   if (isFrameMode.value && item.kind === 'image' && item.key !== 'first' && item.key !== 'last')
     return t(activeMode.value === 'i2v' ? '图生视频只吃一张图' : '首尾帧最多 2 张图')
   const pool = props.attachThumbs.filter(thumb => thumb.kind === item.kind && !EXTRA_THUMB_KEYS.has(thumb.key))
@@ -824,8 +828,8 @@ const refAddBlocked = computed(() => {
   const issue = issues.find(Boolean) || ''
   return issue ? t(issue) : ''
 })
-const firstFrameBan = computed(() => isFrameMode.value && refMissing('first_frame') ? t('canvas.inspector.modelNoFirstFrame') : '')
-const lastFrameBan = computed(() => isFl2vMode.value && refMissing('last_frame') ? t('canvas.inspector.modelNoLastFrame') : '')
+const firstFrameBan = computed(() => isFrameMode.value && refMissing('first_frame') ? t('canvas.inspector.modelNoFirstFrame') : imageIssues.value[firstThumb.value?.key || ''] || '')
+const lastFrameBan = computed(() => isFl2vMode.value && refMissing('last_frame') ? t('canvas.inspector.modelNoLastFrame') : imageIssues.value[lastThumb.value?.key || ''] || '')
 const imageRefLimit = computed(() => {
   if (!isImage.value || !refSupport.value.known)
     return ''
@@ -835,6 +839,8 @@ const imageRefLimit = computed(() => {
   return t('canvas.inspector.refImageMax', { n: max })
 })
 const refBanNote = computed(() => {
+  if (mediaWarning.value)
+    return mediaWarning.value
   const titles = new Set<string>()
   if (firstFrameBan.value)
     titles.add(firstFrameBan.value)
@@ -903,6 +909,24 @@ watch(visibleModes, (modes) => {
 const useImageAsFirst = computed(() => activeMode.value === 't2v'
   && firstThumb.value?.kind === 'image'
   && !refMissing('first_frame'))
+const { issues: imageIssues, warning: imageWarning, pending: checkingImages } = useCanvasReferenceImages(
+  () => {
+    void modelDetailTick.value
+    return peekModelDetail(modelId.value)
+  },
+  () => {
+    const frames = (isVideo.value || isDirector.value) && (isFrameMode.value || useImageAsFirst.value || isTalkingMode.value)
+    const items = props.attachThumbs.filter(item => item.kind === 'image' && item.key !== 'last' && !EXTRA_THUMB_KEYS.has(item.key))
+    const refs = frames ? [] : items.filter(item => !thumbBanByMode(item))
+    return [
+      ...refs,
+      ...extraThumbs.value.filter(item => item.kind === 'image'),
+      ...(frames && firstThumb.value?.kind === 'image' ? [{ ...firstThumb.value, role: 'first_frame' as const }] : []),
+      ...(isFl2vMode.value && lastThumb.value?.kind === 'image' ? [{ ...lastThumb.value, role: 'last_frame' as const }] : []),
+    ]
+  },
+  t, () => props.kind,
+)
 const extendNeedsVideo = computed(() => activeMode.value === 'extend' && !props.attachThumbs.some(item => item.kind === 'video'))
 const mediaThumbs = computed(() => props.attachThumbs.filter(item => !EXTRA_THUMB_KEYS.has(item.key)))
 const audioOnlyRef = computed(() => {
@@ -1358,6 +1382,26 @@ const videoSeconds = computed(() => {
     return -1
   return Number.parseInt(videoDuration.value) || 0
 })
+const videoIssues = computed(() => {
+  const issues: Record<string, string> = {}
+  if (!hasRefVideo.value)
+    return issues
+  void modelDetailTick.value
+  const detail = peekModelDetail(modelId.value)
+  const durations: number[] = []
+  for (const item of props.attachThumbs) {
+    if (item.kind !== 'video' || thumbBanByMode(item))
+      continue
+    const seconds = Number(item.duration) || 0
+    const issue = videoReferenceIssue(detail, [...durations, seconds], videoSeconds.value)
+    if (issue)
+      issues[item.key] = t(issue.key, issue.params || {})
+    else
+      durations.push(seconds)
+  }
+  return issues
+})
+const mediaWarning = computed(() => imageWarning.value || Object.values(videoIssues.value)[0] || '')
 const talkingNoModel = computed(() => isTalkingMode.value && !models.value.length)
 const talkingScriptEmpty = computed(() => isTalkingMode.value && !talking.value.script.trim())
 
@@ -2198,7 +2242,7 @@ function onSend() {
     toast.add({ title: t('请先填写口播台词'), color: 'neutral', close: false, progress: false, orientation: 'horizontal' })
     return
   }
-  if (panoramaNoSize.value)
+  if (panoramaNoSize.value || mediaWarning.value || checkingImages.value)
     return
   emit('generate', generatePayload())
 }
@@ -2413,7 +2457,7 @@ const placeholder = computed(() => {
       <div v-if="isMedia" class="canvas-inspector__attach">
         <span v-if="isFrameMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(firstFrameBan) }">
           <span v-if="firstThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(firstFrameBan) }" :title="firstFrameBan || t('首帧')">
-            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="firstFrameBan || t('首帧')" @click="firstFrameBan ? undefined : emit('chip', 'first')">
+            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="firstFrameBan || t('首帧')" @click="refMissing('first_frame') ? undefined : emit('chip', 'first')">
               <img :src="thumbSrc(firstThumb.url)" alt="" draggable="false" @error="onThumbError($event, firstThumb.url)">
             </button>
             <i v-if="firstFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
@@ -2429,7 +2473,7 @@ const placeholder = computed(() => {
         </span>
         <span v-if="isFl2vMode" class="canvas-inspector__frame" :class="{ 'is-unsupported': Boolean(lastFrameBan) }">
           <span v-if="lastThumb" class="canvas-inspector__thumb" :class="{ 'is-unsupported': Boolean(lastFrameBan) }" :title="lastFrameBan || t('尾帧')">
-            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="lastFrameBan || t('尾帧')" @click="lastFrameBan ? undefined : emit('chip', 'last')">
+            <button type="button" class="canvas-inspector__thumb-hit" :aria-label="lastFrameBan || t('尾帧')" @click="refMissing('last_frame') ? undefined : emit('chip', 'last')">
               <img :src="thumbSrc(lastThumb.url)" alt="" draggable="false" @error="onThumbError($event, lastThumb.url)">
             </button>
             <i v-if="lastFrameBan" class="canvas-inspector__ban" aria-hidden="true"><UIcon name="i-lucide-x" class="size-3.5" /></i>
@@ -3146,7 +3190,6 @@ const placeholder = computed(() => {
       </div>
       </div>
 
-      <span class="canvas-inspector__grow" />
       <div class="canvas-inspector__bar-tail">
       <button v-if="isText" type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'template')">
         <UIcon name="i-lucide-lightbulb" class="size-3.5" />
@@ -3184,7 +3227,8 @@ const placeholder = computed(() => {
         class="canvas-inspector__send"
         data-guide="inspector-run"
         :aria-label="submitting ? t('生成中…') : panoramaNoSize ? t('canvas.inspector.modelNoPanoramaSize') : t('生成')"
-        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaNoSize"
+        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaNoSize || checkingImages || Boolean(mediaWarning)"
+        :title="mediaWarning"
         @click="onSend"
       >
         <UIcon :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-4" :class="{ 'animate-spin': submitting }" />

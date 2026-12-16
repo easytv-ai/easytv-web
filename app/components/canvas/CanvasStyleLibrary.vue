@@ -618,6 +618,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               class="style-lib__card"
               :class="{ 'is-on': isPicked(item), 'is-text': !item.cover_url, 'style-lib__card--mine': onMine, 'is-busy': onMine && busyId === item.id }"
               role="button"
+              :aria-pressed="isPicked(item)"
               tabindex="0"
               :title="item.prompt"
               @click="onCard($event, item)"

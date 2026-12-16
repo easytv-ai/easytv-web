@@ -1,7 +1,7 @@
 import type { Connection } from '@vue-flow/core'
 import { computed, nextTick, type Ref } from 'vue'
 import { isContentNode, isNodeLocked, type CanvasFlowNode } from '~/utils/canvas-group'
-import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
+import { isCanvasSourceAsset, type CanvasNodeData } from '~/utils/canvas-node-kinds'
 
 /** false = 软同步，true = 强制覆盖，'append' = 追加到用户提示词末尾 */
 export type CanvasConnectSyncMode = boolean | 'append'
@@ -57,24 +57,46 @@ export function useCanvasConnect(opts: {
 }) {
   // 按连线顺序建立双向邻接表，批量同步提示词和参考图时只扫一次全图。
   const neighbors = computed(() => {
-    const byId = new Map<string, string[]>()
-    function append(id: string, other: string) {
+    const byId = new Map<string, { id: string, outgoing: boolean }[]>()
+    function append(id: string, other: string, outgoing: boolean) {
+      const peer = { id: other, outgoing }
       const ids = byId.get(id)
       if (ids)
-        ids.push(other)
+        ids.push(peer)
       else
-        byId.set(id, [other])
+        byId.set(id, [peer])
     }
     for (const { source, target } of opts.edges.value) {
-      append(target, source)
+      append(target, source, false)
       if (source !== target)
-        append(source, target)
+        append(source, target, true)
     }
     return byId
   })
 
   function neighborIds(id: string) {
-    return neighbors.value.get(id)?.slice() ?? []
+    return neighbors.value.get(id)?.map(peer => peer.id) ?? []
+  }
+
+  // 原片 → 拉片文本是分析输出。文本再连向其他视频时仍是正常输入。
+  function isAnalysisOutput(media: CanvasFlowNode | undefined, text: CanvasFlowNode | undefined) {
+    return media?.data?.kind === 'video' && text?.data?.kind === 'text'
+      && Boolean(text.data.viralAnalysis || text.data.tag === 'Timestamped prompts')
+  }
+
+  function isSourceAssetNode(node: CanvasFlowNode) {
+    if (!isContentNode(node))
+      return false
+    const data = node.data
+    if (isCanvasSourceAsset(data))
+      return true
+    // 旧画布曾把拉片正文同步进原片。只忽略完全相同的副本，保留手写提示词和生成记录。
+    if (data.kind !== 'video' || !data.prompt?.trim() || !isCanvasSourceAsset({ ...data, prompt: '' }))
+      return false
+    return neighbors.value.get(node.id)?.some(({ id, outgoing }) => {
+      const text = outgoing && opts.findNode(id)
+      return text && isAnalysisOutput(node, text) && opts.nodePlainText(text) === data.prompt.trim()
+    }) ?? false
   }
 
   function connectedImageNodes(mediaId: string) {
@@ -96,11 +118,14 @@ export function useCanvasConnect(opts: {
   function connectedTextParts(mediaId: string, override?: { id: string, text: string }) {
     const parts: string[] = []
     const seen = new Set<string>()
-    for (const otherId of neighborIds(mediaId)) {
+    const media = opts.findNode(mediaId)
+    for (const { id: otherId, outgoing } of neighbors.value.get(mediaId) ?? []) {
       if (seen.has(otherId))
         continue
       const other = opts.findNode(otherId)
       if (!other || !isContentNode(other) || other.data.kind !== 'text')
+        continue
+      if (outgoing && isAnalysisOutput(media, other))
         continue
       seen.add(otherId)
       const copy = override?.id === otherId ? override.text : opts.nodePlainText(other)
@@ -233,9 +258,12 @@ export function useCanvasConnect(opts: {
 
   /** 文本节点正文变了：连着的图 / 视频提示词按 canvasFollowPromptFromText 跟着改；锁定的节点不动 */
   function followConnectedText(textId: string, prev: string, next: string) {
-    for (const mediaId of neighborIds(textId)) {
+    const text = opts.findNode(textId)
+    for (const { id: mediaId, outgoing } of neighbors.value.get(textId) ?? []) {
       const media = opts.findNode(mediaId)
       if (!media || !isContentNode(media))
+        continue
+      if (!outgoing && isAnalysisOutput(media, text))
         continue
       const kind = media.data.kind
       if (kind !== 'image' && kind !== 'video' && kind !== 'director')
@@ -337,6 +365,7 @@ export function useCanvasConnect(opts: {
 
   return {
     neighborIds,
+    isSourceAssetNode,
     connectedImageNodes,
     connectedTextParts,
     connectedTextPrompt,

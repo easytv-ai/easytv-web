@@ -93,7 +93,7 @@ onMounted(() => {
     />
     <div class="studio-main">
       <StudioPromoBanner :inert="immersive" />
-      <StudioHeader :inert="immersive" />
+      <StudioHeader :home="onPage('index')" :inert="immersive" />
       <main class="studio-content" :inert="pendingLocale !== null" :aria-busy="pendingLocale !== null">
         <slot />
         <div class="space-switch-veil" aria-hidden="true" inert>

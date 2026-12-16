@@ -1,6 +1,7 @@
 import { expandPromptTokens } from '~/utils/canvas-mark'
 import type { CanvasWorkflowGraph } from '~/utils/canvas-workflow'
 import type { SubjectUse } from '~/utils/subject-canvas'
+import type { AgentDirection, ProductionBridge } from './canvas-agent-run'
 
 /**
  * 画布助手（API.md 16）：拼节点上下文、方案里的修改怎么展示 / 排执行顺序。
@@ -108,12 +109,17 @@ export type AgentValidateReport = {
  */
 /** 导演这一轮要用户点选的问题。界面自己补上「其它，请直接输入」 */
 export type AgentAsk = {
+  kind?: 'image' | 'video'
   question: string
   options: string[]
+  multiple?: boolean
+  more?: Pick<AgentAsk, 'question' | 'options' | 'multiple'>[]
 }
 
-export function normalizeAgentAsk(raw: { question?: string, options?: unknown } | null | undefined): AgentAsk | null {
+export function normalizeAgentAsk(raw: { question?: string, options?: unknown, kind?: string, multiple?: boolean, more?: AgentAsk['more'] } | null | undefined): AgentAsk | null {
   const question = String(raw?.question || '').trim().slice(0, 80)
+  if (question && (raw?.kind === 'image' || raw?.kind === 'video'))
+    return { kind: raw.kind, question, options: [] }
   const seen = new Set<string>()
   const options: string[] = []
   const list = Array.isArray(raw?.options) ? raw.options : []
@@ -128,10 +134,26 @@ export function normalizeAgentAsk(raw: { question?: string, options?: unknown } 
   }
   if (!question || options.length < 2)
     return null
-  return { question, options }
+  const result: AgentAsk = { question, options }
+  if (raw?.multiple === true)
+    result.multiple = true
+  const questions = new Set([question])
+  for (const entry of Array.isArray(raw?.more) ? raw.more : []) {
+    const next = normalizeAgentAsk({ question: entry?.question, options: entry?.options, multiple: entry?.multiple })
+    if (next && !questions.has(next.question)) {
+      questions.add(next.question)
+      ;(result.more ??= []).push(next)
+      if (questions.size === 4)
+        break
+    }
+  }
+  return result
 }
 
 export type AgentPlan = AssistPlan & {
+  direction?: AgentDirection
+  memory?: { goal: string, constraints: string, stage: string }
+  reference_nodes?: string[] | null
   mode?: string
   round?: number
   max_rounds?: number
@@ -164,9 +186,15 @@ export type CitedNode = {
 }
 
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
+export type AgentImage = { assetId: number, url: string, name: string }
+export type AgentMediaNode = AgentImage & { id: string, kind: 'image' | 'video', selected: boolean }
+export type AgentReferences = { images: AgentImage[], targets?: string[] | null, deferPlaced?: boolean }
+
 export type AssistBridge = {
+  production?: ProductionBridge
   context: () => AssistNodeSummary[]
-  apply: (changes: AssistChange[], generate: boolean, subjects?: SubjectUse[]) => Promise<AssistApplyResult>
+  mediaNodes?: () => AgentMediaNode[]
+  apply: (changes: AssistChange[], generate: boolean, subjects?: SubjectUse[], refs?: AgentReferences) => Promise<AssistApplyResult>
   undo: (token: number) => 'ok' | 'stale' | 'missing'
   /** 按角标上的名字找节点。没接上画布时不给，@节点 只当普通文本 */
   citedNode?: (name: string) => CitedNode | null

@@ -274,6 +274,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               :key="item.id"
               type="button"
               class="camera-lib__card"
+              :aria-pressed="value === item.id"
               :class="{ 'is-on': value === item.id, 'is-ready': isReady(item.id), 'is-motion': Boolean(item.motion) }"
               :data-move="item.motion || undefined"
               :title="item.label"

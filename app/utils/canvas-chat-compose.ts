@@ -1,5 +1,5 @@
 import { viralClarity, viralGenerationPrompt, viralRatio } from '~/utils/canvas-viral'
-import type { ViralPlan, ViralShot } from '~/utils/canvas-viral'
+import type { ViralPicture, ViralPlan, ViralShot } from '~/utils/canvas-viral'
 
 /** 输入框里正在输入的 @ 引用或 / 技能 */
 export type ComposerTrigger = {
@@ -29,6 +29,21 @@ export function replaceComposerToken(text: string, trigger: ComposerTrigger, ins
   return `${text.slice(0, trigger.start)}${insert}${text.slice(trigger.end)}`
 }
 
+export type ViralChatRequest = {
+  nodeId?: string
+  assetId?: number
+  url?: string
+  name?: string
+  pictures?: ViralPicture[]
+  note?: string
+  generate?: boolean
+  place?: boolean
+  revise?: boolean
+  hold?: boolean
+  outputRatio?: string
+  outputClarity?: string
+}
+
 export type ViralChatStatus = 'analyzed' | 'noted' | 'placed' | 'held' | 'revised' | 'ready' | 'submitted' | 'need-video' | 'failed'
 
 export type ViralChatShot = Pick<ViralShot, 'start' | 'end' | 'text' | 'source' | 'style' | 'size' | 'angle' | 'move' | 'light' | 'sound'>
@@ -39,6 +54,7 @@ export type ViralChatOutcome = {
   ratio?: string
   clarity?: string
   shotCount?: number
+  clipSeconds?: number[]
   duration?: number
   shots?: ViralChatShot[]
   roles?: string[]
@@ -339,7 +355,7 @@ export function viralOutcomeFromPlan(status: ViralChatStatus, plan: ViralPlan | 
     clarity: viralClarity(plan.width, plan.height),
     shotCount: plan.shots.length,
     duration: plan.duration > 0 ? Math.round(plan.duration * 10) / 10 : undefined,
-    shots: plan.shots.slice(0, 8).map(shot => ({
+    shots: plan.shots.map(shot => ({
       start: shot.start,
       end: shot.end,
       text: shot.text.trim(),
@@ -363,7 +379,8 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 function viralSpecLine(result: ViralChatOutcome) {
   const ratio = result.outputRatio || result.ratio || ''
   const clarity = result.outputClarity || result.clarity || ''
-  const duration = result.duration ? `${result.duration}s` : ''
+  const seconds = result.clipSeconds?.reduce((sum, n) => sum + n, 0) || result.duration
+  const duration = seconds ? String(seconds) + 's' : ''
   return [duration, ratio, clarity].filter(Boolean).join(' / ')
 }
 
@@ -433,7 +450,7 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
   }
   if (result.status === 'ready') {
     return t('canvas.chat.over15sSplitHint', {
-      n: result.shotCount || result.shots?.length || 0,
+      n: result.clipSeconds?.length || result.shotCount || result.shots?.length || 0,
     })
   }
   const source = [result.ratio, result.clarity].filter(Boolean).join(' / ')
@@ -475,20 +492,21 @@ export function formatViralChatReply(result: ViralChatOutcome, t: Translate) {
   const replace = [...(result.roles || []), ...(result.scenes || []), ...(result.elements || [])].slice(0, 6)
   if (replace.length)
     lines.push(t('canvas.chat.otherReplaceable', { names: replace.join('、') }))
-  const merge = shots.length <= 1 || (duration > 0 && duration <= 15)
+  const count = result.clipSeconds?.length || Math.max(1, Math.ceil(duration / 15))
+  const outputSeconds = result.clipSeconds?.reduce((sum, n) => sum + n, 0) || duration
   lines.push(t('canvas.chat.step4MergePlan'))
-  if (merge) {
-    lines.push(t('canvas.chat.mergeWithin15s', { duration: duration || 0 }))
+  if (count === 1) {
+    lines.push(t('canvas.chat.mergeWithin15s', { duration: outputSeconds }))
     lines.push(t('canvas.chat.clipAHeader', {
-      duration: duration || 0,
+      duration: outputSeconds,
       ratio: outputRatio || result.ratio || t('canvas.chat.sourceRatio'),
       clarity: outputClarity || result.clarity || t('canvas.chat.sourceClarity'),
     }))
     lines.push(t('canvas.chat.oneClipConfirm'))
   }
   else {
-    lines.push(t('canvas.chat.splitOver15s', { duration }))
-    lines.push(t('canvas.chat.clipsCountHint', { n: shots.length }))
+    lines.push(t('canvas.chat.splitOver15s', { duration: outputSeconds }))
+    lines.push(t('canvas.chat.clipsCountHint', { n: count }))
   }
   return lines.filter(Boolean).join('\n\n')
 }

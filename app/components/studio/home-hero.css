@@ -10,17 +10,16 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  min-height: clamp(393px, 34.2cqw, 560px);
-  padding: clamp(30px, 2.3vw, 55px) 0 40px;
+  padding: 4px 0 clamp(24px, 2.4cqw, 36px);
 }
 
-.stage::before {
+h1::before {
   position: absolute;
   z-index: -1;
-  inset: 0;
+  inset: 0 calc(-1 * var(--studio-content-pad-x)) auto;
   /* 两张全景图均为 2172 × 724。窄屏保留两端主体，超宽屏按原图宽度收边。 */
   max-width: 2172px;
-  max-height: calc(100cqw / 3);
+  aspect-ratio: 3;
   margin-inline: auto;
   background:
     linear-gradient(var(--st-bg), transparent 22%, transparent 58%, var(--st-bg)),
@@ -29,14 +28,14 @@
   content: '';
 }
 
-html.dark .stage::before {
+html.dark h1::before {
   background:
     linear-gradient(var(--st-bg), transparent 14%, transparent 65%, var(--st-bg)),
     url('/images/home/panorama.webp') center 42% / cover no-repeat;
 }
 
 @container (width > 1950px) {
-  .stage::before {
+  h1::before {
     --fade: min(50cqw - 975px, 112px);
     mask-image: linear-gradient(to right, transparent, var(--st-bg) var(--fade), var(--st-bg) calc(100% - var(--fade)), transparent);
   }
@@ -47,7 +46,7 @@ html.dark .stage::before {
   max-width: calc(100cqw - 36px);
 }
 
-h1, .stage button, .skills a, .doors strong {
+h1, .home-nav__create, .stage button, .skills a, .doors strong {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -65,8 +64,9 @@ button:focus-visible, a:focus-visible {
 }
 
 h1 {
+  position: relative;
   gap: 9px;
-  margin-bottom: 13px;
+  padding-block: clamp(16px, 2cqw, 36px) 16px;
   color: var(--st-text);
   font-size: clamp(28px, 2.15vw, 39px);
   font-weight: 650;
@@ -77,44 +77,35 @@ h1 {
 
 .director {
   flex: none;
-  width: 62px;
-  height: 64px;
+  width: 54px;
+  height: 56px;
   background: url('/images/home/director.webp') center / contain no-repeat;
   transform: rotate(-7deg);
 }
 
-.modes, .skills {
+.home-nav__create {
+  flex: none;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--ea-radius-lg);
+  background: var(--st-on);
+  color: var(--st-on-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-nav__create:hover { background: var(--ea-brand-hover); }
+
+.skills {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.modes, .skills {
   width: 100%;
   scrollbar-width: none;
-}
-
-.modes {
-  overflow-x: auto;
-}
-
-.modes {
-  max-width: 810px;
-  margin: 0 auto 13px;
-  justify-content: safe center;
-  gap: clamp(2px, 0.45cqw, 8px);
-}
-
-.modes button {
-  flex: none;
-  height: 34px;
-  border-radius: 9px;
-  padding: 0 6px;
-  color: var(--st-text-soft);
-  gap: 5px;
 }
 
 .iconify {
@@ -122,21 +113,14 @@ h1 {
   font-size: 16px;
 }
 
-.modes button:hover {
-  background-color: var(--st-hover);
-  color: var(--st-text);
-}
-
-.modes button[aria-pressed=true] {
-  background: var(--st-on);
-  color: var(--st-on-text);
-  font-weight: 600;
+@media (prefers-reduced-motion: reduce) {
+  button, a { transition: none; }
 }
 
 .composer :deep(.canvas-chat.is-entry .canvas-chat__input) {
   display: flex;
   flex-direction: column;
-  height: clamp(240px, 18.75vw, 300px);
+  height: clamp(204px, 16vw, 264px);
   gap: 12px;
   padding: 18px 18px 14px;
   border: 1px solid var(--st-chip-border);
@@ -302,7 +286,7 @@ h1 {
 }
 
 .skills {
-  margin-top: 18px;
+  margin-top: 14px;
   gap: 9px;
   overflow: hidden;
   justify-content: center;
@@ -373,7 +357,7 @@ h1 {
   backdrop-filter: blur(9px);
 }
 
-.skills__list button:hover, .skills a:hover {
+.skills__list button:enabled:hover, .skills a:hover {
   background: color-mix(in srgb, var(--st-text) 10%, var(--st-card));
   border-color: color-mix(in srgb, var(--st-text) 35%, transparent);
 }
@@ -384,7 +368,7 @@ h1 {
   color: var(--st-on-text);
 }
 
-.skills__list > * > span:first-child,
+.skills__list > :not(.skill-retry) > span:first-child,
 .skills > a > span:first-child {
   flex: none;
   width: 32px;
@@ -394,7 +378,7 @@ h1 {
 }
 
 /* 黑底图标在白色按钮上用原色，避免滤色后图标消失。 */
-html:not(.dark) .skills__list > * > span:first-child,
+html:not(.dark) .skills__list > :not(.skill-retry) > span:first-child,
 html:not(.dark) .skills > a > span:first-child,
 .skills__list button[aria-pressed=true] > span:first-child {
   border-radius: 50%;
@@ -407,7 +391,49 @@ html:not(.dark) .skills > a > span:first-child,
 .skills > a > span:first-child { background-position: 100% 100%; }
 
 .skills .iconify { font-size: 14px; }
-.skills button b { font-weight: inherit; }
+.skills button b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis; }
+.skills button:disabled { cursor: default; }
+.skills .skill-retry { padding-inline: 12px; }
+
+/* 与已加载按钮共用图标、边框和高度，只有名称需要占位。 */
+.skills .skill-placeholder { flex: 1 0 112px; }
+.skill-placeholder i {
+  width: 100%;
+  height: 10px;
+  border-radius: var(--ea-radius-sm);
+  background: var(--st-skel);
+  position: relative;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skill-placeholder i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 15%, var(--st-chip-border), transparent 85%);
+    animation: skill-sheen 1.5s ease-in-out infinite;
+  }
+
+  @keyframes skill-sheen {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+}
+
+@container (width >= 660px) {
+  .skills .skill-placeholder:nth-child(3) { flex-grow: .72; }
+  .skills .skill-placeholder:nth-child(4) { flex-grow: 1.15; }
+}
+
+@container (width >= 790px) {
+  .skills {
+    width: min(100cqw - 40px, max(100%, 780px));
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
 
 .doors {
   display: grid;
@@ -427,7 +453,7 @@ html:not(.dark) .skills > a > span:first-child,
   justify-content: center;
   gap: 6px;
   overflow: hidden;
-  height: clamp(108px, 7.85vw, 145px);
+  height: clamp(96px, 7.2vw, 124px);
   border: 1px solid var(--st-border);
   border-radius: 15px;
   padding-left: clamp(16px, 1.3vw, 28px);
@@ -509,13 +535,10 @@ html:not(.dark) .skills > a > span:first-child,
 .cut u::after { position: absolute; left: -4px; top: -3px; width: 10px; height: 11px; content: ''; background: #fff; clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
 
 @container (width > 1150px) {
-  .modes button { font-size: 13.5px; padding-inline: 9px; }
   .doors small { font-size: 13px; }
 }
 
 @container (width < 980px) {
-  .modes { width: fit-content; max-width: 100%; background: var(--st-float); border-radius: 11px; padding: 3px; }
-  .modes button { padding-inline: 5px; }
   .doors { gap: 12px; }
   .doors > * { padding-left: 13px; height: 93px; }
   .doors > * > span { width: 39%; }
@@ -523,26 +546,25 @@ html:not(.dark) .skills > a > span:first-child,
   .doors small { max-width: 58%; }
 }
 
-@container (660px <= width < 980px) {
-  .stage::before { max-height: 23cqw; }
-}
-
 @container (width < 790px) {
-  .stage { padding-block: 25px 27px; min-height: 0; }
+  .stage { padding-block: 4px 22px; }
   .composer { width: calc(100cqw - 32px); max-width: none; }
-  h1 { font-size: 23px; margin-bottom: 30px; }
+  h1 { font-size: 23px; }
   .doors > * { height: 124px; justify-content: start; padding: 12px; }
   .doors > * > span, .doors > * > .cut { width: 110px; height: 60%; right: 5%; top: auto; bottom: 0; }
   .doors small { display: none; }
   .skills { gap: 5px; font-size: 12px; }
 }
 
+@container (width < 530px) {
+  .home-nav__create { width: 36px; padding: 0; }
+  .home-nav__create span:not(.iconify) { display: none; }
+}
+
 @container (width < 660px) {
   .stage { padding: 0 0 22px; }
-  h1 { min-height: 34cqw; flex-direction: column; gap: 3px; margin: 0; font-size: clamp(16px, 4.45cqw, 23px); padding-inline: 16%; }
+  h1 { min-height: 34cqw; flex-direction: column; gap: 3px; padding: 8px 16%; font-size: clamp(17px, 4.6cqw, 23px); }
   .director { width: 13cqw; height: 13cqw; }
-  .modes { padding: 0 0 1px; margin-bottom: 10px; }
-  .modes button { height: 30px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input) { height: 212px; gap: 10px; border-radius: 16px; padding: 14px 12px 11px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input textarea) { font-size: 14px; line-height: 23px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__tools) { gap: 1px; }
@@ -557,9 +579,19 @@ html:not(.dark) .skills > a > span:first-child,
   .skills__list button b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
   .skills__list button[aria-pressed=true] { border-radius: 10px; }
   .skills a .iconify { display: none; }
+  .skills .skill-placeholder { flex: 0 1 7em; }
+  .skill-placeholder i { width: 80%; height: 8px; margin-block: 5px; }
+  .skills a { max-width: 28%; }
+  .skills .skill-retry .iconify { height: 29px; font-size: 18px; }
   .doors { gap: 8px; }
   .doors > * { height: clamp(96px, 25cqw, 119px); padding: 10px 0 0; align-items: center; border-radius: 12px; }
   .doors strong { font-size: 14px; gap: 3px; }
+  .doors strong:lang(en), .doors strong:lang(fr), .doors strong:lang(vi), .doors strong:lang(ru) {
+    padding-inline: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+  }
   .doors strong .iconify { font-size: 12px; }
   .doors > * > span, .doors > * > .cut { width: 90%; height: 60%; right: 5%; }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { GenerationTask } from '~/types/creative'
+import { agentTaskQuestion } from '~/utils/canvas-chat-text-run'
 import {
   runQueueAction,
   runQueueClock,
@@ -77,6 +78,7 @@ type Row = {
   action: RunQueueAction
   /** 能不能点这条定位（节点还在才行） */
   canLocate: boolean
+  chat: boolean
   /** 不能定位的原因（已翻译） */
   reason: string
   busy: boolean
@@ -84,6 +86,7 @@ type Row = {
 
 function toRow(task: GenerationTask, active: boolean, nodeIds: Set<string>): Row {
   const verdict = runQueueLocate(task, id => nodeIds.has(id))
+  const chat = !!agentTaskQuestion(task)
   return {
     task,
     active,
@@ -96,7 +99,8 @@ function toRow(task: GenerationTask, active: boolean, nodeIds: Set<string>): Row
     points: runQueuePoints(task),
     error: runQueueError(task),
     action: runQueueAction(task.status, task.type),
-    canLocate: verdict.ok,
+    canLocate: chat || verdict.ok,
+    chat,
     reason: verdict.ok ? '' : t(verdict.reason),
     busy: props.busyId === task.id,
   }
@@ -176,6 +180,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           </span>
         </header>
 
+        <slot name="pending" />
         <div class="canvas-wf__body">
     <div v-if="unsaved" class="canvas-queue__empty">
       <UIcon name="i-lucide-save" class="size-7" />
@@ -186,11 +191,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       <button type="button" @click="emit('refresh')">{{ t('刷新') }}</button>
     </div>
     <div v-else-if="firstLoading" class="canvas-queue__empty">{{ t('加载中…') }}</div>
-    <div v-else-if="!rows.length && tasks.length" class="canvas-queue__empty">
+    <div v-else-if="!rows.length && tasks.length && !$slots.pending" class="canvas-queue__empty">
       <UIcon name="i-lucide-history" class="size-7" />
       <p>{{ t('最近半小时没有进行中或刚结束的任务，更早的在任务中心。') }}</p>
     </div>
-    <div v-else-if="!rows.length" class="canvas-queue__empty">
+    <div v-else-if="!rows.length && !$slots.pending" class="canvas-queue__empty">
       <UIcon name="i-lucide-inbox" class="size-7" />
       <p>{{ t('这张画布还没有跑过任务：选中节点点「生成」，任务会出现在这里。') }}</p>
     </div>
@@ -212,7 +217,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               type="button"
               class="canvas-queue__row"
               :disabled="!row.canLocate"
-              :title="row.canLocate ? t('定位到节点') : row.reason"
+              :title="row.chat ? t('canvas.chat.plan.openReply') : row.canLocate ? t('定位到节点') : row.reason"
               @click="emit('locate', row.task)"
             >
               <span class="canvas-queue__icon"><UIcon :name="row.icon" class="size-4" /></span>
@@ -229,7 +234,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
                   <span v-if="row.clock">{{ row.clock }}</span>
                   <span v-if="row.points.kind !== 'none'">{{ pointsLabel(row) }}</span>
                 </span>
-                <span v-if="!row.canLocate && row.reason" class="canvas-queue__note">
+                <span v-if="row.chat" class="canvas-queue__note">{{ t('canvas.chat.plan.openReply') }}</span>
+                <span v-else-if="!row.canLocate && row.reason" class="canvas-queue__note">
                   <UIcon name="i-lucide-unlink" class="size-3" />{{ row.reason }}
                 </span>
               </span>
@@ -269,7 +275,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               type="button"
               class="canvas-queue__row"
               :disabled="!row.canLocate"
-              :title="row.canLocate ? t('定位到节点') : row.reason"
+              :title="row.chat ? t('canvas.chat.plan.openReply') : row.canLocate ? t('定位到节点') : row.reason"
               @click="emit('locate', row.task)"
             >
               <span class="canvas-queue__icon"><UIcon :name="row.icon" class="size-4" /></span>
@@ -286,6 +292,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
                   <span v-if="row.clock">{{ row.clock }}</span>
                   <span v-if="row.points.kind !== 'none'">{{ pointsLabel(row) }}</span>
                 </span>
+                <span v-if="row.chat" class="canvas-queue__note">{{ t('canvas.chat.plan.openReply') }}</span>
                 <span v-if="row.error" class="canvas-queue__error" :title="row.error">
                   <UIcon name="i-lucide-circle-alert" class="size-3" />{{ row.error }}
                 </span>

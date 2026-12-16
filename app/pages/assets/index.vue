@@ -199,6 +199,7 @@ const {
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
 const purging = ref(false)
+const trashPending = computed(() => restoring.value || purging.value)
 const allTrashSelected = computed(() => trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length)
 
 function daysLeft(deletedAt: string) {
@@ -212,8 +213,6 @@ function daysLeftText(deletedAt: string) {
   return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
 }
 
-const selectedTrashText = computed(() => t('已选择 {n} 项', { n: selectedTrash.value.length }))
-
 function toggleTrashItem(id: number) {
   selectedTrash.value = selectedTrash.value.includes(id)
     ? selectedTrash.value.filter(i => i !== id)
@@ -226,7 +225,7 @@ function toggleAllTrash() {
 
 async function purgeTrash() {
   const ids = selectedTrash.value.slice()
-  if (!ids.length || restoring.value || purging.value)
+  if (!ids.length || trashPending.value)
     return
   const picked = trashItems.value.filter(item => ids.includes(item.id))
   const only = picked.length === 1 ? picked[0] : undefined
@@ -255,7 +254,7 @@ async function purgeTrash() {
 }
 
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value || purging.value)
+  if (!selectedTrash.value.length || trashPending.value)
     return
   restoring.value = true
   try {
@@ -772,7 +771,9 @@ function onModalKeydown(event: KeyboardEvent) {
   if (refsAsset.value) closeRefs()
   else if (subjectAsset.value) closeSubject()
   else if (renaming.value && !renameBusy.value) renaming.value = null
-  else if (trashOpen.value) selectedTrash.value = []
+  else if (trashOpen.value) {
+    if (!trashPending.value) selectedTrash.value = []
+  }
   else if (!preview.value && !publishAsset.value && !stylePreset.value) clearPicked()
 }
 
@@ -831,7 +832,7 @@ onBeforeUnmount(deactivate)
         <input ref="fileInput" type="file" multiple accept="image/*,video/*,audio/*" hidden @change="onFilesChosen">
         <div v-if="trashOpen" class="projects-toolbar projects-toolbar--filters projects-trash__head">
           <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
-          <button type="button" class="projects-trash__all" :disabled="!trashItems.length" @click="toggleAllTrash">
+          <button type="button" class="projects-trash__all" :disabled="!trashItems.length || trashPending" @click="toggleAllTrash">
             {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
           </button>
         </div>
@@ -961,29 +962,23 @@ onBeforeUnmount(deactivate)
           </div>
         </StudioPaging>
 
-        <div v-if="picked.length" class="selection-anchor">
-          <div class="selection-bar">
-            <button type="button" :title="t('assets.library.selectAll')" :aria-pressed="allPicked" @click="toggleAllPicked">
-              <UIcon :name="allPicked ? 'i-lucide-square-check' : 'i-lucide-square-minus'" class="size-4" />
-              {{ t('已选择 {n} 项', { n: picked.length }) }}
-            </button>
-            <span class="selection-line" />
-            <button type="button" :disabled="batchSaving" :aria-label="starLabel" :title="starLabel" @click="starSelection">
-              <UIcon name="i-lucide-star" class="size-4" /><span class="selection-text">{{ starLabel }}</span>
-            </button>
-            <button type="button" :disabled="downloading" :aria-label="t('下载')" :title="t('下载')" @click="download(selected)">
-              <UIcon name="i-lucide-download" class="size-4" /><span :class="{ 'selection-text': !downloading }">{{ downloading ? progress : t('下载') }}</span>
-            </button>
-            <button v-if="allMine && canGroupSubject(selected)" type="button" :aria-label="t('存为主体')" :title="t('存为主体')" @click="openSubject(selected)">
-              <UIcon name="i-lucide-scan-face" class="size-4" /><span class="selection-text">{{ t('存为主体') }}</span>
-            </button>
-            <button v-if="allMine" type="button" class="remove" :disabled="removing" :aria-label="t('移到回收站')" :title="t('移到回收站')" @click="removePicked">
-              <UIcon name="i-lucide-trash" class="size-4" />
-            </button>
-            <span class="selection-line" />
-            <button type="button" :aria-label="t('取消')" :title="t('取消')" @click="clearPicked"><UIcon name="i-lucide-x" class="size-4" /></button>
-          </div>
-        </div>
+        <StudioSelectionBar
+          :count="picked.length" :all-selected="allPicked" :select-all-title="t('assets.library.selectAll')"
+          @toggle-all="toggleAllPicked" @clear="clearPicked"
+        >
+          <button type="button" :disabled="batchSaving" :aria-label="starLabel" :title="starLabel" @click="starSelection">
+            <UIcon name="i-lucide-star" class="size-4" /><span class="selection-text">{{ starLabel }}</span>
+          </button>
+          <button type="button" :disabled="downloading" :aria-label="t('下载')" :title="t('下载')" @click="download(selected)">
+            <UIcon name="i-lucide-download" class="size-4" /><span :class="{ 'selection-text': !downloading }">{{ downloading ? progress : t('下载') }}</span>
+          </button>
+          <button v-if="allMine && canGroupSubject(selected)" type="button" :aria-label="t('存为主体')" :title="t('存为主体')" @click="openSubject(selected)">
+            <UIcon name="i-lucide-scan-face" class="size-4" /><span class="selection-text">{{ t('存为主体') }}</span>
+          </button>
+          <button v-if="allMine" type="button" class="remove" :disabled="removing" :aria-label="t('移到回收站')" :title="t('移到回收站')" @click="removePicked">
+            <UIcon name="i-lucide-trash" class="size-4" />
+          </button>
+        </StudioSelectionBar>
       </div>
       <div v-if="dragDepth" class="drop-overlay">
         <UIcon name="i-lucide-cloud-upload" class="size-10" />
@@ -1027,6 +1022,7 @@ onBeforeUnmount(deactivate)
                 class="projects-card__thumb"
                 :aria-label="item.name"
                 :aria-pressed="selectedTrash.includes(item.id)"
+                :disabled="trashPending"
                 @click="toggleTrashItem(item.id)"
               >
                 <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy" decoding="async">
@@ -1044,16 +1040,11 @@ onBeforeUnmount(deactivate)
             </article>
           </div>
         </StudioPaging>
-        <div v-if="selectedTrash.length" class="projects-trash__bar">
-          <span>{{ selectedTrashText }}</span>
-          <div class="projects-trash__bar-actions">
-            <button type="button" class="projects-trash__clear" :disabled="restoring || purging" @click="selectedTrash = []">{{ t('取消') }}</button>
-            <button type="button" class="projects-trash__purge" :disabled="restoring || purging" @click="purgeTrash">
-              {{ purging ? t('删除中…') : t('common.shared.purge') }}
-            </button>
-            <button type="button" class="projects-trash__restore" :disabled="restoring || purging" @click="restoreTrash">{{ restoring ? t('恢复中…') : t('恢复') }}</button>
-          </div>
-        </div>
+        <StudioTrashSelectionBar
+          :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('assets.library.selectAll')"
+          :restoring="restoring" :purging="purging"
+          @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
+        />
       </div>
 
       <div v-if="subjectAsset" class="studio-modal-mask" @click.self="closeSubject">
@@ -1171,19 +1162,19 @@ onBeforeUnmount(deactivate)
 <style scoped>
 .asset-library { min-height: 100%; }
 .asset-library .projects-stick { margin-bottom: 8px; }
-.media-tools, .media-kinds, .media-display, .media-views, .upload-retry, .selection-bar, .subject-images {
+.media-tools, .media-kinds, .media-display, .media-views, .upload-retry, .subject-images {
   display: flex; align-items: center; min-width: 0;
 }
 .media-tools { justify-content: space-between; flex-wrap: wrap; margin-top: 12px; gap: 12px; }
 .media-kinds { flex-wrap: nowrap; align-items: center; }
 .media-kinds button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .media-display { gap: 6px; }
-.media-views button, .media-control, .media-empty :is(button,a), .upload-retry button, .selection-bar button {
+.media-views button, .media-control, .media-empty :is(button,a), .upload-retry button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px;
   border-radius: 9px; padding: 0 12px; font-size: 13px; font-weight: 500; white-space: nowrap;
   cursor: pointer; color: var(--st-text-soft); transition: color .16s, background .16s;
 }
-.media-views button:hover, .media-control:hover, .selection-bar button:hover, .upload-retry button:hover {
+.media-views button:hover, .media-control:hover, .upload-retry button:hover {
   color: var(--st-text); background: var(--st-hover);
 }
 .media-total { color: var(--st-muted); font-size: 12px; margin-left: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1221,16 +1212,6 @@ onBeforeUnmount(deactivate)
 .empty-illustration > :first-child { transform: translate(-35px,7px) rotate(-15deg); }
 .empty-illustration > :nth-child(2) { transform: translate(35px,7px) rotate(15deg); }
 .empty-illustration > :last-child { color: var(--st-text); transform: translateY(-5px); }
-.selection-anchor { position: sticky; bottom: 22px; z-index: 20; margin: 28px auto 0; display: flex; justify-content: center; pointer-events: none; }
-.selection-bar {
-  flex-wrap: wrap; justify-content: center; gap: 3px; padding: 7px;
-  border-radius: 15px; border: 1px solid var(--st-float-border); background: var(--st-float);
-  box-shadow: var(--st-shadow); backdrop-filter: blur(16px); pointer-events: auto;
-}
-.selection-line { height: 16px; width: 1px; background: var(--st-border); margin: 0 4px; }
-.selection-bar button { color: var(--st-text); padding: 0 10px; height: 36px; }
-.selection-bar .remove:hover { color: #e74c51; background: #e74c5114; }
-.selection-bar button:disabled { opacity: .5; cursor: wait; }
 .upload-retry { gap: 8px; padding: 6px 10px; margin-bottom: 14px; border-radius: 10px; background: var(--st-hover); font-size: 13px; }
 .upload-retry .truncate { flex: 1; }
 .upload-retry button { padding: 0 6px; }
@@ -1244,16 +1225,8 @@ onBeforeUnmount(deactivate)
 .subject-images { gap: 8px; margin: 12px 0; }
 .subject-images img { width: min(14%,60px); aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
 .subject-images img:first-child { outline: 1px solid var(--st-text); outline-offset: 2px; }
-@container assets (max-width: 610px) {
-  .selection-line, .selection-text { display: none; }
-  .selection-bar { gap: 1px; padding: 5px; }
-  .selection-bar button { padding: 0 9px; font-size: 12px; gap: 5px; }
-  .selection-bar button:first-child { max-width: 118px; overflow: hidden; }
-}
 @container assets (max-width: 510px) {
   .media-grid:not(.in-list) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; }
-  .selection-bar button { height: 38px; }
-  .selection-anchor { bottom: max(12px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 1060px) {
   .media-display { gap: 0; }

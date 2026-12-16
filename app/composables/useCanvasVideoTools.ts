@@ -67,7 +67,7 @@ export function useCanvasVideoTools(ctx: {
     params: Record<string, unknown>,
     jobOpts: { label: string, model?: string, dropOnFail?: string[], linkedId?: string },
   ) => Promise<unknown>
-  mediaActions: Ref<Array<{ action: string, models?: string[] }>>
+  mediaActions: Ref<Array<{ action: string, models?: string[], available?: boolean }>>
   addNodes: (node: CanvasFlowNode) => void
   addEdges: (edge: Record<string, unknown>) => void
   defaultEdgeOptions: Record<string, unknown>
@@ -199,6 +199,23 @@ export function useCanvasVideoTools(ctx: {
     const origin = { x: node.position.x + size.w + 80, y: node.position.y }
     const { positions } = mediaGridLayout(ranges.length, origin, size, 48)
     splitBusy.value = true
+    if (node.data.assetId && mediaActions.value.some(a => a.action === 'trim_ranges' && a.available)
+      && ranges.length <= 32 && duration <= 600 && ranges.every(r => r.end - r.start >= 0.3 && r.end - r.start <= 60)) {
+      try {
+        const parts = ranges.map((range, i) => spawnMediaNode(node, 'video', '分割',
+          `${sourceLabel}_${t('分割')} ${i + 1} · ${formatFrameClock(range.start)}-${formatFrameClock(range.end)}`, {
+            at: positions[i], select: i === 0, data: { prompt, taskStatus: 'pending' },
+          }))
+        const ids = parts.map(part => part.id)
+        updateNodeData(ids[0]!, { mediaPartIds: ids.slice(1) })
+        if (await submitMediaJob(parts[0]!, 'trim_ranges', { asset_id: node.data.assetId }, { ranges }, { label: '分割', dropOnFail: ids }))
+          nextTick(() => groupNodeList(ids))
+      }
+      finally {
+        splitBusy.value = false
+      }
+      return
+    }
     canvasMergeRunning.value = true
     publishMergeProgress({ phase: 'loading', progress: 0, job: 'split' })
     try {
@@ -329,6 +346,13 @@ export function useCanvasVideoTools(ctx: {
     splitStripOpen.value = false
     const sourceLabel = node.data.label || t('视频节点')
     const prompt = String(node.data.prompt || '')
+    if (node.data.assetId && range.end - range.start >= 0.3 && mediaActions.value.some(a => a.action === 'trim' && a.available)) {
+      const result = spawnMediaNode(node, 'video', '片段截取', `${sourceLabel}_${t('片段截取')} ${formatFrameClock(range.start)}-${formatFrameClock(range.end)}`, {
+        select: true, data: { prompt },
+      })
+      await submitMediaJob(result, 'trim', { asset_id: node.data.assetId }, { start: range.start, end: range.end, accurate: true }, { label: '片段截取', dropOnFail: [result.id] })
+      return
+    }
     canvasMergeRunning.value = true
     publishMergeProgress({ phase: 'loading', progress: 0, job: 'trim' })
     try {

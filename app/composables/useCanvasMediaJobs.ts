@@ -64,6 +64,7 @@ export function useCanvasMediaJobs(opts: {
   gateSpend: (points: number) => Promise<boolean>
   estimateSpend: (model: string, params?: Record<string, unknown>, count?: number, inputs?: Array<{ role?: string }>) => number
   /** 跟练期间的早退闸：两个真提交点（submitMediaJob / submitDerivedTask 里的 mediaApi.create 与 taskApi.create）都先问它 */
+  requestSave?: () => Promise<unknown>
   blocked?: () => boolean
 }) {
   const mediaActions = useState<MediaAction[]>('media-actions', () => [])
@@ -305,11 +306,23 @@ export function useCanvasMediaJobs(opts: {
   function applyMediaOutputs(node: ContentNode, job: MediaJob): Partial<CanvasNodeData> {
     const outputs = mediaOutputsOf(job)
     switch (job.action) {
+      case 'viral_analysis':
+        return { content: job.result_text || '' }
+      case 'trim_ranges': {
+        node.data.mediaPartIds?.forEach((id, i) => {
+          const output = outputs[i + 1]
+          if (opts.findNode(id))
+            opts.updateNodeData(id, output?.url
+              ? { ...mediaOutputPatch(output), taskStatus: 'succeeded', taskProgress: 100, taskError: '' }
+              : { taskStatus: 'failed', taskError: opts.t('处理失败') })
+        })
+        return mediaOutputPatch(outputs[0])
+      }
       case 'split_av': {
         const { audio, video } = splitAvOutputs(outputs)
         const linkedId = node.data.mediaLinkedId
         if (audio && linkedId && opts.findNode(linkedId))
-          opts.updateNodeData(linkedId, mediaOutputPatch(audio))
+          opts.updateNodeData(linkedId, { ...mediaOutputPatch(audio), taskStatus: 'succeeded', taskProgress: 100, taskError: '' })
         return mediaOutputPatch(video)
       }
       case 'split': {
@@ -372,6 +385,10 @@ export function useCanvasMediaJobs(opts: {
           patch.transcriptCues = output.cues
         return patch
       }
+      case 'retake_stitch': {
+        const { full } = retakeSegmentOutputs(outputs)
+        return { ...mediaOutputPatch(full), tag: '', retakeParams: undefined, retakeStitch: undefined }
+      }
       case 'retake_segment': {
         const { full, segment } = retakeSegmentOutputs(outputs)
         if (segment)
@@ -404,6 +421,17 @@ export function useCanvasMediaJobs(opts: {
         })
         if (warning)
           opts.notify(warning)
+      }
+    }
+    if (job.status === -1 && job.action === 'retake_stitch') {
+      const clip = firstMediaOutput(mediaOutputsOf(job))
+      if (clip)
+        Object.assign(patch, mediaOutputPatch(clip))
+    }
+    if (job.status === -1 && job.action === 'trim_ranges') {
+      for (const id of node.data.mediaPartIds || []) {
+        if (opts.findNode(id))
+          opts.updateNodeData(id, { taskStatus: 'failed', taskProgress: 0, taskError: job.error || opts.t('处理失败') })
       }
     }
     if (job.status === -1 && node.data.mediaLinkedId && opts.findNode(node.data.mediaLinkedId))
@@ -441,6 +469,8 @@ export function useCanvasMediaJobs(opts: {
     opts.updateNodeData(node.id, { mediaLinkedId: jobOpts.linkedId, mediaAction: action })
     applyMediaJobToNode(node.id, job)
     opts.pushHistory()
+    if (job.engine === 'local')
+      await opts.requestSave?.().catch(() => {})
     if (job.engine !== 'local')
       void opts.refreshWallet()
     if (isMediaJobActive(job.status)) {

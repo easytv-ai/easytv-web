@@ -4,7 +4,11 @@ import type { ApiResponse, BatchAction, BatchItemRequest, GenerationBatch } from
 /** 服务端批量生成：API.md 13 */
 export const batchApi = {
   /** 同一画布同时只能有一个进行中的批次；budget_points=0 不限 */
-  create(canvasId: number, body: { budget_points?: number, items: BatchItemRequest[] }): Promise<ApiResponse<GenerationBatch>> {
+  create(canvasId: number, body: { budget_points?: number, items: BatchItemRequest[], remake?: {
+    source_asset_id: number
+    merge_node_id: string
+    cuts: Array<{ node_id: string, start: number, end: number }>
+  } }): Promise<ApiResponse<GenerationBatch>> {
     return http.post(`/user/canvas/${canvasId}/batch`, body)
   },
 
@@ -13,7 +17,7 @@ export const batchApi = {
     return http.get(`/user/canvas/${canvasId}/batch`)
   },
 
-  action(id: number, action: BatchAction): Promise<ApiResponse<GenerationBatch>> {
-    return http.post(`/user/batch/${id}/${action}`)
+  action(id: number, action: BatchAction, approvedPoints?: number): Promise<ApiResponse<GenerationBatch>> {
+    return http.post(`/user/batch/${id}/${action}`, approvedPoints == null ? undefined : { approved_points: approvedPoints })
   },
 }

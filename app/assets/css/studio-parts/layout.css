@@ -1114,6 +1114,8 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 }
 
 .studio-main {
+  /* 侧栏主入口页与首页顶栏共用内容宽度。 */
+  --st-page-max: 1536px;
   display: flex;
   min-width: 0;
   flex: 1;
@@ -1137,10 +1139,53 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 
 .studio-header__lead {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
   margin-right: auto;
+}
+
+.studio-header__home {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* 首页宽屏把分类和作品左边缘对齐，右侧只给余额和会员保留底色。 */
+@media (min-width: 861px) {
+  .studio-header:has(+ .studio-content > .home-page) {
+    padding-inline: max(28px, (100% - var(--st-page-max)) / 2);
+
+    .studio-header__lead > .studio-chip {
+      padding-inline: 8px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--st-text-soft);
+    }
+
+    .studio-header__lead > .studio-chip:hover {
+      background: var(--st-hover);
+      color: var(--st-text);
+    }
+
+    > .studio-chip:not(.studio-chip--gold, .is-on) {
+      padding-inline: 12px;
+      background: var(--st-hover);
+      border-color: transparent;
+    }
+
+    > .studio-chip:not(.studio-chip--gold, .is-on):hover {
+      border-color: var(--st-chip-border);
+    }
+
+    .studio-chip__num {
+      margin-left: 2px;
+      padding-left: 8px;
+      border-left: 1px solid var(--st-border);
+      font-variant-numeric: tabular-nums;
+    }
+  }
 }
 
 .studio-header__brand {
@@ -1181,7 +1226,11 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 
   .studio-header__brand {
     display: inline-flex;
-    min-width: 0;
+    /* 多语言操作按钮较长时，保留图标，把放不下的完整品牌名换到裁剪区。 */
+    flex-wrap: wrap;
+    height: 24px;
+    overflow: clip;
+    min-width: 24px;
     margin-right: auto;
   }
 
@@ -1189,10 +1238,43 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
     display: none;
   }
 
+  /* 手机保留独立的分类行，和桌面共用同一份首屏 DOM。 */
+  .studio-header:has(.studio-header__home) {
+    margin-bottom: 60px;
+  }
+
+  .studio-header__lead:has(.studio-header__home) {
+    display: contents;
+  }
+
+  .studio-header__lead > .studio-chip {
+    display: none;
+  }
+
+  .studio-header__home {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 60px;
+    padding-inline: 16px;
+    background: var(--st-bg);
+    box-shadow: 0 1px var(--st-border);
+  }
+
   .studio-header .studio-chip {
     height: 32px;
     padding: 0 10px;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .studio-header:has(+ .studio-content > .home-page) .studio-chip__wallet-label {
+    /* 余额旁已有钱包图标，保留屏幕阅读器可读的个人或团队标识。 */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -1390,8 +1472,6 @@ html.dark .studio-chip--gold.is-on {
 .studio-content {
   --studio-content-pad-x: 28px;
   --section-tab-height: 36px;
-  /* 侧栏主入口页（首页 / 探索 / 创作 / 项目 / 技能 / 活动）统一的内容最大宽度 */
-  --st-page-max: 1536px;
   position: relative;
   min-height: 0;
   flex: 1;
@@ -3637,8 +3717,7 @@ html:not(.dark) .home-board--item {
   font-size: 13px;
 }
 
-.projects-trash__all,
-.projects-trash__clear {
+.projects-trash__all {
   border: 0;
   background: transparent;
   color: var(--st-text-soft);
@@ -3647,9 +3726,13 @@ html:not(.dark) .home-board--item {
   cursor: pointer;
 }
 
-.projects-trash__all:hover,
-.projects-trash__clear:hover {
+.projects-trash__all:hover:not(:disabled) {
   color: var(--st-text);
+}
+
+.projects-trash__all:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .projects-trash__check {
@@ -3667,109 +3750,37 @@ html:not(.dark) .home-board--item {
   transition: opacity 0.15s ease;
 }
 
-.projects-trash .projects-card:hover .projects-trash__check,
+.projects-trash .projects-card:is(:hover, :focus-within) .projects-trash__check,
 .projects-trash .projects-card.is-picked .projects-trash__check,
 .projects-trash.has-bar .projects-trash__check {
   opacity: 1;
 }
 
+@media (hover: none) {
+  .projects-trash__check { opacity: 1; }
+}
+
 .projects-trash__check.is-on {
   border-color: var(--st-on);
   background: var(--st-on);
+  box-shadow: 0 1px 6px #0003;
 }
 
 .projects-trash__check.is-on::after {
   content: '';
   position: absolute;
-  top: 4px;
-  left: 5px;
-  width: 8px;
-  height: 5px;
+  top: 44%;
+  left: 50%;
+  width: 10px;
+  height: 6px;
   border: 2px solid var(--st-on-text);
   border-top: 0;
   border-right: 0;
-  transform: rotate(-45deg);
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
-.projects-trash .projects-card.is-picked .projects-card__thumb {
-  border-color: var(--st-border);
-  box-shadow: none;
-}
-
-.projects-trash__bar {
-  position: sticky;
-  bottom: 16px;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 20px;
-  padding: 10px 10px 10px 18px;
-  border: 1px solid var(--st-border);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--st-pop) 88%, transparent);
-  box-shadow: var(--st-shadow);
-  color: var(--st-text);
-  font-size: 13px;
-  backdrop-filter: blur(16px);
-}
-
-.projects-trash__bar-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.projects-trash__clear {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 10px;
-}
-
-.projects-trash__clear:hover {
-  background: var(--st-hover);
-}
-
-.projects-trash__purge,
-.projects-trash__restore {
-  height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 10px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.projects-trash__purge {
-  background: transparent;
-  color: #dc2626;
-}
-
-.projects-trash__purge:hover:not(:disabled) {
-  background: rgba(220, 38, 38, 0.1);
-}
-
-html.dark .projects-trash__purge {
-  color: #f87171;
-}
-
-html.dark .projects-trash__purge:hover:not(:disabled) {
-  background: rgba(248, 113, 113, 0.12);
-}
-
-.projects-trash__restore {
-  padding: 0 18px;
-  background: var(--st-on);
-  color: var(--st-on-text);
-}
-
-.projects-trash__purge:disabled,
-.projects-trash__restore:disabled {
-  cursor: default;
-  opacity: 0.6;
+.projects-trash .projects-card__thumb:focus-visible {
+  outline-offset: -7px;
 }
 
 .projects-stick {
@@ -4013,8 +4024,17 @@ html.dark .show-page .projects-search {
 }
 
 .projects-card.is-picked .projects-card__thumb {
-  border-color: var(--st-border);
-  box-shadow: none;
+  border-color: var(--st-on);
+}
+
+.projects-card.is-picked .projects-card__thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  border: 1px solid var(--st-on);
+  box-shadow: inset 0 0 0 2px var(--st-bg);
+  pointer-events: none;
 }
 
 .asset-pickbar {
@@ -4090,18 +4110,17 @@ html.dark .asset-pickbar__trash {
   transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.projects-card:not(.projects-card--skeleton):hover .projects-card__thumb {
+.projects-card:not(.projects-card--skeleton):hover .projects-card__thumb:not([aria-pressed]) {
   border-color: color-mix(in srgb, var(--st-text) 22%, transparent);
   box-shadow: 0 10px 28px rgb(0 0 0 / 10%), 0 2px 6px rgb(0 0 0 / 6%);
   transform: translateY(-3px);
 }
 
-html.dark .projects-card:not(.projects-card--skeleton):hover .projects-card__thumb {
+html.dark .projects-card:not(.projects-card--skeleton):hover .projects-card__thumb:not([aria-pressed]) {
   box-shadow: 0 10px 28px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
 }
 
-.projects-card:hover .projects-card__thumb img,
-.projects-card:hover .projects-card__thumb video {
+.projects-card:hover .projects-card__thumb:not([aria-pressed]) :is(img, video) {
   transform: scale(1.04);
 }
 

@@ -53,7 +53,7 @@ export function buildCanvasTaskInputs(
       const last = node.data.lastAssetId
         ? { assetId: node.data.lastAssetId, url: String(node.data.lastUrl || '') }
         : images.length > 1
-          ? (node.data.previewSubmit === 'first-last-prompt' ? images[1] : images[images.length - 1])
+          ? images[1]
           : null
       if (last?.assetId && last.assetId !== first?.assetId)
         pushAsset(last.assetId, 'last_frame')
@@ -78,8 +78,10 @@ export function buildCanvasTaskInputs(
     // 图片节点只能用图片参考，后端遇到非图片会整单失败
     if (role === 'reference') {
       for (const item of extraRefs) {
-        if (item.kind === 'video')
-          pushAsset(item.assetId, 'reference_video')
+        if (item.kind === 'video') {
+          const cut = item.assetId === node.data.viralSourceAssetId && node.data.viralReferenceAssetId
+          pushAsset(cut || item.assetId, 'reference_video')
+        }
         else if (item.kind === 'audio')
           pushAsset(item.assetId, 'reference_audio')
       }

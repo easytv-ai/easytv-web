@@ -11,7 +11,7 @@ import { canvasPublicMediaSize, canvasStageSize, type CanvasNodeData, type Canva
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 import type { WorkProcess } from '~/types/creative'
 import ProcessNodePreview from '~/components/process/ProcessNodePreview.vue'
-import { processFocusZoom } from '~/utils/process-preview'
+import { processFocusZoom, processPromptText } from '~/utils/process-preview'
 import { useEventListener } from '@vueuse/core'
 import { canvasViewportAtFlowPoint, canvasWheelZoomDelta, clampCanvasZoom } from '~/utils/canvas-wheel-zoom'
 
@@ -207,7 +207,7 @@ const edgeNodes = computed(() => (flow.value?.getNodes.value ?? []).map(node =>
       v-if="processView" v-model:hide-edges="hideEdges" :active="active"
       :directory-closed="directoryClosed" @directory="emit('directory')"
     />
-    <ProcessNodePreview v-if="process && detail" :key="detail.id" :node="detail" :graph="process" />
+    <ProcessNodePreview v-if="process && detail && processPromptText(detail)" :key="detail.id" :node="detail" :graph="process" />
   </VueFlow>
   <CanvasMediaPreview
     :open="mediaPreview.open"

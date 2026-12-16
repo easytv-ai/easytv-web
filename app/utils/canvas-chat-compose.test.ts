@@ -48,6 +48,16 @@ describe('replaceComposerToken', () => {
 })
 
 describe('formatViralChatReply', () => {
+  it('单个 24 秒长镜头按实际任务数展示，不承诺 15 秒内合并', () => {
+    const text = formatViralChatReply({
+      status: 'analyzed', duration: 24, clipSeconds: [8, 8, 8],
+      shots: [{ start: 0, end: 24, text: '一镜到底' }],
+    }, t)
+    expect(text).toContain('共 3 个片段')
+    expect(text).not.toContain('合并为一条')
+    expect(text).not.toContain('≤ 15')
+  })
+
   it('拉片完成后写出原片参数和可改的点', () => {
     const plan: ViralPlan = {
       sourceAssetId: 1,

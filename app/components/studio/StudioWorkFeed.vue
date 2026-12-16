@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ALL_TAG, useWorkFeedView } from './work-feed-view'
 import workApi from '~/api/work'
 import rankApi from '~/api/rank'
 import type { PagedSnap } from '~/composables/useStudioPaged'
@@ -26,23 +27,9 @@ const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const toast = useToast()
 
-const ALL_TAG = '全部'
-const feedScope = props.featured ? 'featured' : 'all'
 const feedLang = computed(() => workFeedLang(locale.value))
-const viewSnap = useState(`studio-work-feed-view:${feedScope}`, () => ({
-  keyword: '',
-  tag: ALL_TAG,
-}))
-const { names: baseTags, load: loadCategories } = useContentCategories('work')
-const featuredTags = computed(() => baseTags.value.filter(tag => tag && tag !== ALL_TAG))
+const { feedScope, viewSnap, baseTags, loadCategories, featuredTags, selectedTag, activeTag } = useWorkFeedView(props.featured)
 const keyword = ref(props.featured ? '' : viewSnap.value.keyword)
-const selectedTag = ref(viewSnap.value.tag)
-// 首页只用顶部的具体分类。首次打开或上次的分类已停用时，按后台顺序选第一项。
-const activeTag = computed(() => {
-  if (!props.featured)
-    return selectedTag.value || ALL_TAG
-  return featuredTags.value.includes(selectedTag.value) ? selectedTag.value : featuredTags.value[0] || ''
-})
 const PAGE_SIZE = 24
 let keywordTimer: number | undefined
 
@@ -100,10 +87,8 @@ const hotSnap = useState(`studio-work-feed-hot:${feedScope}`, () => ({
 const hotRows = ref<RankWorkItem[]>(hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : [])
 
 function persistView() {
-  viewSnap.value = {
-    keyword: keyword.value,
-    tag: activeTag.value,
-  }
+  viewSnap.value.keyword = keyword.value
+  viewSnap.value.tag = activeTag.value
   hotSnap.value = { lang: feedLang.value, items: hotRows.value.slice() }
 }
 const showHot = computed(() => props.hot && hotRows.value.length >= 3)
@@ -142,8 +127,25 @@ const tags = computed(() => {
   return [...new Set([ALL_TAG, ...baseTags.value, ...extra, activeTag.value])]
 })
 
-function selectTag(tag: string) {
-  selectedTag.value = tag
+const toolbar = useTemplateRef('toolbar')
+const feed = useTemplateRef('feed')
+const minFeedHeight = ref(0)
+
+function keepFeedPosition() {
+  const list = feed.value
+  const bar = toolbar.value
+  const root = list?.closest('.studio-content')
+  if (!root || !bar || !list)
+    return
+
+  // 只有首排已被吸顶栏遮住时才回到列表开头，标题滚出不影响仍可见的首排。
+  const inset = Number.parseFloat(getComputedStyle(bar).scrollMarginTop)
+  if (list.getBoundingClientRect().top < root.getBoundingClientRect().top + inset)
+    bar.scrollIntoView({ block: 'start', behavior: 'instant' })
+
+  // 切到骨架或短列表时，最多收起视口以下的高度，避免浏览器强制减小 scrollTop。
+  const below = root.scrollHeight - root.clientHeight - root.scrollTop
+  minFeedHeight.value = root.scrollTop > 0 ? Math.max(0, Math.ceil(list.getBoundingClientRect().height - below)) : 0
 }
 
 function authorName(item: Work) {
@@ -215,6 +217,8 @@ watch(activeTag, (tag) => {
     restoredTag = null
     return
   }
+  if (props.featured)
+    keepFeedPosition()
   persistView()
   void reloadFeed(true)
 })
@@ -260,7 +264,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <slot name="before" :tags="tags" :active="activeTag" :select="selectTag" />
+  <slot name="before" :active="activeTag" />
   <section v-if="showHot" class="show-page__inner studio-hot" :aria-label="t('本周热门')">
     <div class="studio-hot__head">
       <h2>{{ t('本周热门') }}</h2>
@@ -282,11 +286,14 @@ onBeforeUnmount(() => {
     </ol>
   </section>
 
-  <header class="show-toolbar">
+  <header ref="toolbar" class="show-toolbar">
     <div class="show-page__inner show-feed-bar">
       <div v-if="!hideTitle" class="show-toolbar__title">
         <h2>{{ heading }}</h2>
       </div>
+      <NuxtLink v-if="featured" class="home-explore" :to="localePath('/explore')">
+        {{ t('探索') }}<UIcon name="i-lucide-chevron-right" class="size-4" />
+      </NuxtLink>
       <div v-if="!featured" class="show-feed-bar__filters">
         <div class="show-tags" role="group" :aria-label="t('分类')">
           <button
@@ -295,7 +302,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ 'is-on': activeTag === tag }"
             :aria-pressed="activeTag === tag"
-            @click="selectTag(tag)"
+            @click="selectedTag = tag"
           >
             {{ t(tag) }}
           </button>
@@ -315,7 +322,7 @@ onBeforeUnmount(() => {
     </div>
   </header>
 
-  <div class="show-page__inner">
+  <div ref="feed" class="show-page__inner" :style="minFeedHeight ? { minHeight: `${minFeedHeight}px` } : undefined">
     <StudioPaging
       grid-class="show-grid"
       :loading="busy || loading"
@@ -372,7 +379,7 @@ onBeforeUnmount(() => {
               <span class="canvas-tip canvas-tip--up">{{ t('查看作者主页') }}</span>
             </span>
             <div class="show-card__text">
-              <strong>{{ item.title }}</strong>
+              <strong :title="featured ? item.title : undefined">{{ item.title }}</strong>
               <span class="show-card__author-link" role="link" @click.prevent.stop="gotoAuthor(item)">{{ authorName(item) }}</span>
             </div>
             <button

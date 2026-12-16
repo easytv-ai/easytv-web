@@ -191,7 +191,7 @@ export type MatrixPlan = {
 }
 
 /** 生成产物字段：派生节点是「配方不是成品」，一律清掉（与 utils/canvas-workflow 的 RESULT_FIELDS 一致） */
-const RESULT_FIELDS = ['content', 'assetId', 'previewUrl', 'taskId', 'taskStatus', 'taskProgress', 'taskError', 'mediaJobId', 'mediaAction', 'mediaLinkedId', 'composeJobId', 'gridSplit', 'transcriptCues', 'matrix', 'inputSnapshot'] as const
+const RESULT_FIELDS = ['content', 'assetId', 'previewUrl', 'taskId', 'taskStatus', 'taskProgress', 'taskError', 'mediaJobId', 'mediaAction', 'mediaLinkedId', 'mediaPartIds', 'composeJobId', 'gridSplit', 'transcriptCues', 'matrix', 'inputSnapshot'] as const
 
 function clearedSourceData(data: Record<string, unknown> | undefined) {
   const next: Record<string, any> = { ...(data || {}) }

@@ -4,7 +4,7 @@ import CanvasWorkspace from '~/components/canvas/CanvasWorkspace.vue'
 import CanvasGuideTour from '~/components/canvas/CanvasGuideTour.vue'
 import type { AssistBridge } from '~/utils/canvas-assist'
 import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
-import type { Asset, CanvasDetail } from '~/types/creative'
+import type { Asset, CanvasDetail, GenerationTask } from '~/types/creative'
 import skillApi from '~/api/skill'
 import assetApi from '~/api/asset'
 import subjectApi from '~/api/subject'
@@ -308,6 +308,7 @@ const CanvasChat = defineAsyncComponent({
 })
 
 type CanvasChatPane = {
+  openAgentTask: (task: GenerationTask) => Promise<void>
   focusAssist: () => void
   addAssetAttachments: (assets: Asset[]) => void
   startSkillDraft: (skill: CanvasStartSkill) => void
@@ -1282,8 +1283,8 @@ function onChatLocateNode(nodeId: string) {
   workspace.value?.locateNode(nodeId)
 }
 
-function onChatPickAsset(autoUpload: boolean) {
-  workspace.value?.pickAssetFromChat(autoUpload)
+function onChatPickAsset(autoUpload: boolean, kind?: 'image' | 'video') {
+  workspace.value?.pickAssetFromChat(autoUpload, kind)
 }
 
 /** 资产选择器（对话附件模式）选中的资产转成对话输入框上方缩略图 */
@@ -1298,15 +1299,27 @@ function onChatStyle(style: { name?: string, prompt?: string } | null) {
 // 画布助手（API.md 16）：对话栏读选中节点、把方案应用到画布
 const assistSelection = computed(() => workspace.value?.selectionLabels ?? [])
 const assistBridge: AssistBridge = {
+  production: {
+    estimate: (model, params, inputs) => workspace.value?.estimateProduction(model, params, inputs),
+    read: id => workspace.value?.readProductionNode(id) ?? null,
+    submit: async (node, prompt, signal) => workspace.value?.submitProductionNode(node, prompt, signal) ?? 0,
+    wait: async (id, taskId, signal) => workspace.value?.waitProductionNode(id, taskId, signal) ?? null,
+  },
   context: () => workspace.value?.assistContext() ?? [],
-  apply: async (changes, generate, subjects) => workspace.value
-    ? await workspace.value.applyAssistChanges(changes, generate, subjects)
+  mediaNodes: () => workspace.value?.assistMediaNodes() ?? [],
+  apply: async (changes, generate, subjects, refs) => workspace.value
+    ? await workspace.value.applyAssistChanges(changes, generate, subjects, refs)
     : { undoToken: 0, applied: 0, skipped: 0, generated: 0 },
   undo: token => workspace.value?.undoAssistChanges(token) ?? 'missing',
   citedNode: name => workspace.value?.citedNode(name) ?? null,
   generatePlaced: async ids => workspace.value
     ? await workspace.value.generatePlacedMedia(ids)
     : { undoToken: 0, applied: 0, skipped: ids.length, generated: 0 },
+}
+
+function onChatTask(task: GenerationTask) {
+  chatOpen.value = true
+  void nextTick(() => chat.value?.openAgentTask(task))
 }
 
 function onWorkspaceAssist() {
@@ -1353,12 +1366,16 @@ async function onChatEnsureSaved(done: (id: number) => void) {
 
 /** 爆款拉片复刻：参考视频放到画布上，走和视频节点同一条拉片 */
 async function onChatStartViral(
-  req: { nodeId?: string, assetId?: number, url?: string, name?: string, note?: string, generate?: boolean },
+  req: import('~/utils/canvas-chat-compose').ViralChatRequest,
   done: (result: import('~/utils/canvas-chat-compose').ViralChatOutcome) => void,
 ) {
   await nextTick()
-  const result = workspace.value ? await workspace.value.startViralFromChat(req) : { status: 'failed' as const }
-  done(result)
+  try {
+    done(workspace.value ? await workspace.value.startViralFromChat(req) : { status: 'failed' })
+  }
+  catch {
+    done({ status: 'failed' })
+  }
 }
 
 /** 首页发来的草稿：打开对话栏，把原文、技能、风格、附件放进输入框，不自动发送 */
@@ -1600,7 +1617,7 @@ function onResizeStart(event: PointerEvent) {
         @close="closeSpine"
       />
       <ClientOnly>
-        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
+        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @chat-task="onChatTask" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
         <template #fallback>
           <div class="canvas-editor__stage" />
         </template>

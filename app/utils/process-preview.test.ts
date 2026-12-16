@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { processFocusZoom, processPreviewPosition, processPromptParts, processReferences } from './process-preview'
+import { processFocusZoom, processPreviewPosition, processPromptParts, processPromptText, processReferences } from './process-preview'
 import type { ProcessNode } from './process-directory'
 
 function node(id: string, kind: string, content: string): ProcessNode {
@@ -7,9 +7,18 @@ function node(id: string, kind: string, content: string): ProcessNode {
 }
 
 describe('创作过程节点预览', () => {
+  it('媒体地址不算提示词，空白提示词不占用卡片空间', () => {
+    const image = node('a', 'image', 'https://cdn.test/a.png')
+    expect(processPromptText(image)).toBe('')
+    image.prompt = '  \n '
+    expect(processPromptText(image)).toBe('')
+    expect(processFocusZoom(image, [image], 320, 670)).toBe(1.25)
+    expect(processPromptText(node('t', 'text', ' 正文 '))).toBe('正文')
+  })
+
   it('定位首排图片时为组名留出上方间距，后续行保持单节点缩放', () => {
     const group = { ...node('g', 'group', ''), y: 243.45 }
-    const top = { ...node('a', 'image', ''), parent_id: group.id, y: 271.45 }
+    const top = { ...node('a', 'image', ''), prompt: '日出', parent_id: group.id, y: 271.45 }
     const next = { ...top, id: 'b', y: 618.74 }
     const nodes = [next, group, top]
     expect(processFocusZoom(top, nodes, 320, 670)).toBeCloseTo(352 / 348)

@@ -3,7 +3,8 @@ import assetApi from '~/api/asset'
 import canvasApi from '~/api/canvas'
 import projectApi from '~/api/project'
 import taskApi from '~/api/task'
-import { screenplayApi } from '~/api/screenplay'
+import { composeApi, screenplayApi } from '~/api/screenplay'
+import mediaApi from '~/api/media'
 import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, ScreenplayEstimate, ScreenplayPlan, Work } from '~/types/creative'
 import { CREATE_ASPECTS, CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
@@ -591,7 +592,7 @@ function onLocalized(row: Screenplay) {
 watch(lang, () => persistState())
 
 // ---- 第 4 步：合成 ----
-/** 浏览器拼接成片，和画布「合并选中视频」同一条路，不走服务端合成。 */
+/** 资产齐全时提交后台合成。 */
 type MergeClip = { id: string, url: string, shot: number, assetId: number, seconds: number }
 const mergeClips = ref<MergeClip[]>([])
 const missingShots = computed(() => Math.max(0, (plan.value?.shots.length ?? 0) - mergeClips.value.length))
@@ -688,9 +689,53 @@ async function finishFilm(url: string, assetId: number) {
   await goStep(5)
 }
 
+const filmJob = ref(0)
+let filmClosed = false
+onBeforeUnmount(() => { filmClosed = true })
+
+async function followFilm() {
+  const id = filmJob.value
+  const canvas = canvasId.value
+  composing.value = true
+  mergePhase.value = 'encoding'
+  try {
+    while (!filmClosed && id === filmJob.value && canvas === canvasId.value) {
+      const res = await composeApi.get(id)
+      if (filmClosed || id !== filmJob.value || canvas !== canvasId.value)
+        return
+      if (res?.success && res.data) {
+        const job = res.data
+        mergeProgress.value = job.progress
+        if (job.status === -1 || job.status === 2) {
+          filmJob.value = 0
+          persistState()
+          if (job.status === 2 && job.output_url)
+            await finishFilm(resolveMediaUrl(job.output_url), job.output_asset_id)
+          else
+            error.value = job.error || t('canvas.compose.failed')
+          return
+        }
+      }
+      else if (res?.success === false) {
+        error.value = res.message || t('canvas.compose.failed')
+        return
+      }
+      await new Promise(resolve => setTimeout(resolve, 3000))
+    }
+  }
+  catch (cause) {
+    error.value = mergeFailText(cause)
+  }
+  finally {
+    composing.value = false
+  }
+}
+
 async function startCompose() {
   if (!canvasId.value || composing.value)
     return
+  if (filmJob.value)
+    return followFilm()
   if (!mergeClips.value.length)
     await loadMergeClips()
   if (!mergeClips.value.length) {
@@ -705,6 +750,19 @@ async function startCompose() {
     if (mergeClips.value.length === 1) {
       const only = mergeClips.value[0]!
       await finishFilm(only.url, only.assetId)
+      return
+    }
+    if (mergeClips.value.length <= 24 && mergeClips.value.every(clip => clip.assetId > 0)
+      && (await mediaApi.actions()).data?.some(a => a.action === 'compose' && a.available)) {
+      const res = await composeApi.create(canvasId.value, {
+        clip_order: mergeClips.value.map(clip => clip.id), screenplay_id: screenplay.value?.id, subtitles: false, voice: false,
+      })
+      if (!res?.success || !res.data?.id)
+        throw new Error(res.message || t('canvas.compose.submitFail'))
+      filmJob.value = res.data.id
+      persistState()
+      notify(t('canvas.remix.accepted'))
+      await followFilm()
       return
     }
     const { mergeVideoBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
@@ -773,6 +831,7 @@ async function restart() {
   projectId.value = 0
   videoOrder.value = []
   mergeClips.value = []
+  filmJob.value = 0
   outputUrl.value = ''
   outputAssetId.value = 0
   error.value = ''
@@ -797,6 +856,7 @@ async function restart() {
 
 // ---- 步骤与状态持久化 ----
 type WizardState = {
+  filmJob?: number
   step: Step
   canvasId: number
   projectId: number
@@ -814,6 +874,7 @@ function persistState() {
   if (!import.meta.client || !screenplay.value)
     return
   const state: WizardState = {
+    filmJob: filmJob.value,
     step: step.value,
     canvasId: canvasId.value,
     projectId: projectId.value,
@@ -918,7 +979,10 @@ async function resume(id: number) {
       target = 2
     if (target === 5 && !outputUrl.value)
       target = 4
+    filmJob.value = target === 4 ? Number(saved?.filmJob) || 0 : 0
     await goStep(target)
+    if (filmJob.value)
+      void followFilm()
   }
   finally {
     resuming.value = false
@@ -929,7 +993,7 @@ const navigationBusy = computed(() => resuming.value || creating.value || saving
   || syncing.value || building.value || composing.value || dialogueSubmitting.value || translating.value)
 
 const generatingInFlight = computed(() =>
-  creating.value || building.value || composing.value || layersRunning.value,
+  creating.value || building.value || (composing.value && !filmJob.value) || layersRunning.value,
 )
 
 function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -1160,7 +1224,7 @@ function onPrimary() {
       />
     </div>
 
-    <!-- 4 合成：浏览器里按镜头顺序拼接，和画布合并视频同一条路 -->
+    <!-- 4 按镜头顺序合成 -->
     <div v-else-if="step === 4" class="create-card create-compose">
       <StudioLoading v-if="clipsLoading" />
       <template v-else-if="mergeClips.length">

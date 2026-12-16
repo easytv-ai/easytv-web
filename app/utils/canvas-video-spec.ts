@@ -40,6 +40,7 @@ const FALLBACK_DURATIONS = [5, 10, 15]
 const VIDEO_KEYS = ['video', 'videos', 'video_generation', 'text_to_video', 'image_to_video']
 
 type ParamProp = {
+  description?: string
   type?: string
   enum?: unknown[]
   default?: unknown
@@ -91,7 +92,7 @@ function defaultIn(options: string[], raw: unknown, fallback: string): string {
   return options[0] || fallback
 }
 
-function durationOptions(prop: ParamProp | undefined): { values: number[], smart: boolean } {
+export function durationOptions(prop: ParamProp | undefined): { values: number[], smart: boolean } {
   const values: number[] = []
   let smart = false
   if (Array.isArray(prop?.enum) && prop.enum.length) {
@@ -112,8 +113,12 @@ function durationOptions(prop: ParamProp | undefined): { values: number[], smart
     values.sort((a, b) => a - b)
     return { values, smart }
   }
-  const min = Number(prop?.min)
-  const max = Number(prop?.max)
+  // 有些模型只在 duration 的说明中给出取值区间（例如「支持 4–30 或 -1」）。
+  const description = prop?.description || ''
+  const range = description.match(/(?:支持|取值|supports?|accepts?)\s*(\d+)\s*[-–~至]\s*(\d+)/i)
+  const min = Number(prop?.min ?? range?.[1])
+  const max = Number(prop?.max ?? range?.[2])
+  smart = /-1\s*[(（]?(?:智能时长|smart duration)/i.test(description)
   if (Number.isFinite(min) && Number.isFinite(max) && min > 0 && max >= min && max - min <= 30) {
     for (let n = Math.ceil(min); n <= Math.floor(max); n++)
       values.push(n)

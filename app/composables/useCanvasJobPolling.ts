@@ -207,10 +207,14 @@ export function useCanvasJobPolling(opts: {
     return null
   }
 
+  let disposed = false
+  onUnmounted(() => { disposed = true })
   async function waitMediaJob(jobId: number, timeoutMs = 120_000): Promise<MediaJob | null> {
     const startedAt = Date.now()
     while (Date.now() - startedAt < timeoutMs) {
       await new Promise(resolve => setTimeout(resolve, CANVAS_MEDIA_POLL_MS))
+      if (disposed)
+        return null
       const res = await mediaApi.get(jobId)
       if (!res?.success || !res.data)
         continue

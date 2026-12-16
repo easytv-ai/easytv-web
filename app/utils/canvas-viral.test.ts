@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
-import { buildViralPrompt, buildViralShotPrompt, hasVideoReference, parseViralBreakdown, pickViralModel, syncViralPromptRefs, trimViralStructure, viralCarryRefs, viralDuration, viralEffectiveRatio, viralEffectiveResolution, viralExtraRefCount, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralResolution, viralShotBatchItems, viralShotSeconds } from './canvas-viral'
+import { buildViralPrompt, buildViralShotPrompt, hasVideoReference, parseViralBreakdown, pickViralModel, syncViralPromptRefs, trimViralStructure, viralAttachPictures, viralCarryRefs, viralChangeEntities, viralDuration, viralEffectiveRatio, viralEffectiveResolution, viralExtraRefCount, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralResolution, viralReviewShots, viralSegments, viralShotBatchItems, viralShotSeconds } from './canvas-viral'
 
 function model(name: string, extra: Partial<GenerationModel> = {}): GenerationModel {
   return {
@@ -176,10 +176,11 @@ describe('viralCarryRefs', () => {
 })
 
 describe('parseViralBreakdown', () => {
-  it('读 JSON 里的分镜和可替换对象，超过 8 镜只留前面的', () => {
+  it('读 JSON 里的分镜和可替换对象，保留第 8 镜以后的内容', () => {
     const shots = Array.from({ length: 10 }, (_, index) => `{"start":${index},"end":${index + 1},"text":"镜${index + 1}"}`).join(',')
     const parsed = parseViralBreakdown(`说明\n{"shots":[${shots}],"roles":[{"name":"女孩","note":"黄外套"}],"scenes":["公路"],"elements":[{"name":"路牌"}]}`, 12)
-    expect(parsed?.shots).toHaveLength(8)
+    expect(parsed?.shots).toHaveLength(10)
+    expect(parsed?.shots.at(-1)?.text).toBe('镜10')
     expect(parsed?.shots[0]).toMatchObject({ start: 0, end: 1, text: '镜1' })
     expect(parsed?.entities.map(item => `${item.kind}:${item.name}`)).toEqual(['role:女孩', 'scene:公路', 'element:路牌'])
   })
@@ -197,10 +198,53 @@ describe('parseViralBreakdown', () => {
     expect(parseViralBreakdown('看不清', 5)).toBeNull()
   })
 
+  it('兼容中文引号和尾逗号，不改写正常字符串里的对白', () => {
+    const parsed = parseViralBreakdown('{“shots”:[{“start”:0,“end”:1.3,“text”:"他说“你好”",“rewrite”:“主角挥手”,},],“roles”:[“男子”]}')
+    expect(parsed?.shots).toEqual([{ start: 0, end: 1.3, text: '主角挥手', source: '他说“你好”' }])
+    expect(parsed?.entities[0]?.name).toBe('男子')
+  })
+
   it('rewrite 变成生成用的 text，空的镜头字段不占位', () => {
     const parsed = parseViralBreakdown('{"shots":[{"start":0,"end":5,"text":"女子站着","rewrite":"金毛坐着","style":"暖色","size":"","move":"推镜"}],"roles":[]}', 5)
     expect(parsed?.shots[0]).toMatchObject({ text: '金毛坐着', source: '女子站着', style: '暖色', move: '推镜' })
     expect(parsed?.shots[0]).not.toHaveProperty('size')
+  })
+})
+
+describe('分镜与复刻素材', () => {
+  const plan = {
+    sourceAssetId: 8, duration: 8, width: 1280, height: 720, extra: '',
+    entities: [
+      { id: 'a', kind: 'role' as const, name: '主持人', note: '' },
+      { id: 'b', kind: 'element' as const, name: '咖啡机', note: '' },
+    ],
+    shots: [{ start: 0, end: 8, text: '主持人身穿西装，挥手，伸手指向咖啡机。' }],
+  }
+
+  it('替换主播保留动作，手动改写后移除第一张图不会把剩下的引用指错', () => {
+    const next = viralAttachPictures(plan, [
+      { assetId: 5, url: '/a.png', assetName: '主播' },
+      { assetId: 6, url: '/b.png', assetName: '茶壶' },
+    ], '替换主持人和咖啡机')
+    const shot = viralReviewShots(next)[0]!
+    expect(shot.text).toBe('参考图1中的主体身穿西装，挥手，伸手指向参考图2中的元素。')
+    const edited = { ...shot, edited: true, text: shot.text + '慢推。' }
+    const cleared = viralChangeEntities({ ...next, shots: [edited] }, [plan.entities[0]!, next.entities[1]!])
+    expect(cleared.shots[0]?.text).toBe('主体身穿西装，挥手，伸手指向参考图1中的元素。慢推。')
+    expect(viralMappedEntities(cleared.entities).map(item => item.assetId)).toEqual([6])
+  })
+
+  it('点名商品时不覆盖角色，重复附件只挂一次', () => {
+    const picture = { assetId: 9, url: '/b.png', assetName: '商品' }
+    const next = viralAttachPictures(plan, [picture, picture], '把咖啡机换成图中商品')
+    expect(viralMappedEntities(next.entities)).toMatchObject([{ id: 'b', assetId: 9 }])
+  })
+
+  it('超长单镜拆分时保留完整结尾，短镜头用片段内的时间', () => {
+    const long = viralSegments([{ start: 0, end: 24, text: '运镜' }], 10)
+    expect(long.map(s => [s.start, s.end])).toEqual([[0, 8], [8, 16], [16, 24]])
+    const short = viralSegments([{ start: 18, end: 20, text: '挥手' }, { start: 20, end: 22, text: '特写' }], 10)
+    expect(short).toEqual([{ start: 18, end: 22, text: '[0–2s] 挥手\n[2–4s] 特写' }])
   })
 })
 

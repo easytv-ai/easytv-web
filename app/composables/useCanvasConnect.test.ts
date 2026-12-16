@@ -41,6 +41,55 @@ function makeStore(prompt: string, upstreamText = '一段上游文本') {
 
 const link = { source: 'text-1', target: 'image-1', sourceHandle: 'out', targetHandle: 'in' }
 
+describe('爆款复刻的原片和拉片文本', () => {
+  const result = '{"shots":[{"start":0,"end":3,"text":"奔跑"}]}'
+
+  function remakeStore(prompt = '') {
+    const store = makeStore(prompt, result)
+    const [text, video] = store.nodes.value
+    Object.assign(text!.data!, { tag: 'Timestamped prompts' })
+    Object.assign(video!, { id: 'video-1', type: 'video' })
+    Object.assign(video!.data!, { kind: 'video', content: 'https://cdn.example/up.mp4', assetId: 8 })
+    store.edges.value.push({ source: 'video-1', target: 'text-1' })
+    return { ...store, video: video!, text: text! }
+  }
+
+  it('拉片完成、重新选中、再编辑文本都不回写原片', () => {
+    const { connect, promptOf, text, video } = remakeStore()
+    Object.assign(text.data!, { viralAnalysis: { sourceAssetId: 8 } })
+    connect.followConnectedText('text-1', '', result)
+    expect(promptOf()).toBe('')
+    connect.syncConnectedPrompt('video-1')
+    expect(promptOf()).toBe('')
+    Object.assign(text.data!, { content: '改过的镜头' })
+    connect.followConnectedText('text-1', result, '改过的镜头')
+    expect(promptOf()).toBe('')
+    expect(connect.connectedTextPrompt('video-1')).toBe('')
+    expect(connect.isSourceAssetNode(video)).toBe(true)
+    expect(connect.neighborIds('video-1')).toEqual(['text-1'])
+  })
+
+  it('旧画布仅忽略原样回填的拉片正文，不改写保存的数据', () => {
+    const { connect, video, promptOf } = remakeStore(result)
+    connect.syncConnectedPrompt('video-1')
+    expect(connect.isSourceAssetNode(video)).toBe(true)
+    expect(promptOf()).toBe(result)
+    Object.assign(video.data!, { prompt: '手写提示词' })
+    expect(connect.isSourceAssetNode(video)).toBe(false)
+    Object.assign(video.data!, { prompt: result, taskId: 42, taskStatus: 'succeeded' })
+    expect(connect.isSourceAssetNode(video)).toBe(false)
+  })
+
+  it('同一份拉片文本仍能作为另一个视频的输入', () => {
+    const { connect, nodes, edges, video } = remakeStore()
+    nodes.value.push({ ...video, id: 'video-2', data: { kind: 'video', content: '', label: '视频', prompt: '', mode: 'idle' } })
+    edges.value.push({ source: 'text-1', target: 'video-2' })
+    connect.followConnectedText('text-1', '', result)
+    expect(connect.connectedTextPrompt('video-2')).toBe(result)
+    expect(connect.connectedTextPrompt('video-1')).toBe('')
+  })
+})
+
 describe('neighborIds', () => {
   it('双向按连线顺序返回，重复边保留，自环只记一次，调用方修改结果不影响后续读取', () => {
     const { connect, edges } = makeStore('')

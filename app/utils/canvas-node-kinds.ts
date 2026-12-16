@@ -95,10 +95,17 @@ export type CanvasNodeData = {
   videoMode?: 't2v' | 'i2v' | 'fl2v' | 'imageRef' | 'reference' | 'extend' | 'talking'
   /** 爆款复刻节点的原片资产。再生成时从参考素材计数里排除它 */
   viralSourceAssetId?: number
+  /** 复刻时按模型时长限制裁出的参考视频，重生成时仍沿用这一镜的片段。 */
+  viralReferenceAssetId?: number
   /** 对话里挂上、还没提交的合并片段。说开始生成才交任务 */
   viralClip?: boolean
+  viralParentId?: string
+  /** 保存在第一段，刷新后仍按提交顺序拼接。 */
+  viralAssembly?: { canvasId: number, ids: string[] }
   /** 爆款复刻拉片结果：分镜和可替换的角色 / 场景 / 元素。有它时悬浮条进入替换再生成，不再直接出片 */
   viralPlan?: import('~/utils/canvas-viral').ViralPlan | null
+  /** 拉片文本随画布保存原片信息，刷新后可继续编辑分镜。 */
+  viralAnalysis?: Pick<import('~/utils/canvas-viral').ViralPlan, 'sourceAssetId' | 'duration' | 'width' | 'height' | 'extra'>
   remakeOptions?: import('~/utils/remake-source').RemakeOptions
   /** 配乐节点生成完成后要混进的视频。混音作业提交成功后清掉 */
   bgmMix?: { videoNodeId: string, videoAssetId: number } | null
@@ -195,6 +202,7 @@ export type CanvasNodeData = {
   mediaAction?: string
   /** 一次出两份产物的作业（split_av）：第二份产物写到这个节点 */
   mediaLinkedId?: string
+  mediaPartIds?: string[]
   /** 画布多段合成（compose）作业 id，载入画布后据此恢复轮询 */
   composeJobId?: number
   /** 语音转字幕（transcribe）产物的逐句时间轴（秒），随画布保存 */
@@ -407,6 +415,7 @@ export function cloneContentNodeData(data: CanvasNodeData, extra?: Partial<Canva
     taskError: '',
     mediaJobId: undefined,
     mediaLinkedId: undefined,
+    mediaPartIds: undefined,
     composeJobId: undefined,
     ...extra,
   }

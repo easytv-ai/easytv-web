@@ -242,8 +242,9 @@ onUnmounted(() => {
                 v-for="item in subjects"
                 :key="item.id"
                 type="button"
-                class="asset-picker__item subject-pick"
+                class="asset-picker__item"
                 :class="{ 'is-on': picked.includes(item.id) }"
+                :aria-pressed="picked.includes(item.id)"
                 :title="item.look || item.name"
                 @click="toggle(item)"
               >

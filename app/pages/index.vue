@@ -80,12 +80,10 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   <section class="agent-page home-page">
     <div class="agent-feed">
       <StudioWorkFeed featured :hot="false">
-        <template #before="{ tags, active, select }">
+        <template #before="{ active }">
           <StudioHomeHero
             ref="hero"
-            :tags="tags"
             :active-tag="active"
-            @select-tag="select"
             @open-style="styleOpen = true"
             @pick-asset="openAssets"
             @create-skill="openCreate"
@@ -135,5 +133,67 @@ watch(() => route.query.skill, gotoSkillFromQuery)
 
 .agent-page.home-page {
   padding-top: 0;
+}
+
+.home-page .agent-feed {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+
+/* 分类行是首页唯一的吸顶栏，标题随作品一起滚动。 */
+.home-page .agent-feed .show-toolbar {
+  position: static;
+  margin: 28px 0 16px;
+  padding: 0;
+  scroll-margin-top: 16px;
+}
+
+/* 空状态的外边距留在列表内，切换时也不把临时骨架当作滚动锚点。 */
+.home-page .studio-paging {
+  display: flow-root;
+  overflow-anchor: none;
+}
+
+.home-page .show-toolbar::before { display: none; }
+.home-page .show-toolbar h2 { font-size: 21px; font-weight: 650; }
+.home-page .show-feed-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+.home-page .home-explore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--st-text-soft);
+}
+.home-page .home-explore:hover { color: var(--st-text); }
+
+.home-page .show-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(226px, 100%), 1fr));
+  gap: 24px 16px;
+}
+
+.home-page .show-card {
+  min-width: 0;
+  background: transparent;
+  scroll-margin-top: 12px;
+}
+
+.home-page .show-card__cover { border-radius: var(--ea-radius-lg); }
+.home-page .show-card__meta { padding: 10px 2px 0; gap: 8px; align-items: center; }
+.home-page .show-card__avatar { width: 28px; height: 28px; }
+.home-page .show-card__text { gap: 2px; }
+.home-page .show-card--skeleton .show-card__text > * { max-width: 100%; }
+.home-page .show-card__text strong { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.home-page .show-card__process .canvas-tip { right: 0; left: auto; transform: none; }
+.home-page .show-card__process .canvas-tip::after { right: 11px; left: auto; transform: none; }
+
+@container (width < 660px) {
+  .home-page .agent-feed .show-toolbar { margin: 20px 0 12px; }
+  .home-page .show-toolbar h2 { font-size: 18px; }
+  .home-page .show-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .home-page .show-card__meta { gap: 6px; padding-top: 8px; }
+  .home-page .show-card__avatar { width: 22px; height: 22px; }
+  .home-page .show-card__text strong { font-size: 13px; }
 }
 </style>

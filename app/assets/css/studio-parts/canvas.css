@@ -2985,18 +2985,25 @@ html.dark .canvas-inspector__chip:hover {
   object-fit: cover;
 }
 
+.canvas-ref-invalid,
 .canvas-inspector__ban {
   position: absolute;
+  inset: 0;
   z-index: 1;
-  display: flex;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  pointer-events: none;
+  color: white;
+  font: 600 20px/1 sans-serif;
+  background: radial-gradient(circle, #dc2626 10px, rgb(24 24 27 / 48%) 11px);
+  box-shadow: inset 0 0 0 1px #ef4444;
+}
+
+.canvas-inspector__ban {
   width: 40px;
   height: 40px;
-  align-items: center;
-  justify-content: center;
   border-radius: 10px;
-  pointer-events: none;
-  background: rgba(24, 24, 27, 0.46);
-  color: #fff;
 }
 
 .canvas-inspector__thumb .canvas-inspector__ban,
@@ -3355,7 +3362,8 @@ html.dark .canvas-inspector__chip:hover {
 .canvas-inspector__model {
   position: relative;
   min-width: 0;
-  max-width: min(200px, 46%);
+  /* 左侧控件组按内容定宽，按它的百分比限宽会再次压缩模型名。 */
+  max-width: 200px;
   flex: 0 1 auto;
 }
 
@@ -3377,11 +3385,6 @@ html.dark .canvas-inspector__chip:hover {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.canvas-inspector__grow {
-  flex: 1 1 auto;
-  min-width: 8px;
 }
 
 .canvas-inspector__split {
@@ -3743,6 +3746,12 @@ html.dark .canvas-inspector__meta.is-on {
   text-overflow: ellipsis;
 }
 
+.canvas-inspector__model-btn > .canvas-inspector__model-warn {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .canvas-inspector__model-mark {
   width: 14px;
   height: 14px;
@@ -3962,7 +3971,8 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 
 .canvas-inspector__bar {
   display: flex;
-  flex-wrap: nowrap;
+  /* 左右两组放不下时，积分和生成按钮一起换到下一行。 */
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 8px;
@@ -3972,7 +3982,7 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 .canvas-inspector__bar-lead {
   display: flex;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   align-items: center;
   gap: 4px;
   overflow-x: auto;
@@ -3993,7 +4003,10 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
   flex-shrink: 0;
 }
 
-.canvas-inspector__bar-lead > .canvas-inspector__model,
+.canvas-inspector__bar-lead > .canvas-inspector__model:only-child {
+  max-width: 100%;
+}
+
 .canvas-inspector__bar-lead > .canvas-inspector__spec {
   flex-shrink: 1;
   min-width: 0;
@@ -4002,6 +4015,7 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 .canvas-inspector__bar-tail {
   display: flex;
   flex: 0 0 auto;
+  margin-left: auto;
   align-items: center;
   gap: 2px;
 }
@@ -4037,6 +4051,17 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
 
   .canvas-inspector__icon-tip {
     display: inline-flex;
+  }
+}
+
+/* 窄面板里的模型、模式和参数也可以换行，避免分隔线单独落在行首或行尾。 */
+@container canvas-inspector (max-width: 600px) {
+  .canvas-inspector__bar-lead {
+    flex-wrap: wrap;
+  }
+
+  .canvas-inspector__split {
+    display: none;
   }
 }
 
@@ -6980,11 +7005,6 @@ html:not(.dark) .canvas-chat__shimmer {
   to { transform: rotate(360deg); }
 }
 
-.canvas-chat__fold--live .canvas-chat__fold-chevron {
-  opacity: 1;
-  transform: rotate(-90deg);
-}
-
 .canvas-chat__fold:hover,
 .canvas-chat__fold:focus-visible {
   color: var(--st-text);
@@ -6999,23 +7019,12 @@ html:not(.dark) .canvas-chat__shimmer {
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
-.canvas-chat__fold--think .canvas-chat__fold-chevron {
-  opacity: 0;
+.canvas-chat__fold[aria-expanded="false"] .canvas-chat__fold-chevron {
   transform: rotate(-90deg);
 }
 
-.canvas-chat__fold--think:hover .canvas-chat__fold-chevron,
-.canvas-chat__fold--think:focus-visible .canvas-chat__fold-chevron,
-.canvas-chat__fold--think.is-open .canvas-chat__fold-chevron {
-  opacity: 1;
-}
-
-.canvas-chat__fold--think.is-open .canvas-chat__fold-chevron {
-  transform: none;
-}
-
-.canvas-chat__fold--ask:not(.is-open) .canvas-chat__fold-chevron {
-  transform: rotate(-90deg);
+.canvas-chat__fold[aria-expanded="true"] .canvas-chat__fold-chevron {
+  transform: rotate(0deg);
 }
 
 .canvas-chat__ask {

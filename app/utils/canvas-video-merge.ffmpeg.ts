@@ -383,6 +383,7 @@ async function trimVideoBlobJob(
   start: number,
   end: number,
   onProgress?: (progress: MergeVideoProgress) => void,
+  usage?: 'reference',
 ) {
   if (!import.meta.client)
     throw new MergeVideoError('browser')
@@ -398,7 +399,7 @@ async function trimVideoBlobJob(
     report({ phase: 'encoding', progress: 40 })
     const code = await encodeRangeAccurate(ffmpeg, input, output, start, end, (progress) => {
       report({ phase: 'encoding', progress: 40 + Math.round(progress * 55) })
-    })
+    }, usage)
     if (code !== 0)
       throw new MergeVideoError('encode')
     return await outputBlob(ffmpeg, output)
@@ -416,6 +417,7 @@ async function splitVideoPartsJob(
   url: string,
   ranges: Array<{ start: number, end: number }>,
   onProgress?: (progress: MergeVideoProgress) => void,
+  usage?: 'reference',
 ) {
   if (!import.meta.client)
     throw new MergeVideoError('browser')
@@ -442,7 +444,7 @@ async function splitVideoPartsJob(
           index: index + 1,
           total: ranges.length,
         })
-      })
+      }, usage)
       if (code !== 0)
         throw new MergeVideoError('encode')
       blobs.push(await outputBlob(ffmpeg, name))
@@ -487,6 +489,7 @@ async function encodeRangeAccurate(
   start: number,
   end: number,
   onRatio?: (progress: number) => void,
+  usage?: 'reference',
 ) {
   const onEncode = ({ progress }: { progress: number }) => {
     const value = Number(progress)
@@ -495,6 +498,12 @@ async function encodeRangeAccurate(
   }
   ffmpeg.on('progress', onEncode)
   try {
+    if (usage === 'reference') {
+      const fast = await ffmpeg.exec(trimVideoArgs(input, output, start, end, true, usage))
+      if (fast === 0)
+        return fast
+      await ffmpeg.deleteFile(output).catch(() => undefined)
+    }
     let code = await ffmpeg.exec(trimVideoArgs(input, output, start, end, true))
     if (code !== 0) {
       await ffmpeg.deleteFile(output).catch(() => undefined)

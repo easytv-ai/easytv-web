@@ -400,9 +400,14 @@ export function briefTitle(script: string) {
 }
 
 /** 带故事结构的材料，或特别长的正文，才走开场确认；短句仍走普通对话 */
-export function shouldOpenBrief(text: string) {
+export function shouldOpenBrief(text: string, continuing = false) {
   const raw = String(text || '').trim()
-  if (/剧本|故事|人物|主角|第一集|体量|金手指|场次/.test(raw) && raw.length >= 12)
+  if (continuing)
+    return false
+  const scripted = /(?:^|\n)\s*(?:人物|主角|场次|场景|旁白|对白|金手指|体量|故事梗概)\s*[:：]|第[一二三四五六七八九十\d]+[集幕场]/.test(raw)
+  if (!scripted && /换成|替换|改成|改为|保持|不变|去掉|移除|修图|改图|局部|背景|参考图/.test(raw))
+    return false
+  if ((scripted || /剧本|故事脚本|分场脚本|故事大纲|短剧脚本/.test(raw)) && raw.length >= 12)
     return true
   return raw.length >= 180
 }

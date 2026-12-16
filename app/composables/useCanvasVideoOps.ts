@@ -15,10 +15,13 @@ import { canvasMergeRunning } from '~/utils/canvas-merge-state'
 import { isMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
 import { hasVideoReference } from '~/utils/canvas-viral'
+import { videoReferenceIssue } from '~/utils/canvas-reference-support'
+import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
 
 type ContentNode = CanvasFlowNode & { data: CanvasNodeData }
 
 export function useCanvasVideoOps(opts: {
+  trimReference?: (assetId: number, start: number, end: number) => Promise<number | null>
   selected: ComputedRef<CanvasFlowNode | null>
   canvasLocked: Ref<boolean>
   nodeMenu: Ref<any>
@@ -173,6 +176,7 @@ export function useCanvasVideoOps(opts: {
   const extendStudioSrc = ref('')
   const extendStudioRefs = ref<ExtendStudioRef[]>([])
   const extendStudioBusy = ref(false)
+  const pendingExtensions = ref(0)
   /** 视频模型清单：弹窗底栏的模型选择（只有已定价的能提交） */
   const extendStudioModels = computed(() => opts.generationModels.value
     .filter(item => item.type === 'video')
@@ -257,6 +261,8 @@ export function useCanvasVideoOps(opts: {
     void opts.loadStripDuration(node)
   }
 
+  const { load: loadVideoDetail } = useGenerationModelDetail()
+
   /** 续写弹窗挑参考素材：走资产选择器的对话附件模式，回调把素材挂到弹窗 */
   function pickExtendStudioRefs() {
     opts.openAssetPicker({
@@ -266,7 +272,7 @@ export function useCanvasVideoOps(opts: {
         for (const asset of assets) {
           const kind = asset.type === 'video' ? 'video' : asset.type === 'audio' ? 'audio' : 'image'
           if (!existing.has(Number(asset.id)))
-            extendStudioRefs.value.push({ assetId: Number(asset.id), kind, url: String(asset.url || ''), name: asset.name })
+            extendStudioRefs.value.push({ assetId: Number(asset.id), kind, url: String(asset.url || ''), name: asset.name, duration: asset.duration })
         }
       },
     })
@@ -294,6 +300,9 @@ export function useCanvasVideoOps(opts: {
       opts.notify(opts.t('请先把视频保存到资产库'), 'error')
       return null
     }
+    const server = await opts.trimReference?.(assetId, start, end)
+    if (server != null)
+      return server || null
     const src = extendStudioSrc.value
     if (!src) {
       opts.notify(opts.t('请先生成或添加一段视频'), 'error')
@@ -407,6 +416,16 @@ export function useCanvasVideoOps(opts: {
     }
     extendStudioBusy.value = true
     try {
+      if (needsVideo) {
+        const clip = payload.type === 'extend' ? extendSourceWindow(payload.range) : null
+        const durations = [clip ? clip.end - clip.start : payload.range.duration,
+          ...payload.refs.filter(item => item.kind === 'video').map(item => Number(item.duration) || 0)]
+        const issue = videoReferenceIssue(await loadVideoDetail(payload.model), durations, payload.seconds)
+        if (issue) {
+          opts.notify(opts.t(issue.key, issue.params), 'error')
+          return
+        }
+      }
       let extendVideoId = 0
       if (payload.type === 'extend') {
         const id = await extendReferenceVideoId(node, payload)
@@ -419,7 +438,13 @@ export function useCanvasVideoOps(opts: {
       // 后端一次只出一条视频，选了几条就建几个节点、各提交一次
       const copies = Math.max(1, Math.min(4, Math.round(Number(payload.count) || 1)))
       let submitted = 0
+      pendingExtensions.value = copies - 1
       for (let copy = 0; copy < copies; copy += 1) {
+        if (copy > 0) {
+          if (!pendingExtensions.value)
+            break
+          pendingExtensions.value--
+        }
         const newId = opts.addNode('video', from.position.x + box.w + 80, from.position.y + copy * (box.h + 40), from.parentNode ?? null)
         if (!newId) {
           opts.notify(opts.t('提交失败'), 'error')
@@ -483,6 +508,7 @@ export function useCanvasVideoOps(opts: {
       extendStudioOpen.value = submitted === 0
     }
     finally {
+      pendingExtensions.value = 0
       extendStudioBusy.value = false
     }
   }
@@ -551,6 +577,7 @@ export function useCanvasVideoOps(opts: {
     extendStudioModels,
     extendStudioRefs,
     extendStudioBusy,
+    pendingExtensions,
     extendStudioTotal,
     extendStudioRange,
     openExtendStudio,

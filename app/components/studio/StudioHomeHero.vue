@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
+import { useIntersectionObserver } from '@vueuse/core'
 import StudioHomeCommerce from './StudioHomeCommerce.vue'
 import { isCommerceHome } from './home-commerce'
 import { useHomeSkills } from './home-scenes'
 
-const props = defineProps<{ tags: string[], activeTag: string }>()
+const props = defineProps<{ activeTag: string }>()
 const emit = defineEmits<{
-  selectTag: [tag: string]
   openStyle: []
   pickAsset: []
   createSkill: []
@@ -18,14 +18,35 @@ const chat = useTemplateRef('chat')
 const RemakePanel = defineAsyncComponent(() => import('./StudioRemakePanel.vue'))
 const remakeOpen = ref(false)
 const stage = useTemplateRef('stage')
+const composer = useTemplateRef('composer')
+const showCreate = ref(false)
+const headline = useTemplateRef('headline')
+// 输入区仍在视野内时，直接使用它自带的创作按钮。
+useIntersectionObserver(composer, ([entry]) => {
+  if (entry)
+    showCreate.value = !entry.isIntersecting && entry.boundingClientRect.top < 0
+})
+
+onDeactivated(() => {
+  showCreate.value = false
+  remakeOpen.value = false
+})
+
+function returnToCreator() {
+  headline.value?.scrollIntoView({ block: 'start' })
+  if (remakeOpen.value)
+    stage.value?.querySelector<HTMLElement>('.remake')?.focus({ preventScroll: true })
+  else
+    chat.value?.focusAssist()
+}
+
 function openRemake() {
   if (remakeOpen.value)
     return
   remakeOpen.value = true
   nextTick(() => stage.value?.scrollIntoView({ block: 'nearest' }))
 }
-onDeactivated(() => { remakeOpen.value = false })
-const { shortcuts, items, loading, failed } = useHomeSkills(() => props.activeTag)
+const { shortcuts, items, loading, failed, retry } = useHomeSkills(() => props.activeTag)
 const commerceMode = computed(() => isCommerceHome(props.activeTag))
 const skillRow = useTemplateRef<HTMLElement>('skillRow')
 const skillsAtStart = ref(true)
@@ -67,27 +88,19 @@ onMounted(() => {
 watch([shortcuts, loading], () => nextTick(updateSkillOverflow))
 onBeforeUnmount(() => skillResize?.disconnect())
 defineExpose({ chat })
-
-const icons: Record<string, string> = {
-  '电影美学': 'i-lucide-film',
-  '商业广告': 'i-lucide-shopping-bag',
-  '短剧': 'i-lucide-clapperboard',
-  '动画游戏': 'i-lucide-gamepad-2',
-  '音乐 MV': 'i-lucide-music',
-}
 </script>
 
 <template>
+  <Teleport v-if="showCreate" to=".studio-header__home .home-nav__inner">
+    <button class="home-nav__create" type="button" :aria-label="t('去创作')" :title="t('去创作')" @click="returnToCreator">
+      <UIcon name="i-lucide-square-pen" /><span>{{ t('去创作') }}</span>
+    </button>
+  </Teleport>
+  <h1 ref="headline"><span class="director" aria-hidden="true" />{{ t('home.hero.headline') }}</h1>
   <div class="home-hero" :class="{ 'is-commerce': commerceMode }">
     <div ref="stage" class="stage">
       <div class="composer">
-        <h1><span class="director" aria-hidden="true" />{{ t('home.hero.headline') }}</h1>
-        <div v-if="tags.length" class="modes" :aria-label="t('分类')" role="group">
-          <button v-for="tag in tags" :key="tag" type="button" :aria-pressed="activeTag === tag" @click="emit('selectTag', tag)">
-            <UIcon :name="icons[tag] || 'i-lucide-sparkles'" />{{ t(tag) }}
-          </button>
-        </div>
-        <div class="agent-slot">
+        <div ref="composer" class="agent-slot">
           <div :inert="remakeOpen" class="agent-base">
             <CanvasChat
               ref="chat"
@@ -113,14 +126,19 @@ const icons: Record<string, string> = {
               <UIcon name="i-lucide-chevron-left" class="size-4" />
             </button>
             <div ref="skillRow" class="skills__list" @scroll.passive="updateSkillOverflow">
-              <template v-if="loading">
-                <USkeleton v-for="n in 4" :key="n" class="h-9 w-28 rounded-full" />
+              <template v-if="loading && !shortcuts.length">
+                <button v-for="n in 4" :key="`loading-${n}`" class="skill-placeholder" type="button" disabled aria-hidden="true">
+                  <span /><i />
+                </button>
               </template>
-              <span v-else-if="failed">{{ t('Skill 加载失败') }}</span>
+              <button v-else-if="failed" type="button" class="skill-retry" :title="t('Skill 加载失败')" @click="retry">
+                <UIcon name="i-lucide-refresh-cw" />{{ t('重试') }}
+              </button>
               <button
                 v-for="item in shortcuts"
                 :key="item.id"
                 type="button"
+                :disabled="loading"
                 :title="item.title"
                 :aria-pressed="chat?.activeSkill?.id === item.id"
                 @click="remakeOpen = false; chat?.selectHomeSkill(item)"

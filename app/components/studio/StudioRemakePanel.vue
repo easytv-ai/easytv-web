@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
+import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
 import type { Asset, GenerationModelDetail } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 import { fetchRemakeVideo, isRemakeFile, type RemakeEntry, type RemakeOptions } from '~/utils/remake-source'
@@ -39,6 +40,12 @@ const videoModel = ref('')
 const visionModel = ref('')
 const resolution = ref('')
 const detail = shallowRef<GenerationModelDetail | null>(null)
+const loadingDetail = ref(false)
+const { issues: imageIssues, warning: imageWarning, pending: checkingImages } = useCanvasReferenceImages(
+  () => detail.value,
+  () => kinds.filter(key => pictures.value[key]).map(key => ({ key, url: pictures.value[key]?.url })),
+  t,
+)
 const videoModels = computed(() => viralModels(models.value))
 const visionModels = computed(() => models.value.filter(m => m.type === 'text' && (m.model === growth.value?.vision_text_model || (m.priced && isVisionTextModel(m)))))
 const currentModel = computed(() => videoModels.value.find(m => m.model === videoModel.value))
@@ -56,10 +63,13 @@ onMounted(async () => {
 watch(videoModel, async (id) => {
   resolution.value = ''
   detail.value = null
+  loadingDetail.value = Boolean(id)
   if (id) {
     const row = await load(id)
-    if (videoModel.value === id)
+    if (videoModel.value === id) {
       detail.value = row
+      loadingDetail.value = false
+    }
   }
 })
 
@@ -189,7 +199,7 @@ async function upload(item: Media, type: 'video' | 'image') {
 }
 async function proceed() {
   preview.value?.pause()
-  if (!clip.value?.ready || busy.value || !requireLogin())
+  if (!clip.value?.ready || busy.value || loadingDetail.value || checkingImages.value || imageWarning.value || !requireLogin())
     return
   busy.value = true
   error.value = ''
@@ -278,9 +288,10 @@ function close() {
       <fieldset class="editor" :disabled="busy">
         <div class="materials">
           <template v-for="kind in kinds" :key="kind">
-            <button v-if="pictures[kind]" class="thumb" :title="t('移除')" @click="release(pictures[kind]); delete pictures[kind]">
+            <button v-if="pictures[kind]" class="thumb relative" :title="imageIssues[kind] || t('移除')" @click="release(pictures[kind]); delete pictures[kind]">
               <img :src="pictures[kind]?.url" :alt="t(kind === 'role' ? '角色' : '场景')">
-              <UIcon name="i-lucide-x" />
+              <i v-if="imageIssues[kind]" class="canvas-ref-invalid" aria-hidden="true">×</i>
+              <UIcon v-else name="i-lucide-x" />
             </button>
             <div v-else class="picture">
               <button @click="pictureKind = kind; picInput?.click()">
@@ -305,14 +316,15 @@ function close() {
           <div class="spacer" />
           <UIcon v-if="visionModels.length" name="i-lucide-sparkles" class="size-4" />
           <StudioSelect v-if="visionModels.length" v-model="visionModel" size="compact" :sr-label="t('home.hero.remakeVision')" :options="visionModels.map(m => ({ label: shortModelName(m), value: m.model }))" />
-          <button class="send" :aria-label="t('home.hero.remakeContinue')" :title="t('home.hero.remakeContinue') + ' · ' + t('home.hero.remakeConfirm')" aria-describedby="remake-confirm" :disabled="!clip?.ready || busy" @click="proceed">
+          <button class="send" :aria-label="t('home.hero.remakeContinue')" :title="imageWarning || t('home.hero.remakeContinue') + ' · ' + t('home.hero.remakeConfirm')" aria-describedby="remake-confirm" :disabled="!clip?.ready || busy || loadingDetail || checkingImages || Boolean(imageWarning)" @click="proceed">
             <UIcon :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'" class="size-5" :class="{ 'animate-spin': busy }" />
           </button>
         </div>
       </fieldset>
     </div>
     <p v-if="clip" id="remake-confirm" class="sr-only">{{ t('home.hero.remakeConfirm') }}</p>
-    <div v-if="error" class="notice" role="alert">
+    <div v-if="imageWarning" class="notice" role="alert">{{ imageWarning }}</div>
+    <div v-else-if="error" class="notice" role="alert">
       <span>{{ error }}</span>
       <button :aria-label="t('关闭')" @click="error = ''"><UIcon name="i-lucide-x" /></button>
     </div>

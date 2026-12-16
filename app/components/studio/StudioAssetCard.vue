@@ -81,7 +81,7 @@ const actions = computed(() => {
 <template>
   <article class="asset-tile" :class="{ 'as-row': list, 'is-picked': selected, 'show-pick': selecting, 'is-open': opened }">
     <div class="asset-art">
-      <button type="button" class="asset-open" :aria-label="item.name" @click="selecting ? emit('select') : emit('preview')">
+      <button type="button" class="asset-open" :aria-label="item.name" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">
         <img v-if="!broken && cover && (item.type === 'image' || item.type === 'video')" :src="cover" loading="lazy" decoding="async" alt="" @error="broken = true">
         <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" preload="none" muted playsinline />
         <span v-else class="asset-fallback" :class="{ audio: item.type === 'audio' }">
@@ -108,7 +108,7 @@ const actions = computed(() => {
       </svg>
     </button>
     <div class="asset-info">
-      <button class="asset-name" type="button" :title="item.name" @click="selecting ? emit('select') : emit('preview')">{{ item.name }}</button>
+      <button class="asset-name" type="button" :title="item.name" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">{{ item.name }}</button>
       <p>
         <span>{{ source }}</span>
         <span v-if="!list && size">{{ size }}</span>
@@ -164,9 +164,9 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 }
 .asset-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: 1px solid var(--st-border); }
 .asset-open, .asset-open img, .asset-open video, .asset-fallback { display: block; width: 100%; height: 100%; object-fit: cover; }
-.asset-open:focus-visible { outline-offset: -4px; outline-color: white; }
+.asset-open:focus-visible { outline-offset: -7px; outline-color: white; border-radius: inherit; }
 @media (prefers-reduced-motion: no-preference) {
-  .asset-art:hover :is(img,video) { transform: scale(1.04); transition: transform var(--st-motion-slow) ease; }
+  .asset-tile:not(.show-pick) .asset-art:hover :is(img,video) { transform: scale(1.04); transition: transform var(--st-motion-slow) ease; }
 }
 .asset-fallback { display: grid; place-items: center; color: var(--st-muted); background: var(--st-card); }
 .asset-fallback.audio { background: radial-gradient(ellipse at 25% 100%,#444470,transparent 80%), #20212e; color: #e5e5fc; }
@@ -185,8 +185,13 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-quick { bottom: 9px; right: 9px; display: flex; gap: 5px; }
 .asset-quick button:hover, .asset-star:hover { background: #08090ce0; }
 .asset-tile:is(:hover,:focus-within,.is-open) :is(.asset-star,.asset-select,.asset-quick), .show-pick .asset-select { opacity: 1; }
-.asset-tile.is-picked .asset-art { outline: 2px solid var(--st-on); outline-offset: 2px; }
-.asset-tile.is-picked .asset-select { color: #111; background: white; border-color: white; opacity: 1; }
+/* content-visibility 会裁掉缩略图外侧的描边，选中框画在封面内。 */
+.asset-tile.is-picked:not(.as-row) .asset-art::after {
+  border: 2px solid var(--st-on);
+  box-shadow: inset 0 0 0 2px var(--st-bg);
+}
+.asset-tile.is-picked .asset-select { color: var(--st-on-text); background: var(--st-on); border-color: var(--st-on); opacity: 1; }
+.asset-tile.is-picked:not(.as-row) .asset-select { box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-on-text) 32%, transparent), 0 1px 6px #0003; }
 .asset-info { min-width: 0; }
 .asset-name, .row-project { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 .asset-name { font-size: 14px; font-weight: 550; line-height: 20px; }
@@ -198,17 +203,16 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
   grid-template-columns: 22px 76px minmax(0, 1fr) minmax(0, 16%) 80px 95px 30px 30px;
   padding: 11px 8px; gap: 14px; align-items: center; border-bottom: 1px solid var(--st-border);
 }
-.as-row:hover,.as-row.is-picked { background: var(--st-hover); }
+.as-row:hover { background: var(--st-hover); }
+.as-row.is-picked { background: color-mix(in srgb, var(--st-on) 10%, transparent); }
 .as-row .asset-art { grid-column: 2; grid-row: 1; border-radius: 7px; }
 .as-row .asset-select { grid-column: 1; grid-row: 1; position: relative; inset: auto; opacity: 1; width: 18px; height: 18px; background: transparent; box-shadow: none; border-color: var(--st-muted); }
-.as-row.is-picked .asset-select { background: var(--st-on); color: var(--st-on-text); border-color: var(--st-on); }
-.as-row.is-picked .asset-art { outline: 0; }
 .as-row .asset-star { position: static; grid-column: -3; grid-row: 1; opacity: 1; color: var(--st-muted); background: transparent; }
 .as-row .asset-star.active { color: #dfa018; }
 .as-row .asset-more { margin: 0; }
 .as-row > :is(time,.row-project,.row-size) { font-size: 13px; color: var(--st-text-soft); }
 @container assets (max-width: 780px) {
-  .as-row { grid-template-columns: 20px 60px minmax(0,1fr) 75px 30px 30px; gap: 8px; padding-inline: 0; }
+  .as-row { grid-template-columns: 20px 60px minmax(0,1fr) 75px 30px 30px; gap: 8px; }
   .as-row .row-project, .as-row > time { display: none; }
 }
 @container assets (max-width: 520px) {

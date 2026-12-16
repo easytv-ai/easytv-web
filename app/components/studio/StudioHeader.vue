@@ -2,6 +2,8 @@
 import { AUTH_SESSION_COOKIE } from '~/utils/auth-session-cookie'
 import { takeWorkspaceForbiddenNotice } from '~/utils/workspace'
 
+defineProps<{ home?: boolean }>()
+
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { pricingOpen, pricingTab, gotoPricing } = usePricingModal()
@@ -79,6 +81,7 @@ watch(isLoggedIn, (on) => {
       EasyTV
     </NuxtLink>
     <div class="studio-header__lead">
+      <StudioHomeNav v-if="home" />
       <button v-if="showUser" type="button" class="studio-chip" @click="onInvite">
         <UIcon name="i-lucide-gift" class="size-4" />
         {{ t('studio.header.inviteReward') }}
@@ -95,7 +98,7 @@ watch(isLoggedIn, (on) => {
         <UIcon name="i-lucide-wallet" class="size-4" />
         <i v-if="checkinPending && !isTeam" class="studio-chip__dot" :title="t('今天还没签到')" />
       </span>
-      {{ isTeam ? t('团队积分') : t('积分钱包') }}
+      <span :class="{ 'studio-chip__wallet-label': wallet }">{{ isTeam ? t('团队积分') : t('积分钱包') }}</span>
       <b v-if="wallet" class="studio-chip__num">{{ formatBalance() }}</b>
       <span
         v-if="isLoggedIn && activeCount"

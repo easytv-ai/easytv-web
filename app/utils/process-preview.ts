@@ -26,6 +26,10 @@ export function processReferences(node: ProcessNode, graph: Pick<WorkProcess, 'n
   return [...refs.values()]
 }
 
+export function processPromptText(node: ProcessNode) {
+  return (node.kind === 'text' ? node.content : node.prompt)?.trim() || ''
+}
+
 export function processPromptParts(prompt: string, references: ReturnType<typeof processReferences>) {
   const counts = { image: 0, video: 0, audio: 0 }
   const aliases = new Map(references.map(ref => [refAlias(ref.kind, ++counts[ref.kind]), ref]))
@@ -46,8 +50,8 @@ export const processDockSpace = 60
 export function processFocusZoom(node: ProcessNode, nodes: ProcessNode[], height: number, viewHeight: number) {
   if (node.kind === 'group')
     return 1.25
-  const reserved = (node.kind === 'video' ? 244 : 216) + processDockSpace + 42
-  const available = viewHeight - reserved
+  const cardHeight = processPromptText(node) ? (node.kind === 'video' ? 244 : 216) : 0
+  const available = viewHeight - cardHeight - processDockSpace - 42
   if (available < 100)
     return 1.25
   const parent = node.parent_id && nodes.find(n => n.id === node.parent_id)

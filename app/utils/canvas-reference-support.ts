@@ -44,11 +44,21 @@ type ParamProp = {
   max_length?: unknown
   enum?: unknown[]
   items?: { properties?: Record<string, ParamProp> }
-  media_constraints?: Record<string, { max_count?: unknown, excludes?: unknown }>
+  media_constraints?: Record<string, {
+    max_count?: unknown
+    excludes?: unknown
+    min_duration_seconds?: number
+    max_duration_seconds?: number
+    max_total_duration_seconds?: number
+    max_size_bytes?: number
+    min_side_length?: number
+    max_side_length?: number
+    max_aspect_ratio?: number
+  }>
 }
 
 type DetailLike = {
-  params?: Record<string, { properties?: Record<string, unknown> }>
+  params?: Record<string, { input?: string[], properties?: Record<string, unknown> }>
 } | null | undefined
 
 function groupKeys(kind: string): string[] {
@@ -110,7 +120,10 @@ function typesForRoles(roles: Set<CanvasRefRole>): Set<string> {
 
 /** 首帧不能一起交的角色。参数表没写 first_frame 的 excludes 时返回 null，调用方不要猜。 */
 export function firstFrameExcludedRoles(detail: DetailLike): Set<string> | null {
-  const rule = propertiesOf(detail, VIDEO_KEYS)?.input_references?.media_constraints?.first_frame
+  const ref = propertiesOf(detail, VIDEO_KEYS)?.input_references
+  const rule = ref?.media_constraints?.first_frame
+  if (!rule && /cannot be mixed with reference_|不可与\s*reference_/i.test(ref?.description || ''))
+    return new Set(['reference_image', 'reference_video', 'reference_audio'])
   if (!rule || !Array.isArray(rule.excludes))
     return null
   const out = new Set<string>()
@@ -120,6 +133,58 @@ export function firstFrameExcludedRoles(detail: DetailLike): Set<string> | null 
       out.add(role)
   }
   return out
+}
+
+export type ImageSlot = 'first_frame' | 'last_frame' | 'reference_image'
+
+export function imageReferenceRule(detail: DetailLike, role: ImageSlot, kind = 'video') {
+  return propertiesOf(detail, groupKeys(kind))?.input_references?.media_constraints?.[role]
+}
+
+/** 比较原图长短边，横竖图用相同的规则。缺失的限制或像素不参与判断。 */
+export function imageReferenceIssue(rule: ReturnType<typeof imageReferenceRule>, width: number, height: number) {
+  if (!rule || !(width > 0 && height > 0))
+    return null
+  const short = Math.min(width, height)
+  const long = Math.max(width, height)
+  const min = Number(rule.min_side_length)
+  const max = Number(rule.max_side_length)
+  const ratio = Number(rule.max_aspect_ratio)
+  if (min > 0 && short < min)
+    return { key: 'canvas.shared.imageMinSide', params: { width, height, limit: min } }
+  if (max > 0 && long > max)
+    return { key: 'canvas.shared.imageMaxSide', params: { width, height, limit: max } }
+  if (ratio > 0 && long > short * ratio)
+    return { key: 'canvas.shared.imageMaxRatio', params: { width, height, limit: ratio } }
+  return null
+}
+
+export function videoReferenceLimits(detail: DetailLike) {
+  const props = propertiesOf(detail, VIDEO_KEYS)
+  const rule = props?.input_references?.media_constraints?.reference_video
+  const min = Number(rule?.min_duration_seconds) || 0
+  const total = Number(rule?.max_total_duration_seconds) || Infinity
+  const max = Math.min(Number(rule?.max_duration_seconds) || Infinity, total)
+  // 仅当说明明确限制输入加输出时才应用，不能把普通输出上限当作合计上限。
+  const combined = props?.duration?.description?.match(/(?:输入视频总时长加输出时长不得超过|total input video duration plus output duration must not exceed)\s*(\d+)/i)
+  return { min, max, total, combined: Number(combined?.[1]) || Infinity, maxBytes: Number(rule?.max_size_bytes) || Infinity }
+}
+
+/** 普通生成、续写、重拍按用户选择的区间校验，不擅自裁掉参考素材。 */
+export function videoReferenceIssue(detail: DetailLike, durations: number[], output: number) {
+  if (!durations.length)
+    return null
+  const support = canvasRefSupport({ kind: 'video', detail })
+  if (support.known && !support.roles.has('reference_video'))
+    return { key: 'canvas.shared.modelNoVideoInput' }
+  const { min, max, total, combined } = videoReferenceLimits(detail)
+  const seconds = durations.reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
+  if (Number.isFinite(max) && durations.some(d => d > 0 && (d < min || d > max)))
+    return { key: 'canvas.shared.referenceDuration', params: { min, max } }
+  if (durations.some(d => d > 0 && d < min) || seconds > total + 1e-6 || seconds + Math.max(0, output) > combined + 1e-6 ||
+    durations.length > (support.maxCount.reference_video ?? Infinity))
+    return { key: 'canvas.shared.referenceClipInvalid' }
+  return null
 }
 
 function readMaxCount(ref: ParamProp | undefined): Partial<Record<CanvasRefRole, number>> {
@@ -220,6 +285,15 @@ export function canvasRefSupport(input: {
   const properties = propertiesOf(input.detail, groupKeys(kind))
   const fromParams = supportFromProperties(properties)
   let support: CanvasRefSupport | null = fromParams
+  if (support && (kind === 'video' || kind === 'director')) {
+    const inputTypes = input.detail?.params?.video?.input
+    if (inputTypes?.length && !inputTypes.includes('video'))
+      support.roles.delete('reference_video')
+    for (const role of DEFAULT_ROLES) {
+      if (support.maxCount[role] === 0)
+        support.roles.delete(role)
+    }
+  }
   // 视频参数已经拉到，但没有素材表：这个模型就是纯文生，不是「还没加载」。
   if (!support && (kind === 'video' || kind === 'director') && properties)
     support = { known: true, roles: new Set(), maxCount: {} }

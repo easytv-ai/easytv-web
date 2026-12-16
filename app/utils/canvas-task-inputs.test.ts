@@ -44,6 +44,13 @@ describe('buildCanvasTaskInputs', () => {
     expect(inputs).toEqual([{ asset_id: 1, role: 'first_frame' }])
   })
 
+  it('普通视频超过两张连线图时，尾帧与画布显示的第二张一致', () => {
+    const refs = [1, 2, 3].map(assetId => ({ assetId, url: String(assetId) }))
+    expect(buildCanvasTaskInputs(node({ kind: 'video' }), 'fl2v', refs, [])).toEqual([
+      { asset_id: 1, role: 'first_frame' }, { asset_id: 2, role: 'last_frame' },
+    ])
+  })
+
   it('预演视频把首尾帧之外的控制图按参考带上', () => {
     const inputs = buildCanvasTaskInputs(
       node({ kind: 'video', previewSubmit: 'first-last-prompt' }),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { ViralEntityKind, ViralPlan } from '~/utils/canvas-viral'
+import { viralAccentTimes } from '~/utils/canvas-viral-audio'
+import { viralMappedEntities, viralShotEntities, viralUseSource, type ViralEntityKind, type ViralPlan, type ViralShot } from '~/utils/canvas-viral'
 import { shortModelName } from '~/utils/model-name'
 
 const { t } = useI18n()
@@ -11,6 +12,7 @@ export type ViralModelChoice = {
 }
 
 const props = withDefaults(defineProps<{
+  background?: boolean
   open: boolean
   /** confirm 先拉片；review 替换素材后再按分镜生成 */
   stage?: 'confirm' | 'review'
@@ -19,10 +21,14 @@ const props = withDefaults(defineProps<{
   durationReady?: boolean
   /** 模型参数表已读完，生成键可以按当前档报价 */
   specReady?: boolean
+  imageIssues?: Record<string, string>
   plan?: ViralPlan | null
+  clipSeconds?: number[]
+  sourceUrl?: string
+  audioBusy?: boolean
+  transcribing?: boolean
   submitting?: boolean
-  /** 进行中的阶段：analyze 拉片，generate 按分镜提交 */
-  step?: '' | 'analyze' | 'generate'
+  step?: string
   panelStyle?: Record<string, string> | null
   models?: ViralModelChoice[]
   modelId?: string
@@ -35,7 +41,12 @@ const props = withDefaults(defineProps<{
   points: null,
   durationReady: false,
   specReady: true,
+  imageIssues: () => ({}),
   plan: null,
+  clipSeconds: () => [],
+  sourceUrl: '',
+  audioBusy: false,
+  transcribing: false,
   submitting: false,
   step: '',
   panelStyle: null,
@@ -53,6 +64,13 @@ const emit = defineEmits<{
   reset: []
   pick: [id: string]
   clear: [id: string]
+  source: [enabled: boolean]
+  merge: [enabled: boolean]
+  bind: [index: number, ids?: string[]]
+  rhythm: []
+  transcribe: []
+  dialogue: [index: number, text: string]
+  target: [id: string, text: string]
   extra: [text: string]
   shot: [index: number, text: string]
   commit: []
@@ -63,6 +81,48 @@ const emit = defineEmits<{
 
 const root = ref<HTMLElement | null>(null)
 const menu = ref<'' | 'model' | 'ratio' | 'resolution'>('')
+
+const mapped = computed(() => viralMappedEntities(props.plan?.entities || []))
+const faithful = computed(() => props.plan && viralUseSource(props.plan))
+const player = ref<HTMLVideoElement>()
+const activeIndex = ref(0)
+const activeShot = computed(() => props.plan?.shots[activeIndex.value])
+const previewFailed = ref(false)
+
+function seekShot(index: number, play = false) {
+  activeIndex.value = index
+  const video = player.value
+  if (!video || !activeShot.value)
+    return
+  video.currentTime = activeShot.value.start
+  if (play) {
+    video.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    void video.play().catch(() => {})
+  }
+  else {
+    video.pause()
+  }
+}
+
+function stopAtCut() {
+  const video = player.value
+  if (video && activeShot.value && video.currentTime >= activeShot.value.end && !video.paused)
+    video.pause()
+}
+
+function toggleBinding(index: number, shot: ViralShot, id: string) {
+  const ids = viralShotEntities(mapped.value, shot).map(item => item.id)
+  emit('bind', index, ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id])
+}
+
+function refNumber(shot: ViralShot, id: string) {
+  return viralShotEntities(mapped.value, shot).findIndex(item => item.id === id) + 1
+}
+
+watch(() => props.plan?.sourceAssetId, () => {
+  activeIndex.value = 0
+  previewFailed.value = false
+})
 
 const modelLabel = computed(() => {
   const hit = props.models.find(item => item.id === props.modelId)
@@ -113,20 +173,12 @@ const kindIcon: Record<ViralEntityKind, string> = {
   element: 'i-lucide-box',
 }
 
-const stepText = computed(() => {
-  if (props.step === 'analyze')
-    return t('正在拉片…')
-  if (props.step === 'generate')
-    return t('正在按分镜提交…')
-  return ''
-})
-
 const sendDisabled = computed(() => {
   if (props.submitting)
     return true
   if (props.stage === 'confirm')
     return !props.durationReady
-  return !props.plan?.shots.length || !props.specReady
+  return props.transcribing || props.audioBusy || !props.clipSeconds.length || !props.plan?.shots.length || !props.specReady || Object.keys(props.imageIssues).length > 0
 })
 
 const pointsText = computed(() => props.points === null ? '…' : String(props.points))
@@ -153,7 +205,7 @@ function onEscape() {
 function onTab(event: KeyboardEvent) {
   if (!showGenerateParams.value || !root.value)
     return
-  const controls = root.value.querySelectorAll<HTMLElement>('button:enabled, textarea:enabled')
+  const controls = root.value.querySelectorAll<HTMLElement>('button:enabled, textarea:enabled, input:enabled')
   const first = controls[0]
   const last = controls[controls.length - 1]
   if (!first || !last)
@@ -207,19 +259,63 @@ function onSubmit() {
               <UIcon name="i-lucide-x" class="size-4" />
             </button>
           </header>
+          <div class="canvas-viral__options">
+            <div class="canvas-viral__modes">
+              <button type="button" :disabled="submitting" :aria-pressed="!!faithful" @click="emit('source', true)">
+                {{ t('canvas.remix.faithful') }}
+              </button>
+              <button type="button" :disabled="submitting" :aria-pressed="!faithful" @click="emit('source', false)">
+                {{ t('canvas.remix.creative') }}
+              </button>
+            </div>
+            <span>{{ faithful ? t('canvas.remix.faithfulHint') : t('canvas.remix.creativeHint') }}</span>
+          </div>
           <div class="canvas-viral__review">
             <section class="canvas-viral__materials">
+              <div class="canvas-viral__original">
+                <video
+                  v-if="sourceUrl && !previewFailed"
+                  ref="player"
+                  :src="sourceUrl"
+                  preload="metadata"
+                  controls
+                  playsinline
+                  :aria-label="t('canvas.remix.original')"
+                  @loadedmetadata="seekShot(activeIndex)"
+                  @timeupdate="stopAtCut"
+                  @error="previewFailed = true"
+                />
+                <span v-else>{{ t('canvas.shared.videoReadFail') }}</span>
+                <div v-if="activeShot" class="canvas-viral__comparison">
+                  <strong>{{ t('canvas.remix.original') }} · {{ t('镜头 {n}', { n: activeIndex + 1 }) }}</strong>
+                  <p>{{ activeShot.source || activeShot.text }}</p>
+                </div>
+              </div>
+              <div class="canvas-viral__audio">
+                <button type="button" :disabled="submitting || audioBusy || transcribing" @click="emit('rhythm')">
+                  <UIcon :name="audioBusy ? 'i-lucide-loader-circle' : 'i-lucide-audio-lines'" class="size-4" :class="{ 'animate-spin': audioBusy }" />
+                  {{ plan.accents ? t('canvas.remix.accents', { n: plan.accents.length }) : t('canvas.remix.rhythm') }}
+                </button>
+                <button type="button" :disabled="submitting || audioBusy || transcribing" @click="emit('transcribe')">
+                  <UIcon name="i-lucide-captions" class="size-4" />
+                  {{ transcribing ? t('canvas.remix.transcribing') : t('语音转字幕') }}
+                </button>
+              </div>
               <h3>{{ t('替换素材') }}<span>{{ plan.entities.length }}</span></h3>
               <div v-if="plan.entities.length" class="canvas-viral__entities">
-                <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity" :class="{ 'is-picked': entity.assetId }">
-                  <button type="button" class="canvas-viral__entity-main" :disabled="submitting" :title="t('换素材')" @click="emit('pick', entity.id)">
-                    <img v-if="entity.url" :src="entity.url" alt="" class="canvas-viral__thumb">
+                <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity flex-wrap" :class="{ 'is-picked': entity.assetId }">
+                  <button type="button" class="canvas-viral__entity-main" :disabled="submitting" :title="imageIssues[entity.id] || t('换素材')" @click="emit('pick', entity.id)">
+                    <span v-if="entity.url" class="canvas-viral__thumb relative">
+                      <img :src="entity.url" alt="" class="canvas-viral__thumb">
+                      <i v-if="imageIssues[entity.id]" class="canvas-ref-invalid" aria-hidden="true">×</i>
+                    </span>
                     <span v-else class="canvas-viral__thumb">
                       <UIcon :name="kindIcon[entity.kind]" class="size-5" />
                     </span>
                     <span class="canvas-viral__entity-copy">
                       <span class="canvas-viral__entity-name"><small>{{ t(KIND_LABEL[entity.kind]) }}</small>{{ entity.name }}</span>
-                      <span class="canvas-viral__entity-note" :title="entity.assetName || entity.note">{{ entity.assetName || entity.note || t('换素材') }}</span>
+                      <span v-if="imageIssues[entity.id]" class="block text-xs text-red-400" role="alert">{{ imageIssues[entity.id] }}</span>
+                      <span v-else class="canvas-viral__entity-note" :title="entity.assetName || entity.note">{{ entity.assetName || entity.note || t('换素材') }}</span>
                     </span>
                     <UIcon v-if="!entity.assetId" name="i-lucide-plus" class="size-4 shrink-0" />
                   </button>
@@ -234,6 +330,17 @@ function onSubmit() {
                   >
                     <UIcon name="i-lucide-x" class="size-3.5" />
                   </button>
+                  <input
+                    v-if="entity.assetId"
+                    class="mx-1 mb-2 min-w-0 basis-full rounded-md bg-black/20 px-2 py-1.5 text-xs"
+                    :value="entity.target || ''"
+                    :placeholder="t('描述要把主体替换成什么')"
+                    :aria-label="entity.name + ' · ' + t('描述要把主体替换成什么')"
+                    maxlength="80"
+                    :disabled="submitting"
+                    @input="emit('target', entity.id, ($event.target as HTMLInputElement).value)"
+                    @change="emit('commit')"
+                  >
                 </div>
               </div>
               <p v-else class="canvas-viral__hint">{{ t('这次拉片没有标出可替换对象，可以直接按分镜生成') }}</p>
@@ -241,25 +348,58 @@ function onSubmit() {
             <section class="canvas-viral__script">
               <h3>
                 {{ t('分镜脚本') }}<span>{{ plan.shots.length }}</span>
-                <span v-if="plan.shots.length > 1" class="canvas-viral__stitch">{{ t('生成完成后，选中这些镜头即可拼接成片') }}</span>
+                <span v-if="clipSeconds.length">{{ t('canvas.imageEdit.remakePreview', { n: clipSeconds.length, seconds: clipSeconds.reduce((sum, n) => sum + n, 0) }) }}</span>
+                <label v-if="clipSeconds.length > 1" class="canvas-viral__auto">
+                  <input type="checkbox" :disabled="submitting" :checked="plan.autoMerge !== false" @change="emit('merge', ($event.target as HTMLInputElement).checked)">
+                  {{ background ? t('canvas.remix.mergeBackground') : t('canvas.remix.autoMerge') }}
+                </label>
               </h3>
               <ol class="canvas-viral__shots">
-                <li v-for="(shot, index) in plan.shots" :key="index">
-                  <label>
-                    <span class="canvas-viral__timing">
-                      {{ t('镜头 {n}', { n: index + 1 }) }}
-                      <span>{{ shot.start }} – {{ shot.end }}s</span>
-                    </span>
+                <li v-for="(shot, index) in plan.shots" :key="index" :class="{ 'is-active': index === activeIndex }">
+                  <button type="button" class="canvas-viral__timing" @click="seekShot(index, true)">
+                    <UIcon name="i-lucide-circle-play" class="size-4" />
+                    {{ t('镜头 {n}', { n: index + 1 }) }}
+                    <span>{{ shot.start }} – {{ shot.end }}s</span>
+                  </button>
+                  <textarea
+                    :value="shot.text"
+                    rows="3"
+                    maxlength="400"
+                    :disabled="submitting"
+                    :aria-label="t('镜头 {n}', { n: index + 1 })"
+                    @focus="seekShot(index)"
+                    @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
+                    @change="emit('commit')"
+                  />
+                  <label v-if="shot.dialogue !== undefined" class="canvas-viral__speech">
+                    {{ t('canvas.remix.speech') }}
                     <textarea
-                      :value="shot.text"
-                      rows="3"
+                      :value="shot.dialogue"
+                      rows="1"
                       maxlength="400"
                       :disabled="submitting"
-                      :aria-label="t('镜头 {n}', { n: index + 1 })"
-                      @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
+                      @focus="seekShot(index)"
+                      @input="emit('dialogue', index, ($event.target as HTMLTextAreaElement).value)"
                       @change="emit('commit')"
                     />
                   </label>
+                  <small v-if="viralAccentTimes(plan.accents, shot).length" class="canvas-viral__beats">
+                    {{ t('canvas.remix.hits') }} · {{ viralAccentTimes(plan.accents, shot).join('s · ') }}s
+                  </small>
+                  <div v-if="mapped.length" class="canvas-viral__bindings">
+                    <button type="button" :disabled="submitting" :aria-pressed="!shot.entityIds" @click="emit('bind', index)">
+                      {{ t('canvas.remix.inherit') }}
+                    </button>
+                    <button
+                      v-for="entity in mapped" :key="entity.id" type="button"
+                      :aria-pressed="!!refNumber(shot, entity.id)" :disabled="submitting"
+                      :title="entity.assetName || entity.name" @click="toggleBinding(index, shot, entity.id)"
+                    >
+                      <img v-if="entity.url" :src="entity.url" alt="">
+                      <span>{{ entity.name }}</span>
+                      <small v-if="refNumber(shot, entity.id)">{{ t('canvas.shared.refNumber', { n: refNumber(shot, entity.id) }) }}</small>
+                    </button>
+                  </div>
                 </li>
               </ol>
             </section>
@@ -372,7 +512,7 @@ function onSubmit() {
               </div>
             </div>
           </div>
-          <span v-if="stepText" class="canvas-viral__step">{{ stepText }}</span>
+          <span v-if="step" class="canvas-viral__step" role="status">{{ step }}</span>
           <span class="canvas-viral__cost" :title="t('积分')">
             <UIcon name="i-lucide-sparkles" class="size-4" />
             {{ pointsText }}

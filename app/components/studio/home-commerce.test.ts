@@ -35,6 +35,8 @@ const skill = (id: number, slug: string, title = slug): Skill => ({
   graph_nodes: 0,
   team_id: 0,
   shared: 0,
+  created_at: 0,
+  updated_at: 0,
 })
 
 const labels = {

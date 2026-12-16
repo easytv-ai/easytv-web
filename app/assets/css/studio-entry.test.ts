@@ -118,6 +118,13 @@ describe('创作台样式入口', () => {
     expect(css).toMatch(/\.canvas-chat__tool \{\s*flex-shrink: 0;/)
   })
 
+  it('画布节点的模型选择器独占左侧时可用满宽度，操作区放不下时换行', () => {
+    const css = readFileSync(resolve(cssDir, 'studio-parts/canvas.css'), 'utf8')
+    expect(css).toMatch(/\.canvas-inspector__bar-lead > \.canvas-inspector__model:only-child \{\s*max-width: 100%;/)
+    expect(css).toMatch(/\.canvas-inspector__bar \{[^}]*flex-wrap: wrap;/)
+    expect(css).not.toMatch(/\.canvas-inspector__model \{[^}]*max-width:[^;]*%/)
+  })
+
   it('画布窄栏里模型弹层贴输入框，不被裁切', () => {
     const css = readFileSync(resolve(cssDir, 'studio-parts/canvas.css'), 'utf8')
     expect(css).toContain('left: var(--chat-pop-x, 0px)')

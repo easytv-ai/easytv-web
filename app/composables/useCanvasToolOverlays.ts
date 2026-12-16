@@ -75,7 +75,7 @@ export function useCanvasToolOverlays(opts: {
   const viralOpen = ref(false)
   const viralNodeId = ref('')
   const viralBusy = ref(false)
-  const viralStep = ref<'' | 'analyze' | 'generate'>('')
+  const viralStep = ref('')
   const viralModelId = ref('')
 
   const outpaintOpen = ref(false)

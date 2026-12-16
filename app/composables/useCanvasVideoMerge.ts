@@ -54,7 +54,7 @@ export function useCanvasVideoMerge(opts: {
     return error instanceof Error && error.message ? error.message : opts.t('canvas.merge.fail')
   }
 
-  async function mergeClips(clips: MergeVideoClip[]) {
+  async function mergeClips(clips: MergeVideoClip[], stillCurrent?: () => boolean) {
     if (running.value || opts.blocked?.())
       return
     if (clips.length < 2) {
@@ -73,6 +73,8 @@ export function useCanvasVideoMerge(opts: {
         clips.map(item => resolveMediaUrl(item.url)),
         publishMergeProgress,
       )
+      if (stillCurrent && !stillCurrent())
+        return
       blobUrl = URL.createObjectURL(blob)
       const origin = mergeResultOrigin(clips)
       const parentIds = clips.map(item => item.parentId || '')
@@ -89,7 +91,7 @@ export function useCanvasVideoMerge(opts: {
         w: sample.w,
         h: sample.h,
         parent: Boolean(sharedParent),
-        select: true,
+        select: !stillCurrent,
         link: false,
         data: {
           content: blobUrl,
