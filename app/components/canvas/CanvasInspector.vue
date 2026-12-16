@@ -2,6 +2,7 @@
 import { useVueFlow } from '@vue-flow/core'
 import preferenceApi from '~/api/preference'
 import subjectApi from '~/api/subject'
+import { subjectRefs } from '~/utils/subject-canvas'
 import taskApi from '~/api/task'
 import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
@@ -266,6 +267,7 @@ const props = withDefaults(defineProps<{
   subjectIds?: number[]
   /** 锁定的主体版本 */
   subjectVersions?: Record<string, number>
+  subjectLooks?: Record<string, string>
   /** 已选运镜预设 id，提示词区显示为可点标签 */
   cameraMove?: string
   /** 元素标记名称，展示在「标记」按钮下方 */
@@ -313,6 +315,7 @@ const props = withDefaults(defineProps<{
   attachThumbs: () => [],
   subjectIds: () => [],
   subjectVersions: () => ({}),
+  subjectLooks: () => ({}),
   cameraMove: '',
   markElements: () => [],
   retakeClip: null,
@@ -351,7 +354,7 @@ const emit = defineEmits<{
   'clear-chip': [key: string]
   'remove-mark': [id: string]
   quota: []
-  'update:subjectIds': [ids: number[], versions: Record<string, number>]
+  'update:subjectIds': [ids: number[], versions: Record<string, number>, looks: Record<string, string>]
   'update:videoMode': [mode: VideoModeId]
   'update:talking': [data: TalkingData]
   'update:params': [params: Record<string, unknown>]
@@ -520,17 +523,32 @@ const watermarkTouched = ref(typeof props.params?.watermark === 'boolean')
 /** 主体引用（API.md 10.2）：图片 / 视频节点可引用最多 4 个主体，选择结果存回节点 data */
 const MAX_SUBJECTS = 4
 const subjectPickerOpen = ref(false)
-const subjectCache = useState<Record<number, Subject>>('canvas-subject-cache', () => ({}))
+const subjectMention = ref<{ start: number, end: number, text: string } | null>(null)
+const subjectCache = ref<Record<number, Subject>>({})
+const snapshots = ref<Record<number, Subject>>({})
 const canUseSubjects = computed(() => isImage.value || isVideo.value)
 const subjectIds = computed(() => (props.subjectIds ?? []).slice(0, MAX_SUBJECTS))
+const subjectRows = computed(() => {
+  const rows: Record<number, Subject> = {}
+  for (const id of subjectIds.value) {
+    const locked = props.subjectVersions[id]
+    const row = locked && snapshots.value[id]?.version === locked ? snapshots.value[id] : subjectCache.value[id]
+    if (row && (!locked || row.version === locked))
+      rows[id] = row
+  }
+  return rows
+})
 const subjectChips = computed(() => subjectIds.value.map((id) => {
-  const row = subjectCache.value[id]
+  const row = subjectRows.value[id]
   const locked = Number(props.subjectVersions?.[String(id)]) || 0
-  const latest = Number(row?.version) || 0
+  const latest = Number(subjectCache.value[id]?.version) || 0
+  const look = props.subjectLooks[id]
   return {
     id,
-    name: row?.name || t('主体 #{id}', { id }),
-    url: row ? (row.cover_url || row.refs?.[0]?.url || '') : '',
+    name: row?.name || subjectCache.value[id]?.name || t('主体 #{id}', { id }),
+    look,
+    refs: row ? subjectRefs(row, look) : [],
+    voice: isVideo.value && row?.voice_asset_id,
     locked,
     latest,
     /** 锁定的版本落后于主体当前版本 */
@@ -539,17 +557,24 @@ const subjectChips = computed(() => subjectIds.value.map((id) => {
 }))
 const showTagRow = computed(() => Boolean(canUseSubjects.value && subjectChips.value.length))
 
-/** 节点上引用了但缓存里没有的主体：拉一次列表，拿到名称、封面和当前版本（判断有没有新版本） */
-watch(subjectIds, async (ids) => {
-  if (!ids.some(id => !subjectCache.value[id]))
-    return
-  const res = await subjectApi.list({ page: 1, page_size: 100 })
-  if (!res?.success || !res.data)
-    return
-  const next = { ...subjectCache.value }
-  for (const row of res.data.items)
-    next[row.id] = row
-  subjectCache.value = next
+/** 直接按 id 取，避免主体数量超过列表第一页后无法显示。过期版本显示当时的造型和参考图。 */
+watch(() => subjectIds.value.map(id => `${id}:${props.subjectVersions[id]}`).join(','), (_, __, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  for (const id of subjectIds.value) {
+    const locked = props.subjectVersions[id]
+    void subjectApi.get(id).then(async (res) => {
+      if (stale || !res?.success || !res.data)
+        return
+      subjectCache.value[id] = res.data
+      if (!locked || locked >= (res.data.version || 1) || snapshots.value[id]?.version === locked)
+        return
+      const history = await subjectApi.versions(id)
+      const prior = history?.data?.versions?.find(item => item.version === locked)
+      if (!stale && prior)
+        snapshots.value[id] = { ...prior, id }
+    }).catch(() => null)
+  }
 }, { immediate: true })
 
 /** 选主体时锁定当前版本；已经锁过的保持原版本 */
@@ -565,26 +590,40 @@ function lockedVersions(ids: number[]) {
   return out
 }
 
-function onSubjectPick(ids: number[], rows: Subject[]) {
+function onSubjectPick(ids: number[], rows: Subject[], looks: Record<string, string>) {
   if (rows.length) {
     const next = { ...subjectCache.value }
-    for (const row of rows)
-      next[row.id] = row
+    for (const row of rows) {
+      if ((row.version || 1) >= (next[row.id]?.version || 1))
+        next[row.id] = row
+    }
     subjectCache.value = next
   }
   const picked = ids.slice(0, MAX_SUBJECTS)
-  emit('update:subjectIds', picked, lockedVersions(picked))
+  const range = subjectMention.value
+  if (range && props.prompt?.slice(range.start, range.end) === '@' + range.text) {
+    const added = rows.filter(row => !subjectIds.value.includes(row.id))
+    const names = (added.length ? added : rows).map(row => row.name).join('、')
+    if (names)
+      void promptInputRef.value?.replaceRange(range.start, range.end, names)
+  }
+  emit('update:subjectIds', picked, lockedVersions(picked), looks)
 }
 
 function removeSubject(id: number) {
   const ids = subjectIds.value.filter(item => item !== id)
-  emit('update:subjectIds', ids, lockedVersions(ids))
+  const looks = { ...props.subjectLooks }
+  delete looks[id]
+  emit('update:subjectIds', ids, lockedVersions(ids), looks)
 }
 
 function upgradeSubject(id: number) {
   const versions = lockedVersions(subjectIds.value)
   versions[String(id)] = Number(subjectCache.value[id]?.version) || versions[String(id)] || 0
-  emit('update:subjectIds', subjectIds.value, versions)
+  const looks = { ...props.subjectLooks }
+  if (!subjectCache.value[id]?.looks?.some(item => item.name === looks[id]))
+    delete looks[id]
+  emit('update:subjectIds', subjectIds.value, versions, looks)
 }
 
 /** 配音语种与音色（API.md 10.4）：服务端按语种先翻译台词再 TTS；选中结果写回 data.params */
@@ -868,7 +907,7 @@ const extendNeedsVideo = computed(() => activeMode.value === 'extend' && !props.
 const mediaThumbs = computed(() => props.attachThumbs.filter(item => !EXTRA_THUMB_KEYS.has(item.key)))
 const audioOnlyRef = computed(() => {
   const items = mediaThumbs.value
-  return items.length > 0 && items.every(item => item.kind === 'audio')
+  return items.length > 0 && items.every(item => item.kind === 'audio') && !subjectChips.value.some(item => item.refs.length)
 })
 const imageRefMissing = computed(() => activeMode.value === 'imageRef' && !mediaThumbs.value.some(item => item.kind === 'image') && subjectIds.value.length === 0)
 const modeHint = computed(() => {
@@ -1639,6 +1678,8 @@ function generatePayload(): GeneratePayload {
     const versions = lockedVersions(subjectIds.value)
     if (Object.keys(versions).length)
       payload.subject_versions = versions
+    if (Object.keys(props.subjectLooks).length)
+      payload.subject_looks = { ...props.subjectLooks }
   }
   if (isAudio.value && audioUsesVoice(audioKind.value)) {
     if (audioLang.value)
@@ -1739,6 +1780,14 @@ function openSubjectPicker() {
     return false
   subjectPickerOpen.value = true
   return true
+}
+function pickSubjectAt(range: { start: number, end: number, text: string }) {
+  if (openSubjectPicker())
+    subjectMention.value = range
+}
+function closeSubjectPicker() {
+  subjectPickerOpen.value = false
+  subjectMention.value = null
 }
 function setVideoMode(id: string) {
   if (writeBlocked.value || !isVideo.value || !VIDEO_MODES.some(item => item.id === id))
@@ -2479,9 +2528,10 @@ const placeholder = computed(() => {
       </div>
       <div v-if="showTagRow" class="canvas-inspector__subjects">
         <span v-for="item in subjectChips" :key="item.id" class="canvas-inspector__subject" :title="item.name">
-          <img v-if="item.url" :src="thumbSrc(item.url)" alt="" draggable="false">
-          <UIcon v-else name="i-lucide-users-round" class="size-3.5" />
-          <b>{{ item.name }}</b>
+          <img v-for="ref in item.refs" :key="ref.asset_id || ref.url" :src="thumbSrc(ref.url)" :title="ref.label || t('assets.subject.selectedRefs')" :alt="ref.label" draggable="false">
+          <UIcon v-if="!item.refs.length" name="i-lucide-users-round" class="size-3.5" />
+          <b>{{ item.name }}{{ item.look ? ' · ' + item.look : '' }}</b>
+          <UIcon v-if="item.voice" name="i-lucide-audio-lines" class="size-3.5" :title="t('assets.subject.voiceHint')" />
           <small v-if="item.locked" class="canvas-inspector__subject-ver">v{{ item.locked }}</small>
           <button v-if="item.outdated" type="button" class="canvas-inspector__subject-up" :title="t('主体已更新到 v{n}，点击改用新版本', { n: item.latest })" @click.stop="upgradeSubject(item.id)">
             {{ t('更新到 v{n}', { n: item.latest }) }}
@@ -2578,6 +2628,7 @@ const placeholder = computed(() => {
           @slash-move="onSlashMove"
           @slash-confirm="onSlashConfirm"
           @pick-ref="emit('chip', $event === 'canvas' ? 'ref-canvas' : 'ref-asset')"
+          @pick-subject="pickSubjectAt"
         />
         <textarea
           v-else
@@ -3146,8 +3197,11 @@ const placeholder = computed(() => {
   <CanvasSubjectPicker
     :open="subjectPickerOpen"
     :selected="subjectIds"
+    :rows="subjectRows"
+    :looks="subjectLooks"
+    :initial-keyword="subjectMention?.text"
     :max="MAX_SUBJECTS"
-    @close="subjectPickerOpen = false"
+    @close="closeSubjectPicker"
     @update:selected="onSubjectPick"
   />
   </Teleport>

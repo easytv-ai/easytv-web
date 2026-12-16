@@ -13,7 +13,7 @@ export type ComposerTrigger = {
 export function composerTrigger(text: string, caret: number): ComposerTrigger | null {
   const end = Math.max(0, Math.min(text.length, caret))
   const before = text.slice(0, end)
-  const match = before.match(/(^|[\s\n])([@/])([^\s@/]*)$/)
+  const match = before.match(/(^|\s|[\p{Script=Han}，。！？、](?=@))([@/])([^\s@/]*)$/u)
   if (!match)
     return null
   const query = match[3] || ''

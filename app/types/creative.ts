@@ -853,6 +853,7 @@ export type GeneratePayload = {
   subject_ids?: number[]
   /** 锁定的主体版本 { 主体 id: 版本 }（API.md 14.2） */
   subject_versions?: Record<string, number>
+  subject_looks?: Record<string, string>
   /** 配音语种（API.md 10.4），服务端按语种先翻译再 TTS */
   lang?: string
   /** 配音音色 */
@@ -1659,8 +1660,19 @@ export type SubjectKind = 'character' | 'scene' | 'prop'
 /** 主体参考图：三视图 / 表情表等，label 是视图名 */
 export type SubjectRef = { asset_id: number, url: string, label: string }
 
-export type Subject = {
+export type SubjectLook = { name: string, look: string, refs: SubjectRef[] }
+type SubjectProfile = {
+  folder?: string
+  tags?: string[]
+  looks?: SubjectLook[]
+  voice_asset_id?: number
+  voice_url?: string
+}
+
+export type Subject = SubjectProfile & {
   id: number
+  favorited?: boolean
+  generation_task_ids?: number[]
   user_id: number
   team_id: number
   kind: SubjectKind
@@ -1683,7 +1695,7 @@ export type Subject = {
 }
 
 /** POST /user/subject 与 PUT /user/subject/:id 的请求体 */
-export type SubjectBody = {
+export type SubjectBody = SubjectProfile & {
   kind: SubjectKind
   name: string
   look?: string
@@ -1693,7 +1705,7 @@ export type SubjectBody = {
   shared?: 0 | 1
 }
 
-/** POST /user/subject/:id/generate：一次建 3 个图片任务（node_id 形如 subject-<id>-<label>） */
+/** POST /user/subject/:id/generate：按所选视图创建任务 */
 export type SubjectGenerateResult = { tasks: GenerationTask[] }
 
 /** POST /user/subject/:id/sync：参考图任务完成后写回 refs */

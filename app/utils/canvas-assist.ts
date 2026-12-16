@@ -1,5 +1,6 @@
 import { expandPromptTokens } from '~/utils/canvas-mark'
 import type { CanvasWorkflowGraph } from '~/utils/canvas-workflow'
+import type { SubjectUse } from '~/utils/subject-canvas'
 
 /**
  * 画布助手（API.md 16）：拼节点上下文、方案里的修改怎么展示 / 排执行顺序。
@@ -165,7 +166,7 @@ export type CitedNode = {
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
 export type AssistBridge = {
   context: () => AssistNodeSummary[]
-  apply: (changes: AssistChange[], generate: boolean) => Promise<AssistApplyResult>
+  apply: (changes: AssistChange[], generate: boolean, subjects?: SubjectUse[]) => Promise<AssistApplyResult>
   undo: (token: number) => 'ok' | 'stale' | 'missing'
   /** 按角标上的名字找节点。没接上画布时不给，@节点 只当普通文本 */
   citedNode?: (name: string) => CitedNode | null

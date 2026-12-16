@@ -7,6 +7,8 @@ import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 import type { Asset, CanvasDetail } from '~/types/creative'
 import skillApi from '~/api/skill'
 import assetApi from '~/api/asset'
+import subjectApi from '~/api/subject'
+import { takeSubjectEntry, type SubjectUse } from '~/utils/subject-canvas'
 import { remakeAssetId, type RemakeEntry } from '~/utils/remake-source'
 import canvasApi from '~/api/canvas'
 import bibleApi from '~/api/bible'
@@ -472,6 +474,37 @@ function flushPendingGraph() {
 }
 
 watch(workspace, () => flushPendingGraph())
+
+// 等旧图载入、Vue Flow 就绪后才落图，避免节点被 loadGraph 覆盖。
+if (route.query.from === 'subject') {
+  const target = canvasId.value
+  const entry = String(route.query.entry || '')
+  watch(booting, async (busy) => {
+    if (busy)
+      return
+    const data = takeSubjectEntry(entry, target)
+    if (route.query.entry === entry)
+      void router.replace({ query: { ...route.query, from: undefined, entry: undefined } })
+    if (!data || target !== canvasId.value || readonly.value || practiceSession.value.active) {
+      notify(t('assets.subject.canvasOpenFailed'), 'error')
+      return
+    }
+    const res = await subjectApi.get(data.id).catch(() => null)
+    if (pageLeft || target !== canvasId.value)
+      return
+    const row = res?.success && res.data
+    if (!row || (row.version || 1) < data.version || !workspace.value?.insertSubjectNode(data.kind, {
+      id: row.id, name: row.name, version: data.version, lookName: data.lookName,
+    })) {
+      notify(t('assets.subject.canvasOpenFailed'), 'error')
+      return
+    }
+    if (!target && !nameHint)
+      draftName.value = row.name
+    markDirty()
+    notify(t('assets.subject.canvasAdded'))
+  }, { flush: 'post', once: true })
+}
 
 /** Agent 页带 skill / asset 进入：有画布模板就整块载入，否则激活对话里的技能 */
 let entryHintsApplied = false
@@ -1174,13 +1207,13 @@ function onChatInsertText(text: string, label?: string) {
   workspace.value?.insertTextNode(text, label)
 }
 
-function onChatInsertImages(items: { label: string, prompt: string, ratio?: string, group?: string }[], fromText?: { text: string, label?: string }) {
+function onChatInsertImages(items: { label: string, prompt: string, ratio?: string, group?: string }[], fromText?: { text: string, label?: string }, subjects?: SubjectUse[]) {
   if (blockedByPractice())
     return
   const fromId = fromText?.text
     ? workspace.value?.insertTextNode(fromText.text, fromText.label) || undefined
     : undefined
-  workspace.value?.insertImageNodes(items, fromId)
+  workspace.value?.insertImageNodes(items, fromId, subjects)
 }
 
 function onChatInsertAudios(items: { label: string, prompt: string, group?: string }[]) {
@@ -1193,7 +1226,7 @@ function onChatResetBrief() {
   workspace.value?.resetBriefPlaced()
 }
 
-async function onChatGenerateMedia(req: { kind: 'image' | 'video' | 'audio', prompt: string, model: string, ratio?: string, seconds?: number, resolution?: string, label?: string, refs?: Array<{ assetId?: number, url: string, name?: string }> }, opts?: { onTask?: (taskId: number, nodeId?: string) => void, onDone?: (report: ChatMediaReport) => void }) {
+async function onChatGenerateMedia(req: { kind: 'image' | 'video' | 'audio', prompt: string, model: string, subjects?: SubjectUse[], ratio?: string, seconds?: number, resolution?: string, label?: string, refs?: Array<{ assetId?: number, url: string, name?: string }> }, opts?: { onTask?: (taskId: number, nodeId?: string) => void, onDone?: (report: ChatMediaReport) => void }) {
   // 跟练期间对话栏不出片（CanvasChat 已禁用发送，这里是第二道）：回失败即可，没有任务被创建
   if (blockedByPractice()) {
     opts?.onDone?.({ ok: false })
@@ -1266,8 +1299,8 @@ function onChatStyle(style: { name?: string, prompt?: string } | null) {
 const assistSelection = computed(() => workspace.value?.selectionLabels ?? [])
 const assistBridge: AssistBridge = {
   context: () => workspace.value?.assistContext() ?? [],
-  apply: async (changes, generate) => workspace.value
-    ? await workspace.value.applyAssistChanges(changes, generate)
+  apply: async (changes, generate, subjects) => workspace.value
+    ? await workspace.value.applyAssistChanges(changes, generate, subjects)
     : { undoToken: 0, applied: 0, skipped: 0, generated: 0 },
   undo: token => workspace.value?.undoAssistChanges(token) ?? 'missing',
   citedNode: name => workspace.value?.citedNode(name) ?? null,

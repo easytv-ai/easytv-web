@@ -35,6 +35,7 @@ const emit = defineEmits<{
   'slash-confirm': []
   /** 打了 @ 但没有素材可引用：让上层开素材库 / 画布选节点，选完自动插引用标签 */
   'pick-ref': [source: 'asset' | 'canvas']
+  'pick-subject': [range: { start: number, end: number, text: string }]
 }>()
 
 const editorRef = ref<HTMLElement | null>(null)
@@ -45,10 +46,22 @@ let fromInside = false
 /** 光标处的引用建议，Tab 确认 */
 const suggest = ref<RefMatch | null>(null)
 const suggestRect = ref<{ x: number, y: number } | null>(null)
+const suggestionStyle = computed(() => {
+  const point = suggestRect.value
+  if (!point)
+    return {}
+  const width = Math.min(400, window.innerWidth - 16)
+  return {
+    left: `${Math.max(8, Math.min(point.x, window.innerWidth - width - 8))}px`,
+    top: `${Math.max(8, Math.min(point.y, window.innerHeight - 90))}px`,
+    maxWidth: `${width}px`,
+    flexWrap: 'wrap' as const,
+  }
+})
 /** 点开的引用标签：切换它指向的素材 */
 const switching = ref<{ name: string, nth: number, x: number, y: number } | null>(null)
 /** 光标前刚打了 @ 又没素材可配：给一条「从素材库选 / 从画布选」的入口 */
-const atHint = ref<{ start: number, end: number } | null>(null)
+const atHint = ref<ReturnType<typeof atWordAt>>(null)
 /** 从 @ 入口选素材时记下 @ 那段的位置，素材回来后整段换成引用标签 */
 let pendingAt: { start: number, end: number } | null = null
 let refsSnapshot: RefCandidate[] = []
@@ -382,12 +395,22 @@ function refreshHints() {
   emit('slash', slash ? slash.query : null)
   if (slash) {
     suggest.value = null
+    atHint.value = null
     return
   }
   const hit = matchRefAt(prompt, caret, refList.value)
   suggest.value = hit
-  atHint.value = hit ? null : atWordAt(prompt, caret)
+  atHint.value = atWordAt(prompt, caret)
   suggestRect.value = hit || atHint.value ? caretPoint() : null
+}
+
+function pickSubjectFromPrompt() {
+  if (!atHint.value || props.readonly)
+    return
+  emit('pick-subject', atHint.value)
+  atHint.value = null
+  suggest.value = null
+  suggestRect.value = null
 }
 
 /** @ 入口：记住 @ 的范围，交给上层开选择器；素材回来时在 refs 的 watch 里落标签 */
@@ -476,9 +499,10 @@ function onKeydown(event: KeyboardEvent) {
     void (event.shiftKey ? confirmAllSuggests() : confirmSuggest())
     return
   }
-  if (event.key === 'Escape' && suggest.value) {
+  if (event.key === 'Escape' && (suggest.value || atHint.value)) {
     event.preventDefault()
     suggest.value = null
+    atHint.value = null
     return
   }
   if (event.key !== 'Enter')
@@ -624,10 +648,15 @@ defineExpose({ insertCameraMove, focus, replaceRange, caretOffset, setCaret, con
     <div
       v-if="!suggest && atHint && suggestRect"
       class="canvas-autolink"
-      :style="{ left: `${suggestRect.x}px`, top: `${suggestRect.y}px` }"
+      :style="suggestionStyle"
       @pointerdown.prevent.stop
     >
       <span class="canvas-autolink__name">@</span>
+      <button type="button" class="canvas-autolink__act" @click="pickSubjectFromPrompt">
+        <UIcon name="i-lucide-users-round" class="size-3.5" />
+        {{ t('引用主体') }}
+      </button>
+      <i />
       <button type="button" class="canvas-autolink__act" @click="pickRefFrom('asset')">
         <UIcon name="i-lucide-images" class="size-3.5" />
         {{ t('从资产库选') }}
@@ -642,7 +671,7 @@ defineExpose({ insertCameraMove, focus, replaceRange, caretOffset, setCaret, con
     <div
       v-if="suggest && suggestRect"
       class="canvas-autolink"
-      :style="{ left: `${suggestRect.x}px`, top: `${suggestRect.y}px` }"
+      :style="suggestionStyle"
       @pointerdown.prevent.stop="confirmSuggest()"
     >
       <span class="canvas-autolink__name">@{{ suggest.name }}</span>
@@ -651,6 +680,10 @@ defineExpose({ insertCameraMove, focus, replaceRange, caretOffset, setCaret, con
       <i />
       <kbd>Shift+Tab</kbd>
       <em>{{ t('全部') }}</em>
+      <button v-if="atHint" type="button" class="canvas-autolink__act" @pointerdown.prevent.stop="pickSubjectFromPrompt">
+        <UIcon name="i-lucide-users-round" class="size-3.5" />
+        {{ t('引用主体') }}
+      </button>
     </div>
     <!-- 切换标签引用的素材 -->
     <div v-if="switching" class="canvas-autolink__mask" @pointerdown="switching = null" />

@@ -24,6 +24,7 @@ const SKIP_KEYS = new Set([
   'prompt',
   'subject_ids',
   'subject_versions',
+  'subject_looks',
 ])
 
 export function capturePresetParams(input: Record<string, unknown>): Record<string, string | number | boolean> {

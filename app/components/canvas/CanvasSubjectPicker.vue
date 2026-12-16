@@ -2,6 +2,7 @@
 import subjectApi from '~/api/subject'
 import type { Subject, SubjectKind } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { subjectRefs } from '~/utils/subject-canvas'
 
 const { t } = useI18n()
 
@@ -11,7 +12,10 @@ const { t } = useI18n()
  */
 const props = withDefaults(defineProps<{
   open: boolean
+  initialKeyword?: string
   selected?: number[]
+  rows?: Record<number, Subject>
+  looks?: Record<string, string>
   max?: number
 }>(), {
   selected: () => [],
@@ -21,7 +25,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   close: []
   /** 选中的主体 id 与对应的主体行（父组件可用来渲染 chip，省一次请求） */
-  'update:selected': [ids: number[], rows: Subject[]]
+  'update:selected': [ids: number[], rows: Subject[], looks: Record<string, string>]
 }>()
 
 const toast = useToast()
@@ -48,6 +52,7 @@ const KIND_ICON: Record<SubjectKind, string> = {
 const kind = ref<SubjectKind | ''>('')
 const keyword = ref('')
 const picked = ref<number[]>([])
+const pickedLooks = ref<Record<string, string>>({})
 let keywordTimer: number | undefined
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
@@ -81,7 +86,8 @@ const {
 })
 
 const rowById = ref<Record<number, Subject>>({})
-const pickedRows = computed(() => picked.value.map(id => rowById.value[id]).filter((item): item is Subject => Boolean(item)))
+// 已经锁过版本的节点使用该版本的造型与参考图，不能被翻页时取回的最新行覆盖。
+const pickedRows = computed(() => picked.value.map(id => props.rows?.[id] ?? rowById.value[id]).filter((item): item is Subject => Boolean(item)))
 
 function coverOf(item: Subject) {
   const url = item.cover_url || item.refs?.[0]?.url || ''
@@ -106,7 +112,8 @@ function toggle(item: Subject) {
 }
 
 function confirmPick() {
-  emit('update:selected', [...picked.value], [...pickedRows.value])
+  const looks = Object.fromEntries(picked.value.filter(id => pickedLooks.value[id]).map(id => [id, pickedLooks.value[id]!]))
+  emit('update:selected', [...picked.value], [...pickedRows.value], looks)
   emit('close')
 }
 
@@ -130,7 +137,8 @@ watch(() => props.open, (open) => {
   if (!open)
     return
   picked.value = [...props.selected]
-  keyword.value = ''
+  pickedLooks.value = { ...props.looks }
+  keyword.value = props.initialKeyword || ''
   kind.value = ''
   void reload()
 }, { immediate: true })
@@ -253,23 +261,33 @@ onUnmounted(() => {
           </StudioPaging>
         </div>
 
+        <div v-if="pickedRows.length" class="subject-options nowheel" @wheel.stop>
+          <div v-for="row in pickedRows" :key="row.id" class="subject-options__item">
+            <span class="subject-options__name" :title="row.name">{{ row.name }}</span>
+            <small v-if="row.version">v{{ row.version }}</small>
+            <span class="subject-options__refs" :title="t('assets.subject.selectedRefs')">
+              <img
+                v-for="ref in subjectRefs(row, pickedLooks[row.id])"
+                :key="ref.asset_id || ref.url"
+                :src="resolveMediaUrl(ref.url)"
+                :alt="ref.label"
+              >
+            </span>
+            <UIcon v-if="row.voice_asset_id" name="i-lucide-audio-lines" class="size-4" :title="t('assets.subject.voiceHint')" />
+            <StudioSubjectSelect
+              v-if="row.looks?.length" class="appearance-select" :model-value="pickedLooks[row.id] ?? ''"
+              :label="t('assets.subject.pickLook') + ' · ' + row.name"
+              :items="[{ value: '', label: t('assets.subject.defaultLook') }, ...row.looks.map(look => ({ value: look.name, label: look.name }))]"
+              @update:model-value="pickedLooks[row.id] = String($event)"
+            />
+            <button type="button" :aria-label="t('移除') + ' · ' + row.name" @click="toggle(row)">
+              <UIcon name="i-lucide-x" class="size-3.5" />
+            </button>
+          </div>
+        </div>
         <footer class="subject-picker__foot">
           <div class="subject-picker__picked">
             <span class="subject-picker__count">{{ t('已选 {n}/{max}', { n: picked.length, max: max }) }}</span>
-            <div v-if="pickedRows.length" class="subject-picker__minis">
-              <button
-                v-for="item in pickedRows"
-                :key="item.id"
-                type="button"
-                class="subject-picker__mini"
-                :title="item.name"
-                :aria-label="t('移除')"
-                @click="toggle(item)"
-              >
-                <img v-if="coverOf(item)" :src="coverOf(item)" :alt="item.name">
-                <UIcon v-else :name="KIND_ICON[item.kind]" class="size-3.5" />
-              </button>
-            </div>
           </div>
           <button type="button" class="subject-picker__clear" :disabled="!picked.length" @click="picked = []">{{ t('清空') }}</button>
           <button type="button" class="asset-picker__ok" @click="confirmPick">{{ t('确定') }}</button>
@@ -278,3 +296,37 @@ onUnmounted(() => {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.subject-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 6px 16px;
+  max-height: 22vh;
+  overflow-y: auto;
+  padding: 10px 20px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.subject-options__item, .subject-options__refs, .subject-options button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.subject-options__name {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subject-options small { opacity: .65; }
+.subject-options__refs img {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.subject-options .appearance-select { max-width: 36%; }
+.subject-options button:not(.appearance-select) { padding: 5px; cursor: pointer; }
+</style>

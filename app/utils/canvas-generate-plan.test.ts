@@ -27,6 +27,25 @@ describe('canvasGenerateTaskType', () => {
 })
 
 describe('planCanvasGenerate', () => {
+  it('全能参考手选音频和主体图片可以同时传入，纯音频仍拦截', () => {
+    const payload = { model: 'vid-1', params: { mode: 'reference' } }
+    const inputs = [{ asset_id: 6, role: 'reference_audio' as const }]
+    const empty = node('video', { prompt: '说话' })
+    const selected = node('video', { prompt: '说话', subjectIds: [4] })
+    expect(planCanvasGenerate({ node: empty, payload, inputs })).toMatchObject({ ok: false })
+    expect(planCanvasGenerate({ node: selected, payload, inputs })).toMatchObject({ ok: true, inputs, subjectIds: [4] })
+  })
+
+  it('重新生成沿用画布节点锁定的版本与造型，检查器选择优先', () => {
+    const selected = node('image', { prompt: '抬头', subjectIds: [8], subjectVersions: { 8: 2 }, subjectLooks: { 8: '职场' } })
+    expect(planCanvasGenerate({ node: selected, payload: model })).toMatchObject({
+      ok: true, subjectIds: [8], subjectVersions: { 8: 2 }, subjectLooks: { 8: '职场' },
+    })
+    expect(planCanvasGenerate({ node: selected, payload: { ...model, subject_versions: { 8: 3 }, subject_looks: { 8: '周末' } } })).toMatchObject({
+      ok: true, subjectVersions: { 8: 3 }, subjectLooks: { 8: '周末' },
+    })
+  })
+
   it('没选节点、没选模型、没写提示词、正在生成时都不提交', () => {
     const cases = [
       planCanvasGenerate({ node: null }),

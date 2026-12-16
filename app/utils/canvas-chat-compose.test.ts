@@ -24,6 +24,12 @@ const t = (key: string, vars?: Record<string, string | number>) => {
 }
 
 describe('composerTrigger', () => {
+  it('主体可以紧跟中文输入，同时保留邮件地址和斜杠的原有输入规则', () => {
+    expect(composerTrigger('画一下@阿明', 6)).toMatchObject({ kind: 'at', query: '阿明', start: 3 })
+    expect(composerTrigger('test@example', 12)).toBeNull()
+    expect(composerTrigger('黑色/白色', 5)).toBeNull()
+  })
+
   it('认出光标前的 @ 和 /', () => {
     expect(composerTrigger('看一下 @金', 7)).toMatchObject({ kind: 'at', query: '金', start: 4 })
     expect(composerTrigger('/爆款', 3)).toMatchObject({ kind: 'slash', query: '爆款', start: 0 })

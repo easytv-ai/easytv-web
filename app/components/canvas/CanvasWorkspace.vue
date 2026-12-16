@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineComponent, h } from 'vue'
+import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
 import { ConnectionLineType, ConnectionMode, Position, SelectionMode, VueFlow, getBezierPath, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import type { Connection, Edge, EdgeChange, NodeChange, NodeDragEvent, NodeMouseEvent } from '@vue-flow/core'
@@ -2142,6 +2143,7 @@ laterConnect.followConnectedText = followConnectedText
 
 const {
   nextId,
+  nextInsertOrigin,
   addNode,
   addNodeAtCenter,
   addEmptyStart,
@@ -2505,7 +2507,19 @@ function frameChatInsert(ids: string[]) {
   nextTick(() => fitVisibleCanvas(0.16, 280))
 }
 
+/** 从主体库只放一个可编辑的节点，等用户填写提示词并主动生成。 */
+function insertSubjectNode(kind: 'image' | 'video', subject: SubjectUse) {
+  if (props.readonly || canvasLocked.value || practiceLocked.value)
+    return false
+  const { x, y } = nextInsertOrigin()
+  const id = addNode(kind, x, y, null, { label: subject.name, ...subjectPatch(kind, [subject]) })
+  if (id)
+    nextTick(() => locateNode(id))
+  return Boolean(id)
+}
+
 export type ChatMediaGenerateRequest = {
+  subjects?: SubjectUse[]
   kind: 'image' | 'video' | 'audio'
   prompt: string
   model: string
@@ -2550,13 +2564,7 @@ async function generateFromChat(req: ChatMediaGenerateRequest, extra?: ChatMedia
   if (req.resolution)
     params.resolution = req.resolution
   const refs = (req.refs || []).filter(item => String(item.url || '').trim())
-  if (refs.length) {
-    node.data.refItems = refs
-    updateNodeData(node.id, { refItems: refs, params })
-  }
-  else {
-    updateNodeData(node.id, { params })
-  }
+  updateNodeData(node.id, { params, ...(refs.length ? { refItems: refs } : {}), ...subjectPatch(req.kind, req.subjects) })
   writeCanvasLastModel(req.kind, model)
   const stopTaskWatch = watch(
     () => {
@@ -2608,9 +2616,9 @@ function trackChatMedia(nodeId: string, taskId: number, done: (report: ChatMedia
 }
 
 /** 从文本落到角色或分镜图时，每张图接一条线；不改已经写好的提示词 */
-function insertImageNodes(items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromId?: string) {
+function insertImageNodes(items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromId?: string, subjects?: SubjectUse[]) {
   const ready = items.filter(item => item.label.trim() && item.prompt.trim()).slice(0, 28)
-  const ids = placeImageNodes(ready, fromId)
+  const ids = placeImageNodes(ready, fromId, subjects)
   rememberBriefPlaced(ids, ready)
   if (fromId) {
     ids.forEach((id) => {
@@ -3023,7 +3031,7 @@ let assistSeq = 0
  * 应用助手方案：连线 / 加节点 / 改提示词合成一步撤销历史；generate=true 时再对「重新生成」逐个提交任务。
  * 返回撤销凭据（0 表示没有可撤销的改动）与各项计数。
  */
-async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
+async function applyAssistChanges(changes: AssistChange[], generate: boolean, subjects?: SubjectUse[]) {
   const result = { undoToken: 0, applied: 0, skipped: 0, generated: 0, locked: 0, placedMediaIds: [] as string[] }
   const mediaKind = new Set(['image', 'video', 'audio', 'panorama', 'director'])
   if (props.readonly || canvasLocked.value) {
@@ -3045,6 +3053,8 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
           continue
         }
         const placed = applyWorkflowGraph(change.graph, graphOriginPoint(), kind => nextId(kind))
+        for (const node of placed.nodes)
+          Object.assign(node.data, subjectPatch(node.data.kind, subjects))
         addNodes(placed.nodes as any)
         addEdges(placed.edges.map(edge => ({ ...edge, ...defaultEdgeOptions })) as any)
         for (const node of placed.nodes) {
@@ -3080,7 +3090,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
         if (from)
           linkNodes({ source: from.id, target: id, sourceHandle: 'out', targetHandle: 'in' })
         // model / params / content 也一并写进新节点（契约 3.2），Inspector 初始化时读它们
-        updateNodeData(id, addNodeDataPatch(change))
+        updateNodeData(id, { ...addNodeDataPatch(change), ...subjectPatch(change.kind || '', subjects) })
         if (mediaKind.has(String(change.kind || '')))
           result.placedMediaIds.push(id)
         result.applied++
@@ -3092,7 +3102,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
           continue
         }
         // 文本节点显示 / 下游取用的是 data.content，写 prompt 用户看不到变化
-        updateNodeData(node.id, updatePromptPatch(change, node.data.kind, node.data.params))
+        updateNodeData(node.id, { ...updatePromptPatch(change, node.data.kind, node.data.params), ...subjectPatch(node.data.kind, subjects) })
         result.applied++
       }
       else if (change.action === 'regenerate') {
@@ -3139,6 +3149,8 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean) {
           continue
         }
         // 上次是图片编辑（智能编辑 / 局部修改等）：在当前图片上再编辑一次，不能按文生图重来
+        if (subjects?.length)
+          updateNodeData(node.id, subjectPatch(node.data.kind, subjects))
         const edit = change.params?.edit
         if (typeof edit === 'string' && edit)
           await runImageEdit(edit as import('~/utils/canvas-image-edit').ImageEditAction, node.data.prompt, change.model, node)
@@ -6116,13 +6128,13 @@ function onInspectorSend() {
 }
 
 /** 主体引用（API.md 10.2）：记在节点 data.subjectIds 上，随画布保存 */
-function onInspectorSubjects(ids: number[], versions: Record<string, number> = {}) {
+function onInspectorSubjects(ids: number[], versions: Record<string, number> = {}, looks: Record<string, string> = {}) {
   if (selectionWriteBlocked())
     return
   const node = selected.value
   if (!node || !isContentNode(node))
     return
-  updateNodeData(node.id, { subjectIds: ids.slice(0, 4), subjectVersions: versions })
+  updateNodeData(node.id, { subjectIds: ids.slice(0, 4), subjectVersions: versions, subjectLooks: looks })
   pushHistory()
 }
 
@@ -7490,7 +7502,7 @@ async function startViralFromChat(req: {
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -9117,6 +9129,7 @@ const styleLibName = computed(() => stylePickFor.value === 'chat' ? props.chatSt
       :refs="inspectorRefs"
       :subject-ids="selected && isContentNode(selected) ? selected.data.subjectIds ?? [] : []"
       :subject-versions="selected && isContentNode(selected) ? selected.data.subjectVersions ?? {} : {}"
+      :subject-looks="selected && isContentNode(selected) ? selected.data.subjectLooks ?? {} : {}"
       :camera-move="selected && isContentNode(selected) ? selected.data.cameraMove || '' : ''"
       :mark-elements="selected && isContentNode(selected) ? selected.data.markElements ?? [] : []"
       :retake-clip="retakeClip"

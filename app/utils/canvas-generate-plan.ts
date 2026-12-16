@@ -32,6 +32,7 @@ export type CanvasGeneratePlan = {
   inputs: TaskInput[]
   subjectIds: number[]
   subjectVersions?: Record<string, number>
+  subjectLooks?: Record<string, string>
   lang?: string
   voice?: string
   wanted: number
@@ -129,7 +130,8 @@ export function planCanvasGenerate(input: {
   if (kind === 'video' && videoMode === 'reference') {
     const visual = given.some(item => item.role === 'reference' || item.role === 'image' || item.role === 'reference_video' || item.role === 'character')
     const audio = given.some(item => item.role === 'reference_audio')
-    if (audio && !visual)
+    const hasSubject = (payload.subject_ids ?? node.data.subjectIds ?? []).length > 0
+    if (audio && !visual && !hasSubject)
       return { ok: false, messageKey: '全能参考不能只有音频，再接一张图或一段视频' }
   }
   if (kind === 'video' && (videoMode === 'i2v' || videoMode === 'fl2v')) {
@@ -227,6 +229,7 @@ export function planCanvasGenerate(input: {
     inputs: input.inputs || [],
     subjectIds,
     subjectVersions: payload.subject_versions ?? node.data.subjectVersions,
+    subjectLooks: payload.subject_looks ?? node.data.subjectLooks,
     lang: type === 'audio' && !audioUsesVoice(audioKind) ? undefined : payload.lang,
     voice: type === 'audio' && !audioUsesVoice(audioKind) ? undefined : payload.voice,
     wanted,

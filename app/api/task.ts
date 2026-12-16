@@ -31,6 +31,7 @@ export const taskApi = {
     subject_ids?: number[]
     /** 锁定的主体版本 { 主体 id: 版本 }（API.md 14.2），缺省用最新 */
     subject_versions?: Record<string, number>
+    subject_looks?: Record<string, string>
     /** 音频任务（API.md 10.4）：按语种先翻译台词再 TTS */
     lang?: string
     /** 音频任务音色 */

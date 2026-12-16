@@ -24,6 +24,7 @@ type TaskRequest = {
   inputs: TaskInput[]
   subjectIds: number[]
   subjectVersions?: Record<string, number>
+  subjectLooks?: Record<string, string>
   lang?: string
   voice?: string
   /** 重抽原因（API.md 39.1）：只有写回原节点的那条带，一次出多张的兄弟节点不带 */
@@ -159,6 +160,7 @@ export function useCanvasGenerate(opts: {
         refItems: node.data.refItems?.map(item => ({ ...item })),
         subjectIds: node.data.subjectIds ? [...node.data.subjectIds] : undefined,
         subjectVersions: node.data.subjectVersions ? { ...node.data.subjectVersions } : undefined,
+        subjectLooks: node.data.subjectLooks ? { ...node.data.subjectLooks } : undefined,
         camera: node.data.camera ? { ...node.data.camera } : undefined,
         label: canvasNodeTitle(node.data.kind, opts.counts[node.data.kind], opts.t),
         content: '',
@@ -198,6 +200,7 @@ export function useCanvasGenerate(opts: {
       node_id: node.id,
       subject_ids: req.subjectIds.length ? req.subjectIds : undefined,
       subject_versions: req.subjectIds.length && req.subjectVersions && Object.keys(req.subjectVersions).length ? req.subjectVersions : undefined,
+      subject_looks: req.subjectIds.length && req.subjectLooks && Object.keys(req.subjectLooks).length ? req.subjectLooks : undefined,
       lang: req.type === 'audio' ? req.lang || undefined : undefined,
       voice: req.type === 'audio' ? req.voice || undefined : undefined,
       reroll_reason: req.rerollReason?.length ? req.rerollReason : undefined,
@@ -326,6 +329,7 @@ export function useCanvasGenerate(opts: {
       inputs: plan.inputs,
       subjectIds: plan.subjectIds,
       subjectVersions: plan.subjectVersions,
+      subjectLooks: plan.subjectLooks,
       lang: plan.lang,
       voice: plan.voice,
     }

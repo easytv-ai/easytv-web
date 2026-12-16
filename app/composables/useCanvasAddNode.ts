@@ -1,4 +1,5 @@
 import { nextTick, type Ref } from 'vue'
+import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
 import { isContentNode, nodeSize, nodesBounds, type CanvasFlowNode } from '~/utils/canvas-group'
 import {
   canvasInsertPositions,
@@ -173,7 +174,7 @@ export function useCanvasAddNode(opts: {
   }
 
   /** 角色 / 场景 / 道具 / 分镜按栏排开，并用画幅预留高度，避免生成后挤成一坨 */
-  function insertImageNodes(items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromId?: string) {
+  function insertImageNodes(items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromId?: string, subjects?: SubjectUse[]) {
     const list = items.filter(item => item.label.trim() && item.prompt.trim()).slice(0, 28)
     if (!list.length)
       return []
@@ -210,6 +211,7 @@ export function useCanvasAddNode(opts: {
           prompt: item.prompt.trim(),
           tag: (item.tag || item.label).trim(),
           params: { ratio },
+          ...subjectPatch('image', subjects?.filter(row => item.group === 'shot' || item.label.includes(row.name))),
         },
       )
       if (!id)
@@ -296,6 +298,13 @@ export function useCanvasAddNode(opts: {
           prompt: item.prompt.trim(),
           tag: item.label.trim(),
           videoMode: 'i2v',
+          ...(from && isContentNode(from) && from.data.subjectIds?.length
+            ? {
+                subjectIds: [...from.data.subjectIds],
+                subjectVersions: { ...from.data.subjectVersions },
+                subjectLooks: { ...from.data.subjectLooks },
+              }
+            : {}),
           params: { ratio, duration: seconds },
         },
       )
@@ -351,6 +360,7 @@ export function useCanvasAddNode(opts: {
 
   return {
     nextId,
+    nextInsertOrigin,
     addNode,
     addNodeAtCenter,
     addEmptyStart,

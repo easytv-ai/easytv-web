@@ -1,3 +1,5 @@
+import type { SubjectUse } from '~/utils/subject-canvas'
+
 /** 首页把一次对话交给画布侧边栏：先记下草稿，进画布后再按画布自己的发送走一遍 */
 export const CHAT_ENTRY_KEY = 'easytv-chat-entry'
 
@@ -22,6 +24,7 @@ export type ChatEntrySkill = {
 }
 
 export type ChatEntryDraft = {
+  subjects?: SubjectUse[]
   workCategory?: string
   prompt: string
   skill: ChatEntrySkill | null

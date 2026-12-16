@@ -9,6 +9,8 @@ import { guardPracticeWrites } from '~/utils/canvas-practice-gate'
 import { adoptOrphanChatMediaRuns, beginChatMediaRun, chatMediaCardAwaiting, chatMediaReport, endChatMediaRun, findRunningChatMedia, noteChatMediaTask, settleChatMediaMessage, type ChatMediaReport } from '~/utils/canvas-chat-media-report'
 import rawAssetApi from '~/api/asset'
 import workflowApi from '~/api/workflow'
+import subjectApi from '~/api/subject'
+import { subjectUse, type SubjectUse } from '~/utils/subject-canvas'
 import aiChatApi, { type ChatQuota } from '~/api/ai-chat'
 import { agentModeFor, chatQuotaDisabled, chatQuotaExhausted, chatQuotaLabel, isChatQuotaExceeded, normalizeAgentAsk, pickedPoints, type AgentPlan, type AssistBridge } from '~/utils/canvas-assist'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
@@ -168,12 +170,12 @@ const emit = defineEmits<{
   windowGesture: [kind: ChatGesture, event: PointerEvent | KeyboardEvent]
   insertText: [text: string, label?: string]
   /** 角色或分镜：每张图一个节点。有文本时先落文本，再从图接到这张文本上 */
-  insertImages: [items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromText?: { text: string, label?: string }]
+  insertImages: [items: { label: string, prompt: string, ratio?: string, group?: string, tag?: string }[], fromText?: { text: string, label?: string }, subjects?: SubjectUse[]]
   /** 对白音色：每条声线一个音频节点，接到最近的分镜文本上 */
   insertAudios: [items: { label: string, prompt: string, group?: string, tag?: string }[]]
   resetBrief: []
   generateBrief: [groups: string[], opts?: { models?: BriefMediaModels, limit?: number, shouldStop?: () => boolean, onProgress?: (row: BriefGenerateProgress) => void, onDone?: (report: BriefGenerateReport) => void }]
-  generateMedia: [req: { kind: ChatFreeMediaKind, prompt: string, model: string, ratio?: string, seconds?: number, resolution?: string, label?: string, refs?: Array<{ assetId?: number, url: string, name?: string }> }, opts?: { onTask?: (taskId: number, nodeId?: string) => void, onDone?: (report: ChatMediaReport) => void }]
+  generateMedia: [req: { kind: ChatFreeMediaKind, prompt: string, model: string, subjects?: SubjectUse[], ratio?: string, seconds?: number, resolution?: string, label?: string, refs?: Array<{ assetId?: number, url: string, name?: string }> }, opts?: { onTask?: (taskId: number, nodeId?: string) => void, onDone?: (report: ChatMediaReport) => void }]
   /** 出片等待到时但任务还在跑：请画布盯着这个节点，后端给出终态再回调（null = 节点已不在，自己问后端） */
   trackMedia: [nodeId: string, taskId: number, done: (report: ChatMediaReport | null) => void]
   placeVideos: [shots?: string[]]
@@ -199,6 +201,7 @@ const toast = useToast()
 const { user } = useAuth()
 
 type ChatMsg = {
+  subjects?: SubjectUse[]
   workCategory?: string
   id: number
   role: 'user' | 'assistant'
@@ -1064,7 +1067,9 @@ const prompt = ref('')
 
 type ComposeHit = {
   key: string
-  kind: 'node' | 'workflow' | 'asset' | 'skill'
+  kind: 'node' | 'workflow' | 'asset' | 'skill' | 'subject'
+  subject?: SubjectUse
+  cover?: string
   title: string
   hint: string
   insert: string
@@ -1158,7 +1163,7 @@ function setHomeOpen(open: boolean) {
 }
 
 function homeComposerBusy() {
-  return Boolean(prompt.value.trim() || attachments.value.length || composerNodes.value.length || popover.value)
+  return Boolean(prompt.value.trim() || attachments.value.length || composerNodes.value.length || composerSubjects.value.length || popover.value)
 }
 
 function skillDockHeld() {
@@ -1432,12 +1437,13 @@ const skillKey = computed(() => `easytv-chat-skill-${storageScope.value}`)
 const activeSkills = ref<ChatSkill[]>([])
 /** 输入框里点名的画布节点。不写进占位文字，悬停可定位 */
 const composerNodes = ref<ComposerNode[]>([])
+const composerSubjects = ref<SubjectUse[]>([])
 const nextCitation = computed(() => props.selection.find(label => !composerNodes.value.some(node => node.label === label)))
 const suggestedSkills = computed(() => messages.value.length ? [] : skills.value.slice(0, nextCitation.value ? 2 : 3))
 const activeSkill = computed(() => activeSkills.value[0] || null)
 /** 技能显示在工具栏按钮上，输入框里不再贴芯片 */
 const composerSkillChips = computed(() => [] as ChatSkill[])
-const showComposerChips = computed(() => composerSkillChips.value.length + composerNodes.value.length > 0)
+const showComposerChips = computed(() => composerSkillChips.value.length + composerNodes.value.length + composerSubjects.value.length > 0)
 const chipsEl = ref<HTMLElement | null>(null)
 const chipIndent = ref('0px')
 const chipPad = ref('0px')
@@ -1881,6 +1887,7 @@ function persistSession() {
 
 async function openSession(item: ChatSession) {
   dropRun()
+  composerSubjects.value = []
   chatCategory.value = undefined
   sessionId.value = item.id
   popover.value = null
@@ -2475,6 +2482,7 @@ function newChat() {
   messages.value = []
   prompt.value = ''
   composerNodes.value = []
+  composerSubjects.value = []
   sessionId.value = ''
   persistOpenTabs()
 }
@@ -3020,11 +3028,11 @@ async function runBriefText(prompt: string, id: number) {
   return String(task.result_text || '')
 }
 
-async function startBrief(script: string) {
+async function startBrief(script: string, subjects?: SubjectUse[]) {
   emit('resetBrief')
   const id = nextRun()
   busy.value = true
-  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true, subjects }
   messages.value.push(reply)
   persistSession()
   scrollToEnd()
@@ -3053,7 +3061,7 @@ async function startBrief(script: string) {
   scrollToEnd()
 }
 
-function placeBriefDoc(card: BriefDocCard) {
+function placeBriefDoc(card: BriefDocCard, subjects?: SubjectUse[]) {
   if (card.placed || props.entry)
     return
   const people = card.characters || []
@@ -3094,7 +3102,7 @@ function placeBriefDoc(card: BriefDocCard) {
     ? shots.map(item => `镜${item.no} · ${item.seconds}秒 · ${item.picture}`).join('\n')
     : '')
   if (images.length) {
-    emit('insertImages', images, text ? { text, label: card.label } : undefined)
+    emit('insertImages', images, text ? { text, label: card.label } : undefined, subjects)
     card.placed = true
     return
   }
@@ -3769,7 +3777,7 @@ async function confirmBriefAsk(item: ChatMsg) {
     { picks },
   )
   messages.value.push({ id: ++seq, role: 'user', text: picks })
-  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: decision, pending: true }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: decision, pending: true, subjects: item.subjects }
   messages.value.push(reply)
   busy.value = true
   persistSession()
@@ -3804,7 +3812,7 @@ async function confirmBriefAsk(item: ChatMsg) {
       props: propItems,
       placed: false,
     }
-    placeBriefDoc(next)
+    placeBriefDoc(next, item.subjects)
     reply.pending = false
     reply.text = decision
     reply.card = next
@@ -3837,7 +3845,7 @@ async function confirmBriefAsk(item: ChatMsg) {
     body: doc.body,
     placed: false,
   }
-  placeBriefDoc(next)
+  placeBriefDoc(next, item.subjects)
   reply.pending = false
   reply.text = decision
   reply.card = next
@@ -3860,7 +3868,7 @@ async function confirmBriefDoc(item: ChatMsg) {
   const nextKind = card.kind === 'draft' ? 'anchors' : 'board'
   const lead = t(nextKind === 'anchors' ? 'canvas.chat.brief.anchorsNext' : 'canvas.chat.brief.boardDone')
   messages.value.push({ id: ++seq, role: 'user', text: t('canvas.chat.brief.next') })
-  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: lead, pending: true }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: lead, pending: true, subjects: item.subjects }
   messages.value.push(reply)
   busy.value = true
   persistSession()
@@ -3908,7 +3916,7 @@ async function confirmBriefDoc(item: ChatMsg) {
     frameRatio: nextKind === 'board' ? briefFrameRatio(picks) : undefined,
     placed: false,
   }
-  placeBriefDoc(next)
+  placeBriefDoc(next, item.subjects)
   reply.pending = false
   reply.text = nextKind === 'board' ? t('canvas.chat.brief.boardDone') : lead
   reply.card = next
@@ -4162,6 +4170,7 @@ function runFreeMedia(card: ChatMediaConfirmCard, reply: ChatMsg, id: number) {
   const body = (styleRequestPrefix() + prompt).trim()
   emit('generateMedia', {
     kind,
+    subjects: reply.subjects,
     prompt: body,
     model,
     ratio: card.ratio || (kind === 'image' ? '1:1' : '16:9'),
@@ -4618,6 +4627,7 @@ async function glanceForDirector(video: { name?: string, src?: string, url?: str
 function entryDraft(raw: string): ChatEntryDraft {
   return {
     prompt: raw,
+    subjects: composerSubjects.value.length ? [...composerSubjects.value] : undefined,
     workCategory: props.workCategory || undefined,
     skill: activeSkill.value,
     agentAuto: agentAutoModel.value,
@@ -4657,17 +4667,18 @@ function openCanvasWindow(draft: ChatEntryDraft) {
   catch {}
   prompt.value = ''
   attachments.value = []
+  composerSubjects.value = []
   homeOpen.value = false
   popover.value = null
   nextTick(fitEntryInput)
 }
 
-function send(text?: string) {
+function send(text?: string, followUpSubjects?: SubjectUse[]) {
   let raw = (text ?? prompt.value).trim()
   if (props.entry) {
     if (!raw && skillExample.value)
       raw = skillExample.value
-    if (!raw && !attachments.value.length && !(props.skillDock && activeSkills.value.length)) {
+    if (!raw && !attachments.value.length && !composerSubjects.value.length && !(props.skillDock && activeSkills.value.length)) {
       focusAssist()
       return
     }
@@ -4685,7 +4696,7 @@ function send(text?: string) {
     notify(t('canvas.practice.chatSendBlocked'))
     return
   }
-  if ((!raw && !attachments.value.length && !composerNodes.value.length && !activeSkills.value.length) || busy.value)
+  if ((!raw && !attachments.value.length && !composerNodes.value.length && !composerSubjects.value.length && !activeSkills.value.length) || busy.value)
     return
   const openBrief = [...messages.value].reverse().find(row => row.card?.kind === 'ask' && !row.card.locked)
   const startBriefNow = shouldOpenBrief(raw)
@@ -4699,6 +4710,7 @@ function send(text?: string) {
   }
   skipOpenMediaConfirms()
   const openAgentAsk = [...messages.value].reverse().find(row => row.ask && !row.ask.locked)
+  const subjects = composerSubjects.value.length ? [...composerSubjects.value] : followUpSubjects ?? openAgentAsk?.subjects
   if (openAgentAsk?.ask) {
     openAgentAsk.ask.chosen = -1
     openAgentAsk.ask.note = raw
@@ -4721,22 +4733,26 @@ function send(text?: string) {
     })),
   ]
   const cited = composerNodes.value.map(item => `@节点「${item.label}」`).join(' ')
-  const visible = [attachText, raw].filter(Boolean).join('\n')
+  const named = subjects?.map(item => `@主体「${item.name}」`).join(' ')
+  const visible = [attachText, named, raw].filter(Boolean).join('\n')
   const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
   const value = spoken
-  messages.value.push({ id: ++seq, role: 'user', text: visible, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
+  messages.value.push({ id: ++seq, role: 'user', text: visible, subjects, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
+  composerSubjects.value = []
   closeCompose()
   const pendingAttachments = attachments.value
   attachments.value = []
   scrollToEnd()
   if (openBrief) {
+    if (subjects?.length)
+      openBrief.subjects = subjects
     void confirmBriefAsk(openBrief)
     return
   }
   if (startBriefNow) {
-    void startBrief(value)
+    void startBrief(value, subjects)
     return
   }
   if (/^(合成|成片|导出成片|放到画布)/.test(raw) || looksLikeComposeReport(raw)) {
@@ -4744,7 +4760,7 @@ function send(text?: string) {
     void runBriefCompose().finally(() => { busy.value = false })
     return
   }
-  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true, subjects }
   messages.value.push(reply)
   dispatchChat(value, messages.value[messages.value.length - 1]!, pendingAttachments, nextRun())
 }
@@ -4799,10 +4815,10 @@ async function rerunReply(item: ChatMsg) {
   messages.value = messages.value.slice(0, cut)
   const replay = withoutStylePrefix(question)
   if (shouldOpenBrief(replay)) {
-    void startBrief(replay)
+    void startBrief(replay, item.subjects)
     return
   }
-  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true, subjects: item.subjects }
   messages.value.push(reply)
   scrollToEnd()
   dispatchChat(replay, reply, [], nextRun())
@@ -4875,6 +4891,7 @@ function startSkillDraft(skill: ChatSkill) {
 
 function applyEntryDraft(draft: ChatEntryDraft) {
   chatCategory.value = draft.workCategory
+  composerSubjects.value = draft.subjects?.slice(0, 4) || []
   prompt.value = draft.prompt || ''
   pickSkill(draft.skill ? { ...draft.skill, category: '' } : null)
   agentAutoModel.value = draft.skill ? true : Boolean(draft.agentAuto)
@@ -4954,7 +4971,7 @@ function skipAgentAsk(item: ChatMsg) {
   ask.note = ''
   ask.locked = true
   // 用当前语言发出去，聊天记录里看到的才是用户读得懂的；后端提示词认各语种的跳过说法
-  send(t('canvas.chat.ignore'))
+  send(t('canvas.chat.ignore'), item.subjects)
 }
 
 function writeAgentNote(item: ChatMsg, event: Event) {
@@ -4982,7 +4999,7 @@ function submitAgentAsk(item: ChatMsg) {
     return
   const text = agentAskAnswer(item)
   ask.locked = true
-  send(text)
+  send(text, item.subjects)
 }
 
 /** 任务已经成功时补上方案卡。guard 有值时，这一轮已被停止就不再改气泡 */
@@ -5227,7 +5244,7 @@ async function applyPlan(msg: ChatMsg, generate: boolean) {
   if (generate && !(await confirmSpend(planPoints(msg))))
     return
   msg.planState = 'applying'
-  const result = await props.assist.apply(changes, generate)
+  const result = await props.assist.apply(changes, generate, msg.subjects)
   if (result.placedMediaIds?.length)
     msg.placedMediaIds = result.placedMediaIds
   if (generate && result.generated)
@@ -5416,6 +5433,7 @@ function setAutoGenerate(on: boolean) {
 }
 
 function closeCompose() {
+  composeToken++
   composeMenu.value = null
   composeItems.value = []
   composeTrigger.value = null
@@ -5459,6 +5477,8 @@ function onPromptInput() {
     closeCompose()
     return
   }
+  if (composeTrigger.value?.query !== trigger.query)
+    composeItems.value = []
   composeTrigger.value = trigger
   composeMenu.value = trigger.kind
   void loadCompose(trigger)
@@ -5505,12 +5525,24 @@ async function loadCompose(trigger: ComposerTrigger) {
       if (items.filter(item => item.kind === 'node').length >= 6)
         break
     }
-    const [flows, assets] = await Promise.all([
+    const [flows, assets, subjects] = await Promise.all([
       workflowApi.list({ page: 1, page_size: 6, keyword: query || undefined }).catch(() => null),
       assetApi.list({ page: 1, page_size: 8, keyword: query || undefined }).catch(() => null),
+      user.value ? subjectApi.list({ page: 1, page_size: 6, keyword: query || undefined }).catch(() => null) : null,
     ])
     if (token !== composeToken)
       return
+    const matches = subjects?.success ? (subjects.data?.items ?? []) : []
+    const hits: ComposeHit[] = matches.map(row => ({
+      key: `subject-${row.id}`,
+      kind: 'subject',
+      title: row.name,
+      hint: t('assets.subject.mentionHint'),
+      insert: '',
+      cover: resolveMediaUrl(row.cover_url || row.refs?.[0]?.url || ''),
+      subject: subjectUse(row),
+    }))
+    items.unshift(...hits)
     for (const flow of flows?.success ? (flows.data?.items ?? []) : []) {
       items.push({
         key: `flow-${flow.id}`,
@@ -5535,7 +5567,7 @@ async function loadCompose(trigger: ComposerTrigger) {
   }
   if (token !== composeToken)
     return
-  composeItems.value = items.slice(0, 12)
+  composeItems.value = items.slice(0, 12 + items.filter(item => item.subject).length)
   composeIndex.value = 0
 }
 
@@ -5545,6 +5577,16 @@ function applyCompose(item: ComposeHit) {
     return
   if (item.skill) {
     pickSkillFromPanel(item.skill)
+    prompt.value = replaceComposerToken(prompt.value, trigger, '')
+  }
+  else if (item.subject) {
+    if (!composerSubjects.value.some(row => row.id === item.subject?.id)) {
+      if (composerSubjects.value.length >= 4) {
+        notify(t('assets.subject.mentionLimit'))
+        return
+      }
+      composerSubjects.value = [...composerSubjects.value, item.subject]
+    }
     prompt.value = replaceComposerToken(prompt.value, trigger, '')
   }
   else if (item.kind === 'node') {
@@ -5595,9 +5637,11 @@ function onPromptKey(event: KeyboardEvent) {
     nextTick(fitEntryInput)
     return
   }
-  if ((event.key === 'Backspace' || event.key === 'Delete') && !composeMenu.value && !prompt.value && (composerNodes.value.length || activeSkills.value.length)) {
+  if ((event.key === 'Backspace' || event.key === 'Delete') && !composeMenu.value && !prompt.value && (composerSubjects.value.length || composerNodes.value.length || activeSkills.value.length)) {
     event.preventDefault()
-    if (composerNodes.value.length)
+    if (composerSubjects.value.length)
+      composerSubjects.value = composerSubjects.value.slice(0, -1)
+    else if (composerNodes.value.length)
       composerNodes.value = composerNodes.value.slice(0, -1)
     else
       removeSkill(activeSkills.value[activeSkills.value.length - 1]!.id)
@@ -6355,6 +6399,7 @@ function promoOf(item: GenerationModel) {
             @mousedown.prevent="applyCompose(item)"
           >
             <small>{{ item.hint }}</small>
+            <img v-if="item.cover" :src="item.cover" class="size-6 rounded object-cover" alt="">
             <strong>{{ item.title }}</strong>
           </button>
         </div>
@@ -6371,6 +6416,19 @@ function promoOf(item: GenerationModel) {
               <UIcon v-else name="i-lucide-clapperboard" class="size-3.5" />
               <span>{{ skillChipTitle(item.title) }}</span>
             </div>
+            <button
+              v-for="item in composerSubjects"
+              :key="'subject-' + item.id"
+              type="button"
+              class="canvas-chat__skill-chip is-node"
+              :aria-label="t('移除') + ' · ' + item.name"
+              :title="item.name + ' · v' + item.version"
+              @click.stop="composerSubjects = composerSubjects.filter(row => row.id !== item.id)"
+            >
+              <UIcon name="i-lucide-users-round" class="size-3.5" />
+              <span>{{ item.name }}</span>
+              <UIcon name="i-lucide-x" class="size-3" />
+            </button>
             <button
               v-for="item in composerNodes"
               :key="item.id"
@@ -6757,7 +6815,7 @@ function promoOf(item: GenerationModel) {
             <button
               type="button"
               class="canvas-chat__send"
-              :class="{ 'is-on': stopping || busy || ((prompt.trim() || (homeEntry && attachments.length)) && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
+              :class="{ 'is-on': stopping || busy || ((prompt.trim() || composerSubjects.length || (homeEntry && attachments.length)) && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
               :disabled="stopping || mediaBusy || (!busy && (quotaExhausted || chatDisabled || practice))"
               :aria-label="homeEntry ? t('开始创作') : mediaBusy ? t('生成中') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送')"
               @click="busy && !mediaBusy ? stopReply() : send()"

@@ -76,6 +76,7 @@ export type CanvasNodeData = {
   subjectIds?: number[]
   /** 引用时锁定的主体版本 { 主体 id: 版本 }（API.md 14.2）；主体之后再改不影响这个节点，需要手动更新 */
   subjectVersions?: Record<string, number>
+  subjectLooks?: Record<string, string>
   /** 运镜预设（可多选）；cameraMove 为旧版单选，读取时兼容 */
   cameraMoves?: string[]
   cameraMove?: string
@@ -380,6 +381,7 @@ export function cloneContentNodeData(data: CanvasNodeData, extra?: Partial<Canva
     stylePreset: data.stylePreset ? { ...data.stylePreset } : undefined,
     subjectIds: data.subjectIds ? [...data.subjectIds] : undefined,
     subjectVersions: data.subjectVersions ? { ...data.subjectVersions } : undefined,
+    subjectLooks: data.subjectLooks ? { ...data.subjectLooks } : undefined,
     cameraMoves: data.cameraMoves ? [...data.cameraMoves] : undefined,
     markElements: data.markElements?.map(item => ({ ...item, box: { ...item.box } })),
     camera: data.camera ? { ...data.camera } : undefined,
