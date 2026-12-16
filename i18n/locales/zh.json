@@ -2650,6 +2650,198 @@
       "edit": "智能剪辑",
       "editHint": "调节时长，配乐预演"
     },
+    "commerce": {
+      "headline": "今天，想卖点什么？",
+      "product": "您的商品",
+      "products": "您的商品",
+      "garment": "服装图",
+      "images": "商品图",
+      "addImage": "添加商品图",
+      "video": "参考视频",
+      "addVideo": "添加参考视频",
+      "videoRemake": "复刻视频",
+      "videoRemakeUpload": "上传复刻视频",
+      "reference": "复刻图片",
+      "referenceUpload": "上传复刻图片 *",
+      "fidelity": "复刻程度",
+      "fidelityStyle": "参考风格",
+      "fidelityStrict": "高度复刻",
+      "ratioFollow": "跟随复刻图",
+      "ratioFollowVideo": "跟随复刻视频",
+      "selling": "商品卖点",
+      "productName": "商品名称",
+      "productNameHint": "例如：白桃气泡水",
+      "logo": "品牌 logo（选填）",
+      "logoUpload": "上传品牌 logo",
+      "modelRef": "模特／风格参考（选填）",
+      "modelRefUpload": "上传模特／风格参考",
+      "personRef": "人物参考（选填）",
+      "personRefUpload": "上传人物参考",
+      "bgRef": "指定背景（选填）",
+      "bgRefUpload": "上传指定背景",
+      "language": "语言",
+      "country": "目标国家／地区",
+      "setItems": "套图内容",
+      "pageModules": "详情页模块",
+      "screens": "详情页屏数",
+      "imageType": "图片类型",
+      "imageHero": "促销主图",
+      "imageBanner": "横版 Banner",
+      "promoType": "活动类型",
+      "promoDiscount": "限时优惠",
+      "promoLaunch": "新品上市",
+      "look": "视觉风格",
+      "lookClean": "简洁商业",
+      "lookPromo": "突出优惠信息",
+      "sceneText": "场景图文字需求",
+      "sceneTextNone": "无文字场景图",
+      "sceneTextOn": "带文字场景图",
+      "display": "展示方式",
+      "displayModel": "模特上身",
+      "displayFlat": "平铺展示",
+      "displayHang": "挂拍展示",
+      "remakeMode": "复刻方向",
+      "remakeStrict": "高度复刻",
+      "remakeStructure": "复刻结构",
+      "scene": "拍摄场景",
+      "sceneStudio": "纯色影棚",
+      "sceneStreet": "街头街拍",
+      "sceneLifestyle": "生活场景",
+      "tone": "口播语气",
+      "toneWarm": "自然亲切",
+      "toneEnergetic": "热情活力",
+      "tonePro": "专业讲解",
+      "subtitle": "字幕",
+      "subtitleOn": "开启",
+      "subtitleOff": "关闭",
+      "ethnicity": "人种需求",
+      "duration": "视频时长",
+      "durationFollow": "跟随复刻视频",
+      "platform": "目标平台",
+      "ratio": "画面比例",
+      "count": "生成数量",
+      "extra": "补充说明",
+      "extraHint": "光线、道具、不要出现的元素，或其他补充要求",
+      "generate": "一键生成",
+      "platforms": {
+        "taobao": "淘宝／天猫",
+        "pdd": "拼多多",
+        "douyin": "抖音",
+        "xhs": "小红书",
+        "wechat": "微信",
+        "tiktok": "TikTok",
+        "amazon": "Amazon"
+      },
+      "languages": {
+        "zh": "简体中文",
+        "en": "English",
+        "ja": "日本語",
+        "ko": "한국어"
+      },
+      "countries": {
+        "cn": "中国",
+        "us": "美国",
+        "jp": "日本",
+        "kr": "韩国",
+        "sea": "东南亚"
+      },
+      "ethnicities": {
+        "asian": "亚洲人",
+        "latino": "拉丁美洲人",
+        "caucasian": "欧美白人",
+        "african": "非洲人",
+        "middleEast": "中东人",
+        "southeast": "东南亚人"
+      },
+      "setItem": {
+        "hero": "商品主图",
+        "detail": "细节特写",
+        "scene": "使用场景",
+        "selling": "卖点说明",
+        "specs": "规格参数"
+      },
+      "pageModule": {
+        "brand": "品牌介绍",
+        "points": "核心卖点",
+        "detail": "细节展示",
+        "scene": "使用场景",
+        "specs": "规格参数"
+      },
+      "tools": {
+        "viralImage": {
+          "title": "爆款图复刻",
+          "desc": "批量复刻爆款图，快速覆盖全店 SKU",
+          "blurb": "爆款图复刻 竞品主图卖爆了你还在约摄影师？上传爆款图+你的商品，一键复刻同款构图氛围，今天就换上高点击主图。",
+          "copyHint": "填写商品的真实特点、目标人群和使用场景"
+        },
+        "productSet": {
+          "title": "商品套图",
+          "desc": "只需一张图，让上架素材一步到位",
+          "blurb": "商品套图 一张白底图就能拆出主图、场景、细节和尺寸图。上架要的套图一次齐，不用再一张张约拍。",
+          "selling": "商品卖点",
+          "copyHint": "写出品类、要突出的材质或使用场景"
+        },
+        "promoHero": {
+          "title": "促销主图",
+          "desc": "吸睛促销主图，让点击率在大促夜起飞",
+          "blurb": "促销主图 大促、秒杀、满减都要一张能停住滑动的主图。商品占画面六成以上，利益点用你的原话。",
+          "selling": "促销事实与展示文案",
+          "copyHint": "填写真实优惠、必须露出的文案和不能写错的促销信息"
+        },
+        "socialSell": {
+          "title": "社媒图文带货",
+          "desc": "批量产出种草图文，让内容自带带货力",
+          "blurb": "社媒图文带货 按小红书或信息流构图，批量出种草图和配文，一张商品图就能铺开内容日历。",
+          "copyHint": "写出种草口吻和想强调的一个卖点"
+        },
+        "shopDrama": {
+          "title": "短剧带货",
+          "desc": "追剧式种草视频自动产出，把流量变成销量",
+          "blurb": "短剧带货 把商品写成可连看的短剧。商品只负责解决冲突，不要每集念参数。",
+          "copyHint": "写出商品卖点，以及希望怎么自然植入剧情"
+        },
+        "viralVideo": {
+          "title": "爆款视频复刻",
+          "desc": "看到爆款别只收藏，批量复刻跟上热度",
+          "blurb": "爆款视频复刻 拆一条带货爆款的节奏，把商品换成自己的再出片，热点还在就能跟上。",
+          "copyHint": "描述原片钩子，以及要换成自己的哪些元素",
+          "personRef": "指定模特（选填）",
+          "personRefUpload": "上传指定模特",
+          "bgRef": "指定背景（选填）",
+          "bgRefUpload": "上传指定背景"
+        },
+        "detailPage": {
+          "title": "A+ / 详情页",
+          "desc": "整套详情页直接出，跨境 A+ 也不愁",
+          "blurb": "A+ / 详情页 按详情页模块把一张商品图做成可上架的长图方案，规格没有的参数标待填。",
+          "selling": "商品卖点与规格",
+          "copyHint": "填写真实功能、材质、尺寸和适用场景"
+        },
+        "poster": {
+          "title": "营销海报",
+          "desc": "无需设计师，秒出品牌级海报",
+          "blurb": "营销海报 上新、节日、直播预告都要海报？输入主题即可出主视觉，标题用你的原句。",
+          "selling": "营销主题及文案",
+          "copyHint": "活动主题、必须露出的文案或禁用说法"
+        },
+        "outfitTryon": {
+          "title": "服装测款",
+          "desc": "批量生成模特上身效果，上新选款更快",
+          "blurb": "服装测款 上传衣服，生成同一模特、同一场景下的多姿势上身图，上新选款不用再约棚。",
+          "selling": "服装特点",
+          "copyHint": "面料、版型或上身时必须保留的细节"
+        },
+        "talkingSell": {
+          "title": "口播带货视频",
+          "desc": "口播千条不重样，让种草内容日更不断档",
+          "blurb": "口播带货视频 按日更口播结构，把一个卖点讲成可出片的口播脚本，同一张脸可以连更。",
+          "selling": "口播文案",
+          "copyHint": "只留一个卖点，写出钩子和行动号召",
+          "personRef": "口播人物参考（选填）",
+          "personRefUpload": "上传口播人物参考"
+        }
+      }
+    },
     "clearCategory": "取消成片分类「{name}」",
     "index": {
       "canvasDesc": "串联灵感，节点式自由创作",

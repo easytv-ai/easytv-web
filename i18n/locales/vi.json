@@ -5230,6 +5230,101 @@
       "edit": "Dựng phim",
       "editHint": "Chỉnh thời lượng, nghe thử nhạc"
     },
+    "commerce": {
+      "headline": "Hôm nay bán gì?",
+      "product": "Sản phẩm của bạn",
+      "images": "Ảnh sản phẩm",
+      "addImage": "Thêm ảnh sản phẩm",
+      "video": "Video tham chiếu",
+      "addVideo": "Thêm video tham chiếu",
+      "copy": "Chủ đề và copy",
+      "platform": "Nền tảng",
+      "ratio": "Tỉ lệ khung",
+      "count": "Số lượng",
+      "extra": "Yêu cầu thêm",
+      "extraHint": "ví dụ: phong cách tạp chí, giữ chất liệu chai",
+      "generate": "Tạo ngay",
+      "platforms": {
+        "taobao": "Taobao / Tmall",
+        "pdd": "Pinduoduo",
+        "douyin": "Douyin",
+        "xhs": "Xiaohongshu",
+        "wechat": "WeChat",
+        "amazon": "Amazon"
+      },
+      "tools": {
+        "viralImage": {
+          "title": "Remake ảnh viral",
+          "desc": "Copy ảnh hit sang SKU của bạn",
+          "blurb": "Giữ bố cục và ánh sáng của ảnh hit, chỉ đổi sang SKU của bạn.",
+          "productHint": "ví dụ: soda kem đào",
+          "copyHint": "Bố cục, ánh sáng, hoặc một điểm bán phải xuất hiện"
+        },
+        "productSet": {
+          "title": "Bộ ảnh sản phẩm",
+          "desc": "Một ảnh thành bộ listing",
+          "blurb": "Từ một ảnh: nền trắng, scene, chi tiết và size.",
+          "productHint": "ví dụ: ly sứ trắng",
+          "copyHint": "Danh mục, chất liệu hoặc scene sử dụng"
+        },
+        "promoHero": {
+          "title": "Ảnh chính khuyến mãi",
+          "desc": "Hero sale khiến người xem dừng lại",
+          "blurb": "Sản phẩm chiếm hơn 60% khung hình cho flash sale.",
+          "productHint": "ví dụ: áo khoác len",
+          "copyHint": "Tên campaign và ưu đãi, ví dụ giảm 50 khi 300"
+        },
+        "socialSell": {
+          "title": "Bài social bán hàng",
+          "desc": "Hàng loạt bài lifestyle",
+          "blurb": "Ảnh Xiaohongshu hoặc feed kèm caption.",
+          "productHint": "ví dụ: máy ép cầm tay",
+          "copyHint": "Giọng điệu bài viết và một điểm bán"
+        },
+        "shopDrama": {
+          "title": "Short drama bán hàng",
+          "desc": "Phim ngắn nối tập để chốt đơn",
+          "blurb": "Sản phẩm giải quyết xung đột, không đọc thông số.",
+          "productHint": "ví dụ: chảo chống dính",
+          "copyHint": "Xung đột đời thường và lúc sản phẩm xuất hiện"
+        },
+        "viralVideo": {
+          "title": "Remake video viral",
+          "desc": "Làm lại clip hit bằng sản phẩm của bạn",
+          "blurb": "Tách nhịp clip shopping rồi đổi sản phẩm.",
+          "productHint": "ví dụ: súng massage",
+          "copyHint": "Hook bản gốc và những gì cần thay"
+        },
+        "detailPage": {
+          "title": "A+ / trang chi tiết",
+          "desc": "Trang chi tiết đầy đủ, kể cả A+",
+          "blurb": "Một ảnh thành trang dài theo module.",
+          "productHint": "ví dụ: tai nghe không dây",
+          "copyHint": "Các module cần có. Thông số thiếu đánh dấu"
+        },
+        "poster": {
+          "title": "Poster chiến dịch",
+          "desc": "Poster thương hiệu không cần designer",
+          "blurb": "Ra mắt, lễ hội hoặc livestream. Headline giữ nguyên lời bạn nhập.",
+          "productHint": "ví dụ: soda kem đào",
+          "copyHint": "Câu chữ chính xác phải có trên poster"
+        },
+        "outfitTryon": {
+          "title": "Thử đồ",
+          "desc": "Cùng mẫu, nhiều pose",
+          "blurb": "Tải áo lên: cùng người mẫu, cùng scene, nhiều pose.",
+          "productHint": "ví dụ: quần short denim nhạt",
+          "copyHint": "Khí chất mẫu, bối cảnh, số pose"
+        },
+        "talkingSell": {
+          "title": "Video nói chuyện bán hàng",
+          "desc": "Kịch bản talking-head mỗi ngày",
+          "blurb": "Một điểm bán thành kịch bản nói trước camera.",
+          "productHint": "ví dụ: sữa rửa mặt amino acid",
+          "copyHint": "Một điểm bán, hook và lời kêu gọi"
+        }
+      }
+    },
     "clearCategory": "Bỏ chọn danh mục “{name}”",
     "index": {
       "canvasDesc": "Kết nối cảm hứng, sáng tạo tự do theo nút",

@@ -5096,6 +5096,197 @@
       "edit": "Smart editor",
       "editHint": "Adjust timing and preview music"
     },
+    "commerce": {
+      "headline": "What will you sell today?",
+      "product": "Your product",
+      "products": "Your product",
+      "garment": "Garment photos",
+      "images": "Product photos",
+      "addImage": "Add product photo",
+      "video": "Reference video",
+      "addVideo": "Add reference video",
+      "videoRemake": "Reference clip",
+      "videoRemakeUpload": "Upload the clip to remake",
+      "reference": "Reference image",
+      "referenceUpload": "Upload a reference image *",
+      "fidelity": "Remake strength",
+      "fidelityStyle": "Match the look",
+      "fidelityStrict": "Match closely",
+      "ratioFollow": "Follow reference",
+      "ratioFollowVideo": "Follow source video",
+      "selling": "Selling points",
+      "productName": "Product name",
+      "productNameHint": "e.g. white peach soda",
+      "logo": "Brand logo (optional)",
+      "logoUpload": "Upload a brand logo",
+      "modelRef": "Model / style reference (optional)",
+      "modelRefUpload": "Upload a model or style reference",
+      "personRef": "Talent reference (optional)",
+      "personRefUpload": "Upload a talent reference",
+      "bgRef": "Background (optional)",
+      "bgRefUpload": "Upload a background",
+      "language": "Language",
+      "country": "Country / region",
+      "setItems": "Set contents",
+      "pageModules": "Detail modules",
+      "screens": "How many screens",
+      "imageType": "Image type",
+      "imageHero": "Promo hero",
+      "imageBanner": "Landscape banner",
+      "promoType": "Campaign type",
+      "promoDiscount": "Limited offer",
+      "promoLaunch": "New launch",
+      "look": "Visual style",
+      "lookClean": "Clean commercial",
+      "lookPromo": "Highlight the offer",
+      "sceneText": "On-image text",
+      "sceneTextNone": "No text",
+      "sceneTextOn": "With text",
+      "display": "Display",
+      "displayModel": "On model",
+      "displayFlat": "Lay-flat",
+      "displayHang": "Hanging",
+      "remakeMode": "Remake direction",
+      "remakeStrict": "Match closely",
+      "remakeStructure": "Match structure",
+      "scene": "Scene",
+      "sceneStudio": "Plain studio",
+      "sceneStreet": "Street",
+      "sceneLifestyle": "Lifestyle",
+      "tone": "Voice",
+      "toneWarm": "Warm and natural",
+      "toneEnergetic": "Energetic",
+      "tonePro": "Professional",
+      "subtitle": "Subtitles",
+      "subtitleOn": "On",
+      "subtitleOff": "Off",
+      "ethnicity": "Look",
+      "duration": "Length",
+      "durationFollow": "Follow source video",
+      "platform": "Platform",
+      "ratio": "Aspect ratio",
+      "count": "How many",
+      "extra": "Notes",
+      "extraHint": "Lighting, props, things to avoid, or other notes",
+      "generate": "Generate",
+      "platforms": {
+        "taobao": "Taobao / Tmall",
+        "pdd": "Pinduoduo",
+        "douyin": "Douyin",
+        "xhs": "Xiaohongshu",
+        "wechat": "WeChat",
+        "tiktok": "TikTok",
+        "amazon": "Amazon"
+      },
+      "languages": {
+        "zh": "Simplified Chinese",
+        "en": "English",
+        "ja": "Japanese",
+        "ko": "Korean"
+      },
+      "countries": {
+        "cn": "China",
+        "us": "United States",
+        "jp": "Japan",
+        "kr": "Korea",
+        "sea": "Southeast Asia"
+      },
+      "ethnicities": {
+        "asian": "East Asian",
+        "latino": "Latino",
+        "caucasian": "Caucasian",
+        "african": "African",
+        "middleEast": "Middle Eastern",
+        "southeast": "Southeast Asian"
+      },
+      "setItem": {
+        "hero": "Hero",
+        "detail": "Detail crop",
+        "scene": "Lifestyle",
+        "selling": "Selling points",
+        "specs": "Specs"
+      },
+      "pageModule": {
+        "brand": "Brand intro",
+        "points": "Key claims",
+        "detail": "Details",
+        "scene": "Usage",
+        "specs": "Specs"
+      },
+      "tools": {
+        "viralImage": {
+          "title": "Viral image remake",
+          "desc": "Copy a hit main image across your SKUs",
+          "blurb": "Viral image remake. Upload a hit main image plus your product shots and keep the same crop and light while swapping the SKU.",
+          "copyHint": "Real product traits, audience, and where it is used"
+        },
+        "productSet": {
+          "title": "Product set",
+          "desc": "One photo to a full listing pack",
+          "blurb": "Product set. Turn one product photo into white-bg, lifestyle, detail and size shots ready to list.",
+          "copyHint": "Name the category, material, or usage scene to highlight"
+        },
+        "promoHero": {
+          "title": "Promo hero",
+          "desc": "A sale hero that stops the scroll",
+          "blurb": "Promo hero. Build a campaign hero for sales and flash deals, with the product filling most of the frame.",
+          "selling": "Offer facts and on-image copy",
+          "copyHint": "Real discounts and promo lines that must stay accurate"
+        },
+        "socialSell": {
+          "title": "Social product posts",
+          "desc": "Batch lifestyle posts that sell",
+          "blurb": "Social posts. Batch Xiaohongshu or feed posts with matching captions from one product photo.",
+          "copyHint": "The voice of the post and the one claim to push"
+        },
+        "shopDrama": {
+          "title": "Shop short drama",
+          "desc": "Serial shopper dramas that convert",
+          "blurb": "Shop short drama. Write a short serial where the product solves a conflict instead of reading a spec sheet.",
+          "copyHint": "A daily conflict and how the product enters the story"
+        },
+        "viralVideo": {
+          "title": "Viral video remake",
+          "desc": "Remake a shopper hit with your product",
+          "blurb": "Viral video remake. Break down a shopper hit, then recast it with your product while the trend is still live.",
+          "copyHint": "Describe the original hook and what you want swapped",
+          "personRef": "Cast (optional)",
+          "personRefUpload": "Upload a cast reference",
+          "bgRef": "Background (optional)",
+          "bgRefUpload": "Upload a background"
+        },
+        "detailPage": {
+          "title": "A+ / detail page",
+          "desc": "A full detail page, including A+",
+          "blurb": "A+ / detail page. Turn one product photo into a modular listing long-form page. Mark unknown specs as TBD.",
+          "selling": "Claims and specs",
+          "copyHint": "Real features, materials, size, and where it is used"
+        },
+        "poster": {
+          "title": "Campaign poster",
+          "desc": "Brand posters without a designer",
+          "blurb": "Campaign poster. Launch, holiday or livestream posters from a theme. Headlines stay in your words.",
+          "selling": "Theme and copy",
+          "copyHint": "Campaign theme, required lines, or copy to avoid"
+        },
+        "outfitTryon": {
+          "title": "Outfit try-on",
+          "desc": "Same model, many poses, faster picks",
+          "blurb": "Outfit try-on. Upload a garment and generate several poses of the same model in one scene.",
+          "selling": "Garment notes",
+          "copyHint": "Fabric, cut, or on-body details that must stay true"
+        },
+        "talkingSell": {
+          "title": "Talking-head sell",
+          "desc": "Daily talking-head scripts that stay fresh",
+          "blurb": "Talking-head sell. Turn one claim into a talking-head script you can film today.",
+          "selling": "Script",
+          "copyHint": "Keep one claim, plus a hook and a call to action",
+          "personRef": "Talent reference (optional)",
+          "personRefUpload": "Upload a talent reference"
+        }
+      }
+    },
     "clearCategory": "Clear film category “{name}”",
     "index": {
       "canvasDesc": "Connect your ideas and create freely with nodes",

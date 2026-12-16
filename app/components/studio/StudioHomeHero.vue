@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
+import StudioHomeCommerce from './StudioHomeCommerce.vue'
+import { isCommerceHome } from './home-commerce'
 import { useHomeSkills } from './home-scenes'
 
 const props = defineProps<{ tags: string[], activeTag: string }>()
@@ -23,7 +25,47 @@ function openRemake() {
   nextTick(() => stage.value?.scrollIntoView({ block: 'nearest' }))
 }
 onDeactivated(() => { remakeOpen.value = false })
-const { shortcuts, loading, failed } = useHomeSkills(() => props.activeTag)
+const { shortcuts, items, loading, failed } = useHomeSkills(() => props.activeTag)
+const commerceMode = computed(() => isCommerceHome(props.activeTag))
+const skillRow = useTemplateRef<HTMLElement>('skillRow')
+const skillsAtStart = ref(true)
+const skillsAtEnd = ref(true)
+const skillsOverflow = ref(false)
+
+function updateSkillOverflow() {
+  const el = skillRow.value
+  if (!el) {
+    skillsAtStart.value = true
+    skillsAtEnd.value = true
+    skillsOverflow.value = false
+    return
+  }
+  const max = el.scrollWidth - el.clientWidth
+  skillsOverflow.value = max > 1
+  skillsAtStart.value = el.scrollLeft <= 1
+  skillsAtEnd.value = max <= 1 || el.scrollLeft >= max - 1
+}
+
+function pageSkills(dir: 1 | -1) {
+  const el = skillRow.value
+  if (!el)
+    return
+  const chip = el.querySelector<HTMLElement>('button')
+  const gap = Number.parseFloat(getComputedStyle(el).columnGap || getComputedStyle(el).gap) || 9
+  el.scrollBy({ left: dir * ((chip?.offsetWidth || 160) + gap), behavior: 'smooth' })
+}
+
+let skillResize: ResizeObserver | undefined
+onMounted(() => {
+  const el = skillRow.value
+  if (!el)
+    return
+  skillResize = new ResizeObserver(updateSkillOverflow)
+  skillResize.observe(el)
+  nextTick(updateSkillOverflow)
+})
+watch([shortcuts, loading], () => nextTick(updateSkillOverflow))
+onBeforeUnmount(() => skillResize?.disconnect())
 defineExpose({ chat })
 
 const icons: Record<string, string> = {
@@ -36,7 +78,7 @@ const icons: Record<string, string> = {
 </script>
 
 <template>
-  <div class="home-hero">
+  <div class="home-hero" :class="{ 'is-commerce': commerceMode }">
     <div ref="stage" class="stage">
       <div class="composer">
         <h1><span class="director" aria-hidden="true" />{{ t('home.hero.headline') }}</h1>
@@ -60,26 +102,49 @@ const icons: Record<string, string> = {
           <RemakePanel v-if="remakeOpen" @close="remakeOpen = false" />
         </div>
         <div class="skills" :aria-busy="loading">
-          <template v-if="loading">
-            <USkeleton v-for="n in 4" :key="n" class="h-9 w-28 rounded-full" />
-          </template>
-          <span v-else-if="failed">{{ t('Skill 加载失败') }}</span>
-          <button
-            v-for="item in shortcuts"
-            :key="item.id"
-            type="button"
-            :title="item.title"
-            :aria-pressed="chat?.activeSkill?.id === item.id"
-            @click="remakeOpen = false; chat?.selectHomeSkill(item)"
-          >
-            <span /><b>{{ item.title }}</b>
-          </button>
+          <div class="skills__track" :class="{ 'is-overflow': skillsOverflow }">
+            <button
+              v-if="skillsOverflow && !skillsAtStart"
+              type="button"
+              class="skills__prev"
+              :aria-label="t('向左')"
+              @click="pageSkills(-1)"
+            >
+              <UIcon name="i-lucide-chevron-left" class="size-4" />
+            </button>
+            <div ref="skillRow" class="skills__list" @scroll.passive="updateSkillOverflow">
+              <template v-if="loading">
+                <USkeleton v-for="n in 4" :key="n" class="h-9 w-28 rounded-full" />
+              </template>
+              <span v-else-if="failed">{{ t('Skill 加载失败') }}</span>
+              <button
+                v-for="item in shortcuts"
+                :key="item.id"
+                type="button"
+                :title="item.title"
+                :aria-pressed="chat?.activeSkill?.id === item.id"
+                @click="remakeOpen = false; chat?.selectHomeSkill(item)"
+              >
+                <span /><b>{{ item.title }}</b>
+              </button>
+            </div>
+            <button
+              v-if="skillsOverflow && !skillsAtEnd"
+              type="button"
+              class="skills__next"
+              :aria-label="t('向右')"
+              @click="pageSkills(1)"
+            >
+              <UIcon name="i-lucide-chevron-right" class="size-4" />
+            </button>
+          </div>
           <NuxtLink :to="localePath('/skills')">
             <span />{{ t('全部技能') }}<UIcon name="i-lucide-chevron-right" />
           </NuxtLink>
         </div>
       </div>
     </div>
+    <StudioHomeCommerce v-if="commerceMode" :skills="items" />
     <div class="doors">
       <button type="button" :aria-expanded="remakeOpen" @click="openRemake">
         <strong>{{ t('home.hero.remake') }}</strong>

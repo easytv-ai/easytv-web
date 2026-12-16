@@ -94,8 +94,11 @@ h1 {
 
 .modes, .skills {
   width: 100%;
-  overflow-x: auto;
   scrollbar-width: none;
+}
+
+.modes {
+  overflow-x: auto;
 }
 
 .modes {
@@ -301,10 +304,64 @@ h1 {
 .skills {
   margin-top: 18px;
   gap: 9px;
-  justify-content: safe center;
+  overflow: hidden;
+  justify-content: center;
 }
 
-.skills button, .skills a {
+.skills__track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.skills__track:not(.is-overflow) {
+  flex: 0 1 auto;
+}
+
+.skills__list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.skills__track:not(.is-overflow) .skills__list {
+  flex: 0 1 auto;
+}
+
+.skills__list::-webkit-scrollbar {
+  display: none;
+}
+
+.skills__prev,
+.skills__next {
+  flex: none;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--st-border);
+  border-radius: 999px;
+  background: var(--st-card);
+  color: var(--st-text);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--st-text) 14%, transparent);
+}
+
+.skills__prev:hover,
+.skills__next:hover {
+  background: var(--st-card);
+  border-color: color-mix(in srgb, var(--st-text) 32%, transparent);
+}
+
+.skills__list button, .skills a {
   flex: none;
   height: 38px;
   gap: 6px;
@@ -316,18 +373,19 @@ h1 {
   backdrop-filter: blur(9px);
 }
 
-.skills button:hover, .skills a:hover {
+.skills__list button:hover, .skills a:hover {
   background: color-mix(in srgb, var(--st-text) 10%, var(--st-card));
   border-color: color-mix(in srgb, var(--st-text) 35%, transparent);
 }
 
-.skills button[aria-pressed=true] {
+.skills__list button[aria-pressed=true] {
   background: var(--st-on);
   border-color: var(--st-on);
   color: var(--st-on-text);
 }
 
-.skills > * > span:first-child {
+.skills__list > * > span:first-child,
+.skills > a > span:first-child {
   flex: none;
   width: 32px;
   height: 29px;
@@ -336,29 +394,20 @@ h1 {
 }
 
 /* 黑底图标在白色按钮上用原色，避免滤色后图标消失。 */
-html:not(.dark) .skills > * > span:first-child,
-.skills button[aria-pressed=true] > span:first-child {
+html:not(.dark) .skills__list > * > span:first-child,
+html:not(.dark) .skills > a > span:first-child,
+.skills__list button[aria-pressed=true] > span:first-child {
   border-radius: 50%;
   mix-blend-mode: normal;
 }
 
-.skills > :nth-child(2) > span:first-child { background-position: 50% 0; }
-.skills > :nth-child(3) > span:first-child { background-position: 0 100%; }
-.skills > :nth-child(4) > span:first-child { background-position: 100% 0; }
+.skills__list > :nth-child(2) > span:first-child { background-position: 50% 0; }
+.skills__list > :nth-child(3) > span:first-child { background-position: 0 100%; }
+.skills__list > :nth-child(4) > span:first-child { background-position: 100% 0; }
 .skills > a > span:first-child { background-position: 100% 100%; }
 
 .skills .iconify { font-size: 14px; }
-.skills button { flex: 0 1 auto; min-width: 0; }
-.skills button b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis; }
-
-@container (width >= 790px) {
-  .skills {
-    width: min(100cqw - 40px, max(100%, 780px));
-    position: relative;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-}
+.skills button b { font-weight: inherit; }
 
 .doors {
   display: grid;
@@ -503,10 +552,11 @@ html:not(.dark) .skills > * > span:first-child,
   .composer :deep(.canvas-chat__send-label),
   .composer :deep(.canvas-chat__bar-split) { display: none; }
   .skills { margin-top: 13px; }
-  .skills button, .skills a { flex: none; flex-direction: column; gap: 3px; height: auto; padding: 3px; background: none; border: none; backdrop-filter: none; }
-  .skills button b { max-width: 7em; }
-  .skills button[aria-pressed=true] { border-radius: 10px; }
-  .skills .iconify { display: none; }
+  .skills__list { gap: 5px; }
+  .skills__list button, .skills a { flex: none; flex-direction: column; gap: 3px; height: auto; padding: 3px; background: none; border: none; backdrop-filter: none; }
+  .skills__list button b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
+  .skills__list button[aria-pressed=true] { border-radius: 10px; }
+  .skills a .iconify { display: none; }
   .doors { gap: 8px; }
   .doors > * { height: clamp(96px, 25cqw, 119px); padding: 10px 0 0; align-items: center; border-radius: 12px; }
   .doors strong { font-size: 14px; gap: 3px; }

@@ -1,5 +1,6 @@
 import skillApi from '~/api/skill'
 import type { Skill } from '~/types/creative'
+import { isCommerceHome, otherHomeSkills } from './home-commerce'
 
 // 成片和技能分类有几组名称不同，其余按同名匹配。
 const skillCategories = new Map([
@@ -10,30 +11,35 @@ const skillCategories = new Map([
 ])
 
 export function useHomeSkills(activeTag: () => string) {
-  const shortcuts = shallowRef<Skill[]>([])
+  const items = shallowRef<Skill[]>([])
   const loading = ref(true)
   const failed = ref(false)
   const cache = new Map<string, Skill[]>()
   let revision = 0
+  const shortcuts = computed(() => otherHomeSkills(items.value, activeTag()))
 
   async function refresh(tag: string) {
     const request = ++revision
     const category = skillCategories.get(tag) ?? tag
     failed.value = false
-    shortcuts.value = cache.get(category) ?? []
+    items.value = cache.get(category) ?? []
     loading.value = !cache.has(category)
     if (!loading.value)
       return
     try {
-      const result = await skillApi.list({ page: 1, page_size: 4, category: category || undefined })
+      const result = await skillApi.list({
+        page: 1,
+        page_size: isCommerceHome(tag) ? 24 : 8,
+        category: category || undefined,
+      })
       if (request !== revision)
         return
       if (!result?.success || !result.data) {
         failed.value = true
         return
       }
-      shortcuts.value = result.data.items
-      cache.set(category, shortcuts.value)
+      items.value = result.data.items
+      cache.set(category, items.value)
     }
     catch {
       if (request === revision)
@@ -47,5 +53,5 @@ export function useHomeSkills(activeTag: () => string) {
 
   onMounted(() => refresh(activeTag()))
   watch(activeTag, refresh)
-  return { shortcuts, loading, failed }
+  return { shortcuts, items, loading, failed }
 }

@@ -5230,6 +5230,101 @@
       "edit": "Montage IA",
       "editHint": "Ajuster la durée et la musique"
     },
+    "commerce": {
+      "headline": "Que vendre aujourd’hui ?",
+      "product": "Votre produit",
+      "images": "Photos produit",
+      "addImage": "Ajouter une photo",
+      "video": "Vidéo de référence",
+      "addVideo": "Ajouter une vidéo",
+      "copy": "Thème et texte",
+      "platform": "Plateforme",
+      "ratio": "Format",
+      "count": "Quantité",
+      "extra": "Précisions",
+      "extraHint": "ex. look magazine aéré, garder la matière du flacon",
+      "generate": "Générer",
+      "platforms": {
+        "taobao": "Taobao / Tmall",
+        "pdd": "Pinduoduo",
+        "douyin": "Douyin",
+        "xhs": "Xiaohongshu",
+        "wechat": "WeChat",
+        "amazon": "Amazon"
+      },
+      "tools": {
+        "viralImage": {
+          "title": "Remake d’image virale",
+          "desc": "Recopier une visuel à succès sur vos SKU",
+          "blurb": "Gardez le cadrage et la lumière d’une image à succès, et remplacez-la par vos SKU.",
+          "productHint": "ex. soda crème pêche",
+          "copyHint": "Cadrage, lumière, ou l’unique argument à faire apparaître"
+        },
+        "productSet": {
+          "title": "Pack produit",
+          "desc": "Une photo, tout le pack fiche",
+          "blurb": "Une photo devient fond blanc, scène, détail et taille, prêts à publier.",
+          "productHint": "ex. mug en céramique blanche",
+          "copyHint": "Catégorie, matière ou scène d’usage"
+        },
+        "promoHero": {
+          "title": "Visuel promo",
+          "desc": "Un hero promo qui arrête le scroll",
+          "blurb": "Un visuel de campagne où le produit occupe plus de 60 % du cadre.",
+          "productHint": "ex. manteau en laine",
+          "copyHint": "Nom de l’offre, ex. 50 de remise dès 300"
+        },
+        "socialSell": {
+          "title": "Posts sociaux produit",
+          "desc": "Des posts lifestyle qui vendent",
+          "blurb": "Lots de visuels Xiaohongshu ou feed, avec légendes assorties.",
+          "productHint": "ex. extracteur nomade",
+          "copyHint": "Le ton du post et l’argument à pousser"
+        },
+        "shopDrama": {
+          "title": "Mini-série shopping",
+          "desc": "Une série courte qui convertit",
+          "blurb": "Le produit résout un conflit. Pas de lecture de fiche technique.",
+          "productHint": "ex. wok antiadhésif",
+          "copyHint": "Un conflit du quotidien et l’entrée du produit"
+        },
+        "viralVideo": {
+          "title": "Remake vidéo virale",
+          "desc": "Reprendre un hit shopping avec votre produit",
+          "blurb": "Découpez le rythme d’un clip shopping, puis changez le produit.",
+          "productHint": "ex. pistolet de massage",
+          "copyHint": "L’accroche d’origine et ce que vous remplacez"
+        },
+        "detailPage": {
+          "title": "A+ / page détail",
+          "desc": "Une page détail complète, A+ compris",
+          "blurb": "Une photo produit devient une page longue modulaire.",
+          "productHint": "ex. écouteurs sans fil",
+          "copyHint": "Les modules nécessaires. Marquez les specs manquantes"
+        },
+        "poster": {
+          "title": "Affiche de campagne",
+          "desc": "Des affiches de marque sans designer",
+          "blurb": "Lancement, fête ou live : le titre reste le vôtre.",
+          "productHint": "ex. soda crème pêche",
+          "copyHint": "La phrase exacte à faire figurer"
+        },
+        "outfitTryon": {
+          "title": "Essayage vêtement",
+          "desc": "Même mannequin, plusieurs poses",
+          "blurb": "Uploadez le vêtement : même mannequin, même lieu, plusieurs poses.",
+          "productHint": "ex. short en jean clair",
+          "copyHint": "Style du mannequin, lieu, nombre de poses"
+        },
+        "talkingSell": {
+          "title": "Vente face caméra",
+          "desc": "Des scripts parlants pour le quotidien",
+          "blurb": "Un argument, un script face caméra prêt à tourner.",
+          "productHint": "ex. nettoyant aux acides aminés",
+          "copyHint": "Un seul argument, plus l’accroche et l’appel à l’action"
+        }
+      }
+    },
     "clearCategory": "Retirer la catégorie « {name} »",
     "index": {
       "canvasDesc": "Reliez vos idées et créez librement avec des nœuds",

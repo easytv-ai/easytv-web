@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest'
+import type { Skill } from '~/types/creative'
+import {
+  COMMERCE_TOOLS,
+  commerceReady,
+  commerceSkillMap,
+  composeCommercePrompt,
+  emptyCommerceForm,
+  isCommerceHome,
+  isCommerceSlug,
+  otherHomeSkills,
+  skillSlug,
+} from './home-commerce'
+
+const skill = (id: number, slug: string, title = slug): Skill => ({
+  id,
+  title,
+  slug,
+  description: '',
+  author_name: 'EasyTV',
+  category: '商业广告',
+  cover_url: '',
+  video_url: '',
+  scene: '',
+  howto: '',
+  output: '',
+  prompt: '',
+  guide: '',
+  output_format: '',
+  uses: 0,
+  stars: 0,
+  sort_order: 0,
+  status: 1,
+  user_id: 0,
+  graph_nodes: 0,
+  team_id: 0,
+  shared: 0,
+})
+
+const labels = {
+  selling: '卖点',
+  platform: '平台',
+  ratio: '画幅',
+  count: '数量',
+  fidelity: '复刻程度',
+  fidelityStyle: '参考风格',
+  fidelityStrict: '高度复刻',
+  remakeMode: '复刻方向',
+  remakeStrict: '高度复刻',
+  remakeStructure: '复刻结构',
+  name: '商品名称',
+  language: '语言',
+  country: '国家',
+  imageType: '图片类型',
+  imageHero: '促销主图',
+  imageBanner: '横版 Banner',
+  promoType: '活动类型',
+  promoDiscount: '限时优惠',
+  promoLaunch: '新品上市',
+  look: '视觉风格',
+  lookClean: '简洁商业',
+  lookPromo: '突出优惠信息',
+  sceneText: '场景图文字',
+  sceneTextNone: '无文字场景图',
+  sceneTextOn: '带文字场景图',
+  display: '展示方式',
+  displayModel: '模特上身',
+  displayFlat: '平铺展示',
+  displayHang: '挂拍展示',
+  scene: '场景',
+  sceneStudio: '纯色影棚',
+  sceneStreet: '街头街拍',
+  sceneLifestyle: '生活场景',
+  tone: '口播语气',
+  toneWarm: '自然亲切',
+  toneEnergetic: '热情活力',
+  tonePro: '专业讲解',
+  subtitle: '字幕',
+  subtitleOn: '开启',
+  subtitleOff: '关闭',
+  ethnicity: '人种',
+  duration: '时长',
+  durationFollow: '跟随复刻视频',
+  screens: '详情页屏数',
+  setItems: '套图内容',
+  pageModules: '详情页模块',
+  ratioFollow: '跟随复刻图',
+  extra: '补充说明',
+  languages: { zh: '简体中文', en: 'English', ja: '日本語', ko: '한국어' },
+  countries: { cn: '中国', us: '美国', jp: '日本', kr: '韩国', sea: '东南亚' },
+  ethnicities: { asian: '亚洲人' },
+  setItem: { hero: '商品主图', detail: '细节特写', scene: '使用场景', selling: '卖点说明', specs: '规格参数' },
+  pageModule: { brand: '品牌介绍', points: '核心卖点', detail: '细节展示', scene: '使用场景', specs: '规格参数' },
+}
+
+describe('首页电商工具卡', () => {
+  it('识别十个电商工具 slug', () => {
+    expect(isCommerceSlug('/campaign-poster')).toBe(true)
+    expect(isCommerceSlug('viral-image')).toBe(true)
+    expect(isCommerceSlug('/story-tvc')).toBe(false)
+    expect(skillSlug('outfit-tryon')).toBe('/outfit-tryon')
+    expect(COMMERCE_TOOLS).toHaveLength(10)
+    expect(COMMERCE_TOOLS.every(item => item.cover.startsWith('/images/commerce/'))).toBe(true)
+    expect(new Set(COMMERCE_TOOLS.map(item => item.fields.join(','))).size).toBe(10)
+    expect(COMMERCE_TOOLS.every(item => item.fields.includes('ratio'))).toBe(true)
+    expect(COMMERCE_TOOLS.every(item => item.fields.includes('extra'))).toBe(true)
+    expect(COMMERCE_TOOLS.find(item => item.id === 'detailPage')?.fields).toEqual(expect.arrayContaining(['name', 'logo', 'country', 'language', 'pageModules', 'screens']))
+    expect(COMMERCE_TOOLS.find(item => item.id === 'viralVideo')?.fields).toEqual(expect.arrayContaining(['remakeMode', 'subtitle', 'personRef', 'ethnicity']))
+    expect(COMMERCE_TOOLS.find(item => item.id === 'talkingSell')?.fields).toContain('tone')
+  })
+
+  it('商业广告胶囊去掉这十个，其它分类原样截取', () => {
+    const items = [
+      skill(1, '/campaign-poster', '营销海报'),
+      skill(2, '/story-tvc', '剧情TVC广告片'),
+      skill(3, '/beauty-still', '高端美妆商业摄影'),
+    ]
+    expect(otherHomeSkills(items, '商业广告').map(item => item.title)).toEqual(['剧情TVC广告片', '高端美妆商业摄影'])
+    expect(otherHomeSkills(items, '电影美学').map(item => item.id)).toEqual([1, 2, 3])
+    expect(isCommerceHome('商业广告')).toBe(true)
+  })
+
+  it('按 slug 对齐官方技能，重复 slug 只留第一条', () => {
+    const map = commerceSkillMap([
+      skill(9, '/poster'),
+      skill(4, '/campaign-poster', '营销海报'),
+      skill(5, 'campaign-poster', '重复'),
+    ])
+    expect(map.get('/campaign-poster')?.id).toBe(4)
+    expect(map.size).toBe(1)
+  })
+
+  it('把表单收成进画布的需求', () => {
+    const tool = COMMERCE_TOOLS.find(item => item.id === 'detailPage')!
+    const form = { ...emptyCommerceForm(tool), name: '白桃气泡水', extra: '不要水印' }
+    expect(composeCommercePrompt('A+ / 详情页', tool, form, labels, '淘宝／天猫')).toBe([
+      'A+ / 详情页',
+      '商品名称：白桃气泡水',
+      '详情页模块：品牌介绍、核心卖点、细节展示、使用场景、规格参数',
+      '平台：淘宝／天猫',
+      '国家：中国',
+      '语言：简体中文',
+      '画幅：9:16',
+      '详情页屏数：6',
+      '补充说明：不要水印',
+    ].join('\n'))
+  })
+
+  it('爆款图复刻必须有商品图和复刻图', () => {
+    const tool = COMMERCE_TOOLS.find(item => item.id === 'viralImage')!
+    const form = emptyCommerceForm(tool)
+    expect(commerceReady(tool, form, { products: 0, hasReference: false, hasVideo: false })).toBe(false)
+    expect(commerceReady(tool, form, { products: 1, hasReference: false, hasVideo: false })).toBe(false)
+    expect(commerceReady(tool, form, { products: 1, hasReference: true, hasVideo: false })).toBe(true)
+  })
+})

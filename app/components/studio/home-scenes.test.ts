@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, effectScope, nextTick, ref, shallowRef, watch } from 'vue'
 import { useHomeSkills } from './home-scenes'
 
 const api = vi.hoisted(() => ({ list: vi.fn() }))
@@ -10,7 +10,7 @@ let scope: ReturnType<typeof effectScope>
 beforeEach(() => {
   scope = effectScope()
   vi.stubGlobal('onMounted', (fn: typeof mount) => { mount = fn })
-  for (const [name, fn] of Object.entries({ ref, shallowRef, watch }))
+  for (const [name, fn] of Object.entries({ ref, shallowRef, watch, computed }))
     vi.stubGlobal(name, fn)
   api.list.mockResolvedValue({ success: true, data: { items: [] } })
 })
@@ -38,7 +38,11 @@ describe('首页按照精选成片分类推荐技能', () => {
   ])('使用当前成片分类 %s', async (tag, category) => {
     setup(tag)
     await mount()
-    expect(api.list).toHaveBeenCalledWith({ page: 1, page_size: 4, category })
+    expect(api.list).toHaveBeenCalledWith({
+      page: 1,
+      page_size: tag === '商业广告' ? 24 : 8,
+      category,
+    })
   })
 
   it('切换后忽略旧请求，切回已有结果时使用缓存', async () => {
@@ -58,5 +62,16 @@ describe('首页按照精选成片分类推荐技能', () => {
     await nextTick()
     expect(state.shortcuts.value).toEqual([{ id: 22 }])
     expect(api.list).toHaveBeenCalledTimes(3)
+  })
+
+  it('商业广告胶囊去掉电商工具卡', async () => {
+    api.list.mockResolvedValue({
+      success: true,
+      data: { items: [{ id: 1, slug: '/campaign-poster' }, { id: 2, slug: '/story-tvc' }] },
+    })
+    const state = setup('商业广告')
+    await mount()
+    expect(state.shortcuts.value).toEqual([{ id: 2, slug: '/story-tvc' }])
+    expect(state.items.value).toHaveLength(2)
   })
 })

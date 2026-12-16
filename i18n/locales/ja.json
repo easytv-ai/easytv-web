@@ -5231,6 +5231,101 @@
       "edit": "スマート編集",
       "editHint": "長さを調整して音楽を試聴"
     },
+    "commerce": {
+      "headline": "今日は何を売りますか？",
+      "product": "商品",
+      "images": "商品写真",
+      "addImage": "商品写真を追加",
+      "video": "参考動画",
+      "addVideo": "参考動画を追加",
+      "copy": "テーマとコピー",
+      "platform": "掲載先",
+      "ratio": "画面比",
+      "count": "生成数",
+      "extra": "補足",
+      "extraHint": "例：余白の多い雑誌風、ボトルの質感を残す",
+      "generate": "生成する",
+      "platforms": {
+        "taobao": "淘宝／天猫",
+        "pdd": "Pinduoduo",
+        "douyin": "Douyin",
+        "xhs": "Xiaohongshu",
+        "wechat": "WeChat",
+        "amazon": "Amazon"
+      },
+      "tools": {
+        "viralImage": {
+          "title": "バズ画像リメイク",
+          "desc": "ヒット主図を自社 SKU に置き換える",
+          "blurb": "ヒット画像と自社商品写真を上げ、構図と光はそのまま SKU だけ入れ替えます。",
+          "productHint": "例：ピーチクリームソーダ",
+          "copyHint": "残したい構図・光、必ず出す売り文句"
+        },
+        "productSet": {
+          "title": "商品セット",
+          "desc": "1 枚から出品セットを揃える",
+          "blurb": "1 枚の商品写真から白背景、シーン、ディテール、サイズ図を出します。",
+          "productHint": "例：白い陶器マグ",
+          "copyHint": "カテゴリ、素材、使いたいシーン"
+        },
+        "promoHero": {
+          "title": "セール主図",
+          "desc": "スクロールを止めるキャンペーン主図",
+          "blurb": "セールやタイムセール用。商品が画面の 6 割以上を占めます。",
+          "productHint": "例：秋冬ウールコート",
+          "copyHint": "キャンペーン名と特典、例：300 から 50 オフ"
+        },
+        "socialSell": {
+          "title": "SNS 商品投稿",
+          "desc": "売れる投稿をまとめて作る",
+          "blurb": "Xiaohongshu やフィード向けの写真とキャプションをまとめて出します。",
+          "productHint": "例：携帯ジューサー",
+          "copyHint": "投稿の口調と押し出したい一点"
+        },
+        "shopDrama": {
+          "title": "商品ショートドラマ",
+          "desc": "連続ドラマ型の商品紹介",
+          "blurb": "商品は衝突を解決する役。スペック読み上げにはしません。",
+          "productHint": "例：くっつかない中華鍋",
+          "copyHint": "日常の困りごとと、商品が物語に入る瞬間"
+        },
+        "viralVideo": {
+          "title": "バズ動画リメイク",
+          "desc": "ヒット動画を自社商品で作り直す",
+          "blurb": "バズった構成を分解し、商品だけ入れ替えて撮り直します。",
+          "productHint": "例：携帯マッサージガン",
+          "copyHint": "元動画のフックと、入れ替えたい要素"
+        },
+        "detailPage": {
+          "title": "A+ / 詳細ページ",
+          "desc": "出品用の長い詳細ページ",
+          "blurb": "1 枚の商品写真からモジュール型の詳細ページ案を出します。",
+          "productHint": "例：ワイヤレスイヤホン",
+          "copyHint": "必要なモジュール。不明な仕様は未記入と書く"
+        },
+        "poster": {
+          "title": "キャンペーンポスター",
+          "desc": "デザイナーなしで主ビジュアル",
+          "blurb": "新作、祝日、配信予告のポスター。見出しは入力した文言のまま。",
+          "productHint": "例：ピーチクリームソーダ",
+          "copyHint": "ポスターに必ず出す一文"
+        },
+        "outfitTryon": {
+          "title": "着画テスト",
+          "desc": "同じモデルで複数ポーズ",
+          "blurb": "服を上げると、同じモデル・同じ場所で複数ポーズの着画を出します。",
+          "productHint": "例：薄いデニムショーツ",
+          "copyHint": "モデルの雰囲気、場所、ポーズ数"
+        },
+        "talkingSell": {
+          "title": "トーク型商品動画",
+          "desc": "毎日使えるトーク原稿",
+          "blurb": "売りを一つに絞り、今日撮れるトーク構成にします。",
+          "productHint": "例：アミノ酸洗顔",
+          "copyHint": "売りは一つ。フックと行動喚起"
+        }
+      }
+    },
     "clearCategory": "作品カテゴリ「{name}」を解除",
     "index": {
       "canvasDesc": "ひらめきをつなぎ、ノードで自由に創作",
