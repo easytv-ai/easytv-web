@@ -1951,7 +1951,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
   }
 }
 
-/* 探索和资产共用一级导航，指示线留在横向滚动区域内。 */
+/* 探索、资产和技能共用一级导航，指示线留在横向滚动区域内。 */
 .section-tabs--primary {
   gap: 24px;
   overflow-x: auto;
@@ -3231,22 +3231,30 @@ html:not(.dark) .home-board--item {
 
 .show-feed-bar .show-tags {
   flex: 1 1 auto;
+}
+
+.show-feed-bar .show-tags,
+.show-tags--scroll {
   flex-wrap: nowrap;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.show-feed-bar .show-tags::-webkit-scrollbar {
+.show-feed-bar .show-tags::-webkit-scrollbar,
+.show-tags--scroll::-webkit-scrollbar {
   display: none;
 }
 
-.show-feed-bar .show-tags button {
+.show-feed-bar .show-tags button,
+.show-tags--scroll button {
   flex: none;
+  white-space: nowrap;
 }
 
-/* 仅在探索和资产的一级导航下使用圆角筛选，保留独立标签栏的下划线。 */
-:where(.explore-page, .rank-page, .projects-stick:has(.section-tabs--primary)) .show-tags {
+/* 二级筛选与弹框分类共用圆角选中态，独立标签栏保留下划线。 */
+:where(.explore-page, .rank-page, .projects-stick) .show-tags,
+.show-tags--filters {
   gap: 6px;
 
   & button {
@@ -3928,7 +3936,7 @@ html.dark .show-page .projects-search {
 }
 
 .projects-toolbar--filters .show-tags {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   align-items: center;
 }

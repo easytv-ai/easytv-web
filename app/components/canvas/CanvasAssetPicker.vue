@@ -422,7 +422,7 @@ onUnmounted(() => {
                 {{ t(tab.label) }}
               </button>
             </div>
-            <div v-if="tabs.length" class="asset-picker__tabs picker-types">
+            <div v-if="tabs.length" class="picker-types show-tags show-tags--filters show-tags--scroll">
               <button
                 v-for="tab in tabs"
                 :key="tab.value"
@@ -699,17 +699,12 @@ onUnmounted(() => {
 .picker-toolbar .picker-types {
   max-width: 48%;
   margin-bottom: 6px;
-  padding: 3px;
-  border-radius: 10px;
 }
 
 .picker-toolbar .picker-types button {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 8px;
 }
 
 .picker-toolbar .asset-picker__tabs button:hover, .picker-toolbar .asset-picker__manage:hover {

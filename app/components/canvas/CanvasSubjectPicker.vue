@@ -170,12 +170,13 @@ onUnmounted(() => {
         </header>
 
         <div class="asset-picker__bar">
-          <div class="asset-picker__tabs">
+          <div class="show-tags show-tags--filters show-tags--scroll">
             <button
               v-for="tab in KIND_TABS"
               :key="tab.value"
               type="button"
               :class="{ 'is-on': kind === tab.value }"
+              :aria-pressed="kind === tab.value"
               @click="kind = tab.value"
             >
               {{ tab.label }}

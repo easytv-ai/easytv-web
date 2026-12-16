@@ -110,7 +110,7 @@ onMounted(() => {
                   </nav>
                   <StudioSectionTabs v-else-if="spaceVeil === 'explore'" :items="exploreTabs" :label="$t('探索')" />
                   <StudioSectionTabs v-else-if="spaceVeil === 'library'" :items="libraryTabs" :label="$t('资产')" />
-                  <nav v-else-if="spaceVeil === 'skills'" class="section-tabs" :aria-label="$t('技能库')">
+                  <nav v-else-if="spaceVeil === 'skills'" class="section-tabs section-tabs--primary" :aria-label="$t('技能库')">
                     <span class="section-tabs__item is-on">{{ $t('技能广场') }}</span>
                     <span class="section-tabs__item">{{ $t('canvas.shared.myFavorites') }}</span>
                     <span class="section-tabs__item">{{ $t('我创建的') }}</span>

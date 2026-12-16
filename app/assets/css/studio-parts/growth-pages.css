@@ -5726,9 +5726,13 @@ html.dark .prompt-card:focus-visible {
 
 .skill-lib__count {
   flex-shrink: 0;
+  /* 加载和切换分类时保留计数宽度，避免横滑到末尾的标签被挤出视口。 */
+  min-width: 4em;
   margin-left: auto;
   color: var(--st-muted);
   font-size: 12px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .skill-lib__body {

@@ -555,13 +555,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               </button>
             </div>
           </div>
-          <div v-if="shelf === ALL" class="style-lib__cats">
-            <button type="button" :class="{ 'is-on': scene === '' }" @click="scene = ''">{{ t('canvas.styleLibrary.recommended') }}</button>
+          <div v-if="shelf === ALL" class="style-lib__cats show-tags show-tags--filters show-tags--scroll">
+            <button type="button" :class="{ 'is-on': scene === '' }" :aria-pressed="scene === ''" @click="scene = ''">{{ t('canvas.styleLibrary.recommended') }}</button>
             <button
               v-for="item in STYLE_CATEGORIES"
               :key="item"
               type="button"
               :class="{ 'is-on': scene === item }"
+              :aria-pressed="scene === item"
               @click="scene = item"
             >
               {{ t(item) }}

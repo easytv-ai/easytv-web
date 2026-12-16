@@ -137,8 +137,8 @@ function actions(item: Style): DropdownMenuItem[][] {
 <template>
   <section class="my-styles" :aria-label="t('canvas.styleLibrary.myStyles')">
     <div class="my-styles__bar">
-      <div class="my-styles__filters">
-        <button v-for="option in kinds" :key="option.value" type="button" :aria-pressed="option.value === kind" @click="kind = option.value">
+      <div class="show-tags show-tags--filters">
+        <button v-for="option in kinds" :key="option.value" type="button" :class="{ 'is-on': option.value === kind }" :aria-pressed="option.value === kind" @click="kind = option.value">
           {{ option.label }}
         </button>
       </div>
@@ -254,14 +254,11 @@ function actions(item: Style): DropdownMenuItem[][] {
 .my-styles button:focus-visible,
 .style-detail button:focus-visible { outline: 2px solid var(--st-plan); outline-offset: 2px; }
 .my-styles__bar,
-.my-styles__filters,
 .style-tile__row,
 .my-styles__primary,
 .style-tile__icon,
 .style-detail__thumbs { display: flex; align-items: center; }
 .my-styles__bar { justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
-.my-styles__filters { gap: 4px; flex-wrap: wrap; }
-.my-styles__filters button,
 .my-styles__primary {
   min-height: 36px;
   gap: 6px;
@@ -271,9 +268,7 @@ function actions(item: Style): DropdownMenuItem[][] {
   font-size: 13px;
   line-height: 1.4;
 }
-.my-styles__filters button:hover,
 .style-tile__icon:is(:hover, [aria-expanded="true"]) { background: var(--st-hover); color: var(--st-text); }
-.my-styles__filters button[aria-pressed="true"] { background: var(--st-hover); color: var(--st-text); font-weight: 600; }
 .my-styles__primary { background: var(--st-on); color: var(--st-on-text); font-weight: 600; cursor: pointer; }
 .my-styles__primary:hover { filter: brightness(.94); }
 .my-styles__grid {
@@ -359,7 +354,6 @@ function actions(item: Style): DropdownMenuItem[][] {
   .style-detail.has-photo { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .style-detail__hero { height: min(36vh, 320px); }
   .my-styles__bar { gap: 8px; margin-bottom: 14px; }
-  .my-styles__filters button { padding-inline: 9px; }
   .my-styles__grid { gap: 20px 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 195px), 1fr)); }
   .style-tile__icon { width: 38px; height: 38px; }
 }

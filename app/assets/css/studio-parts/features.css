@@ -2590,13 +2590,7 @@ html.dark .camera-lib__search {
 }
 
 .canvas-text-pick__chips {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
-  min-width: 0;
-  overflow-x: auto;
   padding: 2px 0;
-  scrollbar-width: none;
   overscroll-behavior-x: contain;
 }
 
@@ -2606,36 +2600,6 @@ html.dark .camera-lib__search {
 
 .canvas-text-pick__chips-wrap.has-next .canvas-text-pick__chips {
   padding-right: 28px;
-}
-
-.canvas-text-pick__chips::-webkit-scrollbar {
-  display: none;
-}
-
-.canvas-text-pick__chips button {
-  flex-shrink: 0;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--st-border);
-  border-radius: 999px;
-  background: var(--st-elevated);
-  color: var(--st-text-soft);
-  font: inherit;
-  font-size: 12px;
-  line-height: 26px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.canvas-text-pick__chips button:hover {
-  border-color: var(--st-text);
-  color: var(--st-text);
-}
-
-.canvas-text-pick__chips button.is-on {
-  border-color: var(--st-on);
-  background: var(--st-on);
-  color: var(--st-on-text);
 }
 
 .canvas-text-pick__chips-arrow {
@@ -3869,38 +3833,7 @@ html.dark .style-lib {
 }
 
 .style-lib__cats {
-  display: flex;
-  min-width: 0;
   flex: 1;
-  flex-wrap: nowrap;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.style-lib__cats::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.style-lib__cats button {
-  height: 32px;
-  flex: 0 0 auto;
-  padding: 0 12px;
-  border: 1px solid var(--st-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--st-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.style-lib__cats button.is-on {
-  border-color: var(--st-on);
-  color: var(--st-on);
 }
 
 .style-lib__card {
@@ -4402,8 +4335,7 @@ html.dark .style-lib__text small {
 }
 
 .style-lib.is-chat .camera-lib__search,
-.style-lib.is-chat .style-lib__model-btn,
-.style-lib.is-chat .style-lib__cats button {
+.style-lib.is-chat .style-lib__model-btn {
   border-radius: 10px;
 }
 
@@ -4412,21 +4344,8 @@ html.dark .style-lib__text small {
   gap: 12px;
 }
 
-.style-lib.is-chat .style-lib__cats button {
-  border-color: transparent;
-  padding: 0 10px;
-  color: var(--st-text-soft);
-}
-
-.style-lib.is-chat .style-lib__cats button:hover,
 .style-lib.is-chat .style-lib__model-btn:hover {
   background: var(--st-hover);
-}
-
-.style-lib.is-chat .style-lib__cats button.is-on {
-  color: var(--st-text);
-  background: var(--tint);
-  font-weight: 600;
 }
 
 .style-lib.is-chat .camera-lib__body { padding: 6px var(--gutter) var(--gutter); }

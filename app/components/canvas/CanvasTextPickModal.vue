@@ -447,12 +447,13 @@ onUnmounted(() => {
             >
               <UIcon name="i-lucide-chevron-left" class="size-4" />
             </button>
-            <div ref="chipsEl" class="canvas-text-pick__chips">
+            <div ref="chipsEl" class="canvas-text-pick__chips show-tags show-tags--filters show-tags--scroll">
               <button
                 v-for="chip in filterChips"
                 :key="chip.key"
                 type="button"
                 :class="{ 'is-on': chip.on }"
+                :aria-pressed="chip.on"
                 @click="chip.pick"
               >
                 {{ chip.label }}

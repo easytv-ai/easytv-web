@@ -715,7 +715,7 @@ onBeforeUnmount(() => {
         <header class="projects-toolbar">
           <div class="projects-toolbar__left">
             <h1 class="sr-only">{{ t('技能库') }}</h1>
-            <nav class="section-tabs" :aria-label="t('技能库')">
+            <nav class="section-tabs section-tabs--primary" :aria-label="t('技能库')">
               <button
                 v-for="tab in TABS"
                 :key="tab.id"
@@ -766,19 +766,19 @@ onBeforeUnmount(() => {
           </div>
         </header>
         <div class="projects-toolbar projects-toolbar--filters">
-          <div class="show-tags" role="tablist" :aria-label="t('技能分类')">
+          <div class="show-tags show-tags--scroll" role="group" :aria-label="t('技能分类')">
             <button
               v-for="tag in tags"
               :key="tag"
               type="button"
               :class="{ 'is-on': activeTag === tag }"
-              :aria-selected="activeTag === tag"
+              :aria-pressed="activeTag === tag"
               @click="selectTag(tag)"
             >
               {{ t(tag) }}
             </button>
           </div>
-          <span v-if="currentState.loaded" class="skill-lib__count">{{ t('{n} 个', { n: currentState.total }) }}</span>
+          <span class="skill-lib__count" :class="{ invisible: !currentState.loaded }">{{ t('{n} 个', { n: currentState.total }) }}</span>
         </div>
       </div>
 
