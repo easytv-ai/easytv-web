@@ -5232,8 +5232,7 @@
       "edit": "智能剪輯",
       "editHint": "調整時長，配樂預演"
     },
-    "industry": "創作產業",
-    "clearIndustry": "取消產業偏好「{name}」",
+    "clearCategory": "取消成片分類「{name}」",
     "index": {
       "canvasDesc": "串聯靈感，節點式自由創作",
       "chatDesc": "從一句靈感到企劃案、分鏡和成片",

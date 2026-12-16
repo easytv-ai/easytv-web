@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, effectScope, nextTick, ref, shallowRef, watch } from 'vue'
-import { useHomeIndustries } from './home-scenes'
+import { effectScope, nextTick, ref, shallowRef, watch } from 'vue'
+import { useHomeSkills } from './home-scenes'
 
-const api = vi.hoisted(() => ({ industries: vi.fn(), industrySkills: vi.fn(), list: vi.fn() }))
-vi.mock('~/api/content', () => ({ default: api }))
+const api = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('~/api/skill', () => ({ default: api }))
 
 let mount: () => Promise<void>
@@ -11,7 +10,7 @@ let scope: ReturnType<typeof effectScope>
 beforeEach(() => {
   scope = effectScope()
   vi.stubGlobal('onMounted', (fn: typeof mount) => { mount = fn })
-  for (const [name, fn] of Object.entries({ computed, ref, shallowRef, watch }))
+  for (const [name, fn] of Object.entries({ ref, shallowRef, watch }))
     vi.stubGlobal(name, fn)
   api.list.mockResolvedValue({ success: true, data: { items: [] } })
 })
@@ -21,46 +20,43 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-async function setup(response: unknown) {
-  api.industries.mockResolvedValue(response)
-  const state = scope.run(useHomeIndustries)!
-  await mount()
-  await nextTick()
-  return state
+function setup(tag: string) {
+  const active = ref(tag)
+  const state = scope.run(() => useHomeSkills(() => active.value))!
+  return { active, ...state }
 }
 
-describe('首页创作行业', () => {
-  it('按后端排序选择首项，切换后不接受上一个行业迟到的响应', async () => {
+describe('首页按照精选成片分类推荐技能', () => {
+  it.each([
+    ['', undefined],
+    ['电影美学', '专业影视'],
+    ['短剧', '短剧漫剧'],
+    ['动画游戏', '动漫游戏'],
+    ['音乐 MV', '音乐MV'],
+    ['商业广告', '商业广告'],
+    ['新增分类', '新增分类'],
+  ])('使用当前成片分类 %s', async (tag, category) => {
+    setup(tag)
+    await mount()
+    expect(api.list).toHaveBeenCalledWith({ page: 1, page_size: 4, category })
+  })
+
+  it('切换后忽略旧请求，切回已有结果时使用缓存', async () => {
     let resolve!: (result: unknown) => void
-    api.industrySkills.mockReturnValueOnce(new Promise(done => { resolve = done }))
-      .mockResolvedValueOnce({ success: true, data: [{ id: 22 }] })
-    const state = await setup({ success: true, data: [
-      { id: 7, tools: ['edit'], input_kind: 'audio' },
-      { id: 3, tools: [], input_kind: 'script', work_category: '短剧' },
-    ] })
-    expect(state.tools.value).toEqual(['edit'])
-    state.selected.value = 3
+    api.list.mockReturnValueOnce(new Promise(done => { resolve = done }))
+      .mockResolvedValueOnce({ success: true, data: { items: [{ id: 22 }] } })
+    const state = setup('电影美学')
+    const first = mount()
+    state.active.value = '短剧'
     await nextTick()
-    resolve({ success: true, data: [{ id: 11 }] })
-    await nextTick()
-    expect(state.current.value?.work_category).toBe('短剧')
-    expect(state.tools.value).toEqual([])
+    resolve({ success: true, data: { items: [{ id: 11 }] } })
+    await first
     expect(state.shortcuts.value).toEqual([{ id: 22 }])
-    expect(api.list).not.toHaveBeenCalled()
-  })
-
-  it('全部停用时不恢复内置行业', async () => {
-    const state = await setup({ success: true, data: [] })
-    expect(state.industries.value).toEqual([])
-    expect(state.current.value).toBeUndefined()
-    expect(api.list).toHaveBeenCalledOnce()
-  })
-
-  it('只有旧接口 404 时按技能分类兼容，绝不提交临时编号', async () => {
-    const state = await setup({ success: false, statusCode: 404 })
-    state.selected.value = state.industries.value.find(row => row.input_kind === 'audio')!.id
+    state.active.value = '音乐 MV'
     await nextTick()
-    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: '音乐MV' }))
-    expect(api.industrySkills).not.toHaveBeenCalled()
+    state.active.value = '短剧'
+    await nextTick()
+    expect(state.shortcuts.value).toEqual([{ id: 22 }])
+    expect(api.list).toHaveBeenCalledTimes(3)
   })
 })

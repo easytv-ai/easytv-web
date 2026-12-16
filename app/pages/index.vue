@@ -78,15 +78,20 @@ watch(() => route.query.skill, gotoSkillFromQuery)
 
 <template>
   <section class="agent-page home-page">
-    <StudioHomeHero
-      ref="hero"
-      @open-style="styleOpen = true"
-      @pick-asset="openAssets"
-      @create-skill="openCreate"
-    />
-
     <div class="agent-feed">
-      <StudioWorkFeed featured :hot="false" :category="hero?.current?.work_category || ''" />
+      <StudioWorkFeed featured :hot="false">
+        <template #before="{ tags, active, select }">
+          <StudioHomeHero
+            ref="hero"
+            :tags="tags"
+            :active-tag="active"
+            @select-tag="select"
+            @open-style="styleOpen = true"
+            @pick-asset="openAssets"
+            @create-skill="openCreate"
+          />
+        </template>
+      </StudioWorkFeed>
     </div>
 
     <StudioSkillEditor :open="editorOpen" :skill="null" @close="editorOpen = false" />

@@ -2650,8 +2650,7 @@
       "edit": "智能剪辑",
       "editHint": "调节时长，配乐预演"
     },
-    "industry": "创作行业",
-    "clearIndustry": "取消行业偏好「{name}」",
+    "clearCategory": "取消成片分类「{name}」",
     "index": {
       "canvasDesc": "串联灵感，节点式自由创作",
       "chatDesc": "从一句灵感到策划案、分镜和成片",

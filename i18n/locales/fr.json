@@ -5230,8 +5230,7 @@
       "edit": "Montage IA",
       "editHint": "Ajuster la durée et la musique"
     },
-    "industry": "Secteur de création",
-    "clearIndustry": "Retirer le secteur « {name} »",
+    "clearCategory": "Retirer la catégorie « {name} »",
     "index": {
       "canvasDesc": "Reliez vos idées et créez librement avec des nœuds",
       "chatDesc": "D'une simple idée au plan, au storyboard et à la vidéo finale",

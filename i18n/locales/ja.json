@@ -5231,8 +5231,7 @@
       "edit": "スマート編集",
       "editHint": "長さを調整して音楽を試聴"
     },
-    "industry": "制作分野",
-    "clearIndustry": "「{name}」の設定を解除",
+    "clearCategory": "作品カテゴリ「{name}」を解除",
     "index": {
       "canvasDesc": "ひらめきをつなぎ、ノードで自由に創作",
       "chatDesc": "ひと言のひらめきから企画案、絵コンテ、完成映像まで",

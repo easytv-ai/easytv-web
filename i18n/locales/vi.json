@@ -5230,8 +5230,7 @@
       "edit": "Dựng phim",
       "editHint": "Chỉnh thời lượng, nghe thử nhạc"
     },
-    "industry": "Lĩnh vực sáng tạo",
-    "clearIndustry": "Bỏ lựa chọn “{name}”",
+    "clearCategory": "Bỏ chọn danh mục “{name}”",
     "index": {
       "canvasDesc": "Kết nối cảm hứng, sáng tạo tự do theo nút",
       "chatDesc": "Từ một ý tưởng đến kế hoạch, phân cảnh và video hoàn chỉnh",

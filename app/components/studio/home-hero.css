@@ -1,5 +1,4 @@
 .home-hero {
-  --gutter: clamp(20px, 2.7vw, 56px);
   margin-inline: calc(-1 * var(--studio-content-pad-x));
   color: var(--st-text);
   container-type: inline-size;
@@ -19,11 +18,28 @@
   position: absolute;
   z-index: -1;
   inset: 0;
+  /* 两张全景图均为 2172 × 724。窄屏保留两端主体，超宽屏按原图宽度收边。 */
+  max-width: 2172px;
+  max-height: calc(100cqw / 3);
+  margin-inline: auto;
+  background:
+    linear-gradient(var(--st-bg), transparent 22%, transparent 58%, var(--st-bg)),
+    radial-gradient(ellipse 53% 95% at 50% 25%, var(--st-bg), transparent 82%),
+    url('/images/home/panorama-light.webp') center 42% / cover no-repeat;
+  content: '';
+}
+
+html.dark .stage::before {
   background:
     linear-gradient(var(--st-bg), transparent 14%, transparent 65%, var(--st-bg)),
-    var(--industry-cover, url('/images/home/panorama.webp')) center 48% / 111% 100% no-repeat,
-    var(--st-bg);
-  content: '';
+    url('/images/home/panorama.webp') center 42% / cover no-repeat;
+}
+
+@container (width > 1950px) {
+  .stage::before {
+    --fade: min(50cqw - 975px, 112px);
+    mask-image: linear-gradient(to right, transparent, var(--st-bg) var(--fade), var(--st-bg) calc(100% - var(--fade)), transparent);
+  }
 }
 
 .composer {
@@ -51,7 +67,7 @@ button:focus-visible, a:focus-visible {
 h1 {
   gap: 9px;
   margin-bottom: 13px;
-  color: white;
+  color: var(--st-text);
   font-size: clamp(28px, 2.15vw, 39px);
   font-weight: 650;
   line-height: 1.3;
@@ -94,7 +110,7 @@ h1 {
   height: 34px;
   border-radius: 9px;
   padding: 0 6px;
-  color: #e4e4e7;
+  color: var(--st-text-soft);
   gap: 5px;
 }
 
@@ -104,8 +120,8 @@ h1 {
 }
 
 .modes button:hover {
-  background-color: #ffffff16;
-  color: white;
+  background-color: var(--st-hover);
+  color: var(--st-text);
 }
 
 .modes button[aria-pressed=true] {
@@ -341,11 +357,11 @@ html:not(.dark) .skills > * > span:first-child,
 
 .doors {
   display: grid;
-  grid-template-columns: repeat(var(--door-count, 3), minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  max-width: 1950px;
-  margin: auto;
-  padding: 0 var(--gutter);
+  width: calc(100% - 2 * var(--studio-content-pad-x));
+  max-width: var(--st-page-max);
+  margin-inline: auto;
 }
 
 .doors > * {
@@ -439,13 +455,12 @@ html:not(.dark) .skills > * > span:first-child,
 .cut u::after { position: absolute; left: -4px; top: -3px; width: 10px; height: 11px; content: ''; background: #fff; clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
 
 @container (width > 1150px) {
-  .stage::before { background-size: auto, 108% 100%; }
   .modes button { font-size: 13.5px; padding-inline: 9px; }
   .doors small { font-size: 13px; }
 }
 
 @container (width < 980px) {
-  .modes { background: rgb(15 15 15 / 80%); border-radius: 11px; padding: 3px; }
+  .modes { width: fit-content; max-width: 100%; background: var(--st-float); border-radius: 11px; padding: 3px; }
   .modes button { padding-inline: 5px; }
   .doors { gap: 12px; }
   .doors > * { padding-left: 13px; height: 93px; }
@@ -454,9 +469,12 @@ html:not(.dark) .skills > * > span:first-child,
   .doors small { max-width: 58%; }
 }
 
+@container (660px <= width < 980px) {
+  .stage::before { max-height: 23cqw; }
+}
+
 @container (width < 790px) {
   .stage { padding-block: 25px 27px; min-height: 0; }
-  .stage::before { height: 33.33cqw; background-size: auto, 100% 100%; }
   .composer { width: calc(100cqw - 32px); max-width: none; }
   h1 { font-size: 23px; margin-bottom: 30px; }
   .doors > * { height: 124px; justify-content: start; padding: 12px; }
@@ -467,20 +485,16 @@ html:not(.dark) .skills > * > span:first-child,
 
 @container (width < 660px) {
   .stage { padding: 0 0 22px; }
-  .stage::before {
-    height: 45cqw;
-    background-size: auto, 100% 100%;
-    background-image: linear-gradient(var(--st-bg), transparent 15%, transparent 50%, var(--st-bg)), var(--industry-cover, url('/images/home/panorama.webp'));
-  }
   h1 { min-height: 34cqw; flex-direction: column; gap: 3px; margin: 0; font-size: clamp(16px, 4.45cqw, 23px); padding-inline: 16%; }
   .director { width: 13cqw; height: 13cqw; }
-  .modes { background: rgb(10 10 10 / 60%); padding: 0 0 1px; margin-bottom: 10px; }
-  .modes button { height: 30px; color: #e4e4e7; }
+  .modes { padding: 0 0 1px; margin-bottom: 10px; }
+  .modes button { height: 30px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input) { height: 212px; gap: 10px; border-radius: 16px; padding: 14px 12px 11px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input textarea) { font-size: 14px; line-height: 23px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__tools) { gap: 1px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input-bar) { gap: 3px; }
   .composer :deep(.canvas-chat.is-entry .canvas-chat__input-bar .canvas-chat__send) { padding: 0; width: 34px; height: 34px; }
+  .composer :deep(.canvas-chat.is-entry .canvas-chat__tools :is(.canvas-chat__model-name, .canvas-chat__gen-name, .canvas-chat__gen-caret)),
   .composer :deep(.canvas-chat__send-label),
   .composer :deep(.canvas-chat__bar-split) { display: none; }
   .skills { margin-top: 13px; }
@@ -488,7 +502,7 @@ html:not(.dark) .skills > * > span:first-child,
   .skills button b { max-width: 7em; }
   .skills button[aria-pressed=true] { border-radius: 10px; }
   .skills .iconify { display: none; }
-  .doors { gap: 8px; padding: 0 16px; }
+  .doors { gap: 8px; }
   .doors > * { height: clamp(96px, 25cqw, 119px); padding: 10px 0 0; align-items: center; border-radius: 12px; }
   .doors strong { font-size: 14px; gap: 3px; }
   .doors strong .iconify { font-size: 12px; }

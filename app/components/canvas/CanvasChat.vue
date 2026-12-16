@@ -124,7 +124,7 @@ const props = withDefaults(defineProps<{
   selection?: string[]
   /** Agent 页只放这一块输入：外观与发送前的选择和画布相同，点发送后把草稿交给画布再发 */
   entry?: boolean
-  industry?: import('~/api/content').Industry
+  workCategory?: string
   briefQuote?: (groups?: string[], models?: BriefMediaModels) => { count: number, points: number }
   /** 新手跟练进行中：对话栏照常可见，但不能发送、不建任务、不存会话（跟练不扣点、不写真实数据） */
   practice?: boolean
@@ -199,7 +199,7 @@ const toast = useToast()
 const { user } = useAuth()
 
 type ChatMsg = {
-  industry?: ChatEntryDraft['industry']
+  workCategory?: string
   id: number
   role: 'user' | 'assistant'
   text: string
@@ -576,18 +576,14 @@ const modelTab = ref<GenerationModel['type']>('text')
  * Agent 自动选模型：开着时对话任务不固定用 chatModel——
  * 带图片附件的消息优先用后台看图文本模型（growth.vision_text_model），没配再按 pickVisionTextModel 的偏好挑；
  * 纯文字用第一个已定价文本模型；结合画布（askAgent）则不传 model，
- * 由服务端依次考虑平台指定模型、行业默认模型和平台兜底模型。
+ * 由服务端优先使用平台指定的模型，无法使用时选择兜底模型。
  */
 const AGENT_AUTO_MODEL_KEY = 'easytv-chat-agent-auto-model'
 const agentAutoModel = ref(false)
 /** 关掉自动后，工具栏和列表高亮用的模型；空则沿用当前对话模型 */
 const pickedModelId = ref('')
 const activeModelGroup = computed(() => modelGroups.value.find(group => group.type === modelTab.value))
-// 行业默认模型仅对当前入口生效，不改写用户的全局模型偏好。
-const selectedTextModel = computed(() => {
-  const preset = props.industry?.text_model
-  return pickedModelId.value || (preset && textModels.value.some(item => item.model === preset) ? preset : chatModel.value)
-})
+const selectedTextModel = computed(() => pickedModelId.value || chatModel.value)
 const displayModel = computed(() => {
   const id = selectedTextModel.value
   return models.value.find(item => item.model === id) || null
@@ -1085,9 +1081,9 @@ const composeIndex = ref(0)
 const composeTrigger = ref<ComposerTrigger | null>(null)
 let composeToken = 0
 const messages = ref<ChatMsg[]>([])
-const chatIndustry = ref<ChatEntryDraft['industry']>()
-function restoreIndustry() {
-  chatIndustry.value = [...messages.value].reverse().find(item => item.role === 'user')?.industry
+const chatCategory = ref<string>()
+function restoreCategory() {
+  chatCategory.value = [...messages.value].reverse().find(item => item.role === 'user')?.workCategory
 }
 const contextCirc = 2 * Math.PI * 6
 const contextUsed = computed(() => {
@@ -1885,7 +1881,7 @@ function persistSession() {
 
 async function openSession(item: ChatSession) {
   dropRun()
-  chatIndustry.value = undefined
+  chatCategory.value = undefined
   sessionId.value = item.id
   popover.value = null
   ensureOpenTab(item.id)
@@ -1894,7 +1890,7 @@ async function openSession(item: ChatSession) {
   const needBody = useRemoteChat() && sid > 0 && !item.messages.length && (item.messageCount || 0) > 0
   if (!needBody) {
     messages.value = item.messages.map(m => foldedTrace({ ...m }))
-    restoreIndustry()
+    restoreCategory()
     seq = Math.max(0, ...messages.value.map(m => m.id))
     scrollToEnd()
     return
@@ -1914,7 +1910,7 @@ async function openSession(item: ChatSession) {
   if (found)
     found.messages = list
   messages.value = list.map(m => foldedTrace({ ...m }))
-  restoreIndustry()
+  restoreCategory()
   seq = Math.max(0, ...messages.value.map(m => m.id))
   scrollToEnd()
 }
@@ -2475,7 +2471,7 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 
 function newChat() {
   dropRun()
-  chatIndustry.value = undefined
+  chatCategory.value = undefined
   messages.value = []
   prompt.value = ''
   composerNodes.value = []
@@ -4622,7 +4618,7 @@ async function glanceForDirector(video: { name?: string, src?: string, url?: str
 function entryDraft(raw: string): ChatEntryDraft {
   return {
     prompt: raw,
-    industry: props.industry && props.industry.id > 0 ? { id: props.industry.id, name: props.industry.name, inputKind: props.industry.input_kind } : undefined,
+    workCategory: props.workCategory || undefined,
     skill: activeSkill.value,
     agentAuto: agentAutoModel.value,
     model: selectedTextModel.value,
@@ -4728,7 +4724,7 @@ function send(text?: string) {
   const visible = [attachText, raw].filter(Boolean).join('\n')
   const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
   const value = spoken
-  messages.value.push({ id: ++seq, role: 'user', text: visible, industry: chatIndustry.value, mentions: mentions.length ? mentions : undefined })
+  messages.value.push({ id: ++seq, role: 'user', text: visible, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
   closeCompose()
@@ -4878,7 +4874,7 @@ function startSkillDraft(skill: ChatSkill) {
 }
 
 function applyEntryDraft(draft: ChatEntryDraft) {
-  chatIndustry.value = draft.industry
+  chatCategory.value = draft.workCategory
   prompt.value = draft.prompt || ''
   pickSkill(draft.skill ? { ...draft.skill, category: '' } : null)
   agentAutoModel.value = draft.skill ? true : Boolean(draft.agentAuto)
@@ -5043,7 +5039,7 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
 
 function fitAgentQuestion(text: string) {
   const chars = Array.from(text)
-  const limit = chatIndustry.value?.inputKind === 'script' ? 6000 : 1000
+  const limit = chatCategory.value === '短剧' ? 6000 : 1000
   if (chars.length <= limit)
     return text
   notify(t('canvas.chat.attach.questionTrimmed', { n: limit }))
@@ -5083,7 +5079,7 @@ async function askAgent(value: string, reply: ChatMsg, attachments: ChatAttachme
     : ''
   const res = await canvasApi.agent(canvasId, {
     question: fitAgentQuestion(value + mediaNote),
-    industry_id: chatIndustry.value?.id,
+    work_category: chatCategory.value,
     mode,
     // Agent 自动选模型开着时不指定，服务端按 AgentModel → 第一个已定价文本模型兜底
     model: agentAutoModel.value ? undefined : (selectedTextModel.value || undefined),
@@ -5619,7 +5615,7 @@ const inputPlaceholder = computed(() => {
   if (props.skillDock)
     return t('skill.entry.prompt')
   if (props.entry)
-    return props.industry?.placeholder || t('canvas.chat.emptyHintStart')
+    return t('canvas.chat.emptyHintStart')
   if (props.assist) {
     const key = 'canvas.chat.emptyHintMention'
     const hint = t(key)
@@ -6277,9 +6273,9 @@ function promoOf(item: GenerationModel) {
           hidden
           @change="onAttachFile($event, item.kind)"
         >
-      <div v-if="!entry && chatIndustry" class="canvas-chat__context">
-        <button type="button" class="inline-flex items-center gap-1" :aria-label="t('home.clearIndustry', { name: chatIndustry.name })" @click="chatIndustry = undefined">
-          {{ chatIndustry.name }} <UIcon name="i-lucide-x" class="size-3.5" />
+      <div v-if="!entry && chatCategory" class="canvas-chat__context">
+        <button type="button" class="inline-flex items-center gap-1" :aria-label="t('home.clearCategory', { name: chatCategory })" @click="chatCategory = undefined">
+          {{ chatCategory }} <UIcon name="i-lucide-x" class="size-3.5" />
         </button>
       </div>
       <div v-if="practice" class="canvas-chat__context">

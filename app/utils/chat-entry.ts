@@ -22,7 +22,7 @@ export type ChatEntrySkill = {
 }
 
 export type ChatEntryDraft = {
-  industry?: { id: number, name: string, inputKind: string }
+  workCategory?: string
   prompt: string
   skill: ChatEntrySkill | null
   agentAuto: boolean

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
-import { resolveMediaUrl } from '~/utils/media'
-import { useHomeIndustries } from './home-scenes'
+import { useHomeSkills } from './home-scenes'
 
+const props = defineProps<{ tags: string[], activeTag: string }>()
 const emit = defineEmits<{
+  selectTag: [tag: string]
   openStyle: []
   pickAsset: []
   createSkill: []
@@ -22,35 +23,26 @@ function openRemake() {
   nextTick(() => stage.value?.scrollIntoView({ block: 'nearest' }))
 }
 onDeactivated(() => { remakeOpen.value = false })
-const { industries, selected, current, tools, shortcuts, loading, failed } = useHomeIndustries()
-defineExpose({ chat, current })
+const { shortcuts, loading, failed } = useHomeSkills(() => props.activeTag)
+defineExpose({ chat })
 
 const icons: Record<string, string> = {
-  sparkles: 'i-lucide-sparkles',
-  clapperboard: 'i-lucide-clapperboard',
-  'shopping-bag': 'i-lucide-shopping-bag',
-  aperture: 'i-lucide-aperture',
-  music: 'i-lucide-music',
-  'gamepad-2': 'i-lucide-gamepad-2',
-  film: 'i-lucide-film',
-  video: 'i-lucide-video',
-  palette: 'i-lucide-palette',
+  '电影美学': 'i-lucide-film',
+  '商业广告': 'i-lucide-shopping-bag',
+  '短剧': 'i-lucide-clapperboard',
+  '动画游戏': 'i-lucide-gamepad-2',
+  '音乐 MV': 'i-lucide-music',
 }
-
-const background = computed(() => {
-  const src = resolveMediaUrl(current.value?.background)
-  return src ? { '--industry-cover': 'url(' + JSON.stringify(src) + ')' } : undefined
-})
 </script>
 
 <template>
   <div class="home-hero">
-    <div ref="stage" class="stage" :style="background">
+    <div ref="stage" class="stage">
       <div class="composer">
-        <h1><span class="director" aria-hidden="true" />{{ current?.title || t('home.hero.headline') }}</h1>
-        <div v-if="industries.length > 1" class="modes" :aria-label="t('home.industry')" role="group">
-          <button v-for="item in industries" :key="item.id" type="button" :aria-pressed="current?.id === item.id" @click="selected = item.id">
-            <UIcon :name="icons[item.icon] || 'i-lucide-sparkles'" />{{ item.name }}
+        <h1><span class="director" aria-hidden="true" />{{ t('home.hero.headline') }}</h1>
+        <div v-if="tags.length" class="modes" :aria-label="t('分类')" role="group">
+          <button v-for="tag in tags" :key="tag" type="button" :aria-pressed="activeTag === tag" @click="emit('selectTag', tag)">
+            <UIcon :name="icons[tag] || 'i-lucide-sparkles'" />{{ t(tag) }}
           </button>
         </div>
         <div class="agent-slot">
@@ -59,7 +51,7 @@ const background = computed(() => {
               ref="chat"
               entry
               :canvas-id="0"
-              :industry="current"
+              :work-category="activeTag"
               @open-style="emit('openStyle')"
               @pick-asset="emit('pickAsset')"
               @create-skill="emit('createSkill')"
@@ -88,31 +80,29 @@ const background = computed(() => {
         </div>
       </div>
     </div>
-    <div v-if="tools.length" class="doors" :style="{ '--door-count': tools.length }">
-      <template v-for="tool in tools" :key="tool">
-        <button v-if="tool === 'remake'" type="button" :aria-expanded="remakeOpen" @click="openRemake">
-          <strong>{{ t('home.hero.remake') }}</strong>
-          <small>{{ t('home.hero.remakeHint') }}</small>
-          <span class="twin" aria-hidden="true"><i /><i /><b><UIcon name="i-lucide-arrow-right-left" /></b></span>
-        </button>
-        <NuxtLink v-else-if="tool === 'canvas'" class="canvas-door" :to="localePath('/canvas')" target="_blank" rel="noopener noreferrer">
-          <strong>{{ t('home.hero.canvas') }}<UIcon name="i-lucide-arrow-up-right" /></strong>
-          <small>{{ t('home.hero.canvasHint') }}</small>
-          <span class="graph" aria-hidden="true">
-            <svg viewBox="0 0 180 110" fill="none" stroke="#bca7ff" stroke-width="1.5"><path d="M48 54C80 54 62 25 108 25M48 54C84 54 69 87 108 87" /><circle cx="76" cy="41" r="3" fill="#dcd3ff" /></svg>
-            <i /><i /><i />
-          </span>
-        </NuxtLink>
-        <NuxtLink v-else-if="tool === 'edit'" :to="localePath('/create')" target="_blank" rel="noopener noreferrer">
-          <strong>{{ t('home.hero.edit') }}<UIcon name="i-lucide-arrow-up-right" /></strong>
-          <small>{{ t('home.hero.editHint') }}</small>
-          <span class="cut" aria-hidden="true">
-            <i><img v-for="n in 3" :key="n" :src="n === 2 ? '/images/home/pop-mv.webp' : '/images/home/cyber.webp'" alt=""></i>
-            <b><em v-for="i in 59" :key="i" :style="{ height: `${12 + Math.round(Math.abs(60 * Math.sin(i * .41) + 20 * Math.cos(i * 1.19)))}%` }" /></b>
-            <u />
-          </span>
-        </NuxtLink>
-      </template>
+    <div class="doors">
+      <button type="button" :aria-expanded="remakeOpen" @click="openRemake">
+        <strong>{{ t('home.hero.remake') }}</strong>
+        <small>{{ t('home.hero.remakeHint') }}</small>
+        <span class="twin" aria-hidden="true"><i /><i /><b><UIcon name="i-lucide-arrow-right-left" /></b></span>
+      </button>
+      <NuxtLink class="canvas-door" :to="localePath('/canvas')" target="_blank" rel="noopener noreferrer">
+        <strong>{{ t('home.hero.canvas') }}<UIcon name="i-lucide-arrow-up-right" /></strong>
+        <small>{{ t('home.hero.canvasHint') }}</small>
+        <span class="graph" aria-hidden="true">
+          <svg viewBox="0 0 180 110" fill="none" stroke="#bca7ff" stroke-width="1.5"><path d="M48 54C80 54 62 25 108 25M48 54C84 54 69 87 108 87" /><circle cx="76" cy="41" r="3" fill="#dcd3ff" /></svg>
+          <i /><i /><i />
+        </span>
+      </NuxtLink>
+      <NuxtLink :to="localePath('/create')" target="_blank" rel="noopener noreferrer">
+        <strong>{{ t('home.hero.edit') }}<UIcon name="i-lucide-arrow-up-right" /></strong>
+        <small>{{ t('home.hero.editHint') }}</small>
+        <span class="cut" aria-hidden="true">
+          <i><img v-for="n in 3" :key="n" :src="n === 2 ? '/images/home/pop-mv.webp' : '/images/home/cyber.webp'" alt=""></i>
+          <b><em v-for="i in 59" :key="i" :style="{ height: `${12 + Math.round(Math.abs(60 * Math.sin(i * .41) + 20 * Math.cos(i * 1.19)))}%` }" /></b>
+          <u />
+        </span>
+      </NuxtLink>
     </div>
   </div>
 </template>

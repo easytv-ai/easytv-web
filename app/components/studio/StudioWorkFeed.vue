@@ -15,14 +15,11 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 探索页顶部已有「探索 / 关注 / 榜单」，不再重复标题 */
   hideTitle?: boolean
-  /** 首页场景切换时带上的默认作品分类；空表示全部。用户仍可再点分类改掉 */
-  category?: string
 }>(), {
   featured: false,
   hot: true,
   title: '',
   hideTitle: false,
-  category: '',
 })
 
 const { t, locale } = useI18n()
@@ -36,20 +33,28 @@ const viewSnap = useState(`studio-work-feed-view:${feedScope}`, () => ({
   keyword: '',
   tag: ALL_TAG,
 }))
-const keyword = ref(viewSnap.value.keyword)
-const activeTag = ref(viewSnap.value.tag || ALL_TAG)
 const { names: baseTags, load: loadCategories } = useContentCategories('work')
+const featuredTags = computed(() => baseTags.value.filter(tag => tag && tag !== ALL_TAG))
+const keyword = ref(props.featured ? '' : viewSnap.value.keyword)
+const selectedTag = ref(viewSnap.value.tag)
+// 首页只用顶部的具体分类。首次打开或上次的分类已停用时，按后台顺序选第一项。
+const activeTag = computed(() => {
+  if (!props.featured)
+    return selectedTag.value || ALL_TAG
+  return featuredTags.value.includes(selectedTag.value) ? selectedTag.value : featuredTags.value[0] || ''
+})
 const PAGE_SIZE = 24
 let keywordTimer: number | undefined
 
 /** 每种界面语言各留一份列表，切回来先画出这门语言的成片 */
 const pagedBags = useState<Record<string, PagedSnap<Work> | null>>(`studio-paged-bags:work-feed:${feedScope}`, () => ({}))
+const cacheKey = computed(() => props.featured ? `${feedLang.value}:${activeTag.value}` : feedLang.value)
 const pagedCache = {
   get value() {
-    return pagedBags.value[feedLang.value] ?? null
+    return pagedBags.value[cacheKey.value] ?? null
   },
   set value(next: PagedSnap<Work> | null) {
-    pagedBags.value = { ...pagedBags.value, [feedLang.value]: next }
+    pagedBags.value = { ...pagedBags.value, [cacheKey.value]: next }
   },
 }
 
@@ -74,7 +79,7 @@ const {
       page,
       page_size: pageSize,
       keyword: q || undefined,
-      category: activeTag.value === ALL_TAG ? undefined : activeTag.value,
+      category: activeTag.value === ALL_TAG ? undefined : activeTag.value || undefined,
       lang: feedLang.value,
       featured: props.featured ? 1 : undefined,
     })
@@ -129,11 +134,17 @@ async function loadHot() {
   }
 }
 
-/** 分类：后台维护的顺序 + 数据里出现的其它分类 */
+/** 首页仅展示启用的成片分类，探索页也保留作品中出现的其它分类。 */
 const tags = computed(() => {
-  const extra = items.value.map(item => item.category).filter(c => c && !baseTags.value.includes(c))
-  return [ALL_TAG, ...baseTags.value, ...Array.from(new Set(extra))]
+  if (props.featured)
+    return featuredTags.value
+  const extra = items.value.map(item => item.category).filter(Boolean)
+  return [...new Set([ALL_TAG, ...baseTags.value, ...extra, activeTag.value])]
 })
+
+function selectTag(tag: string) {
+  selectedTag.value = tag
+}
 
 function authorName(item: Work) {
   return item.author?.nickname || t('创作者')
@@ -174,15 +185,8 @@ function stopPreview(event: Event) {
   video.currentTime = 0
 }
 
-watch(() => props.category, (value) => {
-  const next = value?.trim() || ALL_TAG
-  if (activeTag.value === next)
-    return
-  activeTag.value = next
-})
-
 let restoredTag: string | null = null
-let committedTag = activeTag.value
+const committedTag = ref(activeTag.value)
 let filterSequence = 0
 async function reloadFeed(restoreOnFailure = false) {
   const tag = activeTag.value
@@ -197,10 +201,10 @@ async function reloadFeed(restoreOnFailure = false) {
   }
   finally {
     if (sequence === filterSequence && success)
-      committedTag = tag
-    if (sequence === filterSequence && !success && restoreOnFailure && activeTag.value === tag) {
-      restoredTag = committedTag
-      activeTag.value = committedTag
+      committedTag.value = tag
+    if (sequence === filterSequence && !success && restoreOnFailure && activeTag.value === tag && tags.value.includes(committedTag.value)) {
+      restoredTag = committedTag.value
+      selectedTag.value = committedTag.value
       persistView()
     }
   }
@@ -256,6 +260,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <slot name="before" :tags="tags" :active="activeTag" :select="selectTag" />
   <section v-if="showHot" class="show-page__inner studio-hot" :aria-label="t('本周热门')">
     <div class="studio-hot__head">
       <h2>{{ t('本周热门') }}</h2>
@@ -282,7 +287,7 @@ onBeforeUnmount(() => {
       <div v-if="!hideTitle" class="show-toolbar__title">
         <h2>{{ heading }}</h2>
       </div>
-      <div class="show-feed-bar__filters">
+      <div v-if="!featured" class="show-feed-bar__filters">
         <div class="show-tags" role="group" :aria-label="t('分类')">
           <button
             v-for="tag in tags"
@@ -290,7 +295,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ 'is-on': activeTag === tag }"
             :aria-pressed="activeTag === tag"
-            @click="activeTag = tag"
+            @click="selectTag(tag)"
           >
             {{ t(tag) }}
           </button>
@@ -317,7 +322,7 @@ onBeforeUnmount(() => {
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"
-      :count="items.length"
+      :count="featured && activeTag !== committedTag ? 0 : items.length"
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       :load-more="loadMore"

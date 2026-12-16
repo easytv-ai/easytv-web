@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The home page uses a daylight illustration in light mode and keeps the artwork in proportion on phones and ultrawide displays.
 - The home page clears recent projects on sign-out and loads the current account's projects after sign-in.
 
 ### Added

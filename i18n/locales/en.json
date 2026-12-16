@@ -5096,8 +5096,7 @@
       "edit": "Smart editor",
       "editHint": "Adjust timing and preview music"
     },
-    "industry": "Creative industry",
-    "clearIndustry": "Clear industry preference “{name}”",
+    "clearCategory": "Clear film category “{name}”",
     "index": {
       "canvasDesc": "Connect your ideas and create freely with nodes",
       "chatDesc": "From a one-line idea to a plan, storyboard and finished video",
