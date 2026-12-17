@@ -2,6 +2,7 @@
  * 画布上的图片编辑、视频处理条和分镜拼接。
  */
 import { computed, nextTick, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
 import mediaApi from '~/api/media'
 import { batchApi } from '~/api/batch'
@@ -552,7 +553,7 @@ async function openImageHd() {
   const model = pickImageUpscaleModel(list, defaultImageModel())
   const size = nodeSize(from)
   counts.image += 1
-  const id = `image-${counts.image}`
+  const id = canvasNodeId('image', counts.image)
   const sibling: CanvasFlowNode = {
     id,
     type: 'easytv',
@@ -1785,7 +1786,8 @@ async function placeViralFrames(items: Array<{ node_id: string, frame_asset_id?:
       chainFrameFilled.delete(key)
       continue
     }
-    if (!findNode(item.node_id) || nodeHasUploadedImage(findNode(item.node_id)?.data))
+    const current = findNode(item.node_id)?.data
+    if (current?.kind !== 'video' || !current.viralSourceAssetId || nodeHasUploadedImage(current))
       continue
     updateNodeData(item.node_id, {
       ...canvasSyncRefFields([{ assetId: asset.id, url: asset.url, name: asset.name }]),
@@ -1795,16 +1797,19 @@ async function placeViralFrames(items: Array<{ node_id: string, frame_asset_id?:
 }
 
 function applyViralBatch(batch: GenerationBatch | null | undefined) {
+  if (batch && batch.canvas_id !== Number(canvasId()))
+    return
   trackedBatch.value = batch ?? null
-  const items = (batch?.items ?? []).filter(item => item.layer === VIRAL_BATCH_LAYER)
-  if (!items.length)
+  const shots = (batch?.items ?? []).filter(item => item.layer === VIRAL_BATCH_LAYER)
+  if (!shots.length)
     return
   if (batch?.merge_node_id) {
     const id = batch.merge_node_id
     const data = findNode(id)?.data
-    if (data?.kind === 'video' && !data.taskId && !data.assetId && !data.content) {
+    // 旧画布靠合成标签识别占位节点，不能把同编号的普通空视频当成成片。
+    if (data?.kind === 'video' && (data.viralMerge || data.tag === t('canvas.merge.tag')) && !data.taskId && !data.assetId && !data.content) {
       const complete = batch.output_asset_id && batch.output_url
-      const error = batch.remake_error || items.find(it => it.error)?.error
+      const error = batch.remake_error || shots.find(it => it.error)?.error
       const status = complete ? 'succeeded' : batch.status === 'cancelled' ? '' : batch.status === 'done' ? 'failed' : batch.remake_stage === 'composing' ? 'running' : 'pending'
       const progress = complete ? 100 : batch.remake_stage === 'composing' ? batch.remake_progress || 0 : 0
       if (data.taskStatus !== status || data.taskProgress !== progress)
@@ -1814,6 +1819,11 @@ function applyViralBatch(batch: GenerationBatch | null | undefined) {
         })
     }
   }
+  // 旧版画布删除节点、重新进入后可能复用 video-1。只接回确实属于复刻的分镜。
+  const items = shots.filter((item) => {
+    const data = findNode(item.node_id)?.data
+    return data?.kind === 'video' && !!data.viralSourceAssetId && (!data.taskId || data.taskId <= item.task_id)
+  })
   for (const it of items) {
     if (!it.trim_asset_id || !it.trim_url)
       continue
@@ -2127,7 +2137,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     if (background && spawned.length > 1 && plan.autoMerge !== false) {
       mergeNodeId = spawnMediaNode(from, 'video', t('canvas.merge.tag'), t('canvas.merge.label', { n: spawned.length }), {
         link: false, select: false, at: { x: from.position.x + 2 * (size.w + 420), y: from.position.y },
-        data: { taskStatus: 'pending', taskProgress: 0 },
+        data: { viralMerge: true, taskStatus: 'pending', taskProgress: 0 },
       }).id
       created.push(mergeNodeId)
     }
@@ -2629,7 +2639,7 @@ async function onCaptureVideoFrame(kind: 'current' | 'first' | 'last') {
         ? from.position.y
         : from.position.y + size.h + 48
     counts.image += 1
-    const id = `image-${counts.image}`
+    const id = canvasNodeId('image', counts.image)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',

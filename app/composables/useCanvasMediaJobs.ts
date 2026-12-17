@@ -1,4 +1,5 @@
 import { nextTick, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import { cellNodeLayout, fitCellBox } from '~/utils/canvas-grid-split'
 import mediaApi from '~/api/media'
 import taskApi from '~/api/task'
@@ -118,7 +119,7 @@ export function useCanvasMediaJobs(opts: {
     const h = layout.h ?? (kind === 'audio' ? stage.h : size.h)
     const gap = 80
     opts.counts[kind] += 1
-    const id = `${kind}-${opts.counts[kind]}`
+    const id = canvasNodeId(kind, opts.counts[kind])
     const position = layout.at
       ? { ...layout.at }
       : layout.place === 'down'
@@ -201,7 +202,7 @@ export function useCanvasMediaJobs(opts: {
     const w = layout?.w ?? size.w
     const h = layout?.h ?? size.h
     opts.counts.image += 1
-    const id = `image-${opts.counts.image}`
+    const id = canvasNodeId('image', opts.counts.image)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',
@@ -245,7 +246,7 @@ export function useCanvasMediaJobs(opts: {
     const size = nodeSize(from)
     const stage = canvasStageSize('text') || { w: 252, h: 220 }
     opts.counts.text += 1
-    const id = `text-${opts.counts.text}`
+    const id = canvasNodeId('text', opts.counts.text)
     const w = Math.max(stage.w, 320)
     const h = Math.max(stage.h, 260)
     const sibling: CanvasFlowNode = {

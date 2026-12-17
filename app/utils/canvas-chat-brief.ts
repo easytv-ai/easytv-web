@@ -4,6 +4,8 @@
  * 模型只出 JSON，卡片和画布节点由前端画。
  */
 
+import type { ProductionCut } from './canvas-agent-director'
+
 export type BriefQuestion = {
   ask: string
   options: string[]
@@ -170,6 +172,7 @@ export type BriefComposeReport = {
 }
 
 export type BriefComposeOpts = {
+  cut?: ProductionCut
   preview?: boolean
   aspect?: string
   onStart?: (nodeId: string) => void

@@ -1572,21 +1572,23 @@ html.dark .canvas-marquee {
   display: none !important;
 }
 
+/* 可编辑画布和创作过程共用组框。选中只改描边，避免缩放时改变分组尺寸。 */
 .cgroup {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 14px;
-  background: #ececee;
-  border: 1px solid rgba(24, 24, 27, 0.1);
+  border-radius: 16px;
+  background-color: var(--st-group-light);
+  border: 1px dashed rgba(120, 120, 128, 0.5);
 }
 
 html.dark .cgroup {
-  border-color: rgba(255, 255, 255, 0.1);
+  background-color: #2a2a2e;
 }
 
 .cgroup.is-on {
-  box-shadow: 0 0 0 1px rgba(24, 24, 27, 0.12);
+  border-style: solid;
+  border-color: var(--st-text-soft);
 }
 
 .cgroup.is-collapsed {
@@ -1602,7 +1604,7 @@ html.dark .cgroup {
   align-items: center;
   gap: 4px;
   max-width: calc(100% - 8px);
-  color: var(--st-muted);
+  color: var(--st-text-soft);
   font-size: 12px;
   line-height: 1;
   cursor: text;
@@ -5513,7 +5515,7 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   position: relative;
   z-index: 4;
   display: flex;
-  width: max(352px, var(--canvas-chat-pct, 36%));
+  width: max(var(--canvas-chat-min-width), var(--canvas-chat-pct, 36%));
   min-width: 0;
   min-height: 0;
   flex: none;
@@ -5527,7 +5529,7 @@ html.dark .cnode__preview .github-markdown-body .hljs-literal {
   position: absolute;
   top: 64px;
   right: 14px;
-  width: clamp(380px, 28vw, 440px);
+  width: clamp(var(--canvas-chat-min-width), 28vw, 440px);
   height: min(800px, calc(100% - 78px));
   border: 1px solid color-mix(in srgb, var(--st-text) 13%, transparent);
   border-radius: 26px;
@@ -10204,12 +10206,8 @@ html.dark .watch-comments-inline .watch-comments__list::-webkit-scrollbar-thumb 
     align-items: center;
     gap: 8px;
     margin: 12px 14px 0;
-    padding-inline: 12px;
-    border-radius: 10px;
-    background: var(--st-hover);
   }
-  .canvas-practice-pick__select select { flex: 1; min-width: 0; height: 42px; background: transparent; color: var(--st-text); font-size: 16px; }
-  .canvas-practice-pick__select :is(optgroup, option) { background: var(--st-pop); }
+  .canvas-practice-pick__select .studio-select__trigger { height: 42px; font-size: 16px; }
   .canvas-practice-pick__detail { padding: 12px 14px; }
   .canvas-practice-pick__hero { min-height: 166px; padding: 64px 16px 14px; }
   .canvas-practice-pick__caption h3 { font-size: 20px; }

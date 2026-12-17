@@ -47,6 +47,7 @@ export type ComposeOptions = {
   lang: string
   bgmAssetId: number
   bgmVolume: number
+  autoScore?: boolean
   subtitleNodeId?: string
   preview: boolean
   package: boolean

@@ -208,7 +208,16 @@ export function useCanvasCompose(opts: {
       })
 
       const canvas = Number(opts.canvasId())
+      const score = options.autoScore ? (await import('~/utils/canvas-agent-score')).renderCutScore(ordered) : null
+      if (options.autoScore && !score)
+        throw new Error(opts.t('canvas.chat.production.scoreLimit'))
       if (canvas && ordered.length <= 24 && opts.serverAvailable?.()) {
+        if (score) {
+          const track = await assetApi.upload(new File([score], 'ambient.wav', { type: score.type }), undefined, 'media')
+          if (!track?.success || !track.data?.id)
+            throw new Error(track?.message || opts.t('canvas.compose.submitFail'))
+          options = { ...options, bgmAssetId: track.data.id }
+        }
         await opts.requestSave?.()
         const res = await composeApi.create(canvas, {
           timeline: composeTimeline(ordered, options), preview: options.preview, package: options.package,
@@ -251,10 +260,12 @@ export function useCanvasCompose(opts: {
       patchRun({ job: { id: 0, status: 1, progress: 40 } as ComposeJob })
       let blob = await mergeVideoBlobs(urls, publishMergeProgress)
       const bgmId = Number(options.bgmAssetId) || 0
-      if (bgmId > 0) {
+      if (score || bgmId > 0) {
         const audio = opts.nodes.value.find(node =>
           isContentNode(node) && node.data.kind === 'audio' && Number(node.data.assetId) === bgmId)
-        const bgmUrl = audio && isContentNode(audio) ? String(audio.data.content || '').trim() : ''
+        const bgmUrl = score ? URL.createObjectURL(score) : audio && isContentNode(audio) ? String(audio.data.content || '').trim() : ''
+        if (score)
+          owned.push(bgmUrl)
         if (bgmUrl) {
           const preview = URL.createObjectURL(blob)
           owned.push(preview)

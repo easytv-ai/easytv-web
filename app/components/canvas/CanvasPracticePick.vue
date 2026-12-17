@@ -17,6 +17,10 @@ const groups = PRACTICE_LEVELS.map(level => ({
   lessons: PRACTICE_SCRIPTS.filter(item => item.level === level.id),
 })).filter(group => group.lessons.length)
 const selectedId = ref(groups[0]!.lessons[0]!.id)
+const lessonOptions = computed(() => groups.flatMap(group => group.lessons.map(item => ({
+  value: item.id,
+  label: `${t(group.label)} · ${t(item.name)}`,
+}))))
 const lesson = computed(() => PRACTICE_SCRIPTS.find(item => item.id === selectedId.value)!)
 const level = computed(() => groups.find(group => group.id === lesson.value.level)!)
 const intro = computed(() => lesson.value.id === 'image-video-basics')
@@ -25,7 +29,7 @@ const previewing = ref(false)
 watch(selectedId, () => { previewing.value = false })
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape')
+  if (event.key !== 'Escape' || document.querySelector('.canvas-practice-pick .studio-select.is-open'))
     return
   event.preventDefault()
   event.stopPropagation()
@@ -79,14 +83,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
             </button>
           </section>
         </nav>
-        <label class="canvas-practice-pick__select">
+        <div class="canvas-practice-pick__select">
           <UIcon :name="lesson.icon" class="size-4 shrink-0" />
-          <select v-model="selectedId" :aria-label="t('canvas.rail.outline')">
-            <optgroup v-for="group in groups" :key="group.id" :label="t(group.label)">
-              <option v-for="item in group.lessons" :key="item.id" :value="item.id">{{ t(item.name) }}</option>
-            </optgroup>
-          </select>
-        </label>
+          <StudioSelect
+            v-model="selectedId"
+            :options="lessonOptions"
+            :sr-label="t('canvas.rail.outline')"
+            placement="auto"
+          />
+        </div>
 
         <div :key="lesson.id" class="canvas-practice-pick__detail">
           <div class="canvas-practice-pick__hero">

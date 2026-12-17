@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import promptApi from '~/api/prompt'
+import StudioPromptDetail from '~/components/studio/StudioPromptDetail.vue'
 import { resolveMediaUrl } from '~/utils/media'
 import type { Prompt, PromptSourceBrief } from '~/types/creative'
 
 const { t } = useI18n()
 const { exploreTabs } = useStudioNav()
-const localePath = useLocalePath()
 
 /**
  * 提示词库（API.md 1.11）：运营录入 + 远程源定时同步来的提示词，匿名可看。
@@ -117,65 +117,68 @@ onMounted(async () => {
     sources.value = sourceRes.data
 })
 
-// ---- 详情 ----
-const detail = ref<Prompt | null>(null)
+// 详情接口会统计使用次数，浏览过的条目直接复用列表里的正文。
+const selectedId = ref<number>()
+const detailIndex = computed(() => items.value.findIndex(row => row.id === selectedId.value))
+const detail = computed(() => items.value[detailIndex.value])
 const detailLoading = ref(false)
+const detailFailed = ref(false)
+let detailSeq = 0
 
-async function openDetail(item: Prompt) {
-  detail.value = item
-  detailLoading.value = !item.content
-  if (item.content)
-    return
-  const res = await promptApi.get(item.id)
-  if (detail.value?.id !== item.id)
-    return
-  detailLoading.value = false
-  if (res?.success && res.data) {
-    detail.value = res.data
-    // 列表里的那条也补上正文，再点开就不用重新请求
-    const hit = items.value.find(row => row.id === item.id)
-    if (hit) {
-      hit.content = res.data.content
-      hit.uses = res.data.uses
-    }
-  }
+function openDetail(item: Prompt, event: Event) {
+  // 原生 dialog 关闭时将焦点还给打开它的卡片，切换图片也保留入口。
+  if (event.currentTarget instanceof HTMLElement)
+    event.currentTarget.focus({ preventScroll: true })
+  selectedId.value = item.id
 }
 
-async function copyPrompt() {
-  const text = detail.value?.content?.trim()
-  if (!text)
+async function loadDetail() {
+  const seq = ++detailSeq
+  const item = detail.value
+  detailFailed.value = false
+  detailLoading.value = false
+  if (!item || item.content)
     return
+  detailLoading.value = true
   try {
-    await navigator.clipboard.writeText(text)
-    notify(t('已复制提示词'), 'success')
+    const res = await promptApi.get(item.id)
+    if (seq !== detailSeq)
+      return
+    if (res?.success && res.data)
+      Object.assign(item, res.data)
+    else
+      detailFailed.value = true
   }
   catch {
-    notify(t('复制失败，请手动选中文本'), 'error')
+    if (seq === detailSeq)
+      detailFailed.value = true
+  }
+  finally {
+    if (seq === detailSeq)
+      detailLoading.value = false
   }
 }
 
-/** 带着提示词开一张新画布（/canvas?prompt= 已支持） */
-function useInCanvas() {
-  const text = detail.value?.content?.trim()
-  if (!text)
-    return
-  void navigateTo(localePath(`/canvas?prompt=${encodeURIComponent(text)}`))
+watch(detail, loadDetail)
+
+async function moveDetail(delta: -1 | 1) {
+  const current = selectedId.value
+  const index = detailIndex.value + delta
+  if (index === items.value.length && hasMore.value)
+    await loadMore()
+  if (current === selectedId.value && items.value[index])
+    selectedId.value = items.value[index].id
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && detail.value)
-    detail.value = null
-}
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
+onDeactivated(() => { selectedId.value = undefined })
 onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown, true)
   if (searchTimer)
     clearTimeout(searchTimer)
 })
 </script>
 
 <template>
-  <section class="projects-page">
+  <section class="projects-page prompt-page">
     <div class="show-page__inner">
       <div class="projects-stick">
       <header class="projects-toolbar">
@@ -184,17 +187,15 @@ onUnmounted(() => {
           <StudioSectionTabs :items="exploreTabs" :label="t('探索')" />
         </div>
         <div class="projects-toolbar__right">
-          <label class="projects-search">
-            <UIcon name="i-lucide-search" class="size-4" />
-            <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索提示词')">
-          </label>
+          <StudioExploreSearch v-model="keyword" :label="t('搜索提示词')" />
         </div>
       </header>
 
       <div v-if="tags.length" class="projects-toolbar projects-toolbar--filters">
-        <div class="show-tags" role="tablist" :aria-label="t('分类')">
+        <div class="show-tags show-tags--scroll" role="group" :aria-label="t('分类')">
           <button
             type="button"
+            :aria-pressed="!activeTag"
             :class="{ 'is-on': !activeTag }"
             @click="activeTag = ''"
           >
@@ -204,6 +205,7 @@ onUnmounted(() => {
             v-for="tag in tags"
             :key="tag"
             type="button"
+            :aria-pressed="activeTag === tag"
             :class="{ 'is-on': activeTag === tag }"
             @click="activeTag = activeTag === tag ? '' : tag"
           >
@@ -212,9 +214,10 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="sources.length" class="projects-toolbar projects-toolbar--filters">
-        <div class="show-tags" role="tablist" :aria-label="t('assets.detail.source')">
+        <div class="show-tags show-tags--scroll" role="group" :aria-label="t('assets.detail.source')">
           <button
             type="button"
+            :aria-pressed="!activeSource"
             :class="{ 'is-on': !activeSource }"
             @click="activeSource = 0"
           >
@@ -224,6 +227,7 @@ onUnmounted(() => {
             v-for="src in sources"
             :key="src.id"
             type="button"
+            :aria-pressed="activeSource === src.id"
             :class="{ 'is-on': activeSource === src.id }"
             @click="activeSource = activeSource === src.id ? 0 : src.id"
           >
@@ -246,6 +250,11 @@ onUnmounted(() => {
         :empty-description="keyword.trim() ? t('换个关键词试试') : ''"
         :load-more="loadMore"
       >
+        <template #error>
+          <StudioEmpty :title="t('加载失败，请稍后重试')">
+            <button type="button" class="plan-btn plan-btn--solid" @click="fetchList()">{{ t('重试') }}</button>
+          </StudioEmpty>
+        </template>
         <template #skeleton>
           <article v-for="n in 6" :key="n" class="prompt-card prompt-card--skeleton" aria-hidden="true">
             <USkeleton class="prompt-card__thumb" />
@@ -263,17 +272,19 @@ onUnmounted(() => {
             class="prompt-card"
             role="button"
             tabindex="0"
-            @click="openDetail(item)"
-            @keydown.enter="openDetail(item)"
+            aria-haspopup="dialog"
+            @click="openDetail(item, $event)"
+            @keydown.enter="openDetail(item, $event)"
+            @keydown.space.prevent="openDetail(item, $event)"
           >
             <div class="prompt-card__thumb">
-              <img v-if="item.result_url || item.cover_url" :src="resolveMediaUrl(item.result_url || item.cover_url)" :alt="item.title" loading="lazy">
+              <StudioCoverImage v-if="item.result_url || item.cover_url" :src="resolveMediaUrl(item.result_url || item.cover_url)" :alt="item.title" />
               <UIcon v-else name="i-lucide-quote" class="size-5" />
             </div>
             <div class="prompt-card__body">
               <h3>{{ item.title }}</h3>
               <div class="prompt-card__meta">
-                <span v-for="tag in item.tags.slice(0, 3)" :key="tag">{{ tag }}</span>
+                <span v-for="tag in item.tags.slice(0, 3)" :key="tag">#{{ tag }}</span>
                 <em v-if="item.source_name">{{ item.source_name }}</em>
               </div>
             </div>
@@ -282,54 +293,18 @@ onUnmounted(() => {
       </StudioPaging>
     </div>
 
-    <Teleport to="body">
-      <div v-if="detail" class="studio-modal-mask" @click.self="detail = null">
-        <div class="studio-modal prompt-detail" role="dialog" aria-modal="true">
-          <header class="asset-picker__head">
-            <div>
-              <h2>{{ detail.title }}</h2>
-              <p v-if="detail.source_name">{{ t('来源：{name}', { name: detail.source_name }) }}</p>
-            </div>
-            <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="detail = null">
-              <UIcon name="i-lucide-x" class="size-4" />
-            </button>
-          </header>
-
-          <div class="prompt-detail__body">
-            <img
-              v-if="detail.result_url || detail.cover_url"
-              :src="resolveMediaUrl(detail.result_url || detail.cover_url)"
-              :alt="detail.title"
-              class="prompt-detail__img"
-            >
-            <p v-if="detailLoading" class="wallet-card__empty">{{ t('加载中…') }}</p>
-            <pre v-else class="prompt-detail__text">{{ detail.content || t('（这条提示词没有正文）') }}</pre>
-            <div v-if="detail.tags.length" class="prompt-detail__tags">
-              <span v-for="tag in detail.tags" :key="tag">{{ tag }}</span>
-            </div>
-            <a
-              v-if="detail.source_url"
-              :href="detail.source_url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="prompt-detail__link"
-            >
-              {{ t('查看原文') }}
-              <UIcon name="i-lucide-external-link" class="size-3.5" />
-            </a>
-          </div>
-
-          <footer class="plan-confirm__actions publish-modal__foot">
-            <button type="button" class="plan-btn plan-btn--ghost" :disabled="!detail.content" @click="copyPrompt">
-              {{ t('复制') }}
-            </button>
-            <button type="button" class="plan-btn plan-btn--solid" :disabled="!detail.content" @click="useInCanvas">
-              {{ t('去画布创作') }}
-            </button>
-          </footer>
-        </div>
-      </div>
-    </Teleport>
+    <StudioPromptDetail
+      v-if="detail"
+      :item="detail"
+      :index="detailIndex"
+      :total="total"
+      :loading="detailLoading"
+      :loading-more="loadingMore && detailIndex === items.length - 1"
+      :failed="detailFailed"
+      @close="selectedId = undefined"
+      @move="moveDetail"
+      @retry="loadDetail"
+    />
   </section>
 </template>
 <style>

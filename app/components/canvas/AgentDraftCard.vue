@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { GenerationModel } from '~/types/creative'
 import type { ProductionBridge } from '~/utils/canvas-agent-run'
+import { shortModelName } from '~/utils/model-name'
 import { draftBudget, draftModels, draftOptions, draftPrice, draftSpecs, selectDraftModel, supportsDraftInputs, type AgentDraft } from '~/utils/canvas-agent-draft'
 
 const props = defineProps<{
@@ -19,6 +20,26 @@ const active = computed(() => items.value[props.draft.page])
 const catalog = computed(() => active.value ? draftModels(props.models, active.value) : [])
 const model = computed(() => catalog.value.find(m => m.model === active.value?.model))
 const options = computed(() => draftOptions(model.value, model.value ? peek(model.value.model) : null))
+const pageOptions = computed(() => items.value.map((row, i) => ({ value: i, label: `${i + 1} · ${row.label}` })))
+const modelOptions = computed(() => {
+  const choices = catalog.value.map(m => ({ value: m.model, label: shortModelName(m) }))
+  if (model.value || !active.value)
+    return choices
+  const value = active.value.model
+  return [{ value, label: value || tr('unpriced'), disabled: true }, ...choices]
+})
+const ratioOptions = computed(() => [
+  { value: '', label: tr('default'), disabled: true },
+  ...options.value.ratios.map(value => ({ value, label: value })),
+])
+const duration = computed(() => Number(active.value?.params.duration) || 0)
+const durationOptions = computed(() => {
+  const choices = options.value.durations.map(value => ({ value, label: `${value}s` }))
+  if (options.value.durations.includes(duration.value))
+    return choices
+  const label = duration.value ? `${duration.value}s · ${tr('invalid')}` : tr('invalid')
+  return [{ value: duration.value, label, disabled: true }, ...choices]
+})
 const loading = ref(false)
 watch(() => items.value.map(r => r.model).join('|'), async (_, __, invalidate) => {
   let alive = true
@@ -55,8 +76,8 @@ function page(index: number) {
   draft.page = index
   emit('save')
 }
-function changeModel(event: Event) {
-  const choice = catalog.value.find(m => m.model === (event.target as HTMLSelectElement).value)
+function changeModel(value: string | number) {
+  const choice = catalog.value.find(m => m.model === value)
   if (choice && active.value) {
     selectDraftModel(active.value, choice)
     emit('save')
@@ -90,38 +111,47 @@ function retry(event: Event) {
       <span>{{ draft.page + 1 }} / {{ items.length + 1 }}</span>
     </header>
     <template v-if="active">
-      <select class="wide" :value="draft.page" :aria-label="tr('title')" @change="page(Number(($event.target as HTMLSelectElement).value))">
-        <option v-for="(row, i) in items" :key="i" :value="i">{{ i + 1 }} · {{ row.label }}</option>
-      </select>
-      <label>{{ tr('model') }}
-        <select :value="active.model" @change="changeModel">
-          <option v-if="!model" disabled :value="active.model">{{ active.model || tr('unpriced') }}</option>
-          <option v-for="m in catalog" :key="m.model" :value="m.model">{{ m.label || m.model }}</option>
-        </select>
-      </label>
-      <template v-if="active.kind !== 'audio'">
-        <label>{{ tr('ratio') }}
-          <select :value="active.params.ratio || ''" @change="patch('ratio', ($event.target as HTMLSelectElement).value)">
-            <option value="" disabled>{{ tr('default') }}</option>
-            <option v-for="r in options.ratios" :key="r" :value="r">{{ r }}</option>
-          </select>
-        </label>
-      </template>
+      <StudioSelect
+        class="wide" size="compact" placement="auto"
+        :model-value="draft.page" :options="pageOptions" :sr-label="tr('title')" :disabled="disabled"
+        @update:model-value="page(Number($event))"
+      />
+      <div class="field">
+        <span>{{ tr('model') }}</span>
+        <StudioSelect
+          size="compact" placement="auto"
+          :model-value="active.model" :options="modelOptions" :sr-label="tr('model')" :disabled="disabled || !catalog.length"
+          @update:model-value="changeModel"
+        />
+      </div>
+      <div v-if="active.kind !== 'audio'" class="field">
+        <span>{{ tr('ratio') }}</span>
+        <StudioSelect
+          size="compact" placement="auto"
+          :model-value="String(active.params.ratio || '')" :options="ratioOptions" :sr-label="tr('ratio')" :disabled="disabled"
+          @update:model-value="patch('ratio', $event)"
+        />
+      </div>
       <template v-if="active.kind === 'video'">
-        <label>{{ tr('duration') }}
-          <select v-if="options.durations.length" :value="Number(active.params.duration)" @change="patch('duration', Number(($event.target as HTMLSelectElement).value))">
-            <option v-if="!options.durations.includes(Number(active.params.duration))" disabled :value="Number(active.params.duration)">{{ active.params.duration }}s · {{ tr('invalid') }}</option>
-            <option v-for="n in options.durations" :key="n" :value="n">{{ n }}s</option>
-          </select>
+        <div class="field">
+          <span>{{ tr('duration') }}</span>
+          <StudioSelect
+            v-if="options.durations.length" size="compact" placement="auto"
+            :model-value="duration" :options="durationOptions" :sr-label="tr('duration')" :disabled="disabled"
+            @update:model-value="patch('duration', Number($event))"
+          />
           <span v-else>{{ active.params.duration }}s</span>
-        </label>
+        </div>
         <label v-if="options.audio" class="check">
           <input type="checkbox" :checked="Boolean(active.params.audio || active.params.generate_audio)" @change="patch('audio', ($event.target as HTMLInputElement).checked)">
           {{ tr('sound') }}
         </label>
         <p>{{ tr('quality') }}</p>
-        <button v-for="resolution in options.resolutions" :key="resolution" type="button" class="choice"
-          :aria-pressed="resolution.toLowerCase() === String(active.params.resolution).toLowerCase()" @click="patch('resolution', resolution)">
+        <button
+          v-for="resolution in options.resolutions" :key="resolution" type="button" class="choice"
+          :aria-pressed="resolution.toLowerCase() === String(active.params.resolution).toLowerCase()"
+          @click="patch('resolution', resolution)"
+        >
           <span>{{ resolution }} {{ Number.parseInt(resolution) <= 540 ? tr('sample') : Number.parseInt(resolution) >= 1080 ? tr('final') : '' }}</span>
           <span>{{ points(draftPrice(items, active, estimate, resolution)) }}</span>
         </button>
@@ -164,16 +194,15 @@ function retry(event: Event) {
 
 <style scoped>
 .draft { min-width: 0; margin: 10px 0; padding: 12px; border-radius: 14px; border: 1px solid var(--st-border); font-size: 13px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-header, label, footer, .choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-header, label, p { margin: 8px 0; }
+header, label, .field, footer, .choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+header, label, .field, p { margin: 8px 0; }
 header:first-child { margin-top: 0; }
 header strong { font-size: 14px; }
 p, small { display: block; font-size: 12px; opacity: .82; }
 [role="alert"] { color: var(--ui-error); }
-button, select { color: inherit; background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 8px; padding: 8px; cursor: pointer; }
-select { min-width: 0; max-width: 72%; text-overflow: ellipsis; }
-option { background: var(--ui-bg); color: var(--ui-text); }
-.wide, .choice { width: 100%; max-width: 100%; text-align: left; margin: 4px 0; }
+button { color: inherit; background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 8px; padding: 8px; cursor: pointer; }
+.field .studio-select { width: 72%; min-width: 0; max-width: none; }
+.draft .wide, .choice { width: 100%; min-width: 0; max-width: none; text-align: left; margin: 4px 0; }
 .choice span:last-child { flex-shrink: 0; }
 .choice[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 .choice[aria-pressed=true] span:first-child::before { content: '✓ '; }

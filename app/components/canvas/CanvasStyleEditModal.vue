@@ -37,6 +37,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const toast = useToast()
+const categoryOptions = computed(() => [
+  { value: '', label: t('canvas.styleEdit.notSet') },
+  ...STYLE_CATEGORIES.map(value => ({ value, label: t(value) })),
+])
 
 const NAME_MAX = 50
 const PROMPT_MAX = 2000
@@ -98,6 +102,8 @@ watch(() => props.open, (open) => {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.open && !submitting.value && !pickerOpen.value) {
+    if (document.querySelector('.style-editor .studio-select.is-open'))
+      return
     event.stopPropagation()
     emit('close')
   }
@@ -267,13 +273,16 @@ async function submit() {
             <span>{{ t('标签') }}</span>
             <input v-model="form.tags" :placeholder="t('用逗号分隔，选填')">
           </label>
-          <label class="publish-field">
+          <div class="publish-field">
             <span>{{ t('分类') }}</span>
-            <select v-model="form.category">
-              <option value="">{{ t('canvas.styleEdit.notSet') }}</option>
-              <option v-for="item in STYLE_CATEGORIES" :key="item" :value="item">{{ t(item) }}</option>
-            </select>
-          </label>
+            <StudioSelect
+              v-model="form.category"
+              :options="categoryOptions"
+              :sr-label="t('分类')"
+              :disabled="submitting"
+              placement="auto"
+            />
+          </div>
           <div class="publish-field">
             <span>{{ t('适用') }}</span>
             <div class="publish-tags">

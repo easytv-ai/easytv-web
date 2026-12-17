@@ -18,10 +18,10 @@ export function useStudioNav() {
 
   /** 探索顶部标签：全部成片 / 我关注的作者 / 榜单 / 公共提示词库 */
   const exploreTabs = [
-    { to: '/explore', label: '探索' },
-    { to: '/following', label: '关注', auth: true },
-    { to: '/rank', label: '榜单' },
-    { to: '/prompts', label: '提示词库' },
+    { to: '/explore', label: '探索', icon: 'i-lucide-compass' },
+    { to: '/following', label: '关注', icon: 'i-lucide-users-round', auth: true },
+    { to: '/rank', label: '榜单', icon: 'i-lucide-trophy' },
+    { to: '/prompts', label: '提示词库', icon: 'i-lucide-book-open' },
   ] as const
 
   /** 素材来源、收藏和风格共用资产页，主体库保留独立路由。 */

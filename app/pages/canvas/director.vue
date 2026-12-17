@@ -15,6 +15,7 @@ import { graphHeavyNames, isDirectorProject, isGraphNearLimit, isGraphOverLimit 
 import type { DirectorProject } from '~/utils/director/schema'
 import { absPosition, defaultGroupColor, isContentNode, nodeSize, type CanvasFlowData, type CanvasFlowNode } from '~/utils/canvas-group'
 import { canvasNodeTitle, canvasStageSize } from '~/utils/canvas-node-kinds'
+import { canvasNodeId, canvasNodeNumber } from '~/utils/canvas-node-id'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 import type { CanvasGraph } from '~/types/creative'
 import {
@@ -290,12 +291,11 @@ function dataUrlToBlob(dataUrl: string) {
 }
 
 function nextKindIndex(list: CanvasFlowNode[], kind: 'image' | 'video') {
-  const re = kind === 'image' ? /^image-(\d+)$/ : /^video-(\d+)$/
   let max = 0
   for (const node of list) {
-    const match = re.exec(node.id)
-    if (match)
-      max = Math.max(max, Number(match[1]))
+    const number = canvasNodeNumber(node.id)
+    if (number?.kind === kind)
+      max = Math.max(max, number.index)
   }
   return max
 }
@@ -326,7 +326,7 @@ async function onCaptures(items: { dataUrl: string, fileName: string }[]) {
       break
     }
     index += 1
-    const id = `image-${index}`
+    const id = canvasNodeId('image', index)
     list.push({
       id,
       type: 'easytv',
@@ -402,7 +402,7 @@ async function onExportVideo(item: { blob: Blob, fileName: string, duration?: nu
   const stepY = (stage?.h || 220) + gap
   const offset = (current.edges as { source: string }[]).filter(edge => edge.source === node.id).length
   const index = nextKindIndex(list, 'video') + 1
-  const id = `video-${index}`
+  const id = canvasNodeId('video', index)
   const label = item.fileName.replace(/\.[^.]+$/, '') || canvasNodeTitle('video', index, t)
   list.push({
     id,

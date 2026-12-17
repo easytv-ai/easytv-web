@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseReview, pauseProduction, productionRequest, productionScope, productionSteps, runProduction, type ProductionBridge, type ProductionNode, type Review } from './canvas-agent-run'
+import { parseReview, pauseProduction, productionQuoteChanged, productionRequest, productionScope, productionSteps, regenerationSteps, resumeProductionSteps, runProduction, wantsProductionResume, type ProductionBridge, type ProductionNode, type Review } from './canvas-agent-run'
 import { reviewProductionTask } from './canvas-agent-review'
 import * as video from './canvas-video-glance'
 import type { GenerationTask } from '~/types/creative'
@@ -44,6 +44,93 @@ function setup() {
 }
 
 describe('画布计划执行', () => {
+  it('只把明确的续跑请求交给现有计划', () => {
+    for (const text of ['继续生成吧', '请继续生成。', '接着生成', '帮我重试失败的节点', '生成剩下的镜头', 'resume generation'])
+      expect(wantsProductionResume(text)).toBe(true)
+    for (const text of ['先不要继续生成', '继续生成要多少积分？', '帮我把瓶身改成红色再继续生成', '重新生成第一个镜头', '继续生成另一条广告'])
+      expect(wantsProductionResume(text)).toBe(false)
+  })
+
+  it('首图失败后先重试同一节点，再使用新的瓶身参考图生成下游', async () => {
+    const { steps, options, nodes, calls } = setup()
+    const wait = options.bridge.wait
+    options.bridge.wait = async (id, taskId) => {
+      nodes[id]!.taskStatus = 'failed'
+      return { ...output(taskId, id), status: 'failed', error_msg: '失败' }
+    }
+    await runProduction(steps, options)
+    expect(steps.map(row => row.state)).toEqual(['failed', 'blocked'])
+    expect(steps[1]!.waitingFor).toBe('still')
+    options.bridge.wait = wait
+    const resume = resumeProductionSteps(steps, options.bridge.read)
+    expect(steps[0]!.state).toBe('failed')
+    expect(calls).toEqual(['still:original'])
+    await runProduction(resume, { ...options, scope: productionScope(resume, 'resume') })
+    expect(calls).toEqual(['still:original', 'still:original', 'movie:original'])
+    expect(resume[1]!.parentAssets).toEqual([12])
+    expect(resume.map(row => row.state)).toEqual(['done', 'done'])
+  })
+
+  it('历史纯生成提案去重并使用原节点，继续生成与明确重做已有图片分开处理', () => {
+    const { nodes, options: { bridge } } = setup()
+    const changes = ['movie', 'still', 'movie'].map(node_id => ({ action: 'regenerate' as const, node_id }))
+    Object.assign(nodes.still!, { taskId: 9, taskStatus: 'succeeded', assetId: 19, ready: true })
+    const steps = regenerationSteps(changes, '继续生成吧', bridge.read)!
+    expect(steps.map(row => row.id)).toEqual(['still', 'movie'])
+    expect([...productionScope(resumeProductionSteps(steps, bridge.read), 'resume')]).toEqual(['movie'])
+    expect(regenerationSteps(changes, '重做第一张图片', bridge.read)).toBeNull()
+    expect(regenerationSteps([{ action: 'regenerate', node_id: 'gone' }], '继续生成', bridge.read)).toEqual([])
+    expect(regenerationSteps([{ action: 'update_prompt' }], '继续生成', bridge.read)).toBeNull()
+  })
+
+  it('报价期间更换瓶身素材、提交任务或价格变化都需要重新确认', () => {
+    const { nodes } = setup()
+    const before = nodes.still!
+    expect(productionQuoteChanged(before, { ...before })).toBe(false)
+    expect(productionQuoteChanged(before, { ...before, assetId: 55 })).toBe(true)
+    expect(productionQuoteChanged(before, { ...before, taskStatus: 'running' })).toBe(true)
+    expect(productionQuoteChanged(before, { ...before, points: 8 })).toBe(true)
+    expect(productionQuoteChanged(before, null)).toBe(true)
+  })
+
+  it('手动补图成功后保留瓶身和已完成镜头，只按连线生成剩余的两组首帧与视频', async () => {
+    const { options, nodes, calls } = setup()
+    for (const n of [2, 3]) {
+      nodes['frame' + n] = { ...nodes.still!, id: 'frame' + n, parents: ['still'] }
+      nodes['video' + n] = { ...nodes.movie!, id: 'video' + n, parents: ['frame' + n] }
+    }
+    const steps = productionSteps(['video2', 'video3', 'movie', 'frame2', 'frame3', 'still'], options.bridge.read)
+    steps.forEach(row => row.state = 'blocked')
+    Object.assign(steps[0]!, { state: 'failed', taskId: 41, attempts: 1, inputSignature: 'unchanged' })
+    Object.assign(nodes.still!, { ready: true, taskId: 42, assetId: 52, taskStatus: 'succeeded', signature: 'manual retry' })
+    Object.assign(nodes.movie!, { ready: true, taskId: 43, assetId: 53, taskStatus: 'succeeded' })
+    const next = resumeProductionSteps(steps, options.bridge.read)
+    const scope = productionScope(next, 'resume')
+    expect([...scope]).toEqual(['frame2', 'video2', 'frame3', 'video3'])
+    await runProduction(next, { ...options, scope })
+    expect(calls).toEqual(['frame2:original', 'video2:original', 'frame3:original', 'video3:original'])
+    expect(next.filter(row => row.id.startsWith('frame')).map(row => row.parentAssets)).toEqual([[52], [52]])
+    expect(productionScope(resumeProductionSteps(next, options.bridge.read), 'resume').size).toBe(0)
+  })
+
+  it('任务在途、状态未知、素材过期、连线改变时不重复提交，也不越过质检', () => {
+    const { steps, options, nodes } = setup()
+    const scope = () => productionScope(resumeProductionSteps(steps, options.bridge.read), 'resume')
+    Object.assign(steps[0]!, { state: 'stopped', taskId: 41, attempts: 1 })
+    Object.assign(nodes.still!, { taskId: 41, taskStatus: 'running' })
+    expect(scope().size).toBe(0)
+    nodes.still!.taskStatus = ''
+    expect(scope().size).toBe(0)
+    Object.assign(nodes.still!, { ready: true, taskStatus: 'succeeded', assetId: 99, stale: true })
+    expect(scope().size).toBe(0)
+    nodes.still!.stale = false
+    steps[0]!.state = 'revise'
+    expect(scope().size).toBe(0)
+    steps[0]!.state = 'failed'
+    nodes.movie!.parents = []
+    expect(scope().size).toBe(0)
+  })
+
   it('只有明确的审查指令才能打开费用确认', () => {
     expect(productionRequest('生成并审查，自动纠错')).toEqual({ generate: true, autoFix: true })
     expect(productionRequest('请检查一下刚才的结果')).toEqual({ generate: false, autoFix: false })
@@ -213,9 +300,12 @@ describe('视觉结果审查', () => {
       expect(create).not.toHaveBeenCalled()
       expect(await review()).toBeNull()
       expect(create.mock.calls[0]![0].inputs).toEqual([5, 6, 8, 7].map(asset_id => ({ asset_id, role: 'image' })))
+      await reviewProductionTask(output(1, 'movie', 'video'), steps[1]!, { ...opts, referenceId: 99 })
+      expect(create.mock.calls[1]![0].inputs).toEqual([5, 6, 8, 99].map(asset_id => ({ asset_id, role: 'image' })))
+      expect(create.mock.calls[1]![0].prompt).toContain('原始主体参考')
       controller.abort()
       expect(await review()).toBeNull()
-      expect(create).toHaveBeenCalledTimes(1)
+      expect(create).toHaveBeenCalledTimes(2)
     }
     finally {
       sample.mockRestore()

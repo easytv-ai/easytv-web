@@ -1,4 +1,5 @@
 import { nextTick, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
 import { isContentNode, nodeSize, nodesBounds, type CanvasFlowNode } from '~/utils/canvas-group'
 import {
@@ -54,14 +55,13 @@ export function useCanvasAddNode(opts: {
   centerFlowPoint: () => { x: number, y: number }
 }) {
   /**
-   * 自增计数并返回 `${kind}-${n}`。addNode 与 apply_graph 落图（placeWorkflowGraph 的 newId）共用，
-   * 保证两条路生成的 id 不会撞。
+   * 手动新增和工作流落图共用显示序号与 ID 生成规则。
    */
   function nextId(kind: string) {
     const key = kind as CanvasNodeKind
     const n = (opts.counts[key] || 0) + 1
     opts.counts[key] = n
-    return `${kind}-${n}`
+    return canvasNodeId(kind, n)
   }
 
   function addNode(kind: CanvasNodeKind, x: number, y: number, parentId?: string | null, patch?: Partial<CanvasNodeData>) {

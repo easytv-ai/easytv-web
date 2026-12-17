@@ -12,6 +12,7 @@ type ReviewOptions = {
   model: string
   direction?: AgentDirection
   goal: string
+  referenceId?: number
   locale: string
   signal: AbortSignal
   started: () => void
@@ -59,10 +60,11 @@ export async function reviewProductionTask(task: GenerationTask, step: Productio
   if (signal.aborted)
     return null
   const references = (task.inputs || []).filter(input => input.asset_id > 0 && ['image', 'reference', 'reference_image', 'first_frame', 'last_frame', 'character', 'style', 'scene'].includes(input.role || ''))
-  const ids = [...new Set([...outputs, ...references.map(input => input.asset_id)])].slice(0, 4)
+  const anchor = opts.referenceId && !outputs.includes(opts.referenceId) ? [opts.referenceId] : []
+  const ids = [...new Set([...outputs, ...anchor, ...references.map(input => input.asset_id)])].slice(0, 4)
   const created = await tasks.create({
     canvas_id: task.canvas_id, type: 'text', model: opts.model,
-    prompt: reviewPrompt(task, opts.direction, opts.goal, outputs.length, opts.locale),
+    prompt: reviewPrompt(task, opts.direction, opts.goal, outputs.length, opts.locale, anchor.length > 0),
     inputs: ids.map(asset_id => ({ asset_id, role: 'image' })),
   })
   if (!created?.success || !created.data)

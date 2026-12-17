@@ -3,6 +3,7 @@ import { defineAsyncComponent } from 'vue'
 import CanvasWorkspace from '~/components/canvas/CanvasWorkspace.vue'
 import CanvasGuideTour from '~/components/canvas/CanvasGuideTour.vue'
 import type { AssistBridge } from '~/utils/canvas-assist'
+import type { BriefComposeOpts } from '~/utils/canvas-chat-brief'
 import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 import type { Asset, CanvasDetail, GenerationTask } from '~/types/creative'
 import skillApi from '~/api/skill'
@@ -39,6 +40,7 @@ import type { PracticeSession } from '~/composables/useCanvasPractice'
 import { practiceSessionDefault } from '~/composables/useCanvasPractice'
 import { findPracticeScript } from '~/utils/canvas-practice'
 import type { ChatMediaReport } from '~/utils/canvas-chat-media-report'
+import { CHAT_MIN_WIDTH } from '~/utils/canvas-chat-window'
 
 const { t } = useI18n()
 const { load: loadAppConfig } = useStudioAppConfig()
@@ -1267,7 +1269,7 @@ function onChatPlaceVideos(shots?: string[]) {
   workspace.value?.placeBriefVideos(shots)
 }
 
-function onChatComposeBrief(opts?: { preview?: boolean, aspect?: string, onStart?: (nodeId: string) => void, onDone?: (report: { ok: boolean, nodeId?: string, error?: string, count?: number }) => void }) {
+function onChatComposeBrief(opts?: BriefComposeOpts) {
   if (!workspace.value || blockedByPractice()) {
     opts?.onDone?.({ ok: false, error: 'needTwo' })
     return
@@ -1300,12 +1302,13 @@ function onChatStyle(style: { name?: string, prompt?: string } | null) {
 const assistSelection = computed(() => workspace.value?.selectionLabels ?? [])
 const assistBridge: AssistBridge = {
   production: {
+    audioSources: () => workspace.value?.composeAudioSources ?? [],
     estimate: (model, params, inputs) => workspace.value?.estimateProduction(model, params, inputs),
     read: id => workspace.value?.readProductionNode(id) ?? null,
     submit: async (node, prompt, signal) => workspace.value?.submitProductionNode(node, prompt, signal) ?? 0,
     wait: async (id, taskId, signal) => workspace.value?.waitProductionNode(id, taskId, signal) ?? null,
   },
-  context: () => workspace.value?.assistContext() ?? [],
+  context: planIds => workspace.value?.assistContext(planIds) ?? [],
   mediaNodes: () => workspace.value?.assistMediaNodes() ?? [],
   apply: async (changes, generate, subjects, refs) => workspace.value
     ? await workspace.value.applyAssistChanges(changes, generate, subjects, refs)
@@ -1472,6 +1475,7 @@ function onResizeStart(event: PointerEvent) {
     :class="{ 'is-resizing': resizing, 'is-spine': spineOpen }"
     :style="{
       '--canvas-chat-pct': `${chatPct}%`,
+      '--canvas-chat-min-width': `${CHAT_MIN_WIDTH}px`,
       '--chat-inset-left': `${chatInsets.left}px`,
       '--chat-inset-right': `${chatInsets.right}px`,
     }"

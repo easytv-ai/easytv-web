@@ -3,6 +3,7 @@
  * 菜单是否可点、弹窗状态和提交都在这里；截取、分割、高清仍留在工作区。
  */
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
 import type { ConfirmOptions } from '~/composables/useConfirm'
@@ -98,7 +99,7 @@ export function useCanvasVideoOps(opts: {
     const sourceLabel = from.data.label || opts.t('视频节点')
     const size = nodeSize(from)
     opts.counts.video += 1
-    const id = `video-${opts.counts.video}`
+    const id = canvasNodeId('video', opts.counts.video)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',

@@ -100,6 +100,8 @@ export type CanvasNodeData = {
   /** 对话里挂上、还没提交的合并片段。说开始生成才交任务 */
   viralClip?: boolean
   viralParentId?: string
+  /** 后台复刻批次的合成占位节点。 */
+  viralMerge?: boolean
   /** 保存在第一段，刷新后仍按提交顺序拼接。 */
   viralAssembly?: { canvasId: number, ids: string[] }
   /** 爆款复刻拉片结果：分镜和可替换的角色 / 场景 / 元素。有它时悬浮条进入替换再生成，不再直接出片 */

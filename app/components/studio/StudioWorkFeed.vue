@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioExploreSpotlight from './StudioExploreSpotlight.vue'
 import { ALL_TAG, useWorkFeedView } from './work-feed-view'
 import workApi from '~/api/work'
 import rankApi from '~/api/rank'
@@ -78,13 +79,15 @@ const {
   },
 })
 
-// ---- 本周热门（GET /rank/works?period=week，API.md 9.2）：只取前 5，不足 3 条不展示 ----
+// 本周热门独立于下方列表的分类和搜索，只按界面语言取前 5 部。
 const HOT_LIMIT = 5
 const hotSnap = useState(`studio-work-feed-hot:${feedScope}`, () => ({
   lang: '',
   items: [] as RankWorkItem[],
 }))
 const hotRows = ref<RankWorkItem[]>(hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : [])
+const waitingForHot = ref(props.hot && !hotRows.value.length)
+const highlights = computed(() => hotRows.value.filter(row => row.work.cover_url))
 
 function persistView() {
   viewSnap.value.keyword = keyword.value
@@ -117,6 +120,10 @@ async function loadHot() {
     if (feedLang.value === lang)
       hotRows.value = []
   }
+  finally {
+    if (feedLang.value === lang)
+      waitingForHot.value = false
+  }
 }
 
 /** 首页仅展示启用的成片分类，探索页也保留作品中出现的其它分类。 */
@@ -146,45 +153,6 @@ function keepFeedPosition() {
   // 切到骨架或短列表时，最多收起视口以下的高度，避免浏览器强制减小 scrollTop。
   const below = root.scrollHeight - root.clientHeight - root.scrollTop
   minFeedHeight.value = root.scrollTop > 0 ? Math.max(0, Math.ceil(list.getBoundingClientRect().height - below)) : 0
-}
-
-function authorName(item: Work) {
-  return item.author?.nickname || t('创作者')
-}
-
-function authorAvatar(item: Work) {
-  return resolveMediaUrl(item.author?.avatar || '')
-}
-
-function gotoAuthor(item: Work) {
-  if (item.user_id)
-    void navigateTo(localePath(`/author/${item.user_id}`))
-}
-
-/** 和播放页「查看制作过程」同一判断：作者公开了过程或开源了画布 */
-function hasProcess(item: Work) {
-  return Boolean((item.show_process && item.canvas_id) || item.open_source === 1)
-}
-
-function gotoProcess(item: Work) {
-  void navigateTo(localePath(`/process/${item.id}`))
-}
-
-function playPreview(event: Event) {
-  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
-  if (!video)
-    return
-  video.muted = true
-  video.playsInline = true
-  void video.play().catch(() => {})
-}
-
-function stopPreview(event: Event) {
-  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
-  if (!video)
-    return
-  video.pause()
-  video.currentTime = 0
 }
 
 let restoredTag: string | null = null
@@ -219,6 +187,8 @@ watch(activeTag, (tag) => {
   }
   if (props.featured)
     keepFeedPosition()
+  else if (props.hideTitle)
+    toolbar.value?.closest('.studio-content')?.scrollTo({ top: 0 })
   persistView()
   void reloadFeed(true)
 })
@@ -247,8 +217,10 @@ watch(keyword, () => {
   persistView()
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
+    if (props.hideTitle)
+      toolbar.value?.closest('.studio-content')?.scrollTo({ top: 0 })
     void reloadFeed()
-  }, 320)
+  }, keyword.value ? 320 : 0)
 })
 
 onMounted(() => {
@@ -265,7 +237,11 @@ onBeforeUnmount(() => {
 
 <template>
   <slot name="before" :active="activeTag" />
-  <section v-if="showHot" class="show-page__inner studio-hot" :aria-label="t('本周热门')">
+  <template v-if="hot && hideTitle">
+    <StudioExploreSpotlight v-if="highlights.length" :rows="highlights" />
+    <USkeleton v-else-if="waitingForHot" class="show-page__inner explore-placeholder" />
+  </template>
+  <section v-else-if="showHot && !hideTitle" class="show-page__inner studio-hot" :aria-label="t('本周热门')">
     <div class="studio-hot__head">
       <h2>{{ t('本周热门') }}</h2>
       <NuxtLink :to="localePath('/rank')" class="studio-hot__more">{{ t('查看榜单') }}<UIcon name="i-lucide-chevron-right" class="size-3.5" /></NuxtLink>
@@ -308,15 +284,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <div class="show-feed-bar__tools">
-          <label class="projects-search">
-            <UIcon name="i-lucide-search" class="size-4" />
-            <input
-              v-model="keyword"
-              type="search"
-              autocomplete="off"
-              :placeholder="t('搜索成片')"
-            >
-          </label>
+          <StudioExploreSearch v-model="keyword" :label="t('搜索成片')" />
         </div>
       </div>
     </div>
@@ -329,13 +297,18 @@ onBeforeUnmount(() => {
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"
-      :count="featured && activeTag !== committedTag ? 0 : items.length"
+      :count="activeTag !== committedTag ? 0 : items.length"
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       :load-more="loadMore"
-      :hide-refresh-indicator="featured"
-      :hide-end="featured"
+      :hide-refresh-indicator="featured || hideTitle"
+      :hide-end="featured || hideTitle"
     >
+      <template #error>
+        <StudioEmpty :title="t('成片加载失败')">
+          <button type="button" class="plan-btn plan-btn--solid" @click="reloadFeed()">{{ t('重试') }}</button>
+        </StudioEmpty>
+      </template>
       <template #skeleton>
         <article v-for="n in 8" :key="n" class="show-card show-card--skeleton">
           <USkeleton class="show-card__cover" />
@@ -349,51 +322,7 @@ onBeforeUnmount(() => {
         </article>
       </template>
       <div class="show-grid">
-        <NuxtLink
-          v-for="item in items"
-          :key="item.id"
-          :to="localePath(`/watch/${item.id}`)"
-          class="show-card"
-          @mouseenter="playPreview"
-          @mouseleave="stopPreview"
-        >
-          <div class="show-card__cover">
-            <video
-              :src="resolveMediaUrl(item.video_url)"
-              :poster="resolveMediaUrl(item.cover_url)"
-              muted
-              loop
-              playsinline
-              preload="metadata"
-            />
-            <span v-if="item.open_source === 1" class="show-card__open">
-              <UIcon name="i-lucide-git-fork" class="size-3" />
-              {{ t('开源') }}<template v-if="item.clone_count"> · {{ item.clone_count }}</template>
-            </span>
-            <StudioWorkLike :work="item" />
-          </div>
-          <div class="show-card__meta">
-            <span class="show-card__avatar show-card__avatar--link" role="link" :aria-label="t('查看作者主页')" @click.prevent.stop="gotoAuthor(item)">
-              <img v-if="authorAvatar(item)" :src="authorAvatar(item)" alt="" class="show-card__avatar-img">
-              <template v-else>{{ authorName(item).slice(0, 1) }}</template>
-              <span class="canvas-tip canvas-tip--up">{{ t('查看作者主页') }}</span>
-            </span>
-            <div class="show-card__text">
-              <strong :title="featured ? item.title : undefined">{{ item.title }}</strong>
-              <span class="show-card__author-link" role="link" @click.prevent.stop="gotoAuthor(item)">{{ authorName(item) }}</span>
-            </div>
-            <button
-              v-if="hasProcess(item)"
-              type="button"
-              class="show-card__process"
-              :aria-label="t('查看创作过程')"
-              @click.prevent.stop="gotoProcess(item)"
-            >
-              <UIcon name="i-lucide-git-fork" class="size-4" />
-              <span class="canvas-tip canvas-tip--up">{{ t('查看创作过程') }}</span>
-            </button>
-          </div>
-        </NuxtLink>
+        <StudioWorkCard v-for="item in items" :key="item.id" :work="item" :featured="featured" />
       </div>
     </StudioPaging>
   </div>

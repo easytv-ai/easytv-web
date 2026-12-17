@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
 import { absPosition, duplicateNodeLabel, isContentNode, isNodeLocked, nodesBounds, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
 import {
@@ -160,7 +161,7 @@ export function useCanvasClipboard(opts: {
         continue
       const data = node.data
       opts.counts[data.kind] += 1
-      const id = `${data.kind}-${opts.counts[data.kind]}`
+      const id = canvasNodeId(data.kind, opts.counts[data.kind])
       const abs = absPosition(node, opts.nodes.value)
       idMap.set(node.id, id)
       const size = nodeSize(node)
@@ -318,7 +319,7 @@ export function useCanvasClipboard(opts: {
     const created: CanvasFlowNode[] = []
     for (const item of pack.items) {
       opts.counts[item.kind] += 1
-      const id = `${item.kind}-${opts.counts[item.kind]}`
+      const id = canvasNodeId(item.kind, opts.counts[item.kind])
       idMap.set(item.id, id)
       const stage = canvasStageSize(item.kind)
       const size = stage

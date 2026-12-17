@@ -4089,6 +4089,35 @@
         "updated": "Kiểm tra bản nháp và chi phí mới. Chưa bắt đầu tạo."
       },
       "production": {
+        "score": "Tạo nhạc nền theo nhịp cắt",
+        "scoreLimit": "Nhạc tự động hỗ trợ tối đa 180 giây. Hãy rút ngắn video hoặc chọn nhạc có sẵn.",
+        "assembling": "Đang ghép các cảnh đã xác nhận…",
+        "help": {
+          "missing": "Nút đã bị xóa. Chọn nút khác.",
+          "inFlight": "Đang chạy. Hãy đợi kết quả.",
+          "stale": "Đầu vào đã đổi. Kiểm tra trước khi tạo lại.",
+          "locked": "Mở khóa nút hoặc nhóm trước.",
+          "reviewNeeded": "Xem kết quả đánh giá trước khi sửa.",
+          "balance": "Kiểm tra số dư hoặc giảm thông số.",
+          "policy": "Xem thông báo kiểm duyệt và chỉnh nội dung trước khi gửi.",
+          "timeout": "Yêu cầu bị gián đoạn hoặc hết hạn. Kiểm tra kết quả trước khi thử lại.",
+          "capacity": "Dịch vụ bận. Thử lại sau.",
+          "reference": "Kiểm tra định dạng và khả năng truy cập tư liệu tham chiếu.",
+          "settings": "Kiểm tra tỷ lệ, thời lượng và độ phân giải được hỗ trợ.",
+          "unknown": "Xem chi tiết tác vụ trước khi thử lại."
+        },
+        "retryBranch": "Thử lại nhánh này",
+        "finish": "Hoàn tất các cảnh và ghép phim",
+        "inspectCut": "Kiểm tra tính nhất quán của chủ thể trước khi ghép",
+        "locateFilm": "Tìm video đã ghép",
+        "cutOrder": "Thứ tự ghép là {shots}. Nhạc nền là “{music}”.",
+        "cutBlocked": "Kiểm tra cảnh thiếu, nguồn đã đổi hoặc kết quả đánh giá trước khi ghép.",
+        "resume": "Tiếp tục tạo",
+        "waitingFor": "Đang chờ “{name}”",
+        "remaining": "Còn {n} nút cần tạo. Sau khi xác nhận chi phí, các nút sẽ được tạo theo thứ tự phụ thuộc và giữ nguyên các cảnh đã xong.",
+        "complete": "Mọi nút trong kế hoạch đã hoàn tất. Không gửi lại yêu cầu nào.",
+        "inFlight": "Một số nút vẫn đang được tạo. Hãy tiếp tục khi hoàn tất.",
+        "confirmRun": "Xác nhận tạo",
         "title": "Kế hoạch sáng tạo",
         "criteria": "Tiêu chí kiểm tra",
         "ready": "Đang chờ",
@@ -5197,6 +5226,13 @@
     }
   },
   "studio": {
+    "following": {
+      "creators": "Đang theo dõi",
+      "feed": "Bảng tin theo dõi",
+      "emptyFeed": "Tác phẩm mới của những nhà sáng tạo bạn theo dõi sẽ xuất hiện ở đây.",
+      "discover": "Khám phá nhà sáng tạo",
+      "latest": "Tác phẩm mới nhất"
+    },
     "skill": {
       "addedToLibrary": "Đã lưu. Xem trong \"Mục yêu thích của tôi\".",
       "source": "Mã nguồn",

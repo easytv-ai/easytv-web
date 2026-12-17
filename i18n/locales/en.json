@@ -4116,6 +4116,35 @@
         "updated": "Check the updated draft and cost. Generation has not started."
       },
       "production": {
+        "score": "Generate ambient music to the cut",
+        "scoreLimit": "Automatic music supports up to 180 seconds. Shorten the cut or select an existing track.",
+        "assembling": "Assembling the confirmed shots…",
+        "help": {
+          "missing": "Node removed. Select another.",
+          "inFlight": "Still running. Wait for the result.",
+          "stale": "Inputs changed. Check them before generating again.",
+          "locked": "Unlock this node or its group first.",
+          "reviewNeeded": "Check the review before making corrections.",
+          "balance": "Check your credit balance or lower the settings.",
+          "policy": "Review the content notice and revise before submitting.",
+          "timeout": "Request interrupted or timed out. Check for a result before retrying.",
+          "capacity": "Service busy. Try again later.",
+          "reference": "Check reference availability and format.",
+          "settings": "Check model support for aspect, duration and resolution.",
+          "unknown": "Check task details before retrying."
+        },
+        "retryBranch": "Retry this branch",
+        "finish": "Finish shots and assemble",
+        "inspectCut": "Check subject consistency before assembly",
+        "locateFilm": "Locate final video",
+        "cutOrder": "Order is {shots}. Music is “{music}”.",
+        "cutBlocked": "Resolve missing shots, changed inputs or review issues before assembly.",
+        "resume": "Resume generation",
+        "waitingFor": "Waiting for “{name}”",
+        "remaining": "{n} nodes left to generate. Confirm the cost to run them in dependency order and keep completed shots.",
+        "complete": "All nodes in this plan are complete. Nothing was resubmitted.",
+        "inFlight": "Some nodes are still running. Resume when they finish.",
+        "confirmRun": "Confirm generation",
         "title": "Creative plan",
         "criteria": "Review criteria",
         "ready": "Ready",
@@ -5445,6 +5474,13 @@
     }
   },
   "studio": {
+    "following": {
+      "creators": "Following",
+      "feed": "Following feed",
+      "emptyFeed": "New work from creators you follow will appear here.",
+      "discover": "Discover creators",
+      "latest": "Latest work"
+    },
     "skill": {
       "addedToLibrary": "Saved. Find it under \"My favorites\".",
       "source": "Source",

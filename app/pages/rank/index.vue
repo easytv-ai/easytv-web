@@ -1,105 +1,74 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
+import StudioRankMedal from '~/components/studio/StudioRankMedal.vue'
 import rankApi from '~/api/rank'
-import type { RankAuthorItem, RankPeriod, RankSkillItem, RankWorkItem } from '~/types/creative'
+import workApi from '~/api/work'
+import type { RankAuthorItem, RankPeriod, RankSkillItem, RankWorkItem, Skill, Work } from '~/types/creative'
+import { formatAssetDuration } from '~/utils/asset-format'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 import { createLatestGuard, createRankCache, rankCacheKey } from '~/utils/rank-cache'
 import { workFeedLang } from '~/utils/work-lang'
 
+definePageMeta({ layout: 'studio', keepalive: true })
+
 const { t, locale } = useI18n()
 const { exploreTabs } = useStudioNav()
-
-/** 榜单（API.md 9.2）：作品 / 作者 / 技能三榜，周月切换，匿名可看。 */
-definePageMeta({
-  layout: 'studio',
-  keepalive: true,
-})
-
 const localePath = useLocalePath()
+useHead(() => ({ title: t('榜单') }))
+useSeoMeta({ description: t('EasyTV 作品榜、作者榜与技能榜，看看这周大家在创作什么') })
 
-type Tab = 'works' | 'authors' | 'skills'
+const tabs = [
+  { id: 'works', title: '作品榜', label: '作品' },
+  { id: 'authors', title: '作者榜', label: '作者' },
+  { id: 'skills', title: '技能榜', label: '技能' },
+] as const
+type Tab = typeof tabs[number]['id']
+type RankRows = RankWorkItem[] | RankAuthorItem[] | RankSkillItem[]
 const tab = ref<Tab>('works')
 const period = ref<RankPeriod>('week')
-
-const workRows = ref<RankWorkItem[]>([])
-const authorRows = ref<RankAuthorItem[]>([])
-const skillRows = ref<RankSkillItem[]>([])
+const lang = computed(() => workFeedLang(locale.value))
+const rows = ref<RankRows>([])
 const loading = ref(true)
 const failed = ref(false)
-/** 每个榜的格子里现在放的是哪一档（榜 + 周期）的数据，不是当前档就不能拿来显示 */
-const shownKeys = reactive<Record<Tab, string>>({ works: '', authors: '', skills: '' })
-type RankRows = RankWorkItem[] | RankAuthorItem[] | RankSkillItem[]
-/** 按「榜 + 周期」分别缓存：周 → 月 → 周 切回来拿到的仍是周榜 */
 const cache = createRankCache<RankRows>()
 const guard = createLatestGuard()
+const page = useTemplateRef('page')
 
-function setRows(next: Tab, key: string, rows: RankRows) {
-  if (next === 'works')
-    workRows.value = rows as RankWorkItem[]
-  else if (next === 'authors')
-    authorRows.value = rows as RankAuthorItem[]
-  else
-    skillRows.value = rows as RankSkillItem[]
-  shownKeys[next] = key
-}
-
-function rowCount(next: Tab) {
-  return next === 'works'
-    ? workRows.value.length
-    : next === 'authors'
-      ? authorRows.value.length
-      : skillRows.value.length
-}
-
-function cacheKeyFor(next: Tab, nextPeriod: RankPeriod) {
-  const base = rankCacheKey(next, nextPeriod)
-  return next === 'works' ? `${base}-${workFeedLang(locale.value)}` : base
-}
-
-async function fetchRows(next: Tab, nextPeriod: RankPeriod): Promise<RankRows | null> {
-  const res = next === 'works'
-    ? await rankApi.works(nextPeriod, workFeedLang(locale.value))
-    : next === 'authors'
-      ? await rankApi.authors(nextPeriod)
-      : await rankApi.skills(nextPeriod)
-  if (!res?.success || !res.data)
-    return null
-  return res.data.items ?? []
-}
-
-useHead(() => ({ title: t('榜单') }))
-useSeoMeta({
-  description: t('EasyTV 作品榜、作者榜与技能榜，看看这周大家在创作什么'),
+const key = computed(() => {
+  const base = rankCacheKey(tab.value, period.value)
+  return tab.value === 'works' ? `${base}-${lang.value}` : base
 })
-
-async function load(next: Tab, nextPeriod: RankPeriod, force = false) {
-  const key = cacheKeyFor(next, nextPeriod)
-  // 每次切换都领一个新序号：命中缓存时也要让还在路上的旧请求作废
+let displayedKey = ''
+async function load() {
   const token = guard.begin()
-  const cached = force ? undefined : cache.get(key)
-  if (cached) {
-    setRows(next, key, cached)
-    loading.value = false
-    failed.value = false
-    return
-  }
-  // 格子里是另一档的数据：先清掉露出骨架，不让「月」标着周榜（失败时也不会拿另一档冒充）
-  if (shownKeys[next] !== key)
-    setRows(next, key, [])
-  loading.value = true
+  const requestKey = key.value
+  const cached = cache.get(requestKey)
   failed.value = false
+  loading.value = !cached
+  if (cached || displayedKey !== requestKey)
+    rows.value = cached ?? []
+  displayedKey = requestKey
+  if (cached)
+    return
   try {
-    const rows = await fetchRows(next, nextPeriod)
-    if (rows)
-      cache.set(key, rows)
+    const res = tab.value === 'works'
+      ? await rankApi.works(period.value, lang.value)
+      : tab.value === 'authors'
+        ? await rankApi.authors(period.value)
+        : await rankApi.skills(period.value)
     if (!guard.isCurrent(token))
       return
-    if (rows)
-      setRows(next, key, rows)
-    failed.value = !rows && rowCount(next) === 0
+    if (res?.success && res.data) {
+      rows.value = res.data.items ?? []
+      cache.set(requestKey, rows.value)
+    }
+    else {
+      failed.value = !rows.value.length
+    }
   }
   catch {
     if (guard.isCurrent(token))
-      failed.value = rowCount(next) === 0
+      failed.value = !rows.value.length
   }
   finally {
     if (guard.isCurrent(token))
@@ -107,85 +76,127 @@ async function load(next: Tab, nextPeriod: RankPeriod, force = false) {
   }
 }
 
-function selectTab(next: Tab) {
-  if (tab.value === next)
-    return
-  tab.value = next
-  void load(next, period.value)
+interface Entry {
+  id: number
+  title: string
+  subtitle: string
+  link: string
+  first: number
+  second: number
+  work?: Work
+  author?: RankAuthorItem
+  skill?: Skill
 }
 
-/** 周 / 月 三个榜共用，切换后当前榜重新取数，其余榜等切过去再取 */
-function selectPeriod(next: RankPeriod) {
-  if (period.value === next)
-    return
-  period.value = next
-  void load(tab.value, next)
-}
-
-const rows = computed(() => tab.value === 'works' ? workRows.value : tab.value === 'authors' ? authorRows.value : skillRows.value)
-const empty = computed(() => !loading.value && rows.value.length === 0)
-const showSkeleton = computed(() => loading.value && rows.value.length === 0)
-
-const workPodium = computed(() => workRows.value.slice(0, 3))
-const workRest = computed(() => workRows.value.slice(3))
-const authorPodium = computed(() => authorRows.value.slice(0, 3))
-const authorRest = computed(() => authorRows.value.slice(3))
-const skillPodium = computed(() => skillRows.value.slice(0, 3))
-const skillRest = computed(() => skillRows.value.slice(3))
-
-function rankTone(idx: number) {
-  if (idx === 0)
-    return 'is-gold'
-  if (idx === 1)
-    return 'is-silver'
-  return 'is-bronze'
-}
-
-function playPreview(event: Event) {
-  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
-  if (!video)
-    return
-  video.muted = true
-  video.playsInline = true
-  void video.play().catch(() => {})
-}
-
-function stopPreview(event: Event) {
-  const video = (event.currentTarget as HTMLElement | null)?.querySelector('video')
-  if (!video)
-    return
-  video.pause()
-  video.currentTime = 0
-}
-
-function onAuthorFollowChange(row: RankAuthorItem, following: boolean, followers: number) {
-  row.is_following = following
-  row.followers = followers
-}
-
-watch(locale, () => {
-  if (tab.value === 'works')
-    void load('works', period.value)
-})
-
-onMounted(() => {
-  void load(tab.value, period.value)
-})
-
-// 页面 keepalive：回到榜单时缓存过期就重新取，没过期直接用
-let firstActivation = true
-onActivated(() => {
-  // 首次挂载时 onMounted 已经取过一次
-  if (firstActivation) {
-    firstActivation = false
-    return
+const entries = computed<Entry[]>(() => rows.value.map((row) => {
+  if ('work' in row) {
+    const { work } = row
+    return {
+      id: work.id, title: work.title, subtitle: work.author?.nickname || t('创作者'),
+      link: localePath(`/watch/${work.id}`), first: row.likes_in_period, second: row.views, work,
+    }
   }
-  void load(tab.value, period.value)
+  if ('skill' in row) {
+    const { skill } = row
+    return {
+      id: skill.id, title: skill.title, subtitle: skill.category ? t(skill.category) : skill.author_name,
+      link: localePath(`/skills?skill=${skill.id}`), first: row.calls, second: row.stars, skill,
+    }
+  }
+  return {
+    id: row.user_id, title: row.nickname || `#${row.user_id}`,
+    subtitle: t('{n} 部作品', { n: row.works }), link: localePath(`/author/${row.user_id}`),
+    first: row.likes, second: row.followers, author: row,
+  }
+}))
+const board = computed(() => tabs.find(item => item.id === tab.value)!)
+const metrics = computed(() => [
+  tab.value === 'skills' ? { label: t('调用数'), icon: 'i-lucide-zap' } : { label: t('获赞'), icon: 'i-lucide-heart' },
+  tab.value === 'skills' ? { label: t('收藏'), icon: 'i-lucide-star' }
+    : tab.value === 'authors' ? { label: t('粉丝'), icon: 'i-lucide-users-round' } : { label: t('浏览'), icon: 'i-lucide-play' },
+])
+const updateHint = computed(() => period.value === 'week' ? t('按近 7 天数据统计，每小时更新') : t('按近 30 天数据统计，每小时更新'))
+
+// 桌面端右侧是完整榜单，悬停或键盘聚焦可换左侧预览。单栏时榜首独立展示。
+const stacked = useMediaQuery('(max-width: 1099px)')
+const selected = ref(0)
+const index = computed(() => !stacked.value && entries.value[selected.value] ? selected.value : 0)
+const active = computed(() => entries.value[index.value])
+const hasProcess = computed(() => {
+  const work = active.value?.work
+  return work && ((work.show_process && work.canvas_id) || work.open_source === 1)
 })
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+function cancelPreview() {
+  clearTimeout(previewTimer)
+}
+
+function preview(i: number, event?: PointerEvent) {
+  if (stacked.value || (event && event.pointerType !== 'mouse'))
+    return
+  cancelPreview()
+  if (event)
+    previewTimer = setTimeout(() => { selected.value = i }, 160)
+  else
+    selected.value = i
+}
+
+function step(delta: number) {
+  const length = entries.value.length
+  preview((index.value + delta + length) % length)
+  page.value?.querySelectorAll('.rank-line')[selected.value]?.scrollIntoView({ block: 'nearest' })
+}
+
+// 作者榜只返回昵称与统计，预览时再取公开作品，不逐行请求作者主页。
+const creatorShots = ref<Record<number, Work | null>>({})
+const authorId = computed(() => active.value?.author?.user_id)
+const creatorShot = computed(() => authorId.value ? creatorShots.value[authorId.value] : null)
+watch(authorId, (id, _, onCleanup) => {
+  if (!id || id in creatorShots.value)
+    return
+  const timer = setTimeout(async () => {
+    try {
+      const res = await workApi.feed({ user_id: id, page: 1, page_size: 1 })
+      if (res?.success)
+        creatorShots.value[id] = res.data?.items?.[0] ?? null
+    }
+    catch {
+      // 预览失败时仍显示作者名、首字头像和完整榜单。
+    }
+  }, 180)
+  onCleanup(() => clearTimeout(timer))
+})
+
+function syncFollow(author: RankAuthorItem, following: boolean, followers: number) {
+  author.is_following = following
+  author.followers = followers
+  const other = cache.get(rankCacheKey('authors', period.value === 'week' ? 'month' : 'week'))
+  const match = other?.find(row => 'user_id' in row && row.user_id === author.user_id)
+  if (match && 'user_id' in match) {
+    match.is_following = following
+    match.followers = followers
+  }
+}
+
+watch(key, () => {
+  cancelPreview()
+  selected.value = 0
+  page.value?.closest('.studio-content')?.scrollTo({ top: 0 })
+  void load()
+})
+let firstActivation = true
+onMounted(() => { void load() })
+onActivated(() => {
+  if (!firstActivation)
+    void load()
+  firstActivation = false
+})
+onDeactivated(cancelPreview)
+onBeforeUnmount(cancelPreview)
 </script>
 
 <template>
-  <section class="show-page rank-page">
+  <section ref="page" class="show-page rank-page">
     <div class="show-sticky">
       <div class="show-tabs-bar">
         <div class="show-page__inner show-tabs-bar__row">
@@ -193,241 +204,144 @@ onActivated(() => {
           <StudioSectionTabs :items="exploreTabs" :label="t('探索')" />
         </div>
       </div>
-
       <div class="show-toolbar rank-toolbar">
-        <div class="show-page__inner show-toolbar__row">
-          <div class="show-tags">
-            <button type="button" :class="{ 'is-on': tab === 'works' }" @click="selectTab('works')">{{ t('作品榜') }}</button>
-            <button type="button" :class="{ 'is-on': tab === 'authors' }" @click="selectTab('authors')">{{ t('作者榜') }}</button>
-            <button type="button" :class="{ 'is-on': tab === 'skills' }" @click="selectTab('skills')">{{ t('技能榜') }}</button>
+        <div class="show-page__inner rank-filters">
+          <div class="show-tags show-tags--scroll" role="group" :aria-label="t('榜单')">
+            <button
+              v-for="item in tabs" :key="item.id" type="button"
+              :aria-pressed="tab === item.id" :class="{ 'is-on': tab === item.id }"
+              @click="tab = item.id"
+            >
+              {{ t(item.title) }}
+            </button>
           </div>
-          <div class="show-toolbar__right">
-            <p class="rank-page__hint">{{ period === 'week' ? t('按近 7 天数据统计，每小时更新') : t('按近 30 天数据统计，每小时更新') }}</p>
-            <span class="show-lang-tags__pills">
-              <button type="button" :class="{ 'is-on': period === 'week' }" @click="selectPeriod('week')">{{ t('周') }}</button>
-              <button type="button" :class="{ 'is-on': period === 'month' }" @click="selectPeriod('month')">{{ t('月') }}</button>
-            </span>
+          <span class="rank-hint"><UIcon name="i-lucide-clock-3" class="size-3.5" />{{ updateHint }}</span>
+          <div class="rank-period" role="group" :aria-label="updateHint">
+            <button type="button" :aria-pressed="period === 'week'" @click="period = 'week'">{{ t('周') }}</button>
+            <button type="button" :aria-pressed="period === 'month'" @click="period = 'month'">{{ t('月') }}</button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="show-page__inner">
-      <div v-if="showSkeleton" class="rank-board" aria-hidden="true">
-        <div class="rank-podium">
-          <div v-for="n in 3" :key="n" class="rank-hero rank-hero--skeleton">
-            <USkeleton class="rank-hero__cover" />
-            <div class="rank-hero__meta">
-              <USkeleton class="h-4 w-3/4" />
-              <USkeleton class="mt-2 h-3 w-1/2" />
-            </div>
-          </div>
-        </div>
-        <div class="rank-list">
-          <div v-for="n in 6" :key="n" class="rank-row rank-row--skeleton">
-            <USkeleton class="rank-row__no" />
-            <USkeleton class="rank-row__thumb" />
-            <div class="rank-row__main">
-              <USkeleton class="h-3.5 w-40" />
-              <USkeleton class="mt-2 h-3 w-24" />
-            </div>
+    <div class="show-page__inner" :aria-busy="loading">
+      <div v-if="loading && !active" class="rank-board" aria-hidden="true">
+        <USkeleton class="rank-poster" />
+        <div class="rank-chart">
+          <USkeleton class="mb-3 h-5 w-28" />
+          <div v-for="i in 7" :key="i" class="rank-line">
+            <USkeleton class="size-5" />
+            <USkeleton class="rank-thumb" />
+            <div><USkeleton class="h-4 w-3/4" /><USkeleton class="mt-2 h-3 w-1/3" /></div>
           </div>
         </div>
       </div>
-
-      <StudioEmpty
-        v-else-if="failed && !rows.length"
-        :title="t('加载失败，请稍后重试')"
-      >
-        <button type="button" class="plan-btn plan-btn--solid" @click="load(tab, period, true)">{{ t('重试') }}</button>
+      <StudioEmpty v-else-if="failed" :title="t('加载失败，请稍后重试')">
+        <button type="button" class="plan-btn plan-btn--solid" @click="load()">{{ t('重试') }}</button>
       </StudioEmpty>
-
-      <StudioEmpty
-        v-else-if="empty"
-        :title="t('榜单还在统计中')"
-        :description="t('有足够的数据后这里会显示排名，先去创作或看看成片吧。')"
-      >
+      <div v-else-if="!active" class="rank-empty">
+        <StudioRankMedal />
+        <h2>{{ t('榜单还在统计中') }}</h2>
+        <p>{{ t('有足够的数据后这里会显示排名，先去创作或看看成片吧。') }}</p>
         <NuxtLink :to="localePath('/explore')" class="plan-btn plan-btn--solid">{{ t('去逛逛成片') }}</NuxtLink>
-      </StudioEmpty>
+      </div>
 
-      <!-- 作品榜 -->
-      <div v-else-if="tab === 'works'" class="rank-board">
-        <div v-if="workPodium.length" class="rank-podium">
-          <NuxtLink
-            v-for="(row, idx) in workPodium"
-            :key="row.work.id"
-            :to="localePath(`/watch/${row.work.id}`)"
-            class="rank-hero"
-            :class="rankTone(idx)"
-            @mouseenter="playPreview"
-            @mouseleave="stopPreview"
-          >
-            <div class="rank-hero__cover">
-              <video
-                v-if="row.work.video_url"
-                :src="resolveMediaUrl(row.work.video_url)"
-                :poster="resolveMediaUrl(row.work.cover_url)"
-                muted
-                playsinline
-                preload="none"
+      <div v-else class="rank-board" :class="{ 'is-single': entries.length === 1 }">
+        <article class="rank-poster" :data-rank="index + 1">
+          <NuxtLink :key="active.link" :to="active.link" class="rank-art" tabindex="-1" :aria-label="active.title">
+            <StudioWorkCover v-if="active.work" :work="active.work" />
+            <StudioCoverImage
+              v-else-if="active.skill?.cover_url || creatorShot?.cover_url"
+              :src="resolveMediaUrl(active.skill?.cover_url || creatorShot?.cover_url || '')" alt=""
+            />
+            <span v-else-if="active.author" class="rank-monogram">{{ active.title.slice(0, 1) }}</span>
+            <UIcon v-else name="i-lucide-sparkles" class="size-14" />
+          </NuxtLink>
+          <div class="rank-poster__top">
+            <StudioRankMedal :rank="index + 1" />
+            <div v-if="!stacked && entries.length > 1" class="rank-step">
+              <button type="button" :aria-label="t('上一张')" @click="step(-1)"><UIcon name="i-lucide-chevron-left" /></button>
+              <button type="button" :aria-label="t('下一张')" @click="step(1)"><UIcon name="i-lucide-chevron-right" /></button>
+            </div>
+          </div>
+          <div class="rank-copy">
+            <div class="rank-byline">
+              <NuxtLink v-if="active.work?.user_id" :to="localePath(`/author/${active.work.user_id}`)">
+                <img v-if="active.work.author?.avatar" :src="resolveMediaUrl(active.work.author.avatar)" alt="">
+                {{ active.subtitle }}
+              </NuxtLink>
+              <span v-else>{{ active.subtitle }}</span>
+              <span v-if="active.work?.category">{{ t(active.work.category) }}</span>
+              <span v-if="active.work?.duration">{{ formatAssetDuration(active.work.duration) }}</span>
+            </div>
+            <h2 :title="active.title">{{ active.title }}</h2>
+            <p v-if="active.skill?.description" class="rank-description">{{ active.skill.description }}</p>
+            <div class="rank-numbers">
+              <span v-for="(metric, i) in metrics" :key="metric.icon">
+                <UIcon :name="metric.icon" />{{ metric.label }} {{ formatCount(i === 0 ? active.first : active.second) }}
+              </span>
+            </div>
+            <div class="rank-actions">
+              <NuxtLink :to="active.link">
+                <UIcon :name="active.work ? 'i-lucide-play' : 'i-lucide-arrow-up-right'" />
+                {{ active.work ? t('播放') : active.author ? t('查看作者主页') : t('查看') }}
+              </NuxtLink>
+              <NuxtLink v-if="hasProcess" :to="localePath(`/process/${active.id}`)">
+                <UIcon name="i-lucide-workflow" />{{ t('查看创作过程') }}
+              </NuxtLink>
+              <StudioFollowButton
+                v-if="active.author && (stacked || entries.length === 1)" :key="active.id"
+                :author-id="active.id" :name="active.title" :following="active.author.is_following"
+                :followers="active.author.followers" size="compact"
+                @change="(on, followers) => active?.author && syncFollow(active.author, on, followers)"
               />
-              <img v-else-if="row.work.cover_url" :src="resolveMediaUrl(row.work.cover_url)" :alt="row.work.title" loading="lazy">
-              <span v-else class="rank-hero__fallback"><UIcon name="i-lucide-clapperboard" class="size-8" /></span>
-              <i class="studio-hot__rank" :class="rankTone(idx)">{{ idx + 1 }}</i>
-              <span class="rank-hero__chip">
-                <UIcon name="i-lucide-heart" class="size-3.5" />
-                {{ formatCount(row.likes_in_period) }}
-              </span>
             </div>
-            <div class="rank-hero__meta">
-              <b>{{ row.work.title }}</b>
-              <small>
-                {{ row.work.author?.nickname || t('创作者') }}
-                ·
-                <UIcon name="i-lucide-play" class="size-3" />
-                {{ formatCount(row.views) }}
-              </small>
-            </div>
-          </NuxtLink>
-        </div>
-        <ol v-if="workRest.length" class="rank-list">
-          <li v-for="(row, idx) in workRest" :key="row.work.id" class="rank-row">
-            <i class="rank-row__no">{{ idx + 4 }}</i>
-            <NuxtLink
-              :to="localePath(`/watch/${row.work.id}`)"
-              class="rank-row__hit"
-              @mouseenter="playPreview"
-              @mouseleave="stopPreview"
+          </div>
+        </article>
+
+        <div v-if="entries.length > 1" class="rank-chart" :class="{ 'is-people': tab === 'authors' }">
+          <div class="rank-heading" aria-hidden="true">
+            <span>{{ t('名次') }}</span>
+            <span>{{ t(board.label) }}</span>
+            <span v-for="metric in metrics" :key="metric.icon">{{ metric.label }}</span>
+          </div>
+          <ol>
+            <li
+              v-for="(entry, i) in entries" :key="entry.link"
+              class="rank-line" :class="{ 'is-current': index === i }" :data-rank="i + 1"
+              @pointerenter="preview(i, $event)" @pointerleave="cancelPreview"
+              @focusin="preview(i)"
             >
-              <span class="rank-row__thumb">
-                <video
-                  v-if="row.work.video_url"
-                  :src="resolveMediaUrl(row.work.video_url)"
-                  :poster="resolveMediaUrl(row.work.cover_url)"
-                  muted
-                  playsinline
-                  preload="none"
+              <span class="rank-place">{{ String(i + 1).padStart(2, '0') }}</span>
+              <span v-if="entry.author" class="rank-avatar">
+                <img v-if="creatorShots[entry.id]?.author?.avatar" :src="resolveMediaUrl(creatorShots[entry.id]?.author?.avatar || '')" alt="">
+                <template v-else>{{ entry.title.slice(0, 1) }}</template>
+              </span>
+              <span v-else class="rank-thumb">
+                <StudioCoverImage
+                  v-if="entry.work?.cover_url || entry.skill?.cover_url"
+                  :src="resolveMediaUrl(entry.work?.cover_url || entry.skill?.cover_url || '')" alt=""
                 />
-                <img v-else-if="row.work.cover_url" :src="resolveMediaUrl(row.work.cover_url)" :alt="row.work.title" loading="lazy">
-                <span v-else class="rank-row__thumb-fallback"><UIcon name="i-lucide-clapperboard" class="size-4" /></span>
+                <UIcon v-else :name="entry.work ? 'i-lucide-clapperboard' : 'i-lucide-sparkles'" />
               </span>
-              <span class="rank-row__main">
-                <b class="rank-row__name">{{ row.work.title }}</b>
-                <small>{{ row.work.author?.nickname || t('创作者') }}</small>
-              </span>
-            </NuxtLink>
-            <div class="rank-row__stats">
-              <span><UIcon name="i-lucide-heart" class="size-3.5" />{{ formatCount(row.likes_in_period) }}</span>
-              <span><UIcon name="i-lucide-play" class="size-3.5" />{{ formatCount(row.views) }}</span>
-            </div>
-          </li>
-        </ol>
-      </div>
-
-      <!-- 作者榜 -->
-      <div v-else-if="tab === 'authors'" class="rank-board">
-        <div v-if="authorPodium.length" class="rank-podium">
-          <article
-            v-for="(row, idx) in authorPodium"
-            :key="row.user_id"
-            class="rank-hero rank-hero--person"
-            :class="rankTone(idx)"
-          >
-            <NuxtLink :to="localePath(`/author/${row.user_id}`)" class="rank-hero__person">
-              <i class="studio-hot__rank" :class="rankTone(idx)">{{ idx + 1 }}</i>
-              <span class="rank-hero__avatar">{{ (row.nickname || '#').slice(0, 1) }}</span>
-              <b>{{ row.nickname || `#${row.user_id}` }}</b>
-              <small>
-                {{ t('{n} 部作品', { n: row.works }) }}
-                ·
-                {{ t('{n} 位粉丝', { n: formatCount(row.followers) }) }}
-                ·
-                {{ t('获赞 {n}', { n: formatCount(row.likes) }) }}
-              </small>
-            </NuxtLink>
-            <StudioFollowButton
-              :author-id="row.user_id"
-              :name="row.nickname || ''"
-              :following="!!row.is_following"
-              :followers="row.followers"
-              size="compact"
-              @change="(on, followers) => onAuthorFollowChange(row, on, followers)"
-            />
-          </article>
+              <NuxtLink class="rank-link" :to="entry.link" :title="entry.title">
+                <b>{{ entry.title }}</b>
+                <small>{{ entry.subtitle }}</small>
+              </NuxtLink>
+              <div class="rank-values">
+                <span v-for="(metric, n) in metrics" :key="metric.icon" :title="metric.label">
+                  <UIcon :name="metric.icon" /><span class="sr-only">{{ metric.label }}</span>
+                  {{ formatCount(n === 0 ? entry.first : entry.second) }}
+                </span>
+              </div>
+              <StudioFollowButton
+                v-if="entry.author" :author-id="entry.id" :name="entry.title"
+                :following="entry.author.is_following" :followers="entry.author.followers" size="mini"
+                @change="(on, followers) => entry.author && syncFollow(entry.author, on, followers)"
+              />
+            </li>
+          </ol>
         </div>
-        <ol v-if="authorRest.length" class="rank-list">
-          <li v-for="(row, idx) in authorRest" :key="row.user_id" class="rank-row">
-            <i class="rank-row__no">{{ idx + 4 }}</i>
-            <NuxtLink :to="localePath(`/author/${row.user_id}`)" class="rank-row__hit">
-              <span class="rank-row__avatar">{{ (row.nickname || '#').slice(0, 1) }}</span>
-              <span class="rank-row__main">
-                <b class="rank-row__name">{{ row.nickname || `#${row.user_id}` }}</b>
-                <small>{{ t('{n} 部作品', { n: row.works }) }} · {{ t('{n} 位粉丝', { n: formatCount(row.followers) }) }} · {{ t('获赞 {n}', { n: formatCount(row.likes) }) }}</small>
-              </span>
-            </NuxtLink>
-            <StudioFollowButton
-              :author-id="row.user_id"
-              :name="row.nickname || ''"
-              :following="!!row.is_following"
-              :followers="row.followers"
-              size="compact"
-              @change="(on, followers) => onAuthorFollowChange(row, on, followers)"
-            />
-          </li>
-        </ol>
-      </div>
-
-      <!-- 技能榜 -->
-      <div v-else class="rank-board">
-        <div v-if="skillPodium.length" class="rank-podium">
-          <NuxtLink
-            v-for="(row, idx) in skillPodium"
-            :key="row.skill.id"
-            :to="localePath(`/skills?skill=${row.skill.id}`)"
-            class="rank-hero"
-            :class="rankTone(idx)"
-            @mouseenter="playPreview"
-            @mouseleave="stopPreview"
-          >
-            <div class="rank-hero__cover">
-              <img v-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
-              <span v-else class="rank-hero__fallback"><UIcon name="i-lucide-sparkles" class="size-8" /></span>
-              <i class="studio-hot__rank" :class="rankTone(idx)">{{ idx + 1 }}</i>
-              <span class="rank-hero__chip">
-                <UIcon name="i-lucide-zap" class="size-3.5" />
-                {{ formatCount(row.calls) }}
-              </span>
-            </div>
-            <div class="rank-hero__meta">
-              <b>{{ row.skill.title }}</b>
-              <small>{{ row.skill.category ? t(row.skill.category) : row.skill.author_name }}</small>
-            </div>
-          </NuxtLink>
-        </div>
-        <ol v-if="skillRest.length" class="rank-list">
-          <li v-for="(row, idx) in skillRest" :key="row.skill.id" class="rank-row">
-            <i class="rank-row__no">{{ idx + 4 }}</i>
-            <NuxtLink
-              :to="localePath(`/skills?skill=${row.skill.id}`)"
-              class="rank-row__hit"
-              @mouseenter="playPreview"
-              @mouseleave="stopPreview"
-            >
-              <span class="rank-row__thumb">
-                <img v-if="row.skill.cover_url" :src="resolveMediaUrl(row.skill.cover_url)" :alt="row.skill.title" loading="lazy">
-                <span v-else class="rank-row__thumb-fallback"><UIcon name="i-lucide-sparkles" class="size-4" /></span>
-              </span>
-              <span class="rank-row__main">
-                <b class="rank-row__name">{{ row.skill.title }}</b>
-                <small>{{ row.skill.category ? t(row.skill.category) : row.skill.author_name }}</small>
-              </span>
-            </NuxtLink>
-            <div class="rank-row__stats">
-              <span><UIcon name="i-lucide-zap" class="size-3.5" />{{ t('{n} 次调用', { n: formatCount(row.calls) }) }}</span>
-              <span><UIcon name="i-lucide-star" class="size-3.5" />{{ formatCount(row.stars) }}</span>
-            </div>
-          </li>
-        </ol>
       </div>
     </div>
   </section>

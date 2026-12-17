@@ -20,7 +20,7 @@ useHead(() => ({ title: t('探索') }))
           <StudioSectionTabs :items="exploreTabs" :label="t('探索')" />
         </div>
       </div>
-      <StudioWorkFeed :hot="false" hide-title />
+      <StudioWorkFeed hide-title />
     </div>
   </section>
 </template>

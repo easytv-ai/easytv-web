@@ -1864,6 +1864,35 @@
         "updated": "请核对更新后的草稿和费用，尚未生成。"
       },
       "production": {
+        "score": "按剪辑生成氛围配乐",
+        "scoreLimit": "自动配乐支持最长 180 秒，请缩短成片或选择已有音轨。",
+        "assembling": "正在合成已确认的镜头…",
+        "help": {
+          "missing": "节点已移除，请重新选择。",
+          "inFlight": "任务仍在运行，请等待结果。",
+          "stale": "上游素材或提示词已变，请核对后重做。",
+          "locked": "请先解锁节点或所在分组。",
+          "reviewNeeded": "请核对审查意见，再决定是否修正。",
+          "balance": "积分不足，请检查余额或调低规格。",
+          "policy": "请核对内容审核提示，修改后再提交。",
+          "timeout": "请求超时或服务中断。确认未出片后可重试此分支。",
+          "capacity": "服务繁忙，请稍后重试。",
+          "reference": "请检查参考素材是否可用、类型是否匹配。",
+          "settings": "请核对模型支持的画幅、时长和清晰度。",
+          "unknown": "请检查任务详情，确认原因后再重试。"
+        },
+        "retryBranch": "重试此节点并继续下游",
+        "finish": "补齐镜头并合成成片",
+        "inspectCut": "合成前检查主体一致性",
+        "locateFilm": "定位成片",
+        "cutOrder": "合成顺序为 {shots}。配乐为「{music}」。",
+        "cutBlocked": "镜头不完整、素材已变化或质检未通过。请先处理上方提示。",
+        "resume": "继续生成",
+        "waitingFor": "等待「{name}」完成",
+        "remaining": "还需生成 {n} 个节点。确认费用后，我会按依赖顺序补齐，保留已完成的画面。",
+        "complete": "这份计划中的节点都已生成，没有重复提交。",
+        "inFlight": "还有节点正在生成，完成后可以继续。",
+        "confirmRun": "确认生成",
         "title": "创作计划",
         "criteria": "验收标准",
         "ready": "待生成",
@@ -3000,6 +3029,13 @@
     }
   },
   "studio": {
+    "following": {
+      "creators": "我的关注",
+      "feed": "关注动态",
+      "emptyFeed": "这里会展示你关注的创作者发布的新作。",
+      "discover": "发现创作者",
+      "latest": "最新作品"
+    },
     "skill": {
       "addedToLibrary": "已收藏，可在「我的收藏」中查看",
       "source": "源码",
