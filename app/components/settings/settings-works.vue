@@ -33,11 +33,13 @@ const {
   loadingMore: worksLoadingMore,
   hasMore: worksHasMore,
   loaded: worksLoaded,
+  replacing: worksReplacing,
   reload: reloadWorks,
   loadMore: loadMoreWorks,
   removeById: removeWorkById,
 } = useStudioPaged<Work>({
   pageSize: 20,
+  query: () => [statusFilter.value, keyword.value.trim()],
   async fetch(page, pageSize) {
     const q = keyword.value.trim()
     const res = await workApi.mine({
@@ -197,7 +199,7 @@ onUnmounted(() => {
     <StudioPaging
       compact
       grid-class="work-list"
-      :loading="worksBusy"
+      :loading="worksBusy || worksReplacing"
       :error="worksFailed"
       :loading-more="worksLoadingMore"
       :has-more="worksHasMore"

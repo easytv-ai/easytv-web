@@ -159,9 +159,11 @@ function keepFeedPosition() {
 
 let restoredTag: string | null = null
 const committedTag = ref(activeTag.value)
+const committedKeyword = ref(keyword.value.trim())
 let filterSequence = 0
 async function reloadFeed(restoreOnFailure = false) {
   const tag = activeTag.value
+  const query = keyword.value.trim()
   const sequence = ++filterSequence
   let success = false
   try {
@@ -172,8 +174,10 @@ async function reloadFeed(restoreOnFailure = false) {
       toast.add({ title: t('成片加载失败'), color: 'error' })
   }
   finally {
-    if (sequence === filterSequence && success)
+    if (sequence === filterSequence && success) {
       committedTag.value = tag
+      committedKeyword.value = query
+    }
     if (sequence === filterSequence && !success && restoreOnFailure && activeTag.value === tag && tags.value.includes(committedTag.value)) {
       restoredTag = committedTag.value
       selectedTag.value = committedTag.value
@@ -299,11 +303,11 @@ onBeforeUnmount(() => {
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"
-      :count="activeTag !== committedTag ? 0 : items.length"
+      :count="activeTag !== committedTag || ((loading || busy) && keyword.trim() !== committedKeyword) ? 0 : items.length"
       :empty-title="emptyTitle"
       :empty-description="emptyDescription"
       :load-more="loadMore"
-      :hide-refresh-indicator="featured || hideTitle"
+      hide-refresh-indicator
       :hide-end="featured || hideTitle"
     >
       <template #error>

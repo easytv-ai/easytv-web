@@ -48,6 +48,7 @@ const {
   loaded: projectsLoaded,
   loadingMore,
   hasMore,
+  replacing,
   reload,
   loadMore,
   adopt,
@@ -55,6 +56,7 @@ const {
 } = useStudioPaged<Project>({
   pageSize: PAGE_SIZE,
   cacheKey: 'projects',
+  query: () => keyword.value.trim(),
   async fetch(page, pageSize) {
     const q = keyword.value.trim()
     const res = await projectApi.list({
@@ -555,7 +557,7 @@ watch(keyword, () => {
     <StudioPaging
       v-else-if="tab === 'list'"
       grid-class="projects-grid"
-      :loading="busy"
+      :loading="busy || replacing"
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"

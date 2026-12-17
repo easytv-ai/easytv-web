@@ -241,10 +241,14 @@ onUnmounted(() => {
         </div>
         <div class="projects-toolbar__right">
           <StudioExploreSearch v-model="keyword" :label="t('搜索提示词')" />
+          <button type="button" class="projects-tool-btn projects-tool-btn--ink" @click="editPrompt()">
+            <UIcon name="i-lucide-plus" class="size-4" />
+            {{ t('studio.prompts.create') }}
+          </button>
         </div>
       </header>
 
-      <div class="projects-toolbar projects-toolbar--filters prompt-library">
+      <div class="projects-toolbar projects-toolbar--filters">
         <div class="show-tags show-tags--scroll" role="group" :aria-label="t('提示词库')">
           <button type="button" :aria-pressed="!mine" :class="{ 'is-on': !mine }" @click="mine && switchLibrary(false)">
             {{ t('studio.prompts.public') }}
@@ -253,10 +257,6 @@ onUnmounted(() => {
             {{ t('studio.prompts.mine') }}
           </button>
         </div>
-        <button type="button" class="plan-btn plan-btn--solid" @click="editPrompt()">
-          <UIcon name="i-lucide-plus" class="size-4" />
-          {{ t('studio.prompts.create') }}
-        </button>
       </div>
       <div v-if="tags.length" class="projects-toolbar projects-toolbar--filters">
         <div class="show-tags show-tags--scroll" role="group" :aria-label="t('分类')">
@@ -390,8 +390,6 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
-.prompt-library { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.prompt-library .show-tags { flex: 0 1 auto; width: auto; }
 .personal-grid .prompt-card {
   display: flex;
   flex-direction: column-reverse;

@@ -31,6 +31,11 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
   pageSize?: number
   cacheKey?: string
   cache?: { value: PagedSnap<T> | null }
+  /**
+   * 当前筛选。和上次成功的条件不一样时，刷新期间 replacing 为真，
+   * 列表用骨架换掉上一份；同一条件的后台刷新不算替换。
+   */
+  query?: () => unknown
   fetch: (page: number, pageSize: number) => Promise<PagedResult<T> | null | undefined>
 }) {
   const pageSize = options.pageSize ?? 24
@@ -61,9 +66,17 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
   let removals = 0
   let syncedRemovals = 0
 
+  function readQuery() {
+    return JSON.stringify(options.query?.() ?? null)
+  }
+
+  /** 上次重置成功时的筛选。有快照时视为已经对上当前条件，回来刷新不先闪骨架 */
+  const shownQuery = ref<string | null>(snap?.loaded && options.query ? readQuery() : null)
   const hasMore = computed(() => loaded.value && items.value.length < total.value)
   /** 还没成功过、也还没失败过：给列表留出骨架屏，避免先闪「暂无」 */
   const busy = computed(() => !loaded.value && !failed.value && items.value.length === 0)
+  /** 筛选变了、新的一页还在路上：调用方把它传给列表的 loading，骨架换掉旧卡片 */
+  const replacing = computed(() => Boolean(options.query) && loading.value && readQuery() !== shownQuery.value)
 
   async function load(reset: boolean, nextPage?: number) {
     if (!reset && (loading.value || loadingMore.value))
@@ -111,6 +124,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
       total.value = !reset && !next.length ? items.value.length : data.total
       loaded.value = true
       failed.value = false
+      if (reset && options.query)
+        shownQuery.value = readQuery()
       persist()
       return true
     }
@@ -156,6 +171,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     failed.value = false
     loading.value = false
     loadingMore.value = false
+    if (options.query)
+      shownQuery.value = readQuery()
     persist()
   }
 
@@ -185,6 +202,7 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     failed,
     hasMore,
     busy,
+    replacing,
     pageSize,
     reload,
     loadMore,

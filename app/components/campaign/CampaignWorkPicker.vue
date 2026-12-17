@@ -32,10 +32,12 @@ const {
   failed,
   loadingMore,
   hasMore,
+  replacing,
   reload,
   loadMore,
 } = useStudioPaged<Work>({
   pageSize: 24,
+  query: () => keyword.value.trim(),
   async fetch(page, pageSize) {
     const q = keyword.value.trim()
     const res = await workApi.mine({
@@ -126,7 +128,7 @@ onUnmounted(() => {
             root=".asset-picker__body"
             grid-class="asset-picker__grid"
             compact
-            :loading="busy"
+            :loading="busy || replacing"
             :error="failed"
             :loading-more="loadingMore"
             :has-more="hasMore"

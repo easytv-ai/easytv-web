@@ -48,9 +48,10 @@ function notify(title: string, color: 'error' | 'success' = 'error') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 const {
-  items: subjects, busy, failed, loadingMore, hasMore, reload, loadMore, removeById, adopt,
+  items: subjects, busy, failed, loadingMore, hasMore, replacing, reload, loadMore, removeById, adopt,
 } = useStudioPaged<Subject>({
   pageSize: 30,
+  query: () => [teamId.value, kind.value, folder.value, tag.value, favorite.value, sort.value, keyword.value.trim()],
   async fetch(page, pageSize) {
     const scope = teamId.value
     const res = await subjectApi.list({
@@ -252,7 +253,7 @@ onBeforeUnmount(deactivate)
 
       <StudioPaging
         grid-class="subject-grid"
-        :loading="busy"
+        :loading="busy || replacing"
         :error="failed"
         :loading-more="loadingMore"
         :has-more="hasMore"

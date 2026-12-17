@@ -1477,6 +1477,8 @@ html.dark .studio-chip--gold.is-on {
   flex: 1;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-behavior: auto;
+  overscroll-behavior-y: contain;
   padding: 0 var(--studio-content-pad-x) 48px;
   scrollbar-gutter: stable;
   scrollbar-color: transparent transparent;

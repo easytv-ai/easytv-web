@@ -1191,8 +1191,7 @@ onBeforeUnmount(deactivate)
 .media-views button { width: 31px; height: 28px; padding: 0; color: var(--st-muted); border-radius: 7px; }
 .media-views button[aria-pressed=true] { background: var(--st-elevated); color: var(--st-text); box-shadow: 0 1px 4px rgba(0,0,0,.09); }
 .media-body { container: assets / inline-size; }
-.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px,100%), 1fr)); gap: 26px 18px; overflow-anchor: none; }
-.asset-library :deep(.projects-card) { content-visibility: auto; contain-intrinsic-size: auto 210px; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px,100%), 1fr)); gap: 26px 18px; }
 .media-body :deep(.media-placeholder) { --ui-bg-elevated: var(--st-skel); }
 .media-grid.in-list { grid-template-columns: minmax(0,1fr); gap: 0; }
 .media-empty {

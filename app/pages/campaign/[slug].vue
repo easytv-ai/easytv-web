@@ -58,10 +58,12 @@ const {
   failed,
   loadingMore,
   hasMore,
+  replacing,
   reload: reloadEntries,
   loadMore,
 } = useStudioPaged<CampaignEntry>({
   pageSize: 24,
+  query: () => [slug.value, sort.value],
   async fetch(page, pageSize) {
     if (!slug.value)
       return null
@@ -273,7 +275,7 @@ onMounted(() => {
 
       <StudioPaging
         grid-class="show-grid campaign-wall"
-        :loading="busy"
+        :loading="busy || replacing"
         :error="failed"
         :loading-more="loadingMore"
         :has-more="hasMore"

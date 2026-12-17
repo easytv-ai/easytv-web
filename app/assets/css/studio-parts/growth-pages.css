@@ -5082,11 +5082,18 @@ html.dark .canvas-inspector__cam-clear:hover {
 }
 
 .prompt-page .projects-toolbar--filters { min-height: 0; }
+.prompt-page .projects-toolbar__right { gap: 8px; }
+.prompt-page .projects-tool-btn {
+  height: 34px;
+  flex: none;
+  border-radius: 12px;
+}
 .prompt-page .show-tags { flex-wrap: nowrap; }
 .prompt-page .prompt-card__body { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .prompt-page .prompt-card__meta > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 680px) {
-  .prompt-page .projects-toolbar__right, .prompt-page .projects-search { flex: 1 0 100%; }
+  .prompt-page .projects-toolbar__right { flex: 1 0 100%; }
+  .prompt-page .projects-search { flex: 1 1 140px; width: auto; min-width: 0; }
   .prompt-page .prompt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .prompt-page .prompt-card__body { padding: 40px 12px 12px; gap: 5px; }
   .prompt-page .prompt-card__body h3 { font-size: 14px; }
@@ -5242,13 +5249,12 @@ html.dark .canvas-inspector__cam-clear:hover {
 
 .skill-lib-card {
   min-width: 0;
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: 14px;
-  background: #141416;
+  background: var(--st-skel);
   cursor: pointer;
   outline: none;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
 }
 
 .skill-lib-card:focus-visible {
@@ -5278,25 +5284,82 @@ html.dark .canvas-inspector__cam-clear:hover {
   position: relative;
   display: flex;
   width: 100%;
-  min-height: 120px;
+  min-height: 0;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: #1c1c1f;
+  background: var(--st-skel);
   color: var(--st-muted);
+  aspect-ratio: var(--cover-ratio, 1.6);
 }
 
 .skill-lib-card__cover.is-plain {
   aspect-ratio: 4 / 3;
 }
 
+/* 图还没解码时盖住整张卡片。扫光只动背景，不碰 opacity，好跟淡出分开。 */
+.skill-lib-card__bone {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background-color: var(--st-skel);
+  background-image: linear-gradient(
+    100deg,
+    transparent 28%,
+    color-mix(in srgb, var(--st-text) 14%, transparent) 50%,
+    transparent 72%
+  );
+  background-repeat: no-repeat;
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  animation: skill-lib-bone 1.35s ease-in-out infinite;
+  transition: opacity 0.32s ease;
+}
+
+.skill-lib-card__bone.is-gone {
+  opacity: 0;
+  animation: none;
+}
+
 .skill-lib-card__cover img,
 .skill-lib-card__cover video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   object-fit: cover;
   pointer-events: none;
+  opacity: 0;
+}
+
+.skill-lib-card__cover.is-ready img,
+.skill-lib-card__cover.is-ready video {
+  opacity: 1;
+  transition: opacity 0.32s ease;
+}
+
+.skill-lib-card__cover.is-instant img,
+.skill-lib-card__cover.is-instant video {
+  transition: none;
+}
+
+@keyframes skill-lib-bone {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-lib-card__bone {
+    animation: none;
+    transition: none;
+  }
+
+  .skill-lib-card__cover.is-ready img,
+  .skill-lib-card__cover.is-ready video {
+    transition: none;
+  }
 }
 
 .skill-lib-card__cover.has-photo video {
@@ -5309,7 +5372,7 @@ html.dark .canvas-inspector__cam-clear:hover {
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 2;
+  z-index: 6;
   max-width: calc(100% - 72px);
   background: rgb(0 0 0 / 55%);
   color: #fff;
@@ -5319,12 +5382,13 @@ html.dark .canvas-inspector__cam-clear:hover {
   position: absolute;
   top: 10px;
   right: 10px;
-  z-index: 2;
+  z-index: 6;
   display: flex;
   gap: 8px;
 }
 
 .skill-lib-card__star {
+  z-index: 6;
   display: inline-flex;
   width: 28px;
   height: 28px;
@@ -5344,7 +5408,7 @@ html.dark .canvas-inspector__cam-clear:hover {
   position: absolute;
   top: 10px;
   right: 10px;
-  z-index: 2;
+  z-index: 6;
 }
 
 .skill-lib-card__star:hover,
@@ -5378,7 +5442,7 @@ html.dark .canvas-inspector__cam-clear:hover {
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 1;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 10px;

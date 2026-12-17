@@ -1,3 +1,8 @@
+<script lang="ts">
+/** 这次打开站点后量到的封面宽高比。再次进入时骨架就是最终高度，图片淡入不再把瀑布流顶开。 */
+export const skillCoverRatioMemory = new Map<number, number>()
+</script>
+
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
 import skillApi, { type SkillDraft } from '~/api/skill'
@@ -125,11 +130,14 @@ function needsAuth(tab: Tab) {
   return tab !== 'plaza'
 }
 
-/** 还没成功也还没失败：先出骨架，避免刷新时闪「暂无 Skill」。未登录的收藏 / 我的不打接口，别一直转骨架。 */
+/** 还没成功也还没失败：先出骨架，避免刷新时闪「暂无 Skill」。未登录的收藏 / 我的不打接口，别一直转骨架。换筛选时旧卡片还在，同样换成骨架，不在结果上面叠「加载中」。 */
 const tabLoading = computed(() => {
   if (needsAuth(activeTab.value) && !isLoggedIn.value)
     return false
-  return !currentState.value.failed && !currentState.value.loaded && currentItems.value.length === 0
+  const state = currentState.value
+  if (state.loading && state.items.length > 0)
+    return true
+  return !state.failed && !state.loaded && state.items.length === 0
 })
 const tabHasMore = computed(() => currentState.value.loaded && currentItems.value.length < currentState.value.total)
 
@@ -435,35 +443,157 @@ function hasVideo(item: SkillCard) {
 }
 
 const skillColCount = ref(4)
-const coverRatioMap: Record<number, number> = {}
-const ratioEpoch = ref(0)
+/** 已经写进布局的宽高比。图片揭开之后不再改，避免看着的卡片突然长高。 */
+const coverRatios = reactive<Record<number, number>>({})
+for (const [id, ratio] of skillCoverRatioMemory)
+  coverRatios[id] = ratio
+/** 封面已经可以给用户看。没好之前盖着骨架。 */
+const coverReady = reactive<Record<number, boolean>>({})
+/** 本地缓存里的图几乎立刻就好，不要再做一次淡入。 */
+const coverInstant = reactive<Record<number, boolean>>({})
+const coverBroken = reactive<Record<number, boolean>>({})
 const previewingId = ref<number | null>(null)
-let ratioTimer: number | undefined
 let masonryObserver: ResizeObserver | null = null
+const coverEl = new Map<number, HTMLImageElement>()
+const coverMountAt = new Map<number, number>()
+const coverSettling = new Set<number>()
+
+/** 接口没有宽高。还没量到之前用稳定的占位比例，让瀑布流先占住位置。 */
+const PLACEHOLDER_RATIOS = [16 / 9, 4 / 3, 1, 3 / 4, 16 / 9, 4 / 3] as const
+
+function placeholderRatio(id: number) {
+  return PLACEHOLDER_RATIOS[Math.abs(id) % PLACEHOLDER_RATIOS.length]!
+}
+
+function clampRatio(ratio: number) {
+  if (!Number.isFinite(ratio) || ratio <= 0)
+    return 0
+  return Math.min(2.4, Math.max(0.56, Math.round(ratio * 1000) / 1000))
+}
+
+function sameRatio(a: number, b: number) {
+  return Math.abs(a - b) < 0.03
+}
 
 function syncSkillCols() {
   const w = pageEl.value?.clientWidth || (import.meta.client ? window.innerWidth : 1280)
   skillColCount.value = w <= 560 ? 1 : w <= 800 ? 2 : w <= 1100 ? 3 : 4
 }
 
-function rememberCoverRatio(id: number, event: Event) {
-  const el = event.target as HTMLImageElement | HTMLVideoElement
-  const w = 'naturalWidth' in el && el.naturalWidth ? el.naturalWidth : (el as HTMLVideoElement).videoWidth
-  const h = 'naturalHeight' in el && el.naturalHeight ? el.naturalHeight : (el as HTMLVideoElement).videoHeight
-  if (w <= 0 || h <= 0)
-    return
-  const ratio = w / h
-  if (coverRatioMap[id] === ratio)
-    return
-  coverRatioMap[id] = ratio
-  window.clearTimeout(ratioTimer)
-  // 滚动加载时每张图都重排列，卡片会在列之间搬家，视频也会被拆掉重挂
-  ratioTimer = window.setTimeout(() => {
-    ratioEpoch.value++
-  }, 480)
+function layoutRatio(item: SkillCard) {
+  if (!hasCover(item) && !hasVideo(item))
+    return 4 / 3
+  return coverRatios[item.id] || placeholderRatio(item.id)
 }
 
-/** 按列往下填：矮的那列接着放，竖图不会把整行撑出空白。 */
+function coverStyle(item: SkillCard) {
+  if (coverBroken[item.id] || (!hasCover(item) && !hasVideo(item)))
+    return undefined
+  return { '--cover-ratio': String(layoutRatio(item)) }
+}
+
+function isCoverReady(item: SkillCard) {
+  if (coverBroken[item.id] || (!hasCover(item) && !hasVideo(item)))
+    return true
+  return coverReady[item.id] === true
+}
+
+function showCoverFallback(item: SkillCard) {
+  const photo = hasCover(item) && !coverBroken[item.id]
+  const videoUp = hasVideo(item) && (previewingId.value === item.id || !photo)
+  return !photo && !videoUp
+}
+
+/**
+ * 记下真实比例，并立刻用到布局上。
+ * 占位比例和成片差一截时，锁住不改会让这一列又矮又空，旁边却堆满卡片。
+ * 返回 true 表示这次改了占位。
+ */
+function learnRatio(id: number, raw: number) {
+  const ratio = clampRatio(raw)
+  if (!ratio)
+    return false
+  skillCoverRatioMemory.set(id, ratio)
+  const shown = coverRatios[id] || placeholderRatio(id)
+  if (sameRatio(shown, ratio))
+    return false
+  coverRatios[id] = ratio
+  return true
+}
+
+function mediaBoxRatio(el: HTMLImageElement | HTMLVideoElement) {
+  const w = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth
+  const h = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight
+  if (w <= 0 || h <= 0)
+    return 0
+  return w / h
+}
+
+async function settleCover(id: number, el: HTMLImageElement | HTMLVideoElement) {
+  if (coverReady[id] || coverSettling.has(id))
+    return
+  coverSettling.add(id)
+  try {
+    if (el instanceof HTMLImageElement && !el.complete && typeof el.decode === 'function') {
+      // 解码卡住时也要揭开，不然这一格会一直是空白。
+      await Promise.race([
+        el.decode().catch(() => undefined),
+        new Promise(resolve => window.setTimeout(resolve, 1500)),
+      ])
+    }
+  }
+  finally {
+    coverSettling.delete(id)
+  }
+  const current = coverEl.get(id)
+  if (!el.isConnected || (current && current !== el)) {
+    if (current && current !== el && current.isConnected)
+      void settleCover(id, current)
+    return
+  }
+  const shifted = learnRatio(id, mediaBoxRatio(el))
+  const elapsed = coverMountAt.has(id) ? performance.now() - coverMountAt.get(id)! : 400
+  // 高度没变、而且图本来就在缓存里：直接显示，不再闪一层骨架。
+  if (!shifted && elapsed < 120)
+    coverInstant[id] = true
+  coverReady[id] = true
+}
+
+function bindCover(id: number, el: unknown) {
+  if (!(el instanceof HTMLImageElement)) {
+    if (el == null)
+      coverEl.delete(id)
+    return
+  }
+  coverEl.set(id, el)
+  if (!coverMountAt.has(id))
+    coverMountAt.set(id, performance.now())
+  // 列重排会换一个 img 节点。缓存图不会再触发 load，这里要补一次揭开。
+  if (el.complete && el.naturalWidth > 0)
+    void settleCover(id, el)
+}
+
+function onCoverLoad(id: number, event: Event) {
+  const el = event.target
+  if (el instanceof HTMLImageElement)
+    void settleCover(id, el)
+}
+
+function onCoverError(id: number) {
+  coverBroken[id] = true
+  coverInstant[id] = true
+  coverReady[id] = true
+}
+
+function onVideoReady(item: SkillCard, event: Event) {
+  showVideoFrame(event)
+  if (hasCover(item))
+    return
+  const el = event.target
+  if (el instanceof HTMLVideoElement)
+    void settleCover(item.id, el)
+}
+
 function distributeColumns<T>(items: readonly T[], ratioOf: (item: T) => number) {
   const n = Math.max(1, skillColCount.value)
   const cols = Array.from({ length: n }, () => ({ height: 0, items: [] as T[] }))
@@ -475,12 +605,8 @@ function distributeColumns<T>(items: readonly T[], ratioOf: (item: T) => number)
   return cols.map(col => col.items)
 }
 
-const skillColumns = computed(() => {
-  void ratioEpoch.value
-  return distributeColumns(currentItems.value, item =>
-    coverRatioMap[item.id] || (hasCover(item) || hasVideo(item) ? 16 / 9 : 4 / 3),
-  )
-})
+/** 按当前真实比例重排。占位比例一锁死，短列下面会空出一大块。 */
+const skillColumns = computed(() => distributeColumns(currentItems.value, layoutRatio))
 
 /** 骨架也按列填，比例混排，避免网格把竖块撑出一行空白。 */
 const SKEL_RATIOS = [3 / 4, 16 / 9, 1, 4 / 3, 9 / 16, 16 / 9, 4 / 3, 1, 3 / 4, 16 / 9, 1, 4 / 3]
@@ -729,7 +855,6 @@ watch(() => route.query.skill, () => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(keywordTimer)
-  window.clearTimeout(ratioTimer)
   masonryObserver?.disconnect()
   unbindDockScroll()
 })
@@ -832,6 +957,7 @@ onBeforeUnmount(() => {
               class="skill-lib-card"
               role="button"
               tabindex="0"
+              :aria-busy="isCoverReady(item) ? undefined : true"
               @click="openSkill(item)"
               @keydown.enter="openSkill(item)"
               @mouseenter="playPreview(item)"
@@ -839,28 +965,42 @@ onBeforeUnmount(() => {
             >
               <div
                 class="skill-lib-card__cover"
-                :class="{ 'has-photo': hasCover(item), 'is-plain': !hasCover(item) && !hasVideo(item) }"
+                :class="{
+                  'has-photo': hasCover(item) && !coverBroken[item.id],
+                  'is-plain': (!hasCover(item) || coverBroken[item.id]) && !hasVideo(item),
+                  'is-ready': isCoverReady(item),
+                  'is-instant': coverInstant[item.id],
+                }"
+                :style="coverStyle(item)"
               >
+                <span
+                  v-if="(hasCover(item) || hasVideo(item)) && !coverInstant[item.id] && !coverBroken[item.id]"
+                  class="skill-lib-card__bone"
+                  :class="{ 'is-gone': isCoverReady(item) }"
+                  aria-hidden="true"
+                />
                 <img
-                  v-if="hasCover(item)"
+                  v-if="hasCover(item) && !coverBroken[item.id]"
+                  :ref="(el) => bindCover(item.id, el)"
                   :src="item.cover"
                   :alt="item.title"
                   loading="lazy"
                   decoding="async"
-                  @load="rememberCoverRatio(item.id, $event)"
+                  @load="onCoverLoad(item.id, $event)"
+                  @error="onCoverError(item.id)"
                 >
                 <video
-                  v-if="hasVideo(item) && (previewingId === item.id || !hasCover(item))"
+                  v-if="hasVideo(item) && (previewingId === item.id || !hasCover(item) || coverBroken[item.id])"
                   :src="skillVideoSrc(item)"
-                  :poster="hasCover(item) ? item.cover : undefined"
+                  :poster="hasCover(item) && !coverBroken[item.id] ? item.cover : undefined"
                   muted
                   loop
                   playsinline
-                  :preload="previewingId === item.id ? 'auto' : 'none'"
+                  :preload="previewingId === item.id ? 'auto' : 'metadata'"
                   :autoplay="previewingId === item.id"
-                  @loadeddata="(e) => { showVideoFrame(e); rememberCoverRatio(item.id, e) }"
+                  @loadeddata="onVideoReady(item, $event)"
                 />
-                <UIcon v-else-if="!hasCover(item)" name="i-lucide-clapperboard" class="size-7" />
+                <UIcon v-if="showCoverFallback(item)" name="i-lucide-clapperboard" class="size-7" />
                 <em v-if="item.teamShared" class="skill-review-badge is-team">{{ t('团队共享 · {name}', { name: item.sharedAuthor || t('团队成员') }) }}</em>
                 <em
                   v-else-if="activeTab === 'mine' && item.mine"

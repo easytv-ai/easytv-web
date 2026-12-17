@@ -132,6 +132,12 @@ async function loadSummary() {
 }
 
 let loadSeq = 0
+/** 上次成功拉到的筛选。条件变了才用骨架换掉当前任务，手动刷新仍留着列表 */
+const shownFilters = ref<string | null>(null)
+function filterKey() {
+  return JSON.stringify([keyword.value.trim(), typeFilter.value, statusFilter.value])
+}
+const replacing = computed(() => loading.value && filterKey() !== shownFilters.value)
 
 function failTaskLoad(reset: boolean, previousPage: number, message?: string) {
   page.value = reset ? previousPage : Math.max(1, page.value - 1)
@@ -162,6 +168,8 @@ async function load(reset = true) {
     total.value = res.data.total
     loaded.value = true
     failed.value = false
+    if (reset)
+      shownFilters.value = filterKey()
   }
   catch {
     if (seq !== loadSeq)
@@ -388,7 +396,7 @@ onBeforeUnmount(() => {
 
     <StudioPaging
       grid-class="tasks-list"
-      :loading="loading && !tasks.length"
+      :loading="(loading && !tasks.length) || replacing"
       :error="failed"
       :loading-more="loadingMore"
       :has-more="hasMore"

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ref } from 'vue'
 import { useStudioPaged } from './useStudioPaged'
 
 describe('useStudioPaged', () => {
@@ -70,5 +71,36 @@ describe('useStudioPaged', () => {
     resolveFetch({ items: [{ id: 3 }], total: 1 })
     await pending
     expect(second.items.value).toEqual([{ id: 3 }])
+  })
+
+  it('筛选变了才算替换，同一条件的刷新留着当前列表', async () => {
+    const keyword = ref('')
+    let resolveFetch: (value: { items: { id: number }[], total: number }) => void = () => {}
+    const pager = useStudioPaged<{ id: number }>({
+      query: () => keyword.value,
+      fetch: () => new Promise((resolve) => {
+        resolveFetch = resolve
+      }),
+    })
+    const first = pager.reload()
+    expect(pager.replacing.value).toBe(true)
+    resolveFetch({ items: [{ id: 1 }], total: 1 })
+    await first
+    expect(pager.replacing.value).toBe(false)
+
+    const again = pager.reload()
+    expect(pager.replacing.value).toBe(false)
+    expect(pager.items.value).toEqual([{ id: 1 }])
+    resolveFetch({ items: [{ id: 1 }], total: 1 })
+    await again
+
+    keyword.value = '城市'
+    const filtered = pager.reload()
+    expect(pager.replacing.value).toBe(true)
+    expect(pager.items.value).toEqual([{ id: 1 }])
+    resolveFetch({ items: [{ id: 2 }], total: 1 })
+    await filtered
+    expect(pager.replacing.value).toBe(false)
+    expect(pager.items.value).toEqual([{ id: 2 }])
   })
 })

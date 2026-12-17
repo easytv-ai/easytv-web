@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
   loadMore?: () => Promise<void> | void
   /** 请求失败且列表为空：不要显示「暂无」 */
   error?: boolean
-  /** 已有内容时静默刷新，保留首屏骨架和翻页提示 */
+  /** 同一批结果的后台刷新：留着当前列表，不换成骨架 */
   hideRefreshIndicator?: boolean
   /** 滚到底后不显示「没有更多数据了」 */
   hideEnd?: boolean
@@ -41,7 +41,15 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 const pendingLocale = usePendingLocaleCode()
 const switchingLanguage = computed(() => pendingLocale.value !== null)
-const showSkeleton = computed(() => switchingLanguage.value || (props.loading && props.count <= 0))
+/**
+ * 首屏、换筛选都走骨架。换筛选时上一份还在，也不要在卡片上面再叠一行「加载中…」——
+ * 加载中这一屏还没有这份结果。同一条件的后台刷新由 hideRefreshIndicator 留着当前列表。
+ */
+const showSkeleton = computed(() =>
+  switchingLanguage.value
+  || (props.loading && props.count <= 0)
+  || (props.loading && props.count > 0 && !props.hideRefreshIndicator),
+)
 const scrollRoot = shallowRef<HTMLElement | null>(null)
 /** keepalive 页藏起来后仍挂在 .studio-content 上，滚动会带动所有缓存页一起算 */
 const pageActive = ref(true)
@@ -109,7 +117,6 @@ watch(() => [props.loadingMore, props.hasMore, props.count, switchingLanguage.va
 
 <template>
   <div class="studio-paging" :aria-busy="showSkeleton || loading || loadingMore">
-    <StudioLoading v-if="!hideRefreshIndicator && loading && count > 0 && !switchingLanguage" :text="t('加载中…')" role="status" />
     <div v-if="showSkeleton" :class="gridClass" role="status" aria-busy="true">
       <slot name="skeleton">
         <div v-for="n in 6" :key="n" class="skill-card skill-card--skeleton">

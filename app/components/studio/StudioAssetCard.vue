@@ -153,9 +153,7 @@ const actions = computed(() => {
   position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto;
   gap: 10px 4px; align-items: start; min-width: 0; color: var(--st-text);
   font-variant-numeric: tabular-nums;
-  content-visibility: auto; contain-intrinsic-size: auto 220px;
 }
-.asset-tile.as-row { contain-intrinsic-size: auto 72px; }
 button { cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-art {
