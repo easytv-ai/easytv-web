@@ -1321,23 +1321,11 @@ html.dark .canvas-empty__icon {
 
 .canvas-tools .canvas-tip {
   left: calc(100% + 14px);
-  right: auto;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 8px 12px;
-  border-radius: 9px;
-  border: 1px solid var(--st-border);
-  background: var(--st-pop);
-  color: var(--st-text);
-  box-shadow: var(--st-shadow-soft);
-  pointer-events: none;
 }
 
-.canvas-tools .canvas-tip::after { display: none; }
 .canvas-tools__foot button:first-child .canvas-tip { left: calc(200% + 14px); }
 .canvas-tools button:hover > .canvas-tip { transition-delay: 340ms; }
 .canvas-tools:hover button:focus-visible:not(:hover) > .canvas-tip { opacity: 0; }
-.canvas-tools .canvas-tip kbd { font-size: 11px; color: var(--st-text-soft); }
 
 @media (prefers-reduced-motion: no-preference) {
   .canvas-atlas-orbit { transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -8942,8 +8930,8 @@ button.canvas-chat__skill-chip {
   top: calc(100% + 8px);
   padding: 6px 8px;
   border-radius: 8px;
-  background: #fff;
-  color: #18181b;
+  background: var(--st-tip-bg);
+  color: var(--st-tip-text);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
@@ -9534,8 +9522,8 @@ button.canvas-chat__skill-chip {
   bottom: calc(100% + 6px);
   padding: 3px 7px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.78);
-  color: #fff;
+  background: var(--st-tip-bg);
+  color: var(--st-tip-text);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;

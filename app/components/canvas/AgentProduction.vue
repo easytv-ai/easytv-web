@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AgentDirection, ProductionAction, ProductionBridge, ProductionStep } from '~/utils/canvas-agent-run'
+import type { StudioSelectOption } from '~/components/studio/StudioSelect.vue'
 import { AMBIENT_SCORE, canAssemble, planVideos, productionIssue } from '~/utils/canvas-agent-director'
 
 const props = defineProps<{
@@ -27,6 +28,17 @@ const tracks = computed(() => (props.audioSources?.() || []).filter((track) => {
   return live?.ready && !live.stale && live.assetId === track.assetId
 }))
 const musicId = computed(() => music.value ?? tracks.value.find(track => track.preferred && props.steps.some(row => row.id === track.id))?.id ?? '')
+const musicOptions = computed(() => {
+  const options: StudioSelectOption[] = [
+    { value: '', label: t('canvas.compose.bgmNone') },
+    { value: AMBIENT_SCORE, label: t('canvas.chat.production.score') },
+    ...tracks.value.map(track => ({ value: track.id, label: track.label })),
+  ]
+  // 已选音轨可能在画布上被移除或重新生成，保留选择并提示用户，避免显示节点 ID。
+  if (!options.some(option => option.value === musicId.value))
+    options.push({ value: musicId.value, label: t('canvas.chat.production.changed'), disabled: true })
+  return options
+})
 const film = computed(() => props.filmId ? props.read?.(props.filmId) : null)
 const assembling = computed(() => film.value?.taskStatus === 'running' || film.value?.taskStatus === 'pending')
 const filmStatus = computed(() => {
@@ -119,14 +131,17 @@ function pendingSpecs(row: ProductionStep) {
           {{ t('canvas.chat.production.generate') }}
         </button>
         <div v-if="canCut" class="finish">
-          <label>
-            {{ t('canvas.compose.bgm') }}
-            <select :value="musicId" :disabled="disabled" @change="music = ($event.target as HTMLSelectElement).value">
-              <option value="">{{ t('canvas.compose.bgmNone') }}</option>
-              <option :value="AMBIENT_SCORE">{{ t('canvas.chat.production.score') }}</option>
-              <option v-for="track in tracks" :key="track.id" :value="track.id">{{ track.label }}</option>
-            </select>
-          </label>
+          <div class="music-field">
+            <span>{{ t('canvas.compose.bgm') }}</span>
+            <StudioSelect
+              size="compact" placement="auto"
+              :model-value="musicId"
+              :options="musicOptions"
+              :sr-label="t('canvas.compose.bgm')"
+              :disabled="disabled"
+              @update:model-value="music = String($event)"
+            />
+          </div>
           <label>
             <input v-model="inspect" type="checkbox" :disabled="disabled">
             {{ t('canvas.chat.production.inspectCut') }}
@@ -167,9 +182,10 @@ summary, button, label { cursor: pointer; }
 summary, label { font-size: 12px; opacity: .82; }
 .shot, footer { border-top: 1px solid var(--st-border); padding-top: 9px; margin-top: 9px; }
 .advice { font-size: 12px; color: var(--st-text-soft); }
-.finish { margin-top: 12px; display: grid; gap: 8px; }
-.finish label { display: flex; align-items: center; gap: 8px; }
-.finish select { flex: 1; min-width: 0; background: var(--st-card); color: var(--st-text); padding: 6px; border: 1px solid var(--st-border); border-radius: var(--ea-radius-md); }
+.finish { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.finish label, .music-field { display: flex; align-items: center; gap: 8px; }
+.music-field { font-size: 12px; color: var(--st-text-soft); }
+.music-field .studio-select { flex: 1; width: auto; min-width: 0; max-width: none; }
 .status { text-align: left; }
 .status span:last-child { font-size: 12px; flex-shrink: 0; max-width: 55%; }
 [data-state="passed"] span:last-child { color: var(--ui-success); }

@@ -2761,11 +2761,7 @@ html.dark .camera-lib__search {
   flex-direction: column;
   gap: 2px;
   overflow: auto;
-  padding: 8px 10px 16px;
-}
-
-.canvas-text-pick__body.is-skill {
-  padding-bottom: 64px;
+  padding: 8px 10px 64px;
 }
 
 .canvas-text-pick__skels {

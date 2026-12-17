@@ -5081,9 +5081,7 @@ html.dark .canvas-inspector__cam-clear:hover {
   background: var(--st-hover);
 }
 
-.prompt-page .projects-stick { padding-top: 4px; }
 .prompt-page .projects-toolbar--filters { min-height: 0; }
-.prompt-page .projects-stick .projects-toolbar + .projects-toolbar { margin-top: 16px; }
 .prompt-page .show-tags { flex-wrap: nowrap; }
 .prompt-page .prompt-card__body { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .prompt-page .prompt-card__meta > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

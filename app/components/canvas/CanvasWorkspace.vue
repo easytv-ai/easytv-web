@@ -7157,9 +7157,12 @@ function resumeRetakeStitches() {
   }
 }
 
-function openTextPick() {
-  textPickOpen.value = true
-}
+const promptEditorContent = computed(() => {
+  const node = selected.value
+  if (!node || !isContentNode(node))
+    return ''
+  return node.data.kind === 'text' ? node.data.content : node.data.prompt
+})
 
 function onTextPicked(text: string, title?: string) {
   textPickOpen.value = false
@@ -7982,7 +7985,7 @@ function onTuneApply(prompt: string) {
 }
 
 async function onInspectorChip(key: string) {
-  // chips 与面板按钮（参考 / 标记 / 运镜 / 风格库 / 宫格 / 优化 / 模板）都是编辑入口；
+  // chips 与面板按钮（参考 / 标记 / 运镜 / 风格库 / 宫格 / 优化 / 提示词库）都是编辑入口；
   // 跟练自己写进去的这些字段照常渲染（只读查看），但点不动
   if (selectionWriteBlocked())
     return
@@ -8110,10 +8113,8 @@ async function onInspectorChip(key: string) {
       void runPromptOptimize()
     return
   }
-  if (key === 'prompt') {
-    openTextPick()
-    return
-  }
+  if (key === 'prompt')
+    textPickOpen.value = true
 }
 
 function dropNode(id: string) {
@@ -9766,6 +9767,7 @@ async function stopFollowing() {
       v-if="textPickOpen"
       :open="textPickOpen"
       mode="prompt"
+      :initial-content="promptEditorContent"
       @close="textPickOpen = false"
       @pick="onTextPicked"
     />

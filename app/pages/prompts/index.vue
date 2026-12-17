@@ -8,8 +8,7 @@ const { t } = useI18n()
 const { exploreTabs } = useStudioNav()
 
 /**
- * 提示词库（API.md 1.11）：运营录入 + 远程源定时同步来的提示词，匿名可看。
- * 列表接口不返回正文，点开详情才拉 content 并记一次复制。
+ * 提示词库（API.md 1.11）：公共库匿名可看，个人库按账号隔离。
  */
 definePageMeta({
   layout: 'studio',
@@ -25,6 +24,10 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 }
 
 const PAGE_SIZE = 24
+const { user } = useAuth()
+const { requireLogin } = useRequireLogin()
+const mine = ref(false)
+const editor = ref<{ item?: Prompt, editing: boolean }>()
 
 const keyword = ref('')
 const activeTag = ref('')
@@ -68,7 +71,7 @@ async function fetchList(reset = true) {
       keyword: keyword.value.trim() || undefined,
       tag: activeTag.value || undefined,
       source_id: activeSource.value || undefined,
-    })
+    }, mine.value)
     if (seq !== fetchSeq)
       return
     if (!res?.success || !res.data) {
@@ -101,20 +104,67 @@ async function loadMore() {
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let resetting = false
 watch(keyword, () => {
   if (searchTimer)
     clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void fetchList(), 300)
-})
-watch([activeTag, activeSource], () => void fetchList())
+  if (!resetting)
+    searchTimer = setTimeout(() => void fetchList(), 300)
+}, { flush: 'sync' })
+watch([activeTag, activeSource], () => {
+  if (!resetting)
+    void fetchList()
+}, { flush: 'sync' })
 
-onMounted(async () => {
+let metaSeq = 0
+async function loadMeta() {
+  const seq = ++metaSeq
+  const [tagRes, sourceRes] = await Promise.all([promptApi.tags(mine.value), mine.value ? null : promptApi.sources()])
+  if (seq !== metaSeq)
+    return
+  tags.value = tagRes?.success ? tagRes.data || [] : []
+  sources.value = sourceRes?.success ? sourceRes.data || [] : []
+}
+
+function switchLibrary(personal: boolean) {
+  if (personal && !requireLogin())
+    return
+  selectedId.value = undefined
+  editor.value = undefined
+  mine.value = personal
+  resetting = true
+  keyword.value = ''
+  activeTag.value = ''
+  activeSource.value = 0
+  resetting = false
+  tags.value = []
+  sources.value = []
+  items.value = []
+  total.value = 0
+  loaded.value = false
+  void loadMeta()
   void fetchList()
-  const [tagRes, sourceRes] = await Promise.all([promptApi.tags(), promptApi.sources()])
-  if (tagRes?.success && Array.isArray(tagRes.data))
-    tags.value = tagRes.data
-  if (sourceRes?.success && Array.isArray(sourceRes.data))
-    sources.value = sourceRes.data
+}
+
+function editPrompt(item?: Prompt) {
+  selectedId.value = undefined
+  if (requireLogin())
+    editor.value = { item, editing: mine.value && Boolean(item) }
+}
+
+function onChanged(deleted: boolean) {
+  notify(deleted ? t('已删除') : t('已保存'), 'success')
+  switchLibrary(true)
+}
+
+watch(() => user.value?.id ?? user.value?.user_id ?? user.value?.username, () => {
+  if (mine.value || editor.value)
+    switchLibrary(false)
+})
+
+onMounted(() => {
+  void loadMeta()
+  void fetchList()
 })
 
 // 详情接口会统计使用次数，浏览过的条目直接复用列表里的正文。
@@ -141,7 +191,7 @@ async function loadDetail() {
     return
   detailLoading.value = true
   try {
-    const res = await promptApi.get(item.id)
+    const res = await promptApi.get(item.id, mine.value)
     if (seq !== detailSeq)
       return
     if (res?.success && res.data)
@@ -170,7 +220,10 @@ async function moveDetail(delta: -1 | 1) {
     selectedId.value = items.value[index].id
 }
 
-onDeactivated(() => { selectedId.value = undefined })
+onDeactivated(() => {
+  selectedId.value = undefined
+  editor.value = undefined
+})
 onUnmounted(() => {
   if (searchTimer)
     clearTimeout(searchTimer)
@@ -191,6 +244,20 @@ onUnmounted(() => {
         </div>
       </header>
 
+      <div class="projects-toolbar projects-toolbar--filters prompt-library">
+        <div class="show-tags show-tags--scroll" role="group" :aria-label="t('提示词库')">
+          <button type="button" :aria-pressed="!mine" :class="{ 'is-on': !mine }" @click="mine && switchLibrary(false)">
+            {{ t('studio.prompts.public') }}
+          </button>
+          <button type="button" :aria-pressed="mine" :class="{ 'is-on': mine }" @click="!mine && switchLibrary(true)">
+            {{ t('studio.prompts.mine') }}
+          </button>
+        </div>
+        <button type="button" class="plan-btn plan-btn--solid" @click="editPrompt()">
+          <UIcon name="i-lucide-plus" class="size-4" />
+          {{ t('studio.prompts.create') }}
+        </button>
+      </div>
       <div v-if="tags.length" class="projects-toolbar projects-toolbar--filters">
         <div class="show-tags show-tags--scroll" role="group" :aria-label="t('分类')">
           <button
@@ -237,7 +304,7 @@ onUnmounted(() => {
       </div>
       </div>
 
-      <p class="create-hint prompt-page__hint">{{ t('这些提示词可直接复制使用，也能一键带进画布继续改。') }}</p>
+      <p class="create-hint prompt-page__hint">{{ mine ? t('studio.prompts.hint') : t('这些提示词可直接复制使用，也能一键带进画布继续改。') }}</p>
 
       <StudioPaging
         grid-class="prompt-grid"
@@ -246,7 +313,7 @@ onUnmounted(() => {
         :loading-more="loadingMore"
         :has-more="hasMore"
         :count="items.length"
-        :empty-title="keyword.trim() || activeTag || activeSource ? t('common.shared.noMatch') : t('assets.library.promptEmpty')"
+        :empty-title="keyword.trim() || activeTag || activeSource ? t('common.shared.noMatch') : mine ? t('studio.prompts.empty') : t('assets.library.promptEmpty')"
         :empty-description="keyword.trim() ? t('换个关键词试试') : ''"
         :load-more="loadMore"
       >
@@ -265,7 +332,7 @@ onUnmounted(() => {
           </article>
         </template>
 
-        <div class="prompt-grid">
+        <div class="prompt-grid" :class="{ 'personal-grid': mine }">
           <article
             v-for="item in items"
             :key="item.id"
@@ -277,7 +344,8 @@ onUnmounted(() => {
             @keydown.enter="openDetail(item, $event)"
             @keydown.space.prevent="openDetail(item, $event)"
           >
-            <div class="prompt-card__thumb">
+            <p v-if="mine" class="prompt-preview" dir="auto">{{ item.preview }}</p>
+            <div v-else class="prompt-card__thumb">
               <StudioCoverImage v-if="item.result_url || item.cover_url" :src="resolveMediaUrl(item.result_url || item.cover_url)" :alt="item.title" />
               <UIcon v-else name="i-lucide-quote" class="size-5" />
             </div>
@@ -296,18 +364,58 @@ onUnmounted(() => {
     <StudioPromptDetail
       v-if="detail"
       :item="detail"
+      :mine="mine"
       :index="detailIndex"
       :total="total"
       :loading="detailLoading"
       :loading-more="loadingMore && detailIndex === items.length - 1"
       :failed="detailFailed"
       @close="selectedId = undefined"
+      @edit="editPrompt(detail)"
       @move="moveDetail"
       @retry="loadDetail"
+    />
+    <StudioPromptEditor
+      v-if="editor"
+      :item="editor.item"
+      :editing="editor.editing"
+      @close="editor = undefined"
+      @changed="onChanged"
     />
   </section>
 </template>
 <style>
 @import '~/assets/css/studio-parts/panels.css';
 @import '~/assets/css/studio-parts/growth-pages.css';
+</style>
+
+<style scoped>
+.prompt-library { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.prompt-library .show-tags { flex: 0 1 auto; width: auto; }
+.personal-grid .prompt-card {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--st-border);
+}
+.personal-grid .prompt-card:hover { background: var(--st-hover); }
+.personal-grid .prompt-card__body { position: static; padding: 0; color: var(--st-text); background: none; }
+.personal-grid .prompt-card__meta { color: var(--st-muted); }
+.personal-grid .prompt-card__meta:empty { display: none; }
+.prompt-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--st-text-soft);
+}
+@media (max-width: 540px) {
+  .prompt-page .personal-grid { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

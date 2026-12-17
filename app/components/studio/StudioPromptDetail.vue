@@ -4,6 +4,7 @@ import { resolveMediaUrl } from '~/utils/media'
 
 const props = defineProps<{
   item: Prompt
+  mine: boolean
   index: number
   total: number
   loading: boolean
@@ -14,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   retry: []
+  edit: []
   move: [delta: -1 | 1]
 }>()
 
@@ -29,7 +31,7 @@ let copyTimer: ReturnType<typeof setTimeout> | undefined
 
 const image = computed(() => resolveMediaUrl(props.item.result_url || props.item.cover_url))
 const text = computed(() => props.item.content?.trim() || '')
-const original = computed(() => /^https?:\/\//i.test(props.item.source_url) ? props.item.source_url : '')
+const original = computed(() => /^https?:\/\//i.test(props.item.source_url || '') ? props.item.source_url : '')
 
 watch(image, () => {
   imageLoaded.value = false
@@ -61,7 +63,18 @@ async function copyPrompt() {
   copyTimer = setTimeout(() => { copyState.value = 'idle' }, 2500)
 }
 
-function create() {
+const promptEntry = useState<string>('personal-prompt-entry', () => '')
+
+async function create() {
+  if (props.mine) {
+    // 仅在本次站内跳转中交接，避免把私人正文写进 URL。
+    promptEntry.value = text.value
+    emit('close')
+    const failure = await navigateTo(localePath({ path: '/canvas', query: { from: 'personal-prompt' } }))
+    if (failure)
+      promptEntry.value = ''
+    return
+  }
   emit('close')
   void navigateTo(localePath({ path: '/canvas', query: { prompt: text.value } }))
 }
@@ -170,6 +183,10 @@ onDeactivated(() => dialog.value?.close())
           </div>
         </div>
         <footer v-show="!expanded">
+          <button type="button" class="plan-btn plan-btn--ghost manage" :disabled="!text" @click="emit('edit')">
+            <UIcon :name="mine ? 'i-lucide-pencil' : 'i-lucide-bookmark-plus'" class="size-4" />
+            {{ mine ? t('studio.prompts.edit') : t('studio.prompts.saveAs') }}
+          </button>
           <p v-if="copyState === 'failed'" role="alert">{{ t('复制失败，请手动选中文本') }}</p>
           <button type="button" class="plan-btn plan-btn--ghost" :disabled="!text" aria-live="polite" @click="copyPrompt">
             <UIcon :name="copyState === 'copied' ? 'i-lucide-check' : 'i-lucide-copy'" class="size-4" />
@@ -335,7 +352,7 @@ footer {
   border-top: 1px solid var(--st-border);
   padding: 20px var(--gutter) max(20px, env(safe-area-inset-bottom));
 }
-footer p { grid-column: 1 / -1; }
+footer p, footer .manage { grid-column: 1 / -1; }
 footer .plan-btn {
   gap: 8px;
   min-height: 44px;

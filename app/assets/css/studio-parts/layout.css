@@ -203,8 +203,8 @@ html.dark .studio-sidebar {
   display: none;
   padding: 6px 10px;
   border-radius: 8px;
-  background: #111;
-  color: #fff;
+  background: var(--st-tip-bg);
+  color: var(--st-tip-text);
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
@@ -1937,6 +1937,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 }
 
 .show-page {
+  --discover-head: calc(16px + var(--section-tab-height));
   padding: 0 0 56px;
 }
 
@@ -2326,7 +2327,7 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 }
 
 .show-tabs-bar ~ .show-toolbar {
-  top: calc(16px + var(--section-tab-height));
+  top: var(--discover-head);
 }
 
 .show-toolbar__row {
@@ -3189,44 +3190,17 @@ html:not(.dark) .home-board--item {
   max-width: var(--st-page-max);
 }
 
-/* 探索空间的主导航和筛选。 */
-:is(.explore-page, .rank-page, .follow-page, .prompt-page) {
-  --discover-head: 66px;
+.follow-page .show-tabs-bar {
+  margin-bottom: 16px;
+}
 
-  .section-tabs--primary { gap: 32px; }
-  .section-tabs__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 46px;
-    padding: 0;
-    font-size: 18px;
-    font-weight: 550;
-  }
-  .section-tabs__item.is-on { font-weight: 700; }
-  .section-tabs__item.is-on::after {
-    left: 50%;
-    transform: translateX(-50%);
-    width: 22px;
-    height: 3px;
-  }
-  .section-tabs__icon { width: 19px; height: 19px; }
-  .show-tabs-bar { padding-block: 4px 16px; }
-  .show-tags { gap: 8px; }
-  .show-tags button {
-    border-radius: 999px;
-    padding-inline: 16px;
-    height: 34px;
-    background: var(--st-hover);
-    color: var(--st-text-soft);
-    font-size: 14px;
-  }
-  .show-tags button:hover { color: var(--st-text); background: var(--st-border); }
-  .show-tags button.is-on { background: var(--st-on); color: var(--st-on-text); font-weight: 600; }
-  .projects-search { border-radius: 999px; padding-inline: 14px; }
+:is(.explore-page, .rank-page, .follow-page, .prompt-page) .projects-search {
+  border-radius: 999px;
+  padding-inline: 14px;
 }
 
 .explore-page :is(.spotlight, .explore-placeholder) {
+  margin-top: 16px;
   height: clamp(286px, 23vw, 390px);
   border-radius: 18px;
 }
@@ -3236,22 +3210,6 @@ html:not(.dark) .home-board--item {
   gap: 28px 20px;
 }
 
-@media (max-width: 860px) {
-  :is(.explore-page, .rank-page, .follow-page, .prompt-page) {
-    --discover-head: 58px;
-    .show-tabs-bar { padding-block: 0 12px; }
-    .section-tabs--primary { gap: 22px; }
-    .section-tabs__item { font-size: 16px; gap: 5px; }
-    .section-tabs__icon { width: 16px; height: 16px; }
-    .show-tags button { padding-inline: 13px; font-size: 13px; height: 32px; }
-  }
-}
-@media (max-width: 480px) {
-  :is(.explore-page, .rank-page, .follow-page, .prompt-page) {
-    .section-tabs--primary { gap: 21px; }
-    .section-tabs__icon { display: none; }
-  }
-}
 @media (max-width: 700px) {
   .explore-page :is(.spotlight, .explore-placeholder) { height: 248px; border-radius: 14px; }
 }
@@ -3306,13 +3264,12 @@ html:not(.dark) .home-board--item {
 }
 
 .explore-page .agent-feed .show-toolbar {
-  top: var(--discover-head);
   margin: 0 calc(-1 * var(--studio-content-pad-x)) 8px;
   padding: 20px var(--studio-content-pad-x) 12px;
 }
 
-.explore-page .show-tabs-bar + .show-toolbar { padding-top: 4px; }
-.rank-page .show-toolbar { padding: 4px var(--studio-content-pad-x) 8px; }
+.explore-page .show-tabs-bar + .show-toolbar { padding-top: 8px; }
+.rank-page .show-toolbar { padding: 8px var(--studio-content-pad-x) 8px; }
 
 /* 榜单的导航和筛选一起吸顶。 */
 .show-sticky {

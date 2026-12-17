@@ -11,7 +11,7 @@ import taskApi from '~/api/task'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { applyRemakePictures } from '~/utils/remake-source'
 import { viralAccentTimes, viralAssignDialogue, viralAudioAccents, viralCuesFromSrt } from '~/utils/canvas-viral-audio'
-import { viralBindShot, viralShotEntities, buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralAttachPictures, viralChangeEntities, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralReferenceWindow, viralReviewShots, viralSegments, viralShotBatchItems, viralShotSeconds, viralUseSource, VIRAL_BATCH_LAYER, type ViralPicture, type ViralPlan } from '~/utils/canvas-viral'
+import { viralBindShot, viralShotEntities, buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralAttachPictures, viralChangeEntities, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralReviewShots, viralSegmentLimit, viralSegments, viralSegmentTiming, viralShotBatchItems, viralUseSource, VIRAL_BATCH_LAYER, type ViralPicture, type ViralPlan } from '~/utils/canvas-viral'
 import { effectiveUnitPrice } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
@@ -1111,13 +1111,11 @@ function viralRequests(plan: ViralPlan, model: GenerationModel, detail: Generati
   const resolution = viralEffectiveResolution(viralResolutionPick.value, options, model.resolutions)
   const ratio = viralEffectiveRatio(viralRatioPick.value, viralRatio(plan.width, plan.height), options)
   const audio = hasNativeAudio(model)
-  const maxOutput = options.durations.length ? Math.max(...options.durations) : 15
-  const maxReference = useSource ? Math.min(limits.max, limits.combined / 2) : Infinity
   const zh = locale.value.startsWith('zh')
   const reviewed = viralReviewShots(plan, locale.value).map(shot => ({
     ...shot, entityIds: viralShotEntities(plan.entities, shot).map(item => item.id),
   }))
-  const shots = viralSegments(reviewed, Math.min(maxOutput, maxReference), locale.value)
+  const shots = viralSegments(reviewed, viralSegmentLimit(options.durations, limits, useSource), locale.value)
   return shots.map((shot, index) => {
     const mapped = viralShotEntities(plan.entities, shot)
     const base: TaskInput[] = [
@@ -1128,11 +1126,7 @@ function viralRequests(plan: ViralPlan, model: GenerationModel, detail: Generati
     const video = inputs.some(item => item.role === 'reference_video')
     const frameOnly = index > 0 && !waitOnly && !inputs.length
     const mode = frameOnly ? 'fl2v' : inputs.length ? 'reference' : 't2v'
-    const allowed = video && Number.isFinite(limits.combined)
-      ? options.durations.filter(n => n + Math.min(shot.end - shot.start, limits.max) <= limits.combined)
-      : options.durations
-    const seconds = viralShotSeconds(shot.end - shot.start, 0, allowed.length ? allowed : options.durations)
-    const window = video ? viralReferenceWindow(duration, shot, seconds, limits) : null
+    const { seconds, window } = viralSegmentTiming(duration, shot, options.durations, limits, video)
     const params = {
       mode, duration: seconds,
       ...(options.ratiosDeclared || !detail?.params ? { ratio } : {}),

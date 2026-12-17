@@ -223,6 +223,23 @@ export function viralEffectiveResolution(
   return viralResolution(listed)
 }
 
+type ReferenceLimits = ReturnType<typeof videoReferenceLimits>
+
+/** 首页估价和画布分镜共用相同的分段上限、输出档位和参考片段。 */
+export function viralSegmentLimit(durations: number[], limits: ReferenceLimits, useSource: boolean) {
+  const maxOutput = durations.length ? Math.max(...durations) : FREE_MAX
+  return useSource ? Math.min(maxOutput, limits.max, limits.combined / 2) : maxOutput
+}
+
+export function viralSegmentTiming(duration: number, shot: ViralShot, durations: number[], limits: ReferenceLimits, video: boolean) {
+  const span = shot.end - shot.start
+  const allowed = video && Number.isFinite(limits.combined)
+    ? durations.filter(n => n + Math.min(span, limits.max) <= limits.combined)
+    : durations
+  const seconds = viralShotSeconds(span, 0, allowed.length ? allowed : durations)
+  return { seconds, window: video ? viralReferenceWindow(duration, shot, seconds, limits) : null }
+}
+
 /** 参考素材时长与输出时长是两套限制。整片超限才裁，短镜头向相邻画面扩展到最低时长。 */
 export function viralReferenceWindow(duration: number, shot: Pick<ViralShot, 'start' | 'end'>, output: number, limits: ReturnType<typeof videoReferenceLimits>) {
   const max = Math.min(limits.max, limits.combined - output)

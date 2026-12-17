@@ -1,22 +1,35 @@
 import http from '~/api/http'
 import type { ApiResponse, PageQuery, Paged, Prompt, PromptSourceBrief } from '~/types/creative'
 
-/** 提示词库（API.md 1.11）：匿名可看，列表不含正文，详情才返回并记一次复制 */
+export type PromptDraft = Pick<Prompt, 'title' | 'tags'> & { content: string }
+
+function library(mine: boolean) {
+  return mine ? '/user/prompt' : '/prompt'
+}
+
 export default {
-  list(query: PageQuery & { keyword?: string, tag?: string, category?: string, source_id?: number } = {}): Promise<ApiResponse<Paged<Prompt>>> {
-    return http.get('/prompt', query)
+  list(query: PageQuery & { keyword?: string, tag?: string, category?: string, source_id?: number } = {}, mine = false): Promise<ApiResponse<Paged<Prompt>>> {
+    return http.get(library(mine), query)
   },
 
-  tags(): Promise<ApiResponse<string[]>> {
-    return http.get('/prompt/tags')
+  tags(mine = false): Promise<ApiResponse<string[]>> {
+    return http.get(`${library(mine)}/tags`)
   },
 
   sources(): Promise<ApiResponse<PromptSourceBrief[]>> {
     return http.get('/prompt/sources')
   },
 
-  /** 详情：返回 content，同时服务端把 uses +1 */
-  get(id: number): Promise<ApiResponse<Prompt>> {
-    return http.get(`/prompt/${id}`)
+  /** 仅公共库详情统计使用次数 */
+  get(id: number, mine = false): Promise<ApiResponse<Prompt>> {
+    return http.get(`${library(mine)}/${id}`)
+  },
+
+  save(draft: PromptDraft, id?: number): Promise<ApiResponse<Prompt>> {
+    return id ? http.put(`/user/prompt/${id}`, draft) : http.post('/user/prompt', draft)
+  },
+
+  remove(id: number): Promise<ApiResponse<null>> {
+    return http.delete(`/user/prompt/${id}`)
   },
 }

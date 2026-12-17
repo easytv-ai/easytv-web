@@ -9,11 +9,17 @@ const { t } = useI18n()
 const toast = useToast()
 const localePath = useLocalePath()
 const { isLoggedIn, requireLogin } = useRequireLogin()
+const { user } = useAuth()
+const personal = ref(false)
+const promptEditor = ref(false)
+let promptSeq = 0
+let metaSeq = 0
 const { names: skillCats, load: loadSkillCats } = useContentCategories('skill')
 
 const props = defineProps<{
   open: boolean
   mode: 'skill' | 'prompt'
+  initialContent?: string
 }>()
 
 const emit = defineEmits<{
@@ -27,6 +33,8 @@ const loading = ref(false)
 const listFailed = ref(false)
 const skills = ref<Skill[]>([])
 const prompts = ref<Prompt[]>([])
+const promptTotal = ref(0)
+const loadingMore = ref(false)
 const promptTags = ref<string[]>([])
 const promptSources = ref<PromptSourceBrief[]>([])
 const keyword = ref('')
@@ -35,7 +43,7 @@ const skillCat = ref('')
 const promptTag = ref('')
 const promptSourceId = ref(0)
 const editorOpen = ref(false)
-const picking = ref<string | number>('')
+const picking = ref<number | null>(null)
 
 const filterChips = computed(() => {
   if (props.mode === 'skill' && skillNav.value === 'all') {
@@ -77,14 +85,13 @@ function scrollChips(dir: 1 | -1) {
 }
 
 type PickItem = {
-  key: string | number
+  key: number
   title: string
   desc: string
   /** 提示词库的条目要先拉详情才有正文，所以取文本是个异步函数 */
   take: () => string | Promise<string>
   teamOwner?: string
   cover?: string
-  icon?: string
 }
 
 function coverOf(url?: string) {
@@ -141,34 +148,44 @@ async function loadSkills() {
 }
 
 /** 提示词库（API.md 1.11）：列表不带正文，点中那条才拉详情 */
-async function loadPrompts() {
-  if (!prompts.value.length)
-    loading.value = true
+async function loadPrompts(append = false) {
+  if (append && (loadingMore.value || loading.value))
+    return
+  const seq = ++promptSeq
+  loadingMore.value = append
+  loading.value = !prompts.value.length
   listFailed.value = false
   try {
     const res = await promptApi.list({
-      page: 1,
+      page: append ? Math.floor(prompts.value.length / 40) + 1 : 1,
       page_size: 40,
       keyword: keyword.value.trim() || undefined,
       tag: promptTag.value || undefined,
       source_id: promptSourceId.value || undefined,
-    })
+    }, personal.value)
+    if (seq !== promptSeq)
+      return
     if (!res?.success || !res.data) {
       failPickList(res?.message)
       return
     }
-    prompts.value = res.data.items
+    promptTotal.value = res.data.total
+    prompts.value = append ? [...prompts.value, ...res.data.items] : res.data.items
     listFailed.value = false
   }
   catch {
-    failPickList()
+    if (seq === promptSeq)
+      failPickList()
   }
   finally {
-    loading.value = false
+    if (seq === promptSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
-function retryPickList() {
+function loadPickList() {
   if (props.mode === 'prompt')
     void loadPrompts()
   else
@@ -176,7 +193,10 @@ function retryPickList() {
 }
 
 async function loadPromptMeta() {
-  const [tagRes, sourceRes] = await Promise.all([promptApi.tags(), promptApi.sources()])
+  const seq = ++metaSeq
+  const [tagRes, sourceRes] = await Promise.all([promptApi.tags(personal.value), personal.value ? null : promptApi.sources()])
+  if (seq !== metaSeq)
+    return
   promptTags.value = tagRes?.success && Array.isArray(tagRes.data) ? tagRes.data : []
   promptSources.value = sourceRes?.success && Array.isArray(sourceRes.data) ? sourceRes.data : []
 }
@@ -200,6 +220,29 @@ function selectPromptTag(tag: string) {
   void loadPrompts()
 }
 
+function switchPrompts(mine: boolean) {
+  if (mine && !requireLogin())
+    return
+  promptEditor.value = false
+  personal.value = mine
+  prompts.value = []
+  promptTotal.value = 0
+  promptTags.value = []
+  promptSources.value = []
+  promptTag.value = ''
+  promptSourceId.value = 0
+  keyword.value = ''
+  if (searchTimer)
+    clearTimeout(searchTimer)
+  void loadPromptMeta()
+  void loadPrompts()
+}
+
+watch(() => user.value?.id ?? user.value?.user_id ?? user.value?.username, () => {
+  if (props.open && props.mode === 'prompt' && (personal.value || promptEditor.value))
+    switchPrompts(false)
+})
+
 function selectPromptSource(id: number) {
   promptSourceId.value = id
   void loadPrompts()
@@ -208,7 +251,10 @@ function selectPromptSource(id: number) {
 function openCreate() {
   if (!requireLogin())
     return
-  editorOpen.value = true
+  if (props.mode === 'prompt')
+    promptEditor.value = true
+  else
+    editorOpen.value = true
 }
 
 function onSkillSaved() {
@@ -224,15 +270,17 @@ watch(keyword, () => {
     return
   if (searchTimer)
     clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    if (props.mode === 'skill')
-      void loadSkills()
-    else if (props.mode === 'prompt')
-      void loadPrompts()
-  }, 300)
-})
+  searchTimer = setTimeout(loadPickList, 300)
+}, { flush: 'sync' })
 
 watch([() => props.open, () => props.mode], ([open]) => {
+  promptSeq++
+  metaSeq++
+  promptEditor.value = false
+  prompts.value = []
+  promptTags.value = []
+  if (searchTimer)
+    clearTimeout(searchTimer)
   if (!open) {
     editorOpen.value = false
     return
@@ -246,9 +294,8 @@ watch([() => props.open, () => props.mode], ([open]) => {
     void loadSkillCats()
     void loadSkills()
   }
-  else if (props.mode === 'prompt') {
-    void loadPromptMeta()
-    void loadPrompts()
+  else {
+    switchPrompts(false)
   }
 }, { immediate: true })
 
@@ -263,15 +310,16 @@ const items = computed<PickItem[]>(() => {
       teamOwner: item.team_shared ? (item.author_nickname || t('团队成员')) : undefined,
     }))
   }
+  const mine = personal.value
   return prompts.value.map(item => ({
     key: item.id,
     title: item.title,
-    desc: item.tags.join(' · ') || item.source_name || item.category,
+    desc: item.tags.join(' · ') || item.preview || item.source_name || item.category || '',
     cover: coverOf(item.cover_url || item.result_url),
     take: async () => {
       if (item.content)
         return item.content
-      const res = await promptApi.get(item.id)
+      const res = await promptApi.get(item.id, mine)
       return res?.success && res.data?.content ? res.data.content : ''
     },
   }))
@@ -300,12 +348,17 @@ async function onPick(item: PickItem) {
         emit('use-skill', toStartSkill(skill))
       return
     }
+    const seq = promptSeq
     const text = await item.take()
+    if (seq !== promptSeq)
+      return
     if (text)
       emit('pick', text, item.title)
+    else
+      failPickList()
   }
   finally {
-    picking.value = ''
+    picking.value = null
   }
 }
 
@@ -324,19 +377,19 @@ const searchPlaceholder = computed(() => {
 const emptyText = computed(() => {
   if (props.mode === 'skill')
     return skillNav.value === 'mine' ? t('你还没有自己的 Skill') : t('还没有可用的 Skill')
-  return t('还没有提示词')
+  return personal.value ? t('studio.prompts.empty') : t('还没有提示词')
 })
 
 const emptyHint = computed(() => {
   if (props.mode === 'skill' && skillNav.value === 'mine')
     return t('把常用的提示词保存成 Skill，下次一键带进画布。')
   if (props.mode === 'prompt')
-    return t('assets.library.promptEmpty')
+    return personal.value ? t('studio.prompts.hint') : t('assets.library.promptEmpty')
   return ''
 })
 
 function onKey(event: KeyboardEvent) {
-  if (props.open && event.key === 'Escape' && !editorOpen.value) {
+  if (props.open && event.key === 'Escape' && !editorOpen.value && !promptEditor.value) {
     event.stopPropagation()
     emit('close')
   }
@@ -354,6 +407,8 @@ watch(filterChips, () => void nextTick(updateChipsOverflow))
 onMounted(() => window.addEventListener('keydown', onKey, true))
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey, true)
+  promptSeq++
+  metaSeq++
   if (searchTimer)
     clearTimeout(searchTimer)
   chipsEl.value?.removeEventListener('scroll', updateChipsOverflow)
@@ -390,9 +445,12 @@ onUnmounted(() => {
                 {{ t('我的') }}
               </button>
             </nav>
-            <nav v-else-if="mode === 'prompt' && promptSources.length" class="canvas-text-pick__nav" :aria-label="t('提示词来源')">
-              <button type="button" :class="{ 'is-on': !promptSourceId }" @click="selectPromptSource(0)">
-                {{ t('全部') }}
+            <nav v-else class="canvas-text-pick__nav" :aria-label="t('提示词来源')">
+              <button type="button" :class="{ 'is-on': !personal && !promptSourceId }" @click="personal ? switchPrompts(false) : selectPromptSource(0)">
+                {{ t('studio.prompts.public') }}
+              </button>
+              <button type="button" :class="{ 'is-on': personal }" @click="!personal && switchPrompts(true)">
+                {{ t('studio.prompts.mine') }}
               </button>
               <button
                 v-for="src in promptSources"
@@ -444,7 +502,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="canvas-text-pick__body" :class="{ 'is-skill': mode === 'skill' }">
+        <div class="canvas-text-pick__body">
           <div v-if="loading" class="canvas-text-pick__skels">
             <div v-for="n in 4" :key="n" class="canvas-text-pick__row is-skel">
               <i class="canvas-text-pick__cover" />
@@ -456,7 +514,7 @@ onUnmounted(() => {
           </div>
           <div v-else-if="listFailed && !items.length" class="canvas-text-pick__empty">
             <strong>{{ t('加载失败，请稍后重试') }}</strong>
-            <button type="button" class="canvas-text-pick__empty-link" @click="retryPickList">{{ t('重试') }}</button>
+            <button type="button" class="canvas-text-pick__empty-link" @click="loadPickList">{{ t('重试') }}</button>
           </div>
           <div v-else-if="!items.length" class="canvas-text-pick__empty">
             <i>
@@ -464,7 +522,7 @@ onUnmounted(() => {
             </i>
             <strong>{{ emptyText }}</strong>
             <p v-if="emptyHint">{{ emptyHint }}</p>
-            <NuxtLink v-if="mode === 'prompt'" :to="localePath('/prompts')" target="_blank" class="canvas-text-pick__empty-link">
+            <NuxtLink v-if="mode === 'prompt' && !personal" :to="localePath('/prompts')" target="_blank" class="canvas-text-pick__empty-link">
               {{ t('assets.library.browsePrompts') }}
               <UIcon name="i-lucide-arrow-right" class="size-3.5" />
             </NuxtLink>
@@ -485,7 +543,7 @@ onUnmounted(() => {
                 <img :src="item.cover" alt="">
               </span>
               <span v-else class="canvas-text-pick__cover is-icon">
-                <UIcon :name="item.icon || 'i-lucide-sparkles'" class="size-5" />
+                <UIcon name="i-lucide-sparkles" class="size-5" />
               </span>
               <span class="canvas-text-pick__copy">
                 <strong>
@@ -499,17 +557,27 @@ onUnmounted(() => {
               </span>
               <em class="canvas-text-pick__use">{{ t('使用') }}</em>
             </button>
+            <button
+              v-if="mode === 'prompt' && prompts.length < promptTotal"
+              class="plan-btn plan-btn--ghost shrink-0"
+              type="button"
+              :disabled="loadingMore"
+              @click="loadPrompts(true)"
+            >
+              {{ loadingMore ? t('加载中…') : t('加载更多') }}
+            </button>
           </template>
         </div>
 
-        <button v-if="mode === 'skill'" type="button" class="canvas-text-pick__create" @click="openCreate">
+        <button type="button" class="canvas-text-pick__create" @click="openCreate">
           <UIcon name="i-lucide-plus" class="size-4" />
-          {{ t('创建 Skill') }}
+          {{ mode === 'skill' ? t('创建 Skill') : t('studio.prompts.create') }}
           <i class="canvas-text-pick__dot" />
         </button>
       </div>
     </div>
   </Teleport>
 
+  <StudioPromptEditor v-if="promptEditor" :editing="false" :initial-content="initialContent" @close="promptEditor = false" @changed="switchPrompts(true)" />
   <StudioSkillEditor :open="editorOpen" :skill="null" @close="editorOpen = false" @saved="onSkillSaved" />
 </template>

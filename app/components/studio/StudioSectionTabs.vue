@@ -4,7 +4,7 @@ import { useStudioNavigation } from '~/composables/useStudioNavigation'
  * 探索和资产页面的一级标签。
  * 各页面仍是独立路由，方便分享与刷新；同一页用 source 区分的标签走查询参数。
  */
-interface SectionTab { icon?: string, to: string, label: string, auth?: boolean, source?: 'all' | 'generated' | 'upload' | 'favorites' | 'styles' | 'mine' }
+interface SectionTab { to: string, label: string, auth?: boolean, source?: 'all' | 'generated' | 'upload' | 'favorites' | 'styles' | 'mine' }
 
 defineProps<{
   items: readonly SectionTab[]
@@ -85,7 +85,6 @@ function gotoTab(event: MouseEvent, item: SectionTab, navigate: (event?: MouseEv
         :aria-current="!quiet && isOn(item) ? 'page' : undefined"
         @click="gotoTab($event, item, navigate)"
       >
-        <UIcon v-if="item.icon" :name="item.icon" class="section-tabs__icon" />
         {{ t(item.label) }}
       </a>
     </NuxtLink>

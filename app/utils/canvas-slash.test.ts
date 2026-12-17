@@ -25,6 +25,12 @@ describe('slashQueryAt', () => {
 })
 
 describe('filterSlashItems', () => {
+  it('文本节点保留提示词库，不再提供模板入口', () => {
+    const keys = filterSlashItems('text').map(item => item.key)
+    expect(keys).toContain('prompt')
+    expect(keys).not.toContain('template')
+  })
+
   it('只列当前节点能用的能力', () => {
     const keys = filterSlashItems('audio').map(item => item.key)
     expect(keys).toContain('voice')

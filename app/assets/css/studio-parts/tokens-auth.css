@@ -14,6 +14,8 @@
   --st-chip-bg: #ffffff;
   --st-chip-border: rgba(24, 24, 27, 0.08);
   --st-pop: #ffffff;
+  --st-tip-bg: #18181b;
+  --st-tip-text: #fff;
   --st-on: var(--ea-brand);
   --st-on-text: var(--ea-on-text);
   --st-accent: var(--ea-brand);
@@ -242,15 +244,6 @@ html.dark .xyq-auth-dialog {
 .theme-toggle-btn:active {
   transform: none;
   background: var(--st-hover) !important;
-}
-
-.theme-toggle-btn .canvas-tip {
-  background: #18181b;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
-}
-
-.theme-toggle-btn .canvas-tip::after {
-  border-color: transparent transparent #18181b;
 }
 
 .xyq-theme {

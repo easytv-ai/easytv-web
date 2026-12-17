@@ -508,17 +508,18 @@ export type Prompt = {
   id: number
   title: string
   content?: string
-  cover_url: string
-  result_url: string
   tags: string[]
-  category: string
-  /** 0 表示后台手工录入 */
-  source_id: number
-  source_name: string
-  source_url: string
-  uses: number
-  sort_order: number
-  status: 1 | 2
+  /** 个人库列表只带正文预览，以下媒体与来源字段仅公共库提供 */
+  preview?: string
+  cover_url?: string
+  result_url?: string
+  category?: string
+  source_id?: number
+  source_name?: string
+  source_url?: string
+  uses?: number
+  sort_order?: number
+  status?: 1 | 2
   created_at: number
   updated_at: number
 }

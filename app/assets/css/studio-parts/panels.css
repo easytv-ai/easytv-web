@@ -8063,8 +8063,8 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   z-index: 8;
   padding: 5px 8px;
   border-radius: 6px;
-  background: #18181b;
-  color: #fff;
+  background: var(--st-tip-bg);
+  color: var(--st-tip-text);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
@@ -8079,11 +8079,6 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
 .canvas-mark__tip[data-tip]:hover::after {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
-}
-
-html.dark .canvas-mark__tip[data-tip]::after {
-  background: #f4f4f5;
-  color: #18181b;
 }
 
 .canvas-mark__input {

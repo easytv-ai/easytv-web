@@ -197,7 +197,9 @@ function closeSpine() {
   spineDismissedFor = boundProjectId.value
   spineOpen.value = false
 }
-const rawPrompt = String(route.query.prompt ?? '').trim()
+const promptEntry = useState<string>('personal-prompt-entry', () => '')
+const rawPrompt = route.query.from === 'personal-prompt' ? promptEntry.value : String(route.query.prompt ?? '').trim()
+promptEntry.value = ''
 const skillIdHint = canvasId.value ? 0 : Number(route.query.skill) || 0
 const remakeHint = !canvasId.value && !skillIdHint && route.query.from === 'remake'
 const assetIdHint = canvasId.value ? 0 : remakeHint ? remakeAssetId(route.query.asset) : Number(route.query.asset) || 0
