@@ -301,7 +301,6 @@ function stopLocalRuns() {
   pendingCopies.value = 0
   pendingExtensions.value = 0
 }
-watch(() => props.canvasId, stopLocalRuns, { flush: 'sync' })
 
 /** 已探到的视频时长（秒），按资产 id 和地址记。报价要把参考视频的秒数加进去 */
 const mediaSeconds = ref<Record<string, number>>({})
@@ -388,6 +387,8 @@ const props = withDefaults(defineProps<{
   chatStyleId: 0,
   chatStyleName: '',
 })
+// watch 注册时会同步执行 getter。必须放在 defineProps 之后，否则会在初始化前访问 props。
+watch(() => props.canvasId, stopLocalRuns, { flush: 'sync' })
 const {
   addNodes,
   addEdges,
@@ -9263,6 +9264,7 @@ async function stopFollowing() {
   <div
     class="canvas-workspace"
     :class="{ 'is-lesson': lessonVisible }"
+    :style="{ '--canvas-zoom': String(viewport.zoom || 1) }"
     @pointerdown.capture="onWorkspacePointerDown"
     @click.capture="onMarqueeClick"
     @dblclick="onStageDblClick"

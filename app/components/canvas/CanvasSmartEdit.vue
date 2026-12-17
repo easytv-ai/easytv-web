@@ -406,6 +406,7 @@ const pickerModels = computed(() => editModels.value.map((item) => {
     id: item.model,
     name,
     desc,
+    icon: String(item.icon || '').trim(),
     ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
   }
 }))
@@ -1310,7 +1311,7 @@ onUnmounted(() => {
               :class="{ 'is-on': modelId === item.id }"
               @pointerdown.stop.prevent="pickModel(item.id)"
             >
-              <span class="canvas-inspector__model-mark" />
+              <CanvasModelIcon :icon="item.icon" :fallback="item.name" />
               <span>
                 <strong>{{ item.name }}</strong>
                 <em v-if="item.desc" :title="item.desc">{{ item.desc }}</em>

@@ -54,6 +54,7 @@ const pickerModels = computed(() => editModels.value.map((item) => {
     id: item.model,
     name,
     desc,
+    icon: String(item.icon || '').trim(),
     ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
   }
 }))
@@ -222,7 +223,7 @@ onUnmounted(() => {
             :aria-label="t('模型')"
             @click="toggleModel"
           >
-            <UIcon name="i-lucide-sparkles" class="size-3.5" />
+            <CanvasModelIcon :icon="currentPicker.icon" :fallback="currentPicker.name" />
             <span class="canvas-inspector__model-name">{{ currentPicker.name }}</span>
             <UIcon name="i-lucide-chevron-down" class="size-3.5" />
           </button>
@@ -234,7 +235,7 @@ onUnmounted(() => {
               :class="{ 'is-on': modelId === item.id }"
               @click="pickModel(item.id)"
             >
-              <span class="canvas-inspector__model-mark" />
+              <CanvasModelIcon :icon="item.icon" :fallback="item.name" />
               <span>
                 <strong>{{ item.name }}</strong>
                 <em v-if="item.desc" :title="item.desc">{{ item.desc }}</em>

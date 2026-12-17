@@ -15,6 +15,7 @@ import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThu
 import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
 import { capturePresetParams, deleteModelPreset, normalizePresetName, parseModelPresets, presetsForModel, upsertModelPreset, type CanvasModelPreset } from '~/utils/canvas-model-presets'
 import { prettyModelSlug, shortModelName } from '~/utils/model-name'
+import { fetchLobeInlineSvg } from '~/utils/lobe-icon'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { hasVideoReference } from '~/utils/canvas-viral'
 import { canvasFrameThumbs } from '~/utils/canvas-refs'
@@ -172,6 +173,8 @@ type ModelOption = {
   id: string
   name: string
   desc: string
+  /** Lobe 图标名；列表没有时用详情 / 供应商图标，再没有就用名字首字母 */
+  icon?: string
   /** 促销中：促销价 / 划线原价 / 标签（会员按会员价对比） */
   promo?: { price: number, origin: number, label: string, unit: string }
   /** 网关详情（API.md 28）：有则优先作副文案 */
@@ -203,6 +206,18 @@ function modelOptionDesc(item: GenerationModel, detail?: GenerationModelDetail |
   return item.provider || ''
 }
 
+function modelIconName(item: { icon?: string } | null | undefined, detail?: GenerationModelDetail | null) {
+  return String(item?.icon || detail?.icon || detail?.vendor?.icon || '').trim()
+}
+
+function warmModelIcons(rows: readonly { icon?: string }[]) {
+  for (const row of rows) {
+    const icon = String(row.icon || '').trim()
+    if (icon)
+      void fetchLobeInlineSvg(icon)
+  }
+}
+
 function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): ModelOption[] {
   const type = taskTypeOf(kind)
   return generationModels.value
@@ -215,6 +230,7 @@ function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): 
         id: item.model,
         name: prettyModelSlug(item.model) || item.model,
         desc: modelOptionDesc(item, detail),
+        icon: modelIconName(item, detail),
         detail,
         ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
         ...(item.recent_warn ? { warn: true, failRate: item.recent_fail_rate } : {}),
@@ -640,7 +656,7 @@ const currentModel = computed<ModelOption>(() => {
     return viaFuzzy
   // 节点已经指定了模型但清单对不上：显示这个 id，不要拿列表第一项（上次的 Seedance）顶掉
   if (modelId.value)
-    return { id: modelId.value, name: prettyModelSlug(modelId.value) || modelId.value, desc: '' }
+    return { id: modelId.value, name: prettyModelSlug(modelId.value) || modelId.value, desc: '', icon: modelIconName(null, peekModelDetail(modelId.value)) }
   return models.value[0] ?? { id: '', name: noModelsText.value.title, desc: noModelsText.value.desc }
 })
 const currentMode = computed(() => VIDEO_MODES.find(item => item.id === activeMode.value) ?? VIDEO_MODES[0]!)
@@ -1904,9 +1920,16 @@ function toggleModel() {
   kindMenu.value = false
   talkingMenu.value = null
   modelMenu.value = !modelMenu.value
-  if (modelMenu.value)
+  if (modelMenu.value) {
+    warmModelIcons(models.value)
     nextTick(scrollModelMenuToSelected)
+  }
 }
+
+watch(() => currentModel.value.icon, (icon) => {
+  if (icon)
+    void fetchLobeInlineSvg(icon)
+}, { immediate: true })
 
 watch(modelId, (id) => {
   if (!id)
@@ -2709,8 +2732,7 @@ const placeholder = computed(() => {
       <div class="canvas-inspector__bar-lead">
       <div v-if="!noModels" class="canvas-inspector__model">
         <button type="button" class="canvas-inspector__model-btn" data-guide="inspector-model" :disabled="writeBlocked" :title="writeBlockedTitle" @click="toggleModel">
-          <UIcon v-if="isText" name="i-lucide-box" class="size-3.5" />
-          <span v-else class="canvas-inspector__model-mark" />
+          <CanvasModelIcon :icon="currentModel.icon" :fallback="currentModel.name" />
           <span class="canvas-inspector__model-name">{{ currentModel.name }}</span>
           <i v-if="currentModel.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
           <UIcon :name="expanded || modelMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
@@ -2729,7 +2751,7 @@ const placeholder = computed(() => {
             :class="{ 'is-on': modelId === item.id }"
             @click="pickModel(item.id)"
           >
-            <span class="canvas-inspector__model-mark" />
+            <CanvasModelIcon :icon="item.icon" :fallback="item.name" />
             <span>
               <strong>{{ item.name }}</strong>
               <i v-if="item.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>

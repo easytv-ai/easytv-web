@@ -8973,9 +8973,9 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   font-size: 12px;
 }
 
-.canvas-smart__bar .canvas-inspector__model-mark {
-  width: 14px;
-  height: 14px;
+.canvas-smart__bar .canvas-inspector__model-btn > .canvas-chat__model-logo {
+  width: 16px;
+  height: 16px;
   border-radius: 4px;
 }
 

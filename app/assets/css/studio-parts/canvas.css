@@ -1584,17 +1584,19 @@ html.dark .cgroup {
 }
 
 .cgroup__name {
+  --cgroup-name-size: 14px;
   position: absolute;
-  top: -22px;
+  top: calc((-1 * (var(--cgroup-name-size) * 1.15 + 6px)) / var(--canvas-zoom, 1));
   left: 2px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: calc(100% - 8px);
-  color: var(--st-text-soft);
-  font-size: 12px;
-  line-height: 1;
+  color: var(--st-text);
+  font-size: calc(var(--cgroup-name-size) / var(--canvas-zoom, 1));
+  font-weight: 550;
+  line-height: 1.15;
   cursor: text;
   white-space: nowrap;
 }
@@ -1606,7 +1608,7 @@ html.dark .cgroup {
 /* 分镜组角标：常显在组的右上角，和组名同排 */
 .cgroup__badge {
   position: absolute;
-  top: -22px;
+  top: calc((-1 * (14px * 1.15 + 6px)) / var(--canvas-zoom, 1));
   right: 2px;
   padding: 1px 6px;
   border-radius: 999px;
@@ -3742,12 +3744,22 @@ html.dark .canvas-inspector__meta.is-on {
   text-overflow: ellipsis;
 }
 
-.canvas-inspector__model-mark {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
+.canvas-inspector__model-btn > .canvas-chat__model-logo {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
   border-radius: 4px;
-  background: var(--st-text-soft);
+  font-size: 9px;
+}
+
+.canvas-inspector__models > button > .canvas-chat__model-logo {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  align-self: flex-start;
+  margin-top: 1px;
+  border-radius: 5px;
+  font-size: 10px;
 }
 
 .canvas-inspector__models {
@@ -3857,7 +3869,7 @@ html:not(.dark) .canvas-inspector__models.is-menu button:hover {
   background: var(--st-plan-soft);
 }
 
-.canvas-inspector__models span {
+.canvas-inspector__models span:not(.canvas-chat__model-logo):not(.canvas-chat__model-logo-svg) {
   display: grid;
   min-width: 0;
   gap: 2px;
@@ -4304,8 +4316,9 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
 }
 
 .cnode__tag {
+  --cnode-tag-size: clamp(13px, calc(14px / var(--canvas-zoom, 1)), 18px);
   position: absolute;
-  top: -22px;
+  top: calc((var(--cnode-tag-size) + 8px) * -1);
   left: 2px;
   right: 2px;
   display: flex;
@@ -4313,9 +4326,9 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
   justify-content: space-between;
   gap: 8px;
   margin: 0;
-  color: var(--st-muted);
-  font-size: 12px;
-  line-height: 1;
+  color: var(--st-text-soft);
+  font-size: var(--cnode-tag-size);
+  line-height: 1.15;
   pointer-events: none;
   white-space: nowrap;
 }
