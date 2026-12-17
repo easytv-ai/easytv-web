@@ -3,7 +3,6 @@ import promptApi from '~/api/prompt'
 import skillApi from '~/api/skill'
 import type { Prompt, PromptSourceBrief, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
-import { promptTemplates } from '~/utils/canvas-templates'
 import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 
 const { t } = useI18n()
@@ -14,7 +13,7 @@ const { names: skillCats, load: loadSkillCats } = useContentCategories('skill')
 
 const props = defineProps<{
   open: boolean
-  mode: 'skill' | 'template' | 'prompt'
+  mode: 'skill' | 'prompt'
 }>()
 
 const emit = defineEmits<{
@@ -37,8 +36,6 @@ const promptTag = ref('')
 const promptSourceId = ref(0)
 const editorOpen = ref(false)
 const picking = ref<string | number>('')
-
-const templates = computed(() => promptTemplates(t))
 
 const filterChips = computed(() => {
   if (props.mode === 'skill' && skillNav.value === 'all') {
@@ -92,13 +89,6 @@ type PickItem = {
 
 function coverOf(url?: string) {
   return resolveMediaUrl(url) || ''
-}
-
-function matchesKeyword(title: string, desc: string) {
-  const q = keyword.value.trim().toLowerCase()
-  if (!q)
-    return true
-  return title.toLowerCase().includes(q) || desc.toLowerCase().includes(q)
 }
 
 function failPickList(message?: string) {
@@ -230,7 +220,7 @@ function onSkillSaved() {
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(keyword, () => {
-  if (!props.open || props.mode === 'template')
+  if (!props.open)
     return
   if (searchTimer)
     clearTimeout(searchTimer)
@@ -273,29 +263,18 @@ const items = computed<PickItem[]>(() => {
       teamOwner: item.team_shared ? (item.author_nickname || t('团队成员')) : undefined,
     }))
   }
-  if (props.mode === 'prompt') {
-    return prompts.value.map(item => ({
-      key: item.id,
-      title: item.title,
-      desc: item.tags.join(' · ') || item.source_name || item.category,
-      cover: coverOf(item.cover_url || item.result_url),
-      take: async () => {
-        if (item.content)
-          return item.content
-        const res = await promptApi.get(item.id)
-        return res?.success && res.data?.content ? res.data.content : ''
-      },
-    }))
-  }
-  return templates.value
-    .filter(item => matchesKeyword(item.title, item.text))
-    .map(item => ({
-      key: item.id,
-      title: item.title,
-      desc: item.text.replace(/\n/g, ' '),
-      icon: item.icon,
-      take: () => item.text,
-    }))
+  return prompts.value.map(item => ({
+    key: item.id,
+    title: item.title,
+    desc: item.tags.join(' · ') || item.source_name || item.category,
+    cover: coverOf(item.cover_url || item.result_url),
+    take: async () => {
+      if (item.content)
+        return item.content
+      const res = await promptApi.get(item.id)
+      return res?.success && res.data?.content ? res.data.content : ''
+    },
+  }))
 })
 
 function toStartSkill(item: Skill): CanvasStartSkill {
@@ -333,25 +312,19 @@ async function onPick(item: PickItem) {
 const heading = computed(() => {
   if (props.mode === 'skill')
     return { title: t('技能'), hint: t('canvas.textPick.skillHint') }
-  if (props.mode === 'prompt')
-    return { title: t('提示词库'), hint: t('canvas.textPick.promptHint') }
-  return { title: t('模板'), hint: t('选一段模板，插入到当前文本') }
+  return { title: t('提示词库'), hint: t('canvas.textPick.promptHint') }
 })
 
 const searchPlaceholder = computed(() => {
   if (props.mode === 'skill')
     return t('搜索 Skill')
-  if (props.mode === 'prompt')
-    return t('搜索提示词')
-  return t('搜索模板')
+  return t('搜索提示词')
 })
 
 const emptyText = computed(() => {
   if (props.mode === 'skill')
     return skillNav.value === 'mine' ? t('你还没有自己的 Skill') : t('还没有可用的 Skill')
-  if (props.mode === 'prompt')
-    return t('还没有提示词')
-  return t('还没有匹配的模板')
+  return t('还没有提示词')
 })
 
 const emptyHint = computed(() => {
@@ -481,13 +454,13 @@ onUnmounted(() => {
               </span>
             </div>
           </div>
-          <div v-else-if="listFailed && !items.length && mode !== 'template'" class="canvas-text-pick__empty">
+          <div v-else-if="listFailed && !items.length" class="canvas-text-pick__empty">
             <strong>{{ t('加载失败，请稍后重试') }}</strong>
             <button type="button" class="canvas-text-pick__empty-link" @click="retryPickList">{{ t('重试') }}</button>
           </div>
           <div v-else-if="!items.length" class="canvas-text-pick__empty">
             <i>
-              <UIcon :name="mode === 'skill' ? 'i-lucide-sparkles' : mode === 'prompt' ? 'i-lucide-book-open-text' : 'i-lucide-layout-template'" class="size-5" />
+              <UIcon :name="mode === 'skill' ? 'i-lucide-sparkles' : 'i-lucide-book-open-text'" class="size-5" />
             </i>
             <strong>{{ emptyText }}</strong>
             <p v-if="emptyHint">{{ emptyHint }}</p>

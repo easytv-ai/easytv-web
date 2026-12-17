@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Skill } from '~/types/creative'
 import {
+  COMMERCE_TEMPLATES,
   COMMERCE_TOOLS,
   commerceReady,
   commerceSkillMap,
+  commerceToolById,
   composeCommercePrompt,
+  composeCommerceRemixPrompt,
   emptyCommerceForm,
+  filterCommerceTemplates,
   isCommerceHome,
   isCommerceSlug,
   otherHomeSkills,
@@ -154,5 +158,19 @@ describe('首页电商工具卡', () => {
     expect(commerceReady(tool, form, { products: 0, hasReference: false, hasVideo: false })).toBe(false)
     expect(commerceReady(tool, form, { products: 1, hasReference: false, hasVideo: false })).toBe(false)
     expect(commerceReady(tool, form, { products: 1, hasReference: true, hasVideo: false })).toBe(true)
+  })
+
+  it('表单模板按分类和标题筛选，做同款收成进画布的需求', () => {
+    expect(COMMERCE_TEMPLATES.length).toBeGreaterThanOrEqual(12)
+    expect(new Set(COMMERCE_TEMPLATES.map(item => item.id)).size).toBe(COMMERCE_TEMPLATES.length)
+    expect(COMMERCE_TEMPLATES.every(item => commerceToolById(item.toolId))).toBe(true)
+    expect(filterCommerceTemplates(COMMERCE_TEMPLATES, 'poster', '').every(item => item.category === 'poster')).toBe(true)
+    expect(filterCommerceTemplates(COMMERCE_TEMPLATES, 'all', '口红', { lipstickUgc: '逼真UGC口红测评' }).map(item => item.id)).toEqual(['lipstickUgc'])
+    expect(composeCommerceRemixPrompt('微缩场景巨型商品落下', '请按微缩海滩构图，让商品从空中落下。', '3:4', '请把模板中的商品换成用户上传的商品。')).toBe([
+      '微缩场景巨型商品落下',
+      '请按微缩海滩构图，让商品从空中落下。',
+      '画面比例：3:4',
+      '请把模板中的商品换成用户上传的商品。',
+    ].join('\n'))
   })
 })

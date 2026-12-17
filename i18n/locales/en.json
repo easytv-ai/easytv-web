@@ -630,6 +630,18 @@
   "模型": "Model",
   "模型与积分包按会员价结算": "Models and points packs billed at member prices",
   "模板": "Templates",
+  "我的模板": "My templates",
+  "最近使用": "Recently used",
+  "分享模板": "Share template",
+  "开启声音": "Unmute",
+  "关闭声音": "Mute",
+  "新建": "New",
+  "搜索模板": "Search templates",
+  "暂无模板": "No templates yet",
+  "还没有自己的模板。发布成片时勾选开源，就会出现在这里。": "You don’t have templates yet. Publish a film as open source and it will show up here.",
+  "还没有最近使用的模板。去做同款后会出现在这里。": "No recently used templates. Remix one and it will show up here.",
+  "挑一部开源成片做同款，分类和首页一样": "Remix an open-source film. Categories match the homepage.",
+  "这个分类还没有可做同款的模板。换个分类试试，或去探索页找开源作品。": "No remixable templates in this category. Try another, or look for open-source films in Explore.",
   "次": " times",
   "每席位": "Per seat",
   "每月": "Monthly",
@@ -5386,6 +5398,93 @@
           "copyHint": "Keep one claim, plus a hook and a call to action",
           "personRef": "Talent reference (optional)",
           "personRefUpload": "Upload a talent reference"
+        }
+      },
+      "templates": {
+        "title": "Form templates",
+        "search": "Search templates",
+        "remix": "Make this",
+        "view": "View {name}",
+        "assets": "Assets",
+        "upload": "Upload",
+        "replace": "Replace",
+        "idea": "Describe your idea",
+        "empty": "No templates match",
+        "replaceHint": "Replace the product in this template with the uploaded product. Keep the original framing, pacing, and camera language.",
+        "cats": {
+          "all": "Recommended",
+          "drama": "Story sell",
+          "ugc": "UGC seeding",
+          "showcase": "Product showcase",
+          "promo": "Promo video",
+          "set": "Product set",
+          "poster": "Campaign poster"
+        },
+        "items": {
+          "giantDrop": {
+            "title": "Giant product drop on a miniature beach",
+            "idea": "From the product photo, make an 8s 3:4 ad: a quiet miniature beach, then a giant product drop."
+          },
+          "hangerShow": {
+            "title": "Travel folding hanger showcase",
+            "idea": "Same model, same scene: fold, pack, and hang clothes. Show portability and load."
+          },
+          "hairMist": {
+            "title": "Hair color spray seeding video",
+            "idea": "Talking-head seeding for hair color spray: the hair problem, the spray, then a reason to buy."
+          },
+          "snackDrama": {
+            "title": "An emperor time-travels to taste snacks",
+            "idea": "Short-drama sell: an emperor walks into a modern living room, tastes the snack, and the product solves the conflict."
+          },
+          "kitchenWave": {
+            "title": "A wave soaks the kitchen, then paper towels save it",
+            "idea": "Start with a soaked kitchen, then kitchen paper reverses it. The product only solves the conflict."
+          },
+          "incenseNight": {
+            "title": "Incense for a sleepless night",
+            "idea": "Xiaohongshu seeding: light incense on a sleepless night. Warmer light, slower breath, sleep and scent."
+          },
+          "alienSale": {
+            "title": "Double 12, selling on another planet",
+            "idea": "Promo poster: red-gold palette, product centered, keep the real offer copy."
+          },
+          "pourCoffee": {
+            "title": "Pour-over drip coffee close-up",
+            "idea": "Remake a viral pour-over: water in, aroma up, finished cup. Keep the original pacing."
+          },
+          "catKeys": {
+            "title": "Pink cat-paw keyboard unboxing set",
+            "idea": "Product set: hero, detail, lifestyle, and selling points. Highlight the cat-paw keycaps."
+          },
+          "lipstickUgc": {
+            "title": "UGC lipstick swatch review",
+            "idea": "Talking-head lipstick review: swatch first, then wear. Warm and casual, like a friend's UGC."
+          },
+          "detailLong": {
+            "title": "Cross-border A+ detail page",
+            "idea": "Build brand, selling points, details, lifestyle, and specs as a long detail-page layout."
+          },
+          "sunCare": {
+            "title": "Sheer sunscreen seeding notes",
+            "idea": "Seeding stills: lightweight, not greasy, makeup-ready, outdoor and commute scenes."
+          },
+          "cityTravel": {
+            "title": "Solo city-travel product showcase",
+            "idea": "Street-style framing for a travel product. People and city feel real; the product stays sharp."
+          },
+          "promoBurst": {
+            "title": "Sale-night click-stopper hero",
+            "idea": "Promo hero: product fills 60%+ of the frame. Use the real offer copy for sales, flash deals, and bundles."
+          },
+          "liveVlog": {
+            "title": "UGC live fashion vlog",
+            "idea": "Talking-head as a live cut: walk and pitch one claim, end with a CTA, subtitles on."
+          },
+          "redPlaid": {
+            "title": "Red plaid apparel unboxing poster",
+            "idea": "Holiday apparel poster: red plaid unboxing, restrained headline, garment stays the hero."
+          }
         }
       }
     },

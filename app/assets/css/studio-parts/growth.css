@@ -18,6 +18,47 @@
   font-weight: 600;
 }
 
+.show-card__remix {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, #fff 92%, transparent);
+  color: #222;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+  transition: opacity .2s ease, transform .2s ease;
+}
+
+.show-card:hover .show-card__remix,
+.show-card:focus-visible .show-card__remix,
+.show-card__remix:focus-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.show-card__remix:disabled {
+  opacity: .7;
+}
+
+@media (max-width: 820px) {
+  .show-card__remix {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
 /* ---- 右下角新手任务 / 签到悬浮球 ---- */
 .growth-tasks {
   position: fixed;

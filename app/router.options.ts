@@ -1,15 +1,17 @@
 import type { RouterConfig } from '@nuxt/schema'
 import type { RouteLocationGeneric, RouteLocationRaw } from 'vue-router'
 
-/** 旧首页地址。完整请求由 Nitro 301；这里兜住客户端导航，并保留查询参数。 */
+/** 旧地址。完整请求由 Nitro 301；这里兜住客户端导航，并保留查询参数。 */
+const localePrefixes = ['', '/zh-tw', '/en', '/fr', '/ja', '/ru', '/vi'] as const
 const legacyHomes = [
-  { path: '/agent', to: '/' },
-  { path: '/zh-tw/agent', to: '/zh-tw' },
-  { path: '/en/agent', to: '/en' },
-  { path: '/fr/agent', to: '/fr' },
-  { path: '/ja/agent', to: '/ja' },
-  { path: '/ru/agent', to: '/ru' },
-  { path: '/vi/agent', to: '/vi' },
+  ...localePrefixes.map(prefix => ({
+    path: `${prefix}/agent`,
+    to: prefix || '/',
+  })),
+  ...localePrefixes.map(prefix => ({
+    path: `${prefix}/templates`,
+    to: `${prefix}/prompts`,
+  })),
 ]
 
 export default {

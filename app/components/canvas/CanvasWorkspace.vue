@@ -3928,7 +3928,6 @@ const viralSourceSeconds = ref(0)
 const viralRatioPick = ref('')
 const viralResolutionPick = ref('')
 const textPickOpen = ref(false)
-const textPickMode = ref<'template' | 'prompt'>('prompt')
 const helpOpen = ref(false)
 const presetOpen = ref(false)
 /** 宫格与故事板预设：需要参考图的那几条在没有上游图时不列出来 */
@@ -7145,8 +7144,7 @@ function resumeRetakeStitches() {
   }
 }
 
-function openTextPick(mode: 'template' | 'prompt') {
-  textPickMode.value = mode
+function openTextPick() {
   textPickOpen.value = true
 }
 
@@ -7158,7 +7156,7 @@ function onTextPicked(text: string, title?: string) {
   const body = text.trim()
   if (!body)
     return
-  if (textPickMode.value === 'prompt' && node.data.kind !== 'text') {
+  if (node.data.kind !== 'text') {
     const prev = String(node.data.prompt || '').trimEnd()
     const next = prev ? `${prev}\n${body}` : body
     const ids = cameraIdsInPrompt(next)
@@ -7169,8 +7167,6 @@ function onTextPicked(text: string, title?: string) {
     })
   }
   else {
-    if (node.data.kind !== 'text')
-      return
     const prev = (node.data.content || '').trimEnd()
     updateNodeData(node.id, { content: prev ? `${prev}\n${body}` : body })
   }
@@ -8102,12 +8098,8 @@ async function onInspectorChip(key: string) {
       void runPromptOptimize()
     return
   }
-  if (key === 'template') {
-    openTextPick('template')
-    return
-  }
   if (key === 'prompt') {
-    openTextPick('prompt')
+    openTextPick()
     return
   }
 }
@@ -9761,7 +9753,7 @@ async function stopFollowing() {
     <CanvasTextPickModal
       v-if="textPickOpen"
       :open="textPickOpen"
-      :mode="textPickMode"
+      mode="prompt"
       @close="textPickOpen = false"
       @pick="onTextPicked"
     />

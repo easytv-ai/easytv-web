@@ -308,6 +308,64 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
 
 export const COMMERCE_SLUGS = new Set(COMMERCE_TOOLS.map(item => item.slug))
 
+export const COMMERCE_TEMPLATE_FILTERS = ['all', 'drama', 'ugc', 'showcase', 'promo', 'set', 'poster'] as const
+export type CommerceTemplateFilter = typeof COMMERCE_TEMPLATE_FILTERS[number]
+export type CommerceTemplateCategory = Exclude<CommerceTemplateFilter, 'all'>
+
+export type CommerceTemplate = {
+  id: string
+  toolId: CommerceToolId
+  category: CommerceTemplateCategory
+  cover: string
+  product: string
+  ratio: string
+}
+
+/** 商业广告首页「表单模板」：点「做同款」换商品、沿用模板构图。 */
+export const COMMERCE_TEMPLATES: readonly CommerceTemplate[] = [
+  { id: 'giantDrop', toolId: 'viralVideo', category: 'promo', cover: '/images/commerce/promo-hero.jpg', product: '/images/commerce/chip-promo-a.jpg', ratio: '3:4' },
+  { id: 'hangerShow', toolId: 'outfitTryon', category: 'showcase', cover: '/images/commerce/outfit-tryon.jpg', product: '/images/commerce/chip-outfit-a.jpg', ratio: '3:4' },
+  { id: 'hairMist', toolId: 'talkingSell', category: 'ugc', cover: '/images/commerce/talking-sell.jpg', product: '/images/commerce/chip-talk-a.jpg', ratio: '9:16' },
+  { id: 'snackDrama', toolId: 'shopDrama', category: 'drama', cover: '/images/commerce/shop-drama.jpg', product: '/images/commerce/chip-drama-a.jpg', ratio: '9:16' },
+  { id: 'kitchenWave', toolId: 'shopDrama', category: 'drama', cover: '/images/commerce/viral-shop-video.jpg', product: '/images/commerce/chip-video-a.jpg', ratio: '9:16' },
+  { id: 'incenseNight', toolId: 'socialSell', category: 'ugc', cover: '/images/commerce/social-sell.jpg', product: '/images/commerce/chip-social-a.jpg', ratio: '3:4' },
+  { id: 'alienSale', toolId: 'poster', category: 'poster', cover: '/images/commerce/campaign-poster.jpg', product: '/images/commerce/chip-poster-a.jpg', ratio: '3:4' },
+  { id: 'pourCoffee', toolId: 'viralImage', category: 'showcase', cover: '/images/commerce/viral-image.jpg', product: '/images/commerce/chip-viral-a.jpg', ratio: '3:4' },
+  { id: 'catKeys', toolId: 'productSet', category: 'set', cover: '/images/commerce/product-set.jpg', product: '/images/commerce/chip-set-a.jpg', ratio: '3:4' },
+  { id: 'lipstickUgc', toolId: 'talkingSell', category: 'ugc', cover: '/images/commerce/talking-sell.jpg', product: '/images/commerce/chip-talk-a.jpg', ratio: '9:16' },
+  { id: 'detailLong', toolId: 'detailPage', category: 'set', cover: '/images/commerce/detail-page.jpg', product: '/images/commerce/chip-detail-a.jpg', ratio: '9:16' },
+  { id: 'sunCare', toolId: 'socialSell', category: 'ugc', cover: '/images/commerce/social-sell.jpg', product: '/images/commerce/chip-social-a.jpg', ratio: '3:4' },
+  { id: 'cityTravel', toolId: 'viralImage', category: 'showcase', cover: '/images/commerce/viral-image.jpg', product: '/images/commerce/chip-viral-b.jpg', ratio: '3:4' },
+  { id: 'promoBurst', toolId: 'promoHero', category: 'promo', cover: '/images/commerce/promo-hero.jpg', product: '/images/commerce/chip-promo-a.jpg', ratio: '1:1' },
+  { id: 'liveVlog', toolId: 'talkingSell', category: 'ugc', cover: '/images/commerce/talking-sell.jpg', product: '/images/commerce/chip-talk-a.jpg', ratio: '9:16' },
+  { id: 'redPlaid', toolId: 'poster', category: 'poster', cover: '/images/commerce/campaign-poster.jpg', product: '/images/commerce/chip-poster-a.jpg', ratio: '3:4' },
+]
+
+export function commerceToolById(id: CommerceToolId) {
+  return COMMERCE_TOOLS.find(item => item.id === id)
+}
+
+export function filterCommerceTemplates(
+  items: readonly CommerceTemplate[],
+  category: CommerceTemplateFilter,
+  query: string,
+  titles: Record<string, string> = {},
+) {
+  const q = query.trim().toLowerCase()
+  return items.filter((item) => {
+    if (category !== 'all' && item.category !== category)
+      return false
+    if (!q)
+      return true
+    const title = (titles[item.id] || item.id).toLowerCase()
+    return title.includes(q) || item.id.toLowerCase().includes(q)
+  })
+}
+
+export function composeCommerceRemixPrompt(title: string, idea: string, ratio: string, replaceHint: string) {
+  return [title, idea.trim(), ratio && `画面比例：${ratio}`, replaceHint.trim()].filter(Boolean).join('\n')
+}
+
 export function extraShotMax(field: ExtraShotKey) {
   return field === 'logo' ? 5 : 1
 }

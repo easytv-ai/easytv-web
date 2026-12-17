@@ -3182,10 +3182,11 @@ html:not(.dark) .home-board--item {
   margin-top: 28px;
 }
 
-/* 探索 / 关注 / 榜单：和下面标题、卡片同一栏宽，左对齐 */
+/* 探索 / 关注 / 榜单 / 模板库：和下面标题、卡片同一栏宽，左对齐 */
 .explore-page .show-page__inner,
 .follow-page .show-page__inner,
-.rank-page .show-page__inner {
+.rank-page .show-page__inner,
+.templates-page .show-page__inner {
   max-width: var(--st-page-max);
 }
 
@@ -3195,7 +3196,8 @@ html:not(.dark) .home-board--item {
 }
 
 .explore-page .agent-feed .show-toolbar,
-.rank-page .show-toolbar {
+.rank-page .show-toolbar,
+.templates-page .agent-feed .show-toolbar {
   margin: 0 calc(-1 * var(--studio-content-pad-x)) 16px;
   padding: 12px var(--studio-content-pad-x);
 }
@@ -3333,7 +3335,7 @@ html:not(.dark) .home-board--item {
 }
 
 /* 二级筛选与弹框分类共用圆角选中态，独立标签栏保留下划线。 */
-:where(.explore-page, .rank-page, .projects-stick) .show-tags,
+:where(.explore-page, .rank-page, .projects-stick, .templates-page) .show-tags,
 .show-tags--filters {
   gap: 6px;
 
@@ -3936,6 +3938,20 @@ html.dark .show-page .projects-search {
   background: var(--st-hover);
   color: var(--st-text);
   font-weight: 600;
+}
+
+.projects-tool-btn--ink {
+  border-color: #111;
+  background: #111;
+  color: #fff;
+  font-weight: 600;
+}
+
+.projects-tool-btn--ink:hover,
+.projects-tool-btn--ink.is-on {
+  border-color: #000;
+  background: #000;
+  color: #fff;
 }
 
 .projects-toolbar--filters {

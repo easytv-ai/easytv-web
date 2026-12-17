@@ -3191,11 +3191,6 @@ const placeholder = computed(() => {
       </div>
 
       <div class="canvas-inspector__bar-tail">
-      <button v-if="isText" type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'template')">
-        <UIcon name="i-lucide-lightbulb" class="size-3.5" />
-        <span class="canvas-inspector__icon-label">{{ t('模板') }}</span>
-        <span class="canvas-tip canvas-tip--up canvas-inspector__icon-tip">{{ t('模板') }}</span>
-      </button>
       <button type="button" class="canvas-inspector__icon" :disabled="writeBlocked" :title="writeBlockedTitle" @click="emit('chip', 'prompt')">
         <UIcon name="i-lucide-quote" class="size-3.5" />
         <span class="canvas-inspector__icon-label">{{ t('提示词库') }}</span>

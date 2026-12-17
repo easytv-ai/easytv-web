@@ -79,7 +79,7 @@ pnpm deploy       # 构建 + wrangler deploy
 | `/create` | 一句话成片：输入 → 策划案 → 分层生成 → 合成 |
 | `/canvas` | 自由画布。`?id=` 打开已有画布，`?project_id=` 从项目新建 |
 | `/canvas/director` | 3D 导演台，场景写回同一张画布 |
-| `/projects` `/assets` `/subjects` `/prompts` | 项目与素材库 |
+| `/projects` `/assets` `/subjects` `/prompts` | 项目、素材库、提示词库（旧地址 `/templates` 301 到这里） |
 | `/skills` | 技能广场 / 我的 / 我创建的 |
 | `/campaign` | 活动 |
 | `/watch/:id` | 成片播放 |

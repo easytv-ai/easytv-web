@@ -1,12 +1,8 @@
-/** 旧首页 /agent（及各语言前缀）301 到根路径，查询参数保留给 ?skill= 这类旧链接。 */
+/** 旧首页 /agent、旧模板库 /templates（及各语言前缀）301。查询参数保留。 */
+const localePrefixes = ['', '/zh-tw', '/en', '/fr', '/ja', '/ru', '/vi'] as const
 const LEGACY_HOME: Record<string, string> = {
-  '/agent': '/',
-  '/zh-tw/agent': '/zh-tw',
-  '/en/agent': '/en',
-  '/fr/agent': '/fr',
-  '/ja/agent': '/ja',
-  '/ru/agent': '/ru',
-  '/vi/agent': '/vi',
+  ...Object.fromEntries(localePrefixes.map(prefix => [`${prefix}/agent`, prefix || '/'])),
+  ...Object.fromEntries(localePrefixes.map(prefix => [`${prefix}/templates`, `${prefix}/prompts`])),
 }
 
 export default defineEventHandler((event) => {

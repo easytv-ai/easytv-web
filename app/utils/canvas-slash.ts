@@ -32,7 +32,6 @@ export const SLASH_ITEMS: SlashItem[] = [
   { key: 'set', label: '场景', hint: '引用已有场景图', icon: 'i-lucide-mountain-snow', kinds: ['video', 'director'], alias: ['changjing', 'scene'] },
   { key: 'voice', label: '音色', hint: '选一段音频定音色', icon: 'i-lucide-audio-lines', kinds: ['audio', 'video'], alias: ['yinse', 'voice'] },
   { key: 'prompt', label: '提示词库', hint: '从提示词库挑一段', icon: 'i-lucide-text-quote', kinds: [], alias: ['tishici', 'prompt'] },
-  { key: 'template', label: '模板', hint: '套用现成的提示词模板', icon: 'i-lucide-layout-template', kinds: [], alias: ['muban', 'template'] },
 ]
 
 /** Slash 面板最多列这么多条：视频节点能用的能力已经十来条，8 会把首尾帧挤出去 */

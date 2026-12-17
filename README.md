@@ -98,7 +98,7 @@ pnpm deploy       # build + wrangler deploy
 | `/create` | One-sentence-to-film: premise → plan → layered generation → compose |
 | `/canvas` | Free canvas. `?id=` opens a canvas, `?project_id=` creates one in a project |
 | `/canvas/director` | 3D director stage, writes back to the same canvas |
-| `/projects` `/assets` `/subjects` `/prompts` | Projects and libraries |
+| `/projects` `/assets` `/subjects` `/prompts` | Projects, libraries, and the prompt library (legacy `/templates` redirects here) |
 | `/skills` | Skill marketplace / mine / created by me |
 | `/campaign` | Campaigns |
 | `/watch/:id` | Public player |

@@ -5459,6 +5459,19 @@ html.dark .prompt-card:focus-visible {
   padding: 16px var(--studio-content-pad-x, 28px) 8px;
 }
 
+/* 与资产页 library-search / library-primary 同高同宽，避免技能库顶栏偏小 */
+.skill-lib .projects-search {
+  width: clamp(215px, 21vw, 300px);
+  height: 38px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.skill-lib .projects-tool-btn {
+  height: 38px;
+  padding: 0 16px;
+}
+
 .skill-lib__count {
   flex-shrink: 0;
   /* 加载和切换分类时保留计数宽度，避免横滑到末尾的标签被挤出视口。 */
@@ -5784,6 +5797,239 @@ html.dark .prompt-card:focus-visible {
   .studio-shell:has(.studio-sidebar.is-collapsed) .skill-dock {
     right: 16px;
     left: 16px;
+  }
+}
+
+/* 模板库顶栏与技能库同一套：section-tabs + show-tags；列表按封面比例瀑布流 */
+.tpl-lib {
+  padding: 0 0 96px;
+}
+
+.tpl-lib .projects-stick {
+  margin: 0 calc(-1 * var(--studio-content-pad-x, 28px)) 12px;
+  padding: 16px var(--studio-content-pad-x, 28px) 8px;
+}
+
+.tpl-lib__masonry {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  overflow-anchor: none;
+}
+
+.tpl-lib__col {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tpl-lib-card {
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+.tpl-lib-card__cover {
+  position: relative;
+  display: block;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #1a1a1e;
+}
+
+.tpl-lib-card__cover > video,
+.tpl-lib-card__cover > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.tpl-lib-card__mask,
+.tpl-lib-card__overlay,
+.tpl-lib-card__actions,
+.tpl-lib-card__cta {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.tpl-lib-card:hover .tpl-lib-card__mask,
+.tpl-lib-card:hover .tpl-lib-card__overlay,
+.tpl-lib-card:hover .tpl-lib-card__actions,
+.tpl-lib-card:hover .tpl-lib-card__cta,
+.tpl-lib-card:focus-within .tpl-lib-card__mask,
+.tpl-lib-card:focus-within .tpl-lib-card__overlay,
+.tpl-lib-card:focus-within .tpl-lib-card__actions,
+.tpl-lib-card:focus-within .tpl-lib-card__cta {
+  opacity: 1;
+}
+
+.tpl-lib-card:hover .tpl-lib-card__actions,
+.tpl-lib-card:hover .tpl-lib-card__cta,
+.tpl-lib-card:focus-within .tpl-lib-card__actions,
+.tpl-lib-card:focus-within .tpl-lib-card__cta {
+  pointer-events: auto;
+}
+
+.tpl-lib-card__mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #000 5%, transparent) 25%,
+    color-mix(in srgb, #000 25%, transparent),
+    color-mix(in srgb, #000 50%, transparent),
+    color-mix(in srgb, #000 80%, transparent)
+  );
+}
+
+.tpl-lib-card__overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px 80px 20px 12px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, transparent 100%);
+  color: #fff;
+}
+
+.tpl-lib-card__overlay h3 {
+  overflow: hidden;
+  margin: 0;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-lib-card__by {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-lib-card__by img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.tpl-lib-card__actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tpl-lib-card__icon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, #fff 80%, transparent);
+  color: #222;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+html.dark .tpl-lib-card__icon {
+  background: rgba(48, 48, 48, 0.32);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.tpl-lib-card__cta {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 4;
+}
+
+.tpl-lib-card__try {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.tpl-lib-card__try:disabled {
+  opacity: 0.7;
+}
+
+.tpl-lib-card--skeleton {
+  content-visibility: visible;
+  pointer-events: none;
+}
+
+.tpl-lib-card--skeleton .tpl-lib-card__skel {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  aspect-ratio: var(--skel-ratio, 3 / 4);
+  border-radius: 16px;
+  --ui-bg-elevated: var(--st-skel);
+  background: var(--st-skel);
+  background-color: var(--st-skel);
+}
+
+@media (max-width: 820px) {
+  .tpl-lib-card__mask,
+  .tpl-lib-card__overlay,
+  .tpl-lib-card__actions,
+  .tpl-lib-card__cta {
+    opacity: 1;
+  }
+
+  .tpl-lib-card__actions,
+  .tpl-lib-card__cta {
+    pointer-events: auto;
   }
 }
 

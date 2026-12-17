@@ -93,9 +93,11 @@ function persistView() {
 }
 const showHot = computed(() => props.hot && hotRows.value.length >= 3)
 const heading = computed(() => props.title || t('精选成片'))
-const emptyTitle = computed(() => keyword.value.trim()
-  ? t('common.shared.noMatch')
-  : (props.featured ? t('暂无精选成片') : t('暂无成片')))
+const emptyTitle = computed(() => {
+  if (keyword.value.trim())
+    return t('common.shared.noMatch')
+  return props.featured ? t('暂无精选成片') : t('暂无成片')
+})
 const emptyDescription = computed(() => {
   if (keyword.value.trim())
     return t('换个关键词试试')
@@ -119,7 +121,7 @@ async function loadHot() {
   }
 }
 
-/** 首页仅展示启用的成片分类，探索页也保留作品中出现的其它分类。 */
+/** 首页只用启用的成片分类；探索页也保留作品中出现的其它分类。 */
 const tags = computed(() => {
   if (props.featured)
     return featuredTags.value
@@ -380,7 +382,9 @@ onBeforeUnmount(() => {
             </span>
             <div class="show-card__text">
               <strong :title="featured ? item.title : undefined">{{ item.title }}</strong>
-              <span class="show-card__author-link" role="link" @click.prevent.stop="gotoAuthor(item)">{{ authorName(item) }}</span>
+              <span>
+                <span class="show-card__author-link" role="link" @click.prevent.stop="gotoAuthor(item)">{{ authorName(item) }}</span>
+              </span>
             </div>
             <button
               v-if="hasProcess(item)"

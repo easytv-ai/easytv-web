@@ -14,7 +14,7 @@ export const workApi = {
     return http.get(`/work/${id}`)
   },
 
-  mine(query: PageQuery & { status?: WorkStatus, keyword?: string } = {}): Promise<ApiResponse<Paged<Work>>> {
+  mine(query: PageQuery & { status?: WorkStatus, keyword?: string, category?: string } = {}): Promise<ApiResponse<Paged<Work>>> {
     return http.get('/user/work', query)
   },
 

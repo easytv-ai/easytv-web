@@ -750,7 +750,7 @@ onBeforeUnmount(() => {
               <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索 Skill')">
             </label>
             <div ref="createWrap" class="skill-create" :class="{ 'is-open': createMenuOpen }">
-              <button type="button" class="projects-tool-btn" :class="{ 'is-on': createMenuOpen }" :aria-expanded="createMenuOpen" :aria-haspopup="true" @click="toggleCreateMenu">
+              <button type="button" class="projects-tool-btn projects-tool-btn--ink" :class="{ 'is-on': createMenuOpen }" :aria-expanded="createMenuOpen" :aria-haspopup="true" @click="toggleCreateMenu">
                 <UIcon name="i-lucide-plus" class="size-4" />
                 {{ t('新建 Skill') }}
               </button>
