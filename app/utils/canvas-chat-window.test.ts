@@ -20,13 +20,19 @@ describe('画布对话浮窗', () => {
 
   it('左下角缩放时固定右上角，拉到边界不出屏', () => {
     const smaller = adjustChatFrame(desktop, start, 'resize', 400, -500)
-    expect(smaller).toEqual({ ...start, width: 352, height: 460 })
+    expect(smaller).toEqual({ ...start, width: 404, height: 460 })
     const moved = adjustChatFrame(desktop, smaller, 'move', -600, 130)
     const larger = adjustChatFrame(desktop, moved, 'resize', -800, 300)
     expect(larger.right).toBe(moved.right)
     expect(larger.top).toBe(moved.top)
     expect(larger.right + larger.width).toBeLessThanOrEqual(desktop.width - 80)
     expect(larger.top + larger.height).toBeLessThan(desktop.height)
+  })
+
+  it('模型名省略时留出完整工具栏，宽屏仍按视口调整默认宽度', () => {
+    expect(chatFrame({ width: 1024, height: 768 }).width).toBe(404)
+    expect(chatFrame({ width: 1920, height: 1080 }).width).toBe(440)
+    expect(chatFrame({ width: 480, height: 768 }).width).toBe(480 - 80 - 14)
   })
 
   it('放大阅读及浏览器缩小不覆盖之前的窗口位置', () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineComponent, h } from 'vue'
+import { canvasNodeNumber } from '~/utils/canvas-node-id'
 import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
 import { ConnectionLineType, ConnectionMode, Position, SelectionMode, VueFlow, getBezierPath, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -2721,11 +2722,16 @@ function placeBriefVideos(only?: string[]) {
   return ids
 }
 
-function briefVideoSources(): ComposeSource[] {
-  const marked = briefGroupNodes('video')
-  const list = (marked.length ? marked : nodes.value)
-    .filter((node): node is BriefNode => Boolean(node && isContentNode(node) && node.data.kind === 'video' && Number(node.data.assetId) > 0))
-  return composeOrder(list.map((node) => {
+function briefVideoSources(cut?: BriefComposeOpts['cut']): ComposeSource[] {
+  const marked = cut ? [] : briefGroupNodes('video')
+  const candidates = cut ? cut.shots.map(shot => findNode(shot.id) as CanvasFlowNode | undefined) : marked.length ? marked : nodes.value
+  const list = candidates.filter((node): node is BriefNode => Boolean(node && isContentNode(node) && node.data.kind === 'video' && Number(node.data.assetId) > 0))
+  if (cut && (list.length !== cut.shots.length || cut.shots.some((shot, i) => {
+    const node = readProductionNode(shot.id)
+    return !node?.ready || node.stale || node.id !== list[i]?.id || node.taskId !== shot.taskId || node.assetId !== shot.assetId
+  })))
+    return []
+  const sources = list.map((node) => {
     const abs = absPosition(node, nodes.value)
     const size = nodeSize(node)
     return {
@@ -2742,11 +2748,12 @@ function briefVideoSources(): ComposeSource[] {
       trimOut: Number(node.data.trimOut) || 0,
       ratio: typeof node.data.params?.ratio === 'string' ? node.data.params.ratio : undefined,
     }
-  }))
+  })
+  return cut ? sources : composeOrder(sources)
 }
 
-function composeReadyVideos() {
-  const ordered = briefVideoSources()
+function composeReadyVideos(cut?: BriefComposeOpts['cut']) {
+  const ordered = briefVideoSources(cut)
   return composeReady(ordered.map(item => ({ kind: 'video', assetId: item.assetId }))) ? ordered : []
 }
 
@@ -2756,7 +2763,14 @@ async function composeBrief(opts?: BriefComposeOpts) {
     opts?.onDone?.({ ok: false, error: 'readonly' })
     return false
   }
-  let ordered = composeReadyVideos()
+  let ordered = composeReadyVideos(opts?.cut)
+  const music = opts?.cut?.music
+  const audio = music ? readProductionNode(music.id) : null
+  // 指定了计划就严格按该计划交付，禁止回退到全画布或额外生成视频。
+  if (opts?.cut && (!ordered.length || (music && (!audio?.ready || audio.stale || audio.kind !== 'audio' || audio.assetId !== music.assetId)))) {
+    opts.onDone?.({ ok: false, error: t('canvas.chat.production.changed') })
+    return false
+  }
   if (!ordered.length) {
     placeBriefVideos()
     if (briefNodesToGenerate(['video']).length) {
@@ -2781,7 +2795,8 @@ async function composeBrief(opts?: BriefComposeOpts) {
     subtitles: false,
     voice: true,
     lang: 'zh',
-    bgmAssetId: 0,
+    bgmAssetId: music?.assetId || 0,
+    autoScore: opts?.cut?.autoScore,
     bgmVolume: 0.2,
     preview: Boolean(opts?.preview),
     package: !opts?.preview,
@@ -2929,11 +2944,10 @@ function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: 
     counts[key] = 0
   groupCount.value = 0
   for (const node of nodes.value) {
-    const m = /^([a-z]+)-(\d+)$/.exec(node.id)
-    if (!m)
+    const number = canvasNodeNumber(node.id)
+    if (!number)
       continue
-    const kindKey = m[1] ?? ''
-    const n = Number(m[2])
+    const { kind: kindKey, index: n } = number
     if (kindKey === 'group')
       groupCount.value = Math.max(groupCount.value, n)
     else if (kindKey in counts)
@@ -3024,8 +3038,8 @@ function assistMediaNodes(): AgentMediaNode[] {
   return items
 }
 
-function assistContext(): AssistNodeSummary[] {
-  const rows = buildAssistNodes(nodes.value as Parameters<typeof buildAssistNodes>[0], edges.value, node => nodePlainText(node as CanvasFlowNode))
+function assistContext(planIds?: string[]): AssistNodeSummary[] {
+  const rows = buildAssistNodes(nodes.value as Parameters<typeof buildAssistNodes>[0], edges.value, node => nodePlainText(node as CanvasFlowNode), undefined, planIds)
   return rows.map((row) => {
     const node = findNode(row.id) as CanvasFlowNode | undefined
     return node ? { ...row, label: shownNodeName(node) } : row
@@ -3296,6 +3310,9 @@ function readProductionNode(id: string): ProductionNode | null {
     specs: [data.params?.ratio, data.params?.resolution, data.params?.duration && String(data.params.duration) + 's'].filter(Boolean).join(' · '),
     priced: generationModels.value.some(row => row.model === model && row.priced),
     taskId: Number(data.taskId) || 0, assetId: Number(data.assetId) || 0,
+    taskStatus: data.taskStatus, stale: !!staleMap.value[id],
+    error: data.taskError,
+    trimIn: Number(data.trimIn) || 0, trimOut: Number(data.trimOut) || 0,
     points: estimateSpend(model, data.params, 1, [...inputs, ...queuedInputs]),
     ready: !!data.assetId && !!nodeMediaUrl(node) && (!data.taskStatus || data.taskStatus === 'succeeded'),
     locked: !!(props.readonly || practiceLocked.value || canvasLocked.value || nodeLocked(node)
@@ -4521,11 +4538,7 @@ function applyWorkflowToCanvas(graph: CanvasWorkflowGraph) {
   }
   const origin = centerFlowPoint()
   // applyWorkflowGraph 会把节点 kind 写进 data。只拷 data 的话，跟练和卡片都认不出这是图片还是视频。
-  const placed = applyWorkflowGraph(graph, origin, (kind) => {
-    const key = kind as CanvasNodeKind
-    counts[key] += 1
-    return `${key}-${counts[key]}`
-  })
+  const placed = applyWorkflowGraph(graph, origin, nextId)
   const created: CanvasFlowNode[] = placed.nodes.map(node => ({
     ...node,
     selected: true,
@@ -7456,8 +7469,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
       return
     }
     const size = nodeSize(node)
-    counts.image += 1
-    const id = `image-${counts.image}`
+    const id = nextId('image')
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',
@@ -7743,7 +7755,7 @@ async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutco
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)

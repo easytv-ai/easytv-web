@@ -6,6 +6,8 @@ type Frame = Size & { right: number, top: number }
 const gap = 14
 const toolbar = 64
 const rail = 80
+// 模型名省略到 100px 的选择器内时，仍能放下整排工具、用量和发送按钮。
+export const CHAT_MIN_WIDTH = 404
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, Math.round(value)))
@@ -15,7 +17,7 @@ function clamp(value: number, min: number, max: number) {
 export function chatFrame(area: Size, preferred?: Frame, expanded = false): Frame {
   const maxWidth = Math.min(760, area.width - rail - gap)
   const maxHeight = Math.max(0, area.height - toolbar - gap)
-  const width = expanded ? maxWidth : clamp(preferred?.width ?? clamp(area.width * 0.28, 380, 440), 352, maxWidth)
+  const width = expanded ? maxWidth : clamp(preferred?.width ?? Math.min(area.width * 0.28, 440), CHAT_MIN_WIDTH, maxWidth)
   const height = expanded ? maxHeight : clamp(preferred?.height ?? 800, 460, maxHeight)
   const right = expanded ? gap : clamp(preferred?.right ?? gap, gap, area.width - width - rail)
   const top = expanded ? toolbar : clamp(preferred?.top ?? (area.height - height) / 2, toolbar, area.height - height - gap)

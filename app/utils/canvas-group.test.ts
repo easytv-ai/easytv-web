@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignFlowNodes, distributeFlowNodes, fitBoxZoom, isNodeLocked, isSelfLocked, layoutGroupChildren, stabilizeLoadedNode, storyboardCols, type CanvasFlowNode } from './canvas-group'
+import { alignFlowNodes, distributeFlowNodes, fitBoxZoom, groupFill, isNodeLocked, isSelfLocked, layoutGroupChildren, stabilizeLoadedNode, storyboardCols, type CanvasFlowNode } from './canvas-group'
 
 const kid = (id: string): CanvasFlowNode => ({
   id,
@@ -15,6 +15,15 @@ const group = (storyboard?: { cols: number }): CanvasFlowNode => ({
   type: 'group',
   position: { x: 0, y: 0 },
   data: { kind: 'group', label: '组', color: '#fff', layout: 'grid', storyboard },
+})
+
+it('旧画布浅灰分组使用主题底色，其他预设和自定义颜色原样显示', () => {
+  expect(groupFill('#ececee')).toBe('var(--st-group-light)')
+  expect(groupFill('#ECECEE')).toBe(groupFill('#ececee'))
+  expect(groupFill('#2a2a2e')).toBe('#2a2a2e')
+  expect(groupFill('#dbe4f0')).toBe('#dbe4f0')
+  expect(groupFill('#18ba91')).toBe('#18ba91')
+  expect(groupFill()).toBeUndefined()
 })
 
 describe('storyboardCols', () => {

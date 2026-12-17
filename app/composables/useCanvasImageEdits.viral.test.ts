@@ -316,8 +316,28 @@ describe('爆款复刻分镜弹窗', () => {
     }
   })
 
+  it('重进画布后旧批次不能把已删除的镜头或成片挂到同编号的普通视频', async () => {
+    const { edits, scope, video, pollTask } = setup(true)
+    Object.assign(video.value, { content: '', assetId: undefined })
+    const batch = { id: 8, canvas_id: 1, status: 'done', remake_stage: 'done',
+      items: [{ layer: 'viral_shot', node_id: 'video-1', status: 'succeeded', task_id: 45 }] }
+    jobs.latest.mockResolvedValueOnce({ success: true, data: batch })
+    await edits.restoreViralBatch()
+    expect(video.value.taskId).toBeUndefined()
+    expect(pollTask).not.toHaveBeenCalled()
+    jobs.latest.mockResolvedValueOnce({ success: true, data: {
+      ...batch, items: [{ ...batch.items[0], node_id: 'removed' }],
+      merge_node_id: 'video-1', output_url: '/old.mp4', output_asset_id: 90,
+    } })
+    await edits.restoreViralBatch()
+    expect(video.value.content).toBe('')
+    expect(video.value.assetId).toBeUndefined()
+    scope.stop()
+  })
+
   it('停止后续只请求当前批次，继续接收已提交镜头的结果', async () => {
-    const { edits, scope, pollTask } = setup(true)
+    const { edits, scope, pollTask, video } = setup(true)
+    Object.assign(video.value, { viralSourceAssetId: 8, content: '', assetId: undefined })
     const first = { layer: 'viral_shot', node_id: 'video-1', status: 'submitted', task_id: 45 }
     const rest = [2, 3, 4].map(i => ({ layer: 'viral_shot', node_id: 'v' + i, status: 'cancelled', task_id: 0 }))
     jobs.action.mockResolvedValueOnce({ success: true, data: { id: 7, canvas_id: 1, status: 'cancelled', items: [first, ...rest] } })

@@ -23,6 +23,7 @@
   --st-scroll: #c4c4cc;
   --st-scroll-track: #f3f3f5;
   --st-canvas: #ececee;
+  --st-group-light: #dcdce1;
   --st-float: rgba(255, 255, 255, 0.94);
   --st-float-border: rgba(24, 24, 27, 0.1);
   --st-dot: rgba(24, 24, 27, 0.28);
@@ -57,6 +58,7 @@ html.dark {
   --st-scroll: #5c5c66;
   --st-scroll-track: #111;
   --st-canvas: #161618;
+  --st-group-light: #ececee;
   --st-float: rgba(28, 28, 32, 0.94);
   --st-float-border: rgba(255, 255, 255, 0.08);
   --st-dot: rgba(255, 255, 255, 0.14);

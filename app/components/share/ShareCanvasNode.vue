@@ -169,7 +169,7 @@ onUnmounted(() => window.removeEventListener('keydown', onTextPreviewKeydown, tr
 </script>
 
 <template>
-  <div v-if="isGroup" class="share-group">
+  <div v-if="isGroup" :class="processView ? 'cgroup' : 'share-group'">
     <span v-if="processView" class="cgroup__name" :title="data.label">
       <span class="process-label">{{ data.label }}</span>
     </span>

@@ -1,21 +1,51 @@
 <script setup lang="ts">
 import type { AgentDirection, ProductionAction, ProductionBridge, ProductionStep } from '~/utils/canvas-agent-run'
+import { AMBIENT_SCORE, canAssemble, planVideos, productionIssue } from '~/utils/canvas-agent-director'
 
 const props = defineProps<{
   direction?: AgentDirection
   read?: ProductionBridge['read']
+  audioSources?: ProductionBridge['audioSources']
+  filmId?: string
+  filmNote?: string
   steps: ProductionStep[]
   disabled: boolean
   running: boolean
 }>()
 const emit = defineEmits<{
-  run: [action: ProductionAction, fix: boolean, target?: ProductionStep]
+  run: [action: ProductionAction, fix: boolean, target?: ProductionStep, musicId?: string]
   stop: []
   locate: [id: string]
 }>()
 const { t } = useI18n()
 const fix = ref(false)
+const inspect = ref(false)
+const music = ref<string>()
+const canCut = computed(() => canAssemble(planVideos(props.steps).length))
+const tracks = computed(() => (props.audioSources?.() || []).filter((track) => {
+  const live = props.read?.(track.id)
+  return live?.ready && !live.stale && live.assetId === track.assetId
+}))
+const musicId = computed(() => music.value ?? tracks.value.find(track => track.preferred && props.steps.some(row => row.id === track.id))?.id ?? '')
+const film = computed(() => props.filmId ? props.read?.(props.filmId) : null)
+const assembling = computed(() => film.value?.taskStatus === 'running' || film.value?.taskStatus === 'pending')
+const filmStatus = computed(() => {
+  if (assembling.value)
+    return t('canvas.chat.production.assembling')
+  if (props.filmNote)
+    return props.filmNote
+  if (film.value?.taskStatus === 'failed')
+    return film.value.error || t('canvas.chat.brief.composeFailed')
+  return film.value?.ready ? t('canvas.chat.brief.composePlaced') : ''
+})
+const issues = computed(() => {
+  const read = props.read
+  if (!read || props.running)
+    return {}
+  return Object.fromEntries(props.steps.map(row => [row.id, productionIssue(row, read(row.id))]))
+})
 const ready = computed(() => props.steps.some(row => row.state === 'ready'))
+const interrupted = computed(() => props.steps.some(row => ['failed', 'blocked', 'stopped'].includes(row.state)))
 const visual = computed(() => props.steps.some(row => row.kind !== 'audio' && (row.state === 'ready' || row.state === 'done')))
 const completed = computed(() => props.steps.filter(row => row.state === 'done' || row.state === 'passed').length)
 function pendingSpecs(row: ProductionStep) {
@@ -51,7 +81,7 @@ function pendingSpecs(row: ProductionStep) {
         <UIcon :name="row.kind === 'video' ? 'i-lucide-film' : row.kind === 'image' ? 'i-lucide-image' : 'i-lucide-audio-lines'" class="size-4 shrink-0" />
         <span class="truncate">{{ row.label }}</span>
         <UIcon v-if="['generating', 'checking'].includes(row.state)" name="i-lucide-loader-circle" class="size-3.5 animate-spin shrink-0" />
-        <span class="ml-auto">{{ t(`canvas.chat.production.${row.state}`) }}</span>
+        <span class="ml-auto">{{ row.state === 'blocked' && row.waitingFor ? t('canvas.chat.production.waitingFor', { name: row.waitingFor }) : t(`canvas.chat.production.${row.state}`) }}</span>
       </button>
       <small v-if="row.state === 'ready'">{{ pendingSpecs(row) }}</small>
       <details v-if="row.previousFinding">
@@ -59,6 +89,10 @@ function pendingSpecs(row: ProductionStep) {
         <p>{{ row.previousFinding }}</p>
       </details>
       <p v-if="row.finding">{{ row.finding }}</p>
+      <p v-if="issues[row.id]" class="advice">{{ t(`canvas.chat.production.help.${issues[row.id]}`) }}</p>
+      <button v-if="row.state === 'failed' && !running && issues[row.id] && !['inFlight', 'missing', 'locked'].includes(issues[row.id] || '')" type="button" class="action" :disabled="disabled" @click="emit('run', 'resume', false, row)">
+        {{ t('canvas.chat.production.retryBranch') }}
+      </button>
       <details v-if="row.correction">
         <summary>{{ t('canvas.chat.production.correction') }}</summary>
         <p>{{ row.correction }}</p>
@@ -67,19 +101,44 @@ function pendingSpecs(row: ProductionStep) {
         {{ t('canvas.chat.production.repair') }}
       </button>
     </div>
-    <footer v-if="running || ready || visual">
-      <button v-if="running" type="button" class="action" @click="emit('stop')">{{ t('canvas.chat.production.stop') }}</button>
+    <footer v-if="running || ready || visual || interrupted || canCut">
+      <button v-if="running && !assembling" type="button" class="action" @click="emit('stop')">{{ t('canvas.chat.production.stop') }}</button>
+      <p v-else-if="assembling" role="status">{{ filmStatus }}</p>
       <template v-else>
-        <label v-if="visual">
+        <label v-if="visual || canCut">
           <input v-model="fix" type="checkbox" :disabled="disabled">
           {{ t('canvas.chat.production.allow') }}
         </label>
-        <button v-if="visual" type="button" class="action primary" :disabled="disabled" @click="emit('run', ready ? 'generateReview' : 'review', fix)">
+        <button v-if="visual" type="button" class="action primary" :disabled="disabled" @click="emit('run', ready ? 'resumeReview' : 'review', fix)">
           {{ t(ready ? 'canvas.chat.production.start' : 'canvas.chat.production.review') }}
         </button>
-        <button v-if="ready" type="button" class="action" :disabled="disabled" @click="emit('run', 'generate', false)">
+        <button v-if="interrupted" type="button" class="action primary" :disabled="disabled" @click="emit('run', 'resume', false)">
+          {{ t('canvas.chat.production.resume') }}
+        </button>
+        <button v-else-if="ready" type="button" class="action" :disabled="disabled" @click="emit('run', 'generate', false)">
           {{ t('canvas.chat.production.generate') }}
         </button>
+        <div v-if="canCut" class="finish">
+          <label>
+            {{ t('canvas.compose.bgm') }}
+            <select :value="musicId" :disabled="disabled" @change="music = ($event.target as HTMLSelectElement).value">
+              <option value="">{{ t('canvas.compose.bgmNone') }}</option>
+              <option :value="AMBIENT_SCORE">{{ t('canvas.chat.production.score') }}</option>
+              <option v-for="track in tracks" :key="track.id" :value="track.id">{{ track.label }}</option>
+            </select>
+          </label>
+          <label>
+            <input v-model="inspect" type="checkbox" :disabled="disabled">
+            {{ t('canvas.chat.production.inspectCut') }}
+          </label>
+          <button type="button" class="action primary" :disabled="disabled" @click="emit('run', inspect ? 'resumeReview' : 'resume', inspect && fix, undefined, musicId)">
+            {{ t('canvas.chat.production.finish') }}
+          </button>
+          <p v-if="filmStatus" role="status">{{ filmStatus }}</p>
+          <button v-if="filmId && film?.ready" type="button" class="action" @click="emit('locate', filmId)">
+            {{ t('canvas.chat.production.locateFilm') }}
+          </button>
+        </div>
       </template>
     </footer>
   </section>
@@ -107,6 +166,10 @@ ol, p, details { margin: 6px 0; }
 summary, button, label { cursor: pointer; }
 summary, label { font-size: 12px; opacity: .82; }
 .shot, footer { border-top: 1px solid var(--st-border); padding-top: 9px; margin-top: 9px; }
+.advice { font-size: 12px; color: var(--st-text-soft); }
+.finish { margin-top: 12px; display: grid; gap: 8px; }
+.finish label { display: flex; align-items: center; gap: 8px; }
+.finish select { flex: 1; min-width: 0; background: var(--st-card); color: var(--st-text); padding: 6px; border: 1px solid var(--st-border); border-radius: var(--ea-radius-md); }
 .status { text-align: left; }
 .status span:last-child { font-size: 12px; flex-shrink: 0; max-width: 55%; }
 [data-state="passed"] span:last-child { color: var(--ui-success); }

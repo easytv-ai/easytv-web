@@ -62,8 +62,9 @@ export function isContentNode(node: CanvasFlowNode | undefined | null): node is 
   return Boolean(node?.data && node.data.kind !== 'group')
 }
 
+const LIGHT_GROUP_COLOR = '#ececee'
 export const GROUP_COLORS = [
-  '#ececee',
+  LIGHT_GROUP_COLOR,
   '#e8e4dc',
   '#dbe4f0',
   '#dceee4',
@@ -114,7 +115,12 @@ export function isNodeLocked(
 export function defaultGroupColor() {
   if (import.meta.client && document.documentElement.classList.contains('dark'))
     return '#2a2a2e'
-  return '#ececee'
+  return LIGHT_GROUP_COLOR
+}
+
+/** 旧画布的浅灰预设和亮色画布同色。仅映射显示色，保留存档和调色板的选中值。 */
+export function groupFill(color?: string) {
+  return color?.toLowerCase() === LIGHT_GROUP_COLOR ? 'var(--st-group-light)' : color
 }
 
 export function nodeSize(node: CanvasFlowNode) {

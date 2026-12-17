@@ -5,6 +5,7 @@ import { findMatrixPlatform, matrixEmptyGroups, matrixPlan, type MatrixSource } 
 import { computeStaleMap, makeInputSnapshot, snapshotNodeInput } from '~/utils/canvas-upstream'
 import { buildWorkflowGraph } from '~/utils/canvas-workflow'
 import { useCanvasMatrix } from './useCanvasMatrix'
+import { batchApi } from '~/api/batch'
 
 const api = vi.hoisted(() => ({
   savedIds: [] as string[],
@@ -73,6 +74,17 @@ function makePlan() {
     batchId: 'mx-1',
   })
 }
+
+it('重新进入画布时旧矩阵任务不能覆盖同编号的普通节点', async () => {
+  const { matrix, store, stop } = makeCanvas()
+  vi.mocked(batchApi.latest).mockResolvedValueOnce({ success: true, data: {
+    id: 5, canvas_id: 3, status: 'done', items: [{ node_id: 'image-1', layer: 'matrix', task_id: 900 }],
+  } } as Awaited<ReturnType<typeof batchApi.latest>>)
+  await matrix.restore()
+  expect(store[0]?.data).toMatchObject({ taskId: 7, assetId: 42 })
+  expect(matrix.run.value).toBeNull()
+  stop()
+})
 
 /**
  * 假画布，照 vue-flow 的时序来：addNodes 立刻进 store（findNode 读得到），

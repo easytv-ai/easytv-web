@@ -4340,16 +4340,6 @@ html.dark .style-lib__text small {
   display: none;
 }
 
-.style-editor select {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--st-border);
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-}
-
 .studio-modal-mask:has(.style-editor) {
   z-index: 95;
 }

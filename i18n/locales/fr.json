@@ -4089,6 +4089,35 @@
         "updated": "Vérifiez le brouillon et le coût. Génération en attente."
       },
       "production": {
+        "score": "Créer une ambiance musicale au rythme du montage",
+        "scoreLimit": "La musique automatique est limitée à 180 secondes. Raccourcissez le montage ou sélectionnez une piste.",
+        "assembling": "Assemblage des plans confirmés…",
+        "help": {
+          "missing": "Nœud supprimé. Sélectionnez-en un autre.",
+          "inFlight": "Patientez pendant la génération.",
+          "stale": "Sources modifiées. Vérifiez-les avant de relancer.",
+          "locked": "Déverrouillez le nœud ou son groupe.",
+          "reviewNeeded": "Consultez le contrôle avant de corriger.",
+          "balance": "Vérifiez vos crédits ou réduisez les paramètres.",
+          "policy": "Consultez le message de modération et adaptez le contenu.",
+          "timeout": "Interruption ou délai dépassé. Vérifiez le résultat avant de relancer.",
+          "capacity": "Service occupé. Réessayez plus tard.",
+          "reference": "Vérifiez la disponibilité et le format des références.",
+          "settings": "Vérifiez les proportions, la durée et la résolution prises en charge.",
+          "unknown": "Consultez les détails de la tâche avant de réessayer."
+        },
+        "retryBranch": "Relancer cette branche",
+        "finish": "Terminer les plans et assembler",
+        "inspectCut": "Vérifier la cohérence du sujet avant le montage",
+        "locateFilm": "Voir la vidéo finale",
+        "cutOrder": "Ordre des plans : {shots}. Musique : {music}.",
+        "cutBlocked": "Corrigez les plans manquants, les sources modifiées ou les problèmes de contrôle.",
+        "resume": "Reprendre la génération",
+        "waitingFor": "En attente de « {name} »",
+        "remaining": "Il reste {n} nœuds à générer. Confirmez le coût pour respecter les dépendances et conserver les plans terminés.",
+        "complete": "Tous les nœuds sont terminés. Aucun nouvel envoi.",
+        "inFlight": "Des nœuds sont en cours de génération. Reprenez une fois la génération terminée.",
+        "confirmRun": "Confirmer la génération",
         "title": "Plan de création",
         "criteria": "Critères de contrôle",
         "ready": "En attente",
@@ -5197,6 +5226,13 @@
     }
   },
   "studio": {
+    "following": {
+      "creators": "Mes abonnements",
+      "feed": "Fil des abonnements",
+      "emptyFeed": "Les nouvelles créations des personnes que vous suivez apparaîtront ici.",
+      "discover": "Découvrir des créateurs",
+      "latest": "Dernières créations"
+    },
     "skill": {
       "addedToLibrary": "Enregistré. Retrouvez-le dans « Mes favoris ».",
       "source": "Code source",

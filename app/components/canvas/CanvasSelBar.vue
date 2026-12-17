@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { GenerationModel, MediaAction } from '~/types/creative'
 import type { CanvasGroupLayout } from '~/utils/canvas-group'
-import { GROUP_COLORS, GROUP_LAYOUTS } from '~/utils/canvas-group'
+import { GROUP_COLORS, GROUP_LAYOUTS, groupFill } from '~/utils/canvas-group'
 import { pickCanvasImageEditModel, pickRemoveBgModel, pickVisionTextModel } from '~/utils/image-input'
 import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
 import { mediaBarItemState } from '~/utils/canvas-media-job'
@@ -839,7 +839,7 @@ function toggleVideoEdit() {
         <button
           type="button"
           class="canvas-selbar__swatch"
-          :style="{ background: color }"
+          :style="{ backgroundColor: groupFill(color) }"
           :aria-label="t('背景色')"
           :disabled="locked"
           @click="toggleColor"
@@ -853,7 +853,7 @@ function toggleVideoEdit() {
             type="button"
             class="canvas-selbar__chip"
             :class="{ 'is-on': color === item }"
-            :style="{ background: item }"
+            :style="{ backgroundColor: groupFill(item) }"
             @click="onColor(item)"
           />
           <label class="canvas-selbar__picker">

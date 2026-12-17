@@ -1,4 +1,5 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
 import { batchActive, batchNodePatches } from '~/utils/create-batch'
@@ -85,7 +86,7 @@ export function useCanvasMatrix(opts: {
     const key = kind as CanvasNodeKind
     const n = (opts.counts[key] || 0) + 1
     opts.counts[key] = n
-    return `${kind}-${n}`
+    return canvasNodeId(kind, n)
   }
 
   function patchState(patch: Partial<MatrixRunState>) {
@@ -123,8 +124,17 @@ export function useCanvasMatrix(opts: {
       : opts.t('一稿多版生成完成：{n} 个版本都出片了', { n: batch.succeeded }))
   }
 
+  function matrixTargets(batch?: GenerationBatch | null) {
+    return (batch?.items ?? []).filter((item) => {
+      if (item.layer !== MATRIX_BATCH_LAYER)
+        return false
+      const data = opts.findNode(item.node_id)?.data as CanvasNodeData | undefined
+      return !!data?.matrix?.batchId && (!data.taskId || data.taskId <= item.task_id)
+    })
+  }
+
   function applyBatch() {
-    const items = run.value?.batch?.items ?? []
+    const items = matrixTargets(run.value?.batch)
     const patches = batchNodePatches(items, id => Number((opts.findNode(id)?.data as { taskId?: number } | undefined)?.taskId) || 0)
     for (const { nodeId, patch } of patches) {
       const taskId = Number(patch.taskId) || 0
@@ -139,9 +149,14 @@ export function useCanvasMatrix(opts: {
     const canvasId = opts.canvasId()
     if (!canvasId)
       return
+    const batchId = run.value?.batch?.id
     const res = await batchApi.latest(canvasId)
-    if (!res?.success || !run.value)
+    if (!res?.success || !run.value || canvasId !== opts.canvasId() || batchId !== run.value.batch?.id)
       return
+    if (res.data?.id !== batchId) {
+      stopBatchPolling()
+      return
+    }
     patchState({ batch: res.data ?? null })
     applyBatch()
     if (!batchActive(res.data)) {
@@ -269,8 +284,10 @@ export function useCanvasMatrix(opts: {
     if (canvasId) {
       const res = await batchApi.latest(canvasId)
       const batch = res?.success ? res.data : null
-      if (batch?.items?.some(item => item.layer === MATRIX_BATCH_LAYER)) {
-        const items = batch.items.filter(item => item.layer === MATRIX_BATCH_LAYER)
+      if (canvasId !== opts.canvasId() || run.value)
+        return
+      const items = matrixTargets(batch)
+      if (batch && items.length) {
         const nodeIds = items.map(item => item.node_id)
         // 没有活要接就不打扰：批次结束、任务也早挂到节点上了
         const needsAttach = items.some(item => item.task_id > 0

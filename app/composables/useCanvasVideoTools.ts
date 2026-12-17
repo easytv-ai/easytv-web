@@ -3,6 +3,7 @@
  * 重拍、续写、超分在 useCanvasVideoOps。
  */
 import { nextTick, watch, type ComputedRef, type Ref } from 'vue'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
 import { canvasLocalUrl } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
@@ -276,7 +277,7 @@ export function useCanvasVideoTools(ctx: {
     const sourceLabel = from.data.label || t('视频节点')
     const size = FRAME_PULL_STAGE_SIZE
     counts.video += 1
-    const id = `video-${counts.video}`
+    const id = canvasNodeId('video', counts.video)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',
@@ -480,7 +481,7 @@ export function useCanvasVideoTools(ctx: {
       return
     const size = nodeSize(from)
     counts.video += 1
-    const id = `video-${counts.video}`
+    const id = canvasNodeId('video', counts.video)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',
@@ -579,7 +580,7 @@ export function useCanvasVideoTools(ctx: {
     const sourceLabel = from.data.label || t('视频节点')
     const size = nodeSize(from)
     counts.video += 1
-    const id = `video-${counts.video}`
+    const id = canvasNodeId('video', counts.video)
     const sibling: CanvasFlowNode = {
       id,
       type: 'easytv',

@@ -192,7 +192,7 @@ export type AgentReferences = { images: AgentImage[], targets?: string[] | null,
 
 export type AssistBridge = {
   production?: ProductionBridge
-  context: () => AssistNodeSummary[]
+  context: (planIds?: string[]) => AssistNodeSummary[]
   mediaNodes?: () => AgentMediaNode[]
   apply: (changes: AssistChange[], generate: boolean, subjects?: SubjectUse[], refs?: AgentReferences) => Promise<AssistApplyResult>
   undo: (token: number) => 'ok' | 'stale' | 'missing'
@@ -234,6 +234,7 @@ export function buildAssistNodes(
   edges: GraphEdge[],
   plainText: (node: GraphNode) => string,
   max = ASSIST_MAX_NODES,
+  planIds: string[] = [],
 ): AssistNodeSummary[] {
   const content = nodes.filter(isContent)
   const byId = new Map(content.map(node => [node.id, node]))
@@ -282,6 +283,8 @@ export function buildAssistNodes(
     picked = order
   }
 
+  if (planIds.length)
+    picked = [...new Set([...selected.map(node => node.id), ...planIds.filter(id => byId.has(id)), ...picked])]
   return picked.slice(0, max).map((id) => {
     const node = byId.get(id)!
     const kind = node.data?.kind || ''

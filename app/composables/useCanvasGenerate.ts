@@ -1,4 +1,5 @@
 import { absPosition, isContentNode, isGroupNode, nodeSize, type CanvasFlowNode, type CanvasGroupData } from '~/utils/canvas-group'
+import { canvasNodeId } from '~/utils/canvas-node-id'
 import { canvasGenerateTaskType, planCanvasGenerate } from '~/utils/canvas-generate-plan'
 import { nodeGeneratePatch } from '~/utils/canvas-node-params'
 import { canvasNodeTitle, isRetakeInProgress, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
@@ -149,7 +150,7 @@ export function useCanvasGenerate(opts: {
     const abs = absPosition(node, opts.nodes.value)
     opts.counts[node.data.kind] += 1
     const sibling: CanvasFlowNode = {
-      id: `${node.data.kind}-${opts.counts[node.data.kind]}`,
+      id: canvasNodeId(node.data.kind, opts.counts[node.data.kind]),
       type: 'easytv',
       position: { x: abs.x + index * (size.w + 24), y: abs.y },
       width: size.w,

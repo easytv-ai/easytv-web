@@ -18,8 +18,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** default 跟设置页输入框齐高；compact 跟创作台圆角选择框齐高 */
   size?: 'default' | 'compact'
-  /** 贴底的工具条菜单往上翻，避免被裁掉 */
-  placement?: 'down' | 'up'
+  /** 工具条可固定向上，滚动区域用 auto 按视口剩余空间翻转。 */
+  placement?: 'down' | 'up' | 'auto'
 }>(), {
   disabled: false,
   size: 'default',
@@ -53,26 +53,25 @@ function placeMenu() {
   if (!el)
     return
   const rect = el.getBoundingClientRect()
-  const width = `${Math.max(rect.width, 148)}px`
-  const next = props.placement === 'up'
-    ? {
-        position: 'fixed',
-        left: `${rect.left}px`,
-        right: 'auto',
-        width,
-        bottom: `${window.innerHeight - rect.top + 6}px`,
-        top: 'auto',
-      }
-    : {
-        position: 'fixed',
-        left: `${rect.left}px`,
-        right: 'auto',
-        width,
-        top: `${rect.bottom + 6}px`,
-        bottom: 'auto',
-      }
+  const auto = props.placement === 'auto'
+  const gap = 6
+  const edge = 8
+  const maxHeight = 240
+  const above = rect.top - gap - edge
+  const below = window.innerHeight - rect.bottom - gap - edge
+  const up = props.placement === 'up' || (auto && below < maxHeight && above > below)
+  const width = Math.min(Math.max(rect.width, 148), window.innerWidth - 2 * edge)
+  const next = {
+    position: 'fixed',
+    left: `${Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge))}px`,
+    right: 'auto',
+    width: `${width}px`,
+    bottom: up ? `${window.innerHeight - rect.top + gap}px` : 'auto',
+    top: up ? 'auto' : `${rect.bottom + gap}px`,
+    maxHeight: auto ? `${Math.min(maxHeight, Math.max(0, up ? above : below))}px` : '',
+  }
   const prev = menuBox.value
-  if (prev.left === next.left && prev.width === next.width && prev.top === next.top && prev.bottom === next.bottom)
+  if (prev.left === next.left && prev.width === next.width && prev.top === next.top && prev.bottom === next.bottom && prev.maxHeight === next.maxHeight)
     return
   menuBox.value = next
 }
@@ -133,10 +132,10 @@ watch(open, async (isOpen) => {
   stopFollow()
   if (!isOpen)
     return
+  placeMenu()
   await nextTick()
   if (!open.value)
     return
-  placeMenu()
   followFrame = requestAnimationFrame(followMenu)
 })
 

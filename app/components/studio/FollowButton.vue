@@ -25,6 +25,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   change: [following: boolean, followers: number]
+  followed: []
+  unfollowed: []
 }>()
 
 const { t } = useI18n()
@@ -81,6 +83,10 @@ async function toggle() {
     }
     on.value = !!res.data.following
     emit('change', on.value, Number(res.data.followers ?? 0))
+    if (!on.value)
+      emit('unfollowed')
+    else
+      emit('followed')
     track('follow_author', { author_id: props.authorId, following: on.value ? 1 : 0 })
   }
   finally {

@@ -199,14 +199,7 @@ async function useIdea(idea: StoryIdea, text: string) {
 .story-cover {
   --opening: clamp(204px, 22.8cqw, 284px);
   --inset: clamp(24px, 3.6cqw, 48px);
-  --glow: color-mix(in srgb, var(--color-orange-300, var(--ea-mac-yellow)) 68%, var(--color-white));
   --ink: color-mix(in srgb, var(--color-neutral-900) 44%, var(--color-black));
-  --st-text: var(--color-white);
-  --st-text-soft: color-mix(in srgb, var(--color-white) 84%, transparent);
-  --st-muted: color-mix(in srgb, var(--color-white) 64%, transparent);
-  --st-border: color-mix(in srgb, var(--color-white) 15%, transparent);
-  --st-hover: color-mix(in srgb, var(--color-white) 8%, transparent);
-  --st-card: var(--color-neutral-900);
   position: relative;
   isolation: isolate;
   color: var(--st-text);
@@ -267,6 +260,17 @@ async function useIdea(idea: StoryIdea, text: string) {
   background: linear-gradient(100deg, color-mix(in srgb, var(--color-black) 36%, transparent), transparent 70%);
 }
 
+.story-heading,
+.story-series {
+  --st-text: var(--color-white);
+  --st-text-soft: color-mix(in srgb, var(--color-white) 84%, transparent);
+  --st-muted: color-mix(in srgb, var(--color-white) 64%, transparent);
+  --st-border: color-mix(in srgb, var(--color-white) 15%, transparent);
+  --st-hover: color-mix(in srgb, var(--color-white) 8%, transparent);
+  --st-card: var(--color-neutral-900);
+  color: var(--st-text);
+}
+
 .story-heading {
   display: flex;
   flex-direction: column;
@@ -284,7 +288,7 @@ async function useIdea(idea: StoryIdea, text: string) {
   gap: 12px;
   font-size: 13px;
   font-weight: 550;
-  color: var(--glow);
+  color: color-mix(in srgb, var(--color-orange-300, var(--ea-mac-yellow)) 68%, var(--color-white));
   letter-spacing: .14em;
 }
 
@@ -359,15 +363,16 @@ async function useIdea(idea: StoryIdea, text: string) {
 
 .story-desk {
   padding: 20px 22px 16px;
-  background: color-mix(in srgb, var(--color-white) 6%, transparent);
-  backdrop-filter: blur(22px);
-  border: 1px solid color-mix(in srgb, var(--color-white) 24%, transparent);
+  background: var(--st-card);
+  border: 1px solid var(--st-chip-border);
   border-radius: var(--ea-radius-xl);
-  transition: border-color .18s;
+  box-shadow: var(--st-shadow-soft);
+  transition: border-color .18s, box-shadow .18s;
 }
 
 .story-desk:focus-within {
-  border-color: color-mix(in srgb, var(--glow) 66%, transparent);
+  border-color: color-mix(in srgb, var(--st-text) 58%, transparent);
+  box-shadow: var(--st-shadow), 0 0 0 3px color-mix(in srgb, var(--st-text) 8%, transparent);
 }
 
 .story-desk textarea {
@@ -473,21 +478,21 @@ async function useIdea(idea: StoryIdea, text: string) {
   text-align: center;
   gap: 12px;
   border-radius: var(--ea-radius-lg);
-  background: var(--glow);
-  color: var(--color-neutral-950);
+  background: var(--st-on);
+  color: var(--st-on-text);
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
-  transition: opacity .18s;
+  transition: background-color .18s, opacity .18s;
 }
 
 .story-submit:enabled:hover {
-  opacity: .84;
+  background: var(--ea-brand-hover);
 }
 
 .story-submit:disabled {
-  opacity: .84;
-  cursor: default;
+  opacity: .55;
+  cursor: not-allowed;
 }
 
 .story-presets {

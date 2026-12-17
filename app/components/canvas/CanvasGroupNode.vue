@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NodeProps } from '@vue-flow/core'
 import { useVueFlow } from '@vue-flow/core'
-import { type CanvasGroupData, type GroupThumb } from '~/utils/canvas-group'
+import { groupFill, type CanvasGroupData, type GroupThumb } from '~/utils/canvas-group'
 import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import { CANVAS_NODE_VIEW_KEY, CANVAS_ZOOM_KEY, EMPTY_CANVAS_NODE_VIEW } from '~/utils/canvas-node-view'
 import { ossImageDisplayUrl } from '~/utils/canvas-video-frame'
@@ -135,7 +135,7 @@ function onResize(event: PointerEvent, corner: Corner) {
     class="cgroup"
     :data-cite-name="data.label"
     :class="{ 'is-on': selected, 'is-collapsed': data.collapsed }"
-    :style="{ background: data.color }"
+    :style="{ backgroundColor: groupFill(data.color) }"
   >
     <span
       class="cgroup__name nodrag nopan nowheel"
