@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { submitAI } from '~/api/ai-operation'
 import type { ApiResponse, Bible, BibleDoc, Episode, EpisodeRecordResult, ImpactQuery, ImpactResult } from '~/types/creative'
 
 /** 剧集圣经与集目录：API.md 27 */
@@ -35,7 +36,7 @@ export const bibleApi = {
 
   /** 用文本模型把本集策划案总结成连续性记录并并入圣经（按文本模型单价扣一次分） */
   record(screenplayId: number): Promise<ApiResponse<EpisodeRecordResult>> {
-    return http.post(`/user/screenplay/${screenplayId}/record`)
+    return submitAI(`/user/screenplay/${screenplayId}/record`)
   },
 }
 

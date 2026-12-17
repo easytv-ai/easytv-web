@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import taskApi from '~/api/task'
+import { waitCanvasText } from '~/utils/canvas-text-wait'
 import type { GenerationModel } from '~/types/creative'
 import { buildCanvasTuningMessages, canvasTuningMode, flattenTuningMessages, introducedReferenceTokens, isWanVideoModel, type CanvasTuningDomain, type CanvasTuningMode } from '~/utils/canvas-video-tune'
 import { canvasRefSupport } from '~/utils/canvas-reference-support'
@@ -73,8 +74,11 @@ const modelOptions = computed(() => {
 const readyMedia = computed(() => (props.media || []).filter(item => item.url))
 
 watch(() => props.open, (open) => {
-  if (!open)
+  if (!open) {
+    seq++
+    busy.value = false
     return
+  }
   draft.value = props.prompt
   mode.value = canvasTuningMode(props.videoMode)
   suggestion.value = ''
@@ -98,24 +102,10 @@ function onKey(event: KeyboardEvent) {
   emit('close')
 }
 onMounted(() => window.addEventListener('keydown', onKey, true))
-onUnmounted(() => window.removeEventListener('keydown', onKey, true))
-
-async function waitText(taskId: number, current: number) {
-  for (let i = 0; i < 60; i++) {
-    await new Promise(resolve => setTimeout(resolve, 2000))
-    if (current !== seq)
-      throw new Error('cancelled')
-    const res = await taskApi.get(taskId)
-    const task = res?.data
-    if (!res?.success || !task)
-      continue
-    if (task.status === 'succeeded')
-      return String(task.result_text || '')
-    if (task.status === 'failed' || task.status === 'cancelled')
-      throw new Error(task.error_msg || t('canvas.videoTune.tuneFail'))
-  }
-  throw new Error(t('canvas.videoTune.timeout'))
-}
+onUnmounted(() => {
+  seq++
+  window.removeEventListener('keydown', onKey, true)
+})
 
 async function run() {
   const prompt = draft.value.trim()
@@ -172,7 +162,7 @@ async function run() {
       return
     if (!res?.success || !res.data)
       throw new Error(res?.message || t('提交失败'))
-    const text = res.data.status === 'succeeded' ? String(res.data.result_text || '') : await waitText(res.data.id, current)
+    const text = res.data.status === 'succeeded' ? String(res.data.result_text || '') : await waitCanvasText(res.data.id, () => current === seq, t('canvas.videoTune.tuneFail'))
     if (current !== seq)
       return
     const wan = isWanVideoModel(props.targetModel)

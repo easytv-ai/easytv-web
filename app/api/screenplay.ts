@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { submitAI } from '~/api/ai-operation'
 import type { ApiResponse, ComposeJob, DialogueShotsRequest, DialogueShotsResult, LocalizeResult, ProductionReport, ReviewGate, Screenplay, ScreenplayBuildResult, ScreenplayEstimate, ScreenplayPlan, ScreenplaySyncResult, Shot, ShotReview, ShotReviewReason, ShotReviewStatus, Timeline, TimelineDetail, TimelineLockResult, TranslateResult } from '~/types/creative'
 import { timelineSaveOutcome, type TimelineSaveOutcome } from '~/utils/timeline'
 
@@ -7,11 +8,11 @@ export type ScreenplayModels = { image_model?: string, video_model?: string, aud
 /** 成片工作室 · 策划案：API.md 8.2 */
 export const screenplayApi = {
   /**
-   * 一句话 / 剧本 → 策划案（同步调用文本模型并扣分，限流 10 次/分钟）。
+   * 一句话 / 剧本 → 策划案（后台调用文本模型并扣分，限流 10 次/分钟）。
    * use_bible（API.md 27.3）：把项目的剧集设定附在输入前，沿用人物 key、不让不知情角色泄密；episode_no 0 / 不传 = 项目下一集
    */
   create(data: { input: string, target_seconds: number, style?: string, project_id?: number, use_bible?: boolean, episode_no?: number }): Promise<ApiResponse<Screenplay>> {
-    return http.post('/user/screenplay', data)
+    return submitAI('/user/screenplay', data, 600_000)
   },
 
   get(id: number): Promise<ApiResponse<Screenplay>> {
@@ -40,7 +41,7 @@ export const screenplayApi = {
 
   /** 整份台词翻译（API.md 10.4）：写入 plan.shots[].lines[lang]，响应新 plan */
   localize(id: number, targetLang: string): Promise<ApiResponse<LocalizeResult>> {
-    return http.post(`/user/screenplay/${id}/localize`, { target_lang: targetLang })
+    return submitAI(`/user/screenplay/${id}/localize`, { target_lang: targetLang })
   },
 
   /** 正反打模板（API.md 25.3）：按两人台词生成一组镜头插进策划案；超过 12 镜时 success=false 且策划案不动 */
@@ -52,7 +53,7 @@ export const screenplayApi = {
 /** 字幕翻译（API.md 10.4）：走文本模型，限流 30 次/分钟 */
 export const subtitleApi = {
   translate(text: string, targetLang: string): Promise<ApiResponse<TranslateResult>> {
-    return http.post('/user/subtitle/translate', { text, target_lang: targetLang })
+    return submitAI('/user/subtitle/translate', { text, target_lang: targetLang })
   },
 }
 

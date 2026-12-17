@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { trackAssetUpload } from '~/utils/asset-upload-progress'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef } from '~/types/creative'
 
 export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
@@ -29,7 +30,11 @@ export const assetApi = {
       form.append('project_id', String(projectId))
     if (source)
       form.append('source', source)
-    return http.post('/user/asset/upload', form)
+    const send = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress)
+    // 裁切、抽帧等后台任务有自己的进度提示。
+    return source === 'media' || typeof XMLHttpRequest === 'undefined'
+      ? send()
+      : trackAssetUpload(file.name, send)
   },
 
   /** 仍被画布 / 主体 / 作品 / 时间线引用时不删，返回 success=false 且 data={ reason:'in_use', refs }；确认后 force=true 再删（API.md 14.1） */

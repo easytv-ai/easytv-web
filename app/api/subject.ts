@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { submitAI } from '~/api/ai-operation'
 import type { ApiResponse, PageQuery, Paged, Subject, SubjectBody, SubjectGenerateResult, SubjectKind, SubjectSyncResult } from '~/types/creative'
 
 export type SubjectQuote = { model: string, points: number }
@@ -35,11 +36,11 @@ export const subjectApi = {
   },
 
   describe(body: { asset_id: number, kind: SubjectKind, expected_points: number, model: string }): Promise<ApiResponse<{ look: string }>> {
-    return http.post('/user/subject/describe', body)
+    return submitAI('/user/subject/describe', body)
   },
 
   extract(body: { script?: string, frame_ids?: number[], expected_points: number, model: string }): Promise<ApiResponse<{ items: SubjectCandidate[] }>> {
-    return http.post('/user/subject/extract', body)
+    return submitAI('/user/subject/extract', body)
   },
 
   create(body: SubjectBody): Promise<ApiResponse<Subject>> {

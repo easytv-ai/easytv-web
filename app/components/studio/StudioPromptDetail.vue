@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personalPromptEntry, type PersonalPromptEntry } from '~/utils/personal-prompt'
 import type { Prompt } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 
@@ -29,7 +30,7 @@ const imageLoaded = ref(false)
 const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 
-const image = computed(() => resolveMediaUrl(props.item.result_url || props.item.cover_url))
+const image = computed(() => resolveMediaUrl(props.item.result_url || props.item.cover_url || props.item.thumbnail_url))
 const text = computed(() => props.item.content?.trim() || '')
 const original = computed(() => /^https?:\/\//i.test(props.item.source_url || '') ? props.item.source_url : '')
 
@@ -63,16 +64,19 @@ async function copyPrompt() {
   copyTimer = setTimeout(() => { copyState.value = 'idle' }, 2500)
 }
 
-const promptEntry = useState<string>('personal-prompt-entry', () => '')
+const promptEntry = useState<PersonalPromptEntry | undefined>('personal-prompt-entry')
 
 async function create() {
   if (props.mine) {
     // 仅在本次站内跳转中交接，避免把私人正文写进 URL。
-    promptEntry.value = text.value
+    const entry = personalPromptEntry(text.value, t('studio.prompts.teamConfirm'))
+    if (!entry)
+      return
+    promptEntry.value = entry
     emit('close')
     const failure = await navigateTo(localePath({ path: '/canvas', query: { from: 'personal-prompt' } }))
     if (failure)
-      promptEntry.value = ''
+      promptEntry.value = undefined
     return
   }
   emit('close')
@@ -160,7 +164,8 @@ onDeactivated(() => dialog.value?.close())
         <div v-show="!expanded" ref="panel" class="content">
           <header>
             <h2>{{ item.title }}</h2>
-            <div v-if="item.tags.length" class="tags">
+            <div v-if="item.category || item.tags.length" class="tags">
+              <span v-if="item.category">{{ item.category }}</span>
               <span v-for="tag in item.tags" :key="tag">#{{ tag }}</span>
             </div>
           </header>

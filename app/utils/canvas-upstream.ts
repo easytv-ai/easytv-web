@@ -1,30 +1,35 @@
-/**
- * 节点级重跑：提交时记下上游产物快照。
- *
- * - 提交任务时给节点盖一份「输入快照」：当时用的模型、提示词，以及每个上游的产物签名；
- * - 上游产物或本节点的模型/提示词一变，结果就被标成「结果已过期」；
- * - 重跑只需要重跑这一个节点，不用把整条链从头再来（下游拿到的是新的上游产物）。
- *
- * 快照只存签名不存内容（hash），所以画布 graph 不会被撑大；老结果没有快照就当作"不确定"，
- * 不标过期，免得存量结果满屏过期提示。
- */
-
 import type { ComputedRef, InjectionKey } from 'vue'
+import type { TaskInput } from '~/types/creative'
+import type { CanvasFlowNode } from './canvas-group'
+import type { CanvasRefRole, CanvasRefSupport } from './canvas-reference-support'
+import { buildCameraPrompt } from './canvas-camera'
+import { expandMarkTokens } from './canvas-mark'
+import { cameraIdsInPrompt, type CanvasNodeData } from './canvas-node-kinds'
+import { pickNodeParams } from './canvas-node-params'
+import { normalizeTalkingData } from './canvas-talking'
+import { canvasGenerationInputs, matrixInputs } from './canvas-task-inputs'
 
 export type StaleReason = 'input' | 'upstream'
 
-export type InputSnapshot = {
-  /** 提交时刻（秒），仅用于排查与展示 */
-  at: number
-  /** 提交时的模型 id */
-  model: string
-  /** 提交时的节点提示词（原文，不是展开运镜/标记后的版本） */
-  prompt: string
-  /** 提交时各上游的产物签名 */
-  upstream: Array<{ id: string, sig: string }>
+type InputMedia = {
+  mode: string
+  matrix?: boolean
+  /** 固定提交时的模型能力，避免重开画布时依赖尚未加载的模型清单。 */
+  roles?: CanvasRefRole[]
+  maxCount?: CanvasRefSupport['maxCount']
+  items: Array<{ assetId: number, role?: string }>
 }
 
-/** 画布级「谁的结果过期了」映射：workspace 算好 provide 给节点卡片用 */
+export type InputSnapshot = {
+  at: number
+  model: string
+  prompt: string
+  settings?: string
+  media?: InputMedia
+  /** 旧画布只记上游产物签名。 */
+  upstream?: Array<{ id: string, sig: string }>
+}
+
 export const CANVAS_STALE_KEY: InjectionKey<ComputedRef<Record<string, StaleReason>>> = Symbol('canvas-stale')
 
 /** FNV-1a 32 位：够短的稳定指纹，不追求抗碰撞 */
@@ -37,19 +42,12 @@ export function hashSignature(text: string): string {
   return h.toString(36)
 }
 
-/**
- * 产物签名：空产物给空串（"还没有结果"），有产物时把 assetId / taskId 与内容指纹串起来。
- * 只改节点样式、位置、标签不会换签名，重新生成一次就会换。
- */
+/** 旧画布按资产 ID 识别素材，忽略任务编号和预览地址。 */
 export function outputSignature(data?: Record<string, any> | null): string {
-  if (!data)
-    return ''
-  const content = typeof data.content === 'string' ? data.content : ''
-  const assetId = data.assetId ?? ''
-  const taskId = data.taskId ?? ''
-  if (!content && !assetId)
-    return ''
-  return `${assetId}|${taskId}|${content.length}|${hashSignature(content)}`
+  if (data?.assetId && data.kind !== 'text')
+    return `${data.assetId}||`
+  const content = typeof data?.content === 'string' ? data.content : ''
+  return content ? `||${content.length}|${hashSignature(content)}` : ''
 }
 
 export function makeInputSnapshot(input: {
@@ -57,7 +55,7 @@ export function makeInputSnapshot(input: {
   prompt?: string
   upstream: Array<{ id: string, data?: Record<string, any> | null }>
   at?: number
-}): InputSnapshot {
+}) {
   return {
     at: input.at ?? Math.floor(Date.now() / 1000),
     model: String(input.model || ''),
@@ -66,88 +64,167 @@ export function makeInputSnapshot(input: {
   }
 }
 
-/**
- * 按画布当前的样子给节点拍一份输入快照（模型 / 提示词 / 各上游产物签名）。
- * 不经 useCanvasGenerate.submit 的提交入口（一稿多版的服务端批次）在任务挂回节点时用它，
- * 上游顺序与 computeStaleMap 一致（按 edges 的顺序），否则刚拍完就会被判成上游变了。
- */
-export function snapshotNodeInput(
-  id: string,
-  nodes: Array<{ id: string, data?: any }>,
-  edges: Array<{ source: string, target: string }>,
-  at?: number,
-): InputSnapshot | null {
-  const byId = new Map(nodes.map(node => [node.id, node]))
-  const node = byId.get(id)
-  if (!node)
-    return null
-  return makeInputSnapshot({
+/** 只比较节点保留的生成设置，跳过批量张数、一次性种子和展示字段。 */
+function settingsSignature(data: CanvasNodeData) {
+  const video = data.kind === 'video' || data.kind === 'director'
+  const mode = video ? data.videoMode || data.params?.mode || 'reference' : undefined
+  const talking = mode === 'talking' ? normalizeTalkingData(data.talking) : undefined
+  const style = data.kind !== 'audio' && data.stylePreset
+  const subjects = (data.subjectIds || []).slice(0, 4).map(id => [id, data.subjectVersions?.[id], data.subjectLooks?.[id]])
+  return hashSignature(JSON.stringify([
+    data.kind, pickNodeParams(data.params), mode, subjects,
+    talking && { ...talking, script: talking.script.trim() },
+    data.fxPreset || '', style && [style.id, style.prompt?.trim(), style.negative?.trim() || ''],
+    data.kind !== 'audio' && buildCameraPrompt(data.camera),
+    cameraIdsInPrompt(data.prompt).at(-1) || data.cameraMove || '',
+  ]))
+}
+
+function inputPrompt(data: CanvasNodeData, connectedText: string) {
+  const own = String(data.prompt || '').trim()
+  const fallback = data.kind === 'audio' || data.videoMode === 'talking' ? '' : connectedText.trim()
+  return expandMarkTokens(own || fallback, data.markElements)
+}
+
+export function generationSnapshot(
+  data: CanvasNodeData,
+  inputs: TaskInput[],
+  mode: string,
+  support: CanvasRefSupport | null,
+  connectedText = '',
+  at = Math.floor(Date.now() / 1000),
+): InputSnapshot {
+  return {
     at,
-    model: node.data?.model,
-    prompt: node.data?.prompt,
-    upstream: edges
-      .filter(edge => edge.target === id)
-      .map(edge => byId.get(edge.source))
-      .filter((item): item is { id: string, data?: any } => Boolean(item))
-      .map(item => ({ id: item.id, data: item.data })),
+    model: data.model || '',
+    prompt: inputPrompt(data, connectedText),
+    settings: settingsSignature(data),
+    media: {
+      mode,
+      ...(!support ? { matrix: true } : support.known ? { roles: [...support.roles], maxCount: support.maxCount } : {}),
+      items: inputs.map(item => ({ assetId: item.asset_id, role: item.role })),
+    },
+  }
+}
+
+type GraphNode = { id: string, data?: any }
+type GraphEdge = { source: string, target: string }
+
+function liveInputs(data: CanvasNodeData, upstream: GraphNode[], media: InputMedia) {
+  if (media.matrix) {
+    const images = upstream.flatMap(node => node.data?.kind === 'image' && node.data.assetId ? [{ assetId: node.data.assetId }] : [])
+    return matrixInputs(data, media.mode, images)
+  }
+  return canvasGenerationInputs(data, upstream as CanvasFlowNode[], media.mode, {
+    known: !!media.roles,
+    roles: new Set(media.roles),
+    maxCount: media.maxCount || {},
   })
 }
 
-/** 从节点 data 里取出快照；形状不对（老数据 / 手改过的 graph）就当作没有 */
+/** 服务端一稿多版在任务挂回节点时记录输入。 */
+export function snapshotNodeInput(id: string, nodes: GraphNode[], edges: GraphEdge[], at?: number): InputSnapshot | null {
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const data = byId.get(id)?.data
+  if (!data)
+    return null
+  const upstream = edges.filter(edge => edge.target === id && edge.source !== id)
+    .map(edge => byId.get(edge.source)).filter((item): item is GraphNode => Boolean(item))
+  const mode = String(data.params?.mode || data.videoMode || '')
+  const inputs = liveInputs(data, upstream, { mode, matrix: !!data.matrix, items: [] })
+  return generationSnapshot(data, inputs, mode, data.matrix ? null : { known: false, roles: new Set(), maxCount: {} }, '', at)
+}
+
 export function inputSnapshotOf(data?: Record<string, any> | null): InputSnapshot | null {
   const raw = data?.inputSnapshot as InputSnapshot | undefined
-  if (!raw || typeof raw !== 'object')
+  if (!raw || typeof raw.model !== 'string' || typeof raw.prompt !== 'string')
     return null
-  if (typeof raw.model !== 'string' || typeof raw.prompt !== 'string' || !Array.isArray(raw.upstream))
+  if (raw.media) {
+    if (typeof raw.settings !== 'string' || typeof raw.media.mode !== 'string' || !Array.isArray(raw.media.items) || (raw.media.roles != null && !Array.isArray(raw.media.roles)))
+      return null
+  }
+  else if (!Array.isArray(raw.upstream))
     return null
   return raw
 }
 
-/** 上游集合是否与快照一致：数量和身份都要对上，多连/删连线也算变过 */
-function upstreamMatches(snap: InputSnapshot, upstream: Array<{ id: string, data?: Record<string, any> | null }>) {
-  if (snap.upstream.length !== upstream.length)
-    return false
-  return upstream.every((item, index) => {
-    const recorded = snap.upstream[index]
-    return recorded ? recorded.id === item.id && recorded.sig === outputSignature(item.data) : false
-  })
+/** 旧签名 assetId|taskId|length|hash。只比较能从旧数据还原的引用，忽略任务、节点编号和重复引用。 */
+function legacyInputs(signatures: string[], data: CanvasNodeData) {
+  const mode = data.params?.mode || data.videoMode
+  const assets = new Set<string>()
+  const text: string[] = []
+  for (const sig of signatures) {
+    if (!sig || typeof sig !== 'string')
+      continue
+    const [asset, , length, hash] = sig.split('|')
+    if (asset && asset !== '0')
+      assets.add(asset)
+    else if (!String(data.prompt || '').trim() && data.kind !== 'audio')
+      text.push(`${length}|${hash}`)
+  }
+  let limit = assets.size
+  if (mode === 't2v')
+    limit = 0
+  else if (mode === 'i2v')
+    limit = 1
+  else if (mode === 'fl2v' && data.previewSubmit !== 'first-last-prompt')
+    limit = data.lastAssetId ? 1 : 2
+  return [...text, ...[...assets].slice(0, limit)]
 }
 
-/** 单个节点的过期判断；文本节点跳过（content 就是它自己的值，改了不算"结果过期"） */
 export function staleReason(input: {
   id: string
   data?: Record<string, any> | null
-  upstream: Array<{ id: string, data?: Record<string, any> | null }>
+  upstream: GraphNode[]
+  connectedText?: (id: string) => string
 }): StaleReason | null {
-  const data = input.data
-  if (!data || data.kind === 'text')
-    return null
-  if (!outputSignature(data))
+  const data = input.data as CanvasNodeData | undefined
+  if (!data || data.kind === 'text' || (!data.content && !data.assetId))
     return null
   const snap = inputSnapshotOf(data)
   if (!snap)
     return null
-  if (snap.model !== String(data.model || '') || snap.prompt !== String(data.prompt || ''))
+  if (snap.model.trim().toLowerCase() !== String(data.model || '').trim().toLowerCase())
     return 'input'
-  if (!upstreamMatches(snap, input.upstream))
-    return 'upstream'
-  return null
+  if (!snap.media) {
+    if (snap.prompt.trim() !== String(data.prompt || '').trim())
+      return 'input'
+    const before = legacyInputs((snap.upstream || []).map(item => item?.sig || ''), data)
+    const now = legacyInputs(input.upstream.map(item => outputSignature(item.data)), data)
+    return before.length === now.length && before.every((sig, i) => sig === now[i]) ? null : 'upstream'
+  }
+
+  const connected = !String(data.prompt || '').trim() && !snap.media.matrix ? input.connectedText?.(input.id) || '' : ''
+  if (snap.settings !== settingsSignature(data))
+    return 'input'
+  if (snap.prompt !== inputPrompt(data, connected))
+    return connected ? 'upstream' : 'input'
+  const inputs = liveInputs(data, input.upstream, snap.media)
+  const items = snap.media.items
+  const matches = inputs.length === items.length && inputs.every((item, i) =>
+    item.asset_id === items[i]?.assetId && item.role === items[i]?.role)
+  return matches ? null : 'upstream'
 }
 
-/** 整张画布扫一遍：只返回过期的节点 id → 原因 */
+/** 按连线顺序保留素材顺序，首尾帧互换会影响结果。 */
 export function computeStaleMap(
-  nodes: Array<{ id: string, data?: any }>,
-  edges: Array<{ source: string, target: string }>,
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  connectedText?: (id: string) => string,
 ): Record<string, StaleReason> {
   const byId = new Map(nodes.map(node => [node.id, node]))
-  const upstreamOf = (id: string) => edges
-    .filter(edge => edge.target === id)
-    .map(edge => byId.get(edge.source))
-    .filter((node): node is { id: string, data?: any } => Boolean(node))
-
+  const incoming = new Map<string, GraphNode[]>()
+  for (const { source, target } of edges) {
+    const node = byId.get(source)
+    if (!node || source === target)
+      continue
+    const list = incoming.get(target) || []
+    list.push(node)
+    incoming.set(target, list)
+  }
   const out: Record<string, StaleReason> = {}
   for (const node of nodes) {
-    const reason = staleReason({ id: node.id, data: node.data, upstream: upstreamOf(node.id) })
+    const reason = staleReason({ id: node.id, data: node.data, upstream: incoming.get(node.id) || [], connectedText })
     if (reason)
       out[node.id] = reason
   }

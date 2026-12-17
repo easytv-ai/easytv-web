@@ -48,14 +48,15 @@ const extensions: Record<string, string> = {
 }
 
 /** 只读浏览器允许访问的直链，不带登录信息，不通过服务端代理。 */
-export async function fetchRemakeVideo(link: string, signal: AbortSignal) {
+export async function fetchRemakeVideo(link: string, signal: AbortSignal, onProgress?: (loaded: number, total: number) => void) {
   const url = new URL(link.trim())
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
     throw new Error('url')
   const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal })
   const mime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
   const ext = extensions[mime]
-  if (!res.ok || !res.body || !ext || Number(res.headers.get('content-length')) > maxBytes) {
+  const total = Number(res.headers.get('content-length')) || 0
+  if (!res.ok || !res.body || !ext || total > maxBytes) {
     await res.body?.cancel()
     throw new Error('video')
   }
@@ -72,6 +73,7 @@ export async function fetchRemakeVideo(link: string, signal: AbortSignal) {
       throw new Error('size')
     }
     parts.push(value)
+    onProgress?.(size, total)
   }
   const name = url.pathname.split('/').pop()?.replace(/\.(mov|webm|mp4)$/i, '') || 'video'
   return new File(parts, name.slice(0, 100) + '.' + ext, { type: mime })

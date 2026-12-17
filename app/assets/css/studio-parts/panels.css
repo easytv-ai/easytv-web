@@ -168,7 +168,7 @@ html.dark .projects-card__menu button.is-danger:hover {
   background: rgba(220, 38, 38, 0.9);
 }
 
-/* 结果已过期（上游产物或参数变了）：琥珀色，右侧带一个「按当前输入重跑」小按钮 */
+/* 输入已变化（上游产物或参数变了）：琥珀色，右侧带一个「按当前输入重跑」小按钮 */
 .cnode__task.is-stale {
   background: rgba(180, 83, 9, 0.92);
 }

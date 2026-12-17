@@ -52,7 +52,7 @@ export function useCanvasVideoOps(opts: {
     prompt: string
     params: Record<string, unknown>
     inputs: TaskInput[]
-  }) => Promise<unknown>
+  }, options?: { valid: () => boolean }) => Promise<unknown>
   applyTaskToNode: (id: string, task: GenerationTask) => void
   refreshWallet: () => void
   pollTask: (nodeId: string, taskId: number) => void
@@ -60,6 +60,7 @@ export function useCanvasVideoOps(opts: {
   removeNodes: (ids: string[]) => void
   extendStripOpen: Ref<boolean>
   canvasId: () => number
+  runEpoch: () => number
 }) {
   /** 超分 / 续写要「已完成的视频」：有来源任务或已入库资产都行（上传 / 处理得到的视频没有任务）；重拍另要求来源任务 */
   const videoOpsNode = computed(() => {
@@ -336,6 +337,7 @@ export function useCanvasVideoOps(opts: {
 
   /** 智能续写弹窗提交：延长和片段重拍都把选中的视频交给模型，首尾帧才用静帧 */
   async function onExtendStudioSubmit(payload: ExtendStudioPayload) {
+    const epoch = opts.runEpoch()
     const node = opts.findNode(extendStudioNodeId.value)
     if (!node || !isContentNode(node))
       return
@@ -435,12 +437,15 @@ export function useCanvasVideoOps(opts: {
         extendVideoId = id
       }
       const from = node
+      const valid = () => opts.runEpoch() === epoch && !opts.canvasLocked.value && opts.findNode(from.id)?.data === from.data
+      if (!valid())
+        return
       const box = nodeSize(from)
       // 后端一次只出一条视频，选了几条就建几个节点、各提交一次
       const copies = Math.max(1, Math.min(4, Math.round(Number(payload.count) || 1)))
       let submitted = 0
       pendingExtensions.value = copies - 1
-      for (let copy = 0; copy < copies; copy += 1) {
+      for (let copy = 0; copy < copies && valid(); copy += 1) {
         if (copy > 0) {
           if (!pendingExtensions.value)
             break
@@ -501,7 +506,7 @@ export function useCanvasVideoOps(opts: {
           prompt: finalPrompt,
           params,
           inputs,
-        })
+        }, { valid })
         if (!res)
           break
         submitted += 1

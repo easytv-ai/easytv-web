@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import promptApi from '~/api/prompt'
+import { usePromptOwnerChange } from '~/composables/usePromptOwnerChange'
+import { personalPromptEntry } from '~/utils/personal-prompt'
+import { promptCover } from '~/utils/prompt-image'
 import skillApi from '~/api/skill'
 import type { Prompt, PromptSourceBrief, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
@@ -9,7 +12,6 @@ const { t } = useI18n()
 const toast = useToast()
 const localePath = useLocalePath()
 const { isLoggedIn, requireLogin } = useRequireLogin()
-const { user } = useAuth()
 const personal = ref(false)
 const promptEditor = ref(false)
 let promptSeq = 0
@@ -238,7 +240,7 @@ function switchPrompts(mine: boolean) {
   void loadPrompts()
 }
 
-watch(() => user.value?.id ?? user.value?.user_id ?? user.value?.username, () => {
+usePromptOwnerChange(() => {
   if (props.open && props.mode === 'prompt' && (personal.value || promptEditor.value))
     switchPrompts(false)
 })
@@ -315,7 +317,7 @@ const items = computed<PickItem[]>(() => {
     key: item.id,
     title: item.title,
     desc: item.tags.join(' · ') || item.preview || item.source_name || item.category || '',
-    cover: coverOf(item.cover_url || item.result_url),
+    cover: coverOf(promptCover(item)),
     take: async () => {
       if (item.content)
         return item.content
@@ -352,10 +354,13 @@ async function onPick(item: PickItem) {
     const text = await item.take()
     if (seq !== promptSeq)
       return
-    if (text)
-      emit('pick', text, item.title)
-    else
+    if (!text) {
       failPickList()
+      return
+    }
+    if (personal.value && !personalPromptEntry(text, t('studio.prompts.teamConfirm')))
+      return
+    emit('pick', text, item.title)
   }
   finally {
     picking.value = null
@@ -569,7 +574,7 @@ onUnmounted(() => {
           </template>
         </div>
 
-        <button type="button" class="canvas-text-pick__create" @click="openCreate">
+        <button v-if="mode === 'skill' || personal" type="button" class="canvas-text-pick__create" @click="openCreate">
           <UIcon name="i-lucide-plus" class="size-4" />
           {{ mode === 'skill' ? t('创建 Skill') : t('studio.prompts.create') }}
           <i class="canvas-text-pick__dot" />

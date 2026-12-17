@@ -509,8 +509,9 @@ export type Prompt = {
   title: string
   content?: string
   tags: string[]
-  /** 个人库列表只带正文预览，以下媒体与来源字段仅公共库提供 */
+  /** 个人库列表只带正文预览和缩略图，详情才包含完整配图。 */
   preview?: string
+  thumbnail_url?: string
   cover_url?: string
   result_url?: string
   category?: string

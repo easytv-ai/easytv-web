@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { GenerationModel } from '~/types/creative'
 import type { ProductionBridge } from '~/utils/canvas-agent-run'
+import type { AssistChange } from '~/utils/canvas-assist'
 import { shortModelName } from '~/utils/model-name'
-import { draftBudget, draftModels, draftOptions, draftPrice, draftSpecs, selectDraftModel, supportsDraftInputs, type AgentDraft } from '~/utils/canvas-agent-draft'
+import { activeDraftItems, draftBudget, draftImageOverflow, draftModels, draftOptions, draftPrice, draftSpecs, fitDraftReferences, selectDraftModel, supportsDraftInputs, type AgentDraft } from '~/utils/canvas-agent-draft'
 
 const props = defineProps<{
   draft: AgentDraft
+  changes: AssistChange[]
   models: GenerationModel[]
   disabled: boolean
   estimate?: ProductionBridge['estimate']
@@ -14,9 +16,14 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [], apply: [run: boolean] }>()
 const { t } = useI18n()
 const tr = (key: string, data: Record<string, number | string> = {}) => t(`canvas.chat.draft.${key}`, data)
-const { peek, load } = useGenerationModelDetail()
-const items = computed(() => props.draft.items)
-const active = computed(() => items.value[props.draft.page])
+const { peek, prefetch } = useGenerationModelDetail()
+const items = computed(() => activeDraftItems(props.draft, props.changes))
+// 保存原索引，候选参考图进出列表时仍停留在同一镜头。
+const currentPage = computed(() => {
+  const row = props.draft.items[props.draft.page]
+  return row ? Math.max(0, items.value.indexOf(row)) : items.value.length
+})
+const active = computed(() => items.value[currentPage.value])
 const catalog = computed(() => active.value ? draftModels(props.models, active.value) : [])
 const model = computed(() => catalog.value.find(m => m.model === active.value?.model))
 const options = computed(() => draftOptions(model.value, model.value ? peek(model.value.model) : null))
@@ -41,12 +48,22 @@ const durationOptions = computed(() => {
   return [{ value: duration.value, label, disabled: true }, ...choices]
 })
 const loading = ref(false)
-watch(() => items.value.map(r => r.model).join('|'), async (_, __, invalidate) => {
+watch(() => props.draft.items.map(r => r.model), async (names, previous, invalidate) => {
   let alive = true
   invalidate(() => { alive = false })
   loading.value = true
   try {
-    await Promise.all([...new Set(items.value.filter(row => row.kind === 'video' && row.model).map(r => r.model))].map(id => load(id)))
+    await prefetch(props.draft.items.filter(row => row.kind === 'video' || (row.kind === 'image' && row.inputs.length)).map(row => row.model))
+    if (!alive)
+      return
+    props.draft.items.forEach((row, i) => {
+      if (row.kind !== 'image' || !row.inputs.length || previous?.[i] === names[i])
+        return
+      const detail = peek(row.model)
+      const mode = props.models.find(m => m.model === row.model)?.image_input
+      if (previous || draftImageOverflow(row, detail, mode))
+        fitDraftReferences(row, detail, mode)
+    })
   }
   finally {
     if (alive)
@@ -60,20 +77,35 @@ const invalid = computed(() => items.value.findIndex((row) => {
   const found = draftModels(props.models, row).find(m => m.model === row.model)
   if (!found)
     return true
+  const detail = peek(row.model)
+  if (!supportsDraftInputs(row, detail, found.image_input))
+    return true
   if (row.kind !== 'video')
     return false
-  const detail = peek(row.model)
-  if (!supportsDraftInputs(row, detail))
-    return true
   const spec = draftOptions(found, detail)
   const { resolution, ratio, duration } = row.params
   return (!!spec.resolutions.length && !spec.resolutions.some(r => r.toLowerCase() === String(resolution).toLowerCase()))
     || (!!spec.durations.length && !spec.durations.includes(Number(duration))) || (!!ratio && !spec.ratios.includes(String(ratio)))
 }))
+const overflows = computed(() => items.value.map(row => draftImageOverflow(row, peek(row.model), props.models.find(m => m.model === row.model)?.image_input)))
+const referenceChoices = computed(() => {
+  const row = active.value
+  if (!row || (!overflows.value[currentPage.value] && !row.inputs.some(input => input.excluded)))
+    return []
+  return row.inputs.filter(input => input.parent && input.role === 'reference_image').map(input => ({
+    input,
+    label: props.draft.items.find(parent => parent.index === row.index && parent.node === input.parent)?.label || input.parent,
+  }))
+})
+function toggleReference(input: AgentDraft['items'][number]['inputs'][number]) {
+  input.excluded = !input.excluded
+  emit('save')
+}
 const points = (n?: number) => n == null ? tr('unpriced') : tr('points', { n })
 function page(index: number) {
   const draft = props.draft
-  draft.page = index
+  const row = items.value[index]
+  draft.page = row ? draft.items.indexOf(row) : draft.items.length
   emit('save')
 }
 function changeModel(value: string | number) {
@@ -108,12 +140,12 @@ function retry(event: Event) {
   <fieldset class="draft" :disabled="disabled">
     <header>
       <strong>{{ tr(active ? 'title' : 'summary') }}</strong>
-      <span>{{ draft.page + 1 }} / {{ items.length + 1 }}</span>
+      <span>{{ currentPage + 1 }} / {{ items.length + 1 }}</span>
     </header>
     <template v-if="active">
       <StudioSelect
         class="wide" size="compact" placement="auto"
-        :model-value="draft.page" :options="pageOptions" :sr-label="tr('title')" :disabled="disabled"
+        :model-value="currentPage" :options="pageOptions" :sr-label="tr('title')" :disabled="disabled"
         @update:model-value="page(Number($event))"
       />
       <div class="field">
@@ -157,13 +189,21 @@ function retry(event: Event) {
         </button>
         <p v-if="!options.resolutions.length">{{ active.params.resolution || tr('default') }}</p>
       </template>
-      <p v-if="draft.page === invalid" role="alert">{{ tr('invalid') }}</p>
-      <p v-else>{{ active.model }} · {{ points(prices[draft.page]) }}</p>
+      <template v-if="referenceChoices.length">
+        <p>{{ t('canvas.styleEdit.refImages') }}</p>
+        <label v-for="choice in referenceChoices" :key="choice.input.parent" class="check">
+          <input type="checkbox" :checked="!choice.input.excluded" @change="toggleReference(choice.input)">
+          {{ choice.label }}
+        </label>
+      </template>
+      <p v-if="overflows[currentPage]" role="alert">{{ t('canvas.shared.agentImageOverflow', overflows[currentPage]!) }}</p>
+      <p v-else-if="currentPage === invalid" role="alert">{{ tr('invalid') }}</p>
+      <p v-else>{{ active.model }} · {{ points(prices[currentPage]) }}</p>
     </template>
     <template v-else>
       <button v-for="(row, i) in items" :key="i" type="button" class="choice" @click="page(i)">
         <span>{{ row.label }}<small>{{ draftSpecs(row) }}</small></span>
-        <span>{{ i === invalid ? tr('invalid') : points(prices[i]) }}</span>
+        <span>{{ i === invalid || overflows[i] ? tr('invalid') : points(prices[i]) }}</span>
       </button>
       <label v-if="items.some(row => row.kind !== 'audio')" class="check">
         <input type="checkbox" :checked="draft.review" :disabled="reviewPrice == null && !draft.review" @change="review">
@@ -181,8 +221,8 @@ function retry(event: Event) {
       <strong>{{ points(invalid < 0 ? budget?.total : undefined) }}</strong>
     </header>
     <footer v-if="active">
-      <button v-if="draft.page" type="button" @click="page(draft.page - 1)">{{ tr('prev') }}</button>
-      <button v-if="draft.page + 1 < items.length" type="button" @click="page(draft.page + 1)">{{ t('继续') }}</button>
+      <button v-if="currentPage" type="button" @click="page(currentPage - 1)">{{ tr('prev') }}</button>
+      <button v-if="currentPage + 1 < items.length" type="button" @click="page(currentPage + 1)">{{ t('继续') }}</button>
       <button type="button" class="primary" @click="page(items.length)">{{ tr('summary') }}</button>
     </footer>
     <footer v-else>

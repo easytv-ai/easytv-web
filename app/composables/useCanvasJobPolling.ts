@@ -97,7 +97,8 @@ export function useCanvasJobPolling(opts: {
         return
       }
       const res = await taskApi.get(taskId)
-      if (!res?.success || !res.data)
+      // 终态或换任务后，旧请求仍可能返回。只有当前轮询可以更新节点或停表。
+      if (pollers.get(nodeId) !== stop || !res?.success || !res.data)
         return
       applyTaskToNode(nodeId, res.data)
       void attachChainFrame(nodeId, res.data.inputs, res.data.params)
@@ -112,9 +113,9 @@ export function useCanvasJobPolling(opts: {
       else if (res.data.status === 'failed')
         opts.notify(res.data.error_msg || opts.t('生成失败'), 'error')
     }
-    void pull()
     const stop = startHiddenAwarePoll(pull, CANVAS_TASK_POLL_MS)
     pollers.set(nodeId, stop)
+    void pull()
   }
 
   function pollMediaJob(nodeId: string, jobId: number) {
@@ -176,24 +177,29 @@ export function useCanvasJobPolling(opts: {
   }
 
   async function waitTask(nodeId: string, taskId: number, timeoutMs = 180_000, shouldStop?: () => boolean) {
+    const current = () => !disposed && opts.findNode(nodeId)?.data?.taskId === taskId
+    if (!current())
+      return null
     stopPolling(nodeId)
     const startedAt = Date.now()
     while (Date.now() - startedAt < timeoutMs) {
       if (shouldStop?.()) {
-        if (opts.findNode(nodeId))
+        if (current())
           pollTask(nodeId, taskId)
         return null
       }
       await new Promise(resolve => setTimeout(resolve, CANVAS_TASK_POLL_MS))
       if (shouldStop?.()) {
-        if (opts.findNode(nodeId))
+        if (current())
           pollTask(nodeId, taskId)
         return null
       }
-      if (!opts.findNode(nodeId))
+      if (!current())
         return null
       const res = await taskApi.get(taskId)
-      if (!res?.success || !res.data)
+      if (!current())
+        return null
+      if (!res?.success || !res.data || res.data.id !== taskId)
         continue
       applyTaskToNode(nodeId, res.data)
       void attachChainFrame(nodeId, res.data.inputs, res.data.params)
@@ -202,7 +208,7 @@ export function useCanvasJobPolling(opts: {
       opts.pushHistory()
       return res.data
     }
-    if (opts.findNode(nodeId))
+    if (current())
       pollTask(nodeId, taskId)
     return null
   }

@@ -12,6 +12,7 @@ export type ProductionNode = {
   points: number
   taskId: number
   taskStatus?: GenerationTask['status'] | ''
+  inputIssue?: string
   error?: string
   trimIn?: number
   trimOut?: number
@@ -108,6 +109,7 @@ export type ProductionOptions = {
   autoFix: boolean
   scope?: Set<string>
   persist: () => void
+  onRemaining?: (count: number) => void
 }
 
 export type ProductionAction = 'generate' | 'generateReview' | 'review' | 'repair' | 'resume' | 'resumeReview'
@@ -172,7 +174,7 @@ export function regenerationSteps(changes: AssistChange[], question: string, rea
 }
 
 export function productionQuoteChanged(before: ProductionNode | null, live: ProductionNode | null) {
-  return live?.points !== before?.points || live?.signature !== before?.signature || live?.taskId !== before?.taskId
+  return live?.inputIssue !== before?.inputIssue || live?.points !== before?.points || live?.signature !== before?.signature || live?.taskId !== before?.taskId
     || live?.assetId !== before?.assetId || live?.locked !== before?.locked || live?.stale !== before?.stale
     || live?.taskStatus !== before?.taskStatus || live?.ready !== before?.ready || live?.priced !== before?.priced
     || live?.trimIn !== before?.trimIn || live?.trimOut !== before?.trimOut
@@ -243,14 +245,16 @@ export async function runProduction(steps: ProductionStep[], options: Production
     return live?.ready && !live.stale && (!row || (accepted(row) && live.taskId === row.taskId && live.assetId === row.assetId
       && (!row.inputSignature || live.signature === row.inputSignature)))
   }
-  for (const step of steps) {
+  const queue = steps.filter(step => (!options.scope || options.scope.has(step.id))
+    && (step.state === 'ready' || (step.state === 'blocked' && !step.attempts)
+      || (step.state === 'done' && options.review && step.kind !== 'audio')))
+  if (queue.some(step => step.state !== 'done' && initial.get(step.id)?.inputIssue))
+    return
+  for (const [index, step] of queue.entries()) {
     if (signal.aborted)
       break
-    if (options.scope && !options.scope.has(step.id))
-      continue
-    const reviewOnly = step.state === 'done' && !!options.review && step.kind !== 'audio'
-    if (!reviewOnly && step.state !== 'ready' && !(step.state === 'blocked' && !step.attempts))
-      continue
+    options.onRemaining?.(queue.length - index - 1)
+    const reviewOnly = step.state === 'done'
     const start = initial.get(step.id)
     step.waitingFor = undefined
     const parentsMatch = () => start?.parents.every((id, i) => upstreamReady(id)
@@ -267,7 +271,7 @@ export async function runProduction(steps: ProductionStep[], options: Production
     try {
       while (!signal.aborted) {
         const live = bridge.read(step.id)
-        if (!live || live.locked || live.signature !== start.signature || live.taskId !== (step.taskId || 0)
+        if (!live || live.locked || (!inspect && live.inputIssue) || live.signature !== start.signature || live.taskId !== (step.taskId || 0)
           || live.assetId !== (step.assetId || 0)
           || !parentsMatch() || (!inspect && step.attempts >= 2)) {
           step.state = 'blocked'
@@ -291,7 +295,7 @@ export async function runProduction(steps: ProductionStep[], options: Production
           persist()
           const id = await bridge.submit({ ...live, points: start.points }, fix || live.prompt, signal)
           if (!id || id === live.taskId) {
-            step.state = 'failed'
+            step.state = signal.aborted ? 'stopped' : 'failed'
             break
           }
           step.taskId = id
@@ -345,8 +349,9 @@ export async function runProduction(steps: ProductionStep[], options: Production
       }
     }
     catch (error) {
-      step.state = step.state === 'checking' ? 'uncertain' : 'stopped'
-      step.finding = error instanceof Error ? error.message.slice(0, 300) : undefined
+      step.state = !signal.aborted && step.state === 'checking' ? 'uncertain' : 'stopped'
+      if (!signal.aborted)
+        step.finding = error instanceof Error ? error.message.slice(0, 300) : undefined
     }
     if (signal.aborted && (step.state === 'generating' || step.state === 'checking'))
       step.state = 'stopped'

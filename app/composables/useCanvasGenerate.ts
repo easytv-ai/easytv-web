@@ -3,12 +3,11 @@ import { canvasNodeId } from '~/utils/canvas-node-id'
 import { canvasGenerateTaskType, planCanvasGenerate } from '~/utils/canvas-generate-plan'
 import { nodeGeneratePatch } from '~/utils/canvas-node-params'
 import { canvasNodeTitle, isRetakeInProgress, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
-import { canvasConnectedRefs, canvasNodeMediaUrl } from '~/utils/canvas-refs'
-import { canvasRefSupport, filterCanvasModeInputs, videoReferenceIssue } from '~/utils/canvas-reference-support'
+import { canvasRefSupport, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
 import { checkReferenceImages } from '~/composables/useCanvasReferenceImages'
-import { buildCanvasTaskInputs, countUnlinkedCanvasRefs, pushCanvasRefImage, type CanvasRefImage } from '~/utils/canvas-task-inputs'
+import { canvasGenerationInputs, canvasReferenceImages, countUnlinkedCanvasRefs, plannedImageCount } from '~/utils/canvas-task-inputs'
 import { syncViralPromptRefs, viralExtraRefCount } from '~/utils/canvas-viral'
-import { makeInputSnapshot, type InputSnapshot } from '~/utils/canvas-upstream'
+import { generationSnapshot, type InputSnapshot } from '~/utils/canvas-upstream'
 import type { GeneratePayload, GenerationModel, GenerationTask, TaskInput, TaskType } from '~/types/creative'
 import taskApi from '~/api/task'
 import type { Ref } from 'vue'
@@ -17,7 +16,7 @@ import type { Ref } from 'vue'
 const warnedModels = new Set<string>()
 
 type ContentNode = CanvasFlowNode & { data: CanvasNodeData }
-type AgentSubmission = { valid: () => boolean, accepted: (taskId: number) => void, quotedPoints: number }
+type AgentSubmission = { valid: () => boolean, accepted?: (taskId: number) => void, quotedPoints?: number }
 
 type TaskRequest = {
   type: TaskType
@@ -41,6 +40,7 @@ export function useCanvasGenerate(opts: {
   selected: Ref<CanvasFlowNode | null>
   inspectorRef: Ref<{ generatePayload?: () => GeneratePayload, videoMode?: string } | null>
   canvasId: () => number
+  runEpoch: () => number
   findNode: (id: string) => CanvasFlowNode | undefined
   nodes: Ref<CanvasFlowNode[]>
   edges: Ref<Array<{ source: string, target: string }>>
@@ -71,70 +71,46 @@ export function useCanvasGenerate(opts: {
   nodePlainText: (node: CanvasFlowNode) => string
   groupNodeList: (ids: string[]) => void
   joinGroup: (group: CanvasFlowNode & { data: CanvasGroupData }, ids: string[]) => void
-  linkedImageOf: (edge: { source: string, target: string }, nodeId: string) => ContentNode | null
-  nodeImageUrl: (node: CanvasFlowNode) => string
-  uploadedRefList: (data: CanvasNodeData) => Array<{ assetId?: number, url: string, name?: string }>
-  mediaKindOfUrl: (url: string) => 'image' | 'video' | 'audio'
   mediaDuration: (assetId: number) => number
   dropNode: (id: string) => void
 }) {
   const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetail()
   const generationModels = useState<GenerationModel[]>('generation-models', () => [])
+  function upstreamOf(id: string) {
+    return opts.edges.value
+      .filter(edge => edge.target === id && edge.source !== id)
+      .map(edge => opts.findNode(edge.source))
+      .filter((item): item is CanvasFlowNode => Boolean(item))
+  }
+
   function collectRefImages(node: ContentNode) {
-    const items: CanvasRefImage[] = []
-    const seenId = new Set<number>()
-    const seenUrl = new Set<string>()
-    const linked = new Set<string>()
-    for (const edge of opts.edges.value) {
-      const src = opts.linkedImageOf(edge, node.id)
-      if (!src || linked.has(src.id))
-        continue
-      linked.add(src.id)
-      pushCanvasRefImage(items, seenId, seenUrl, src.data.assetId, opts.nodeImageUrl(src))
-    }
-    for (const item of opts.uploadedRefList(node.data)) {
-      if (opts.mediaKindOfUrl(item.url) === 'image')
-        pushCanvasRefImage(items, seenId, seenUrl, item.assetId, item.url)
-    }
-    return items
+    return canvasReferenceImages(node.data, upstreamOf(node.id))
   }
 
-  /** 连进来的视频 / 音频。图片仍走 collectRefImages，避免和首帧角色混在一起 */
-  function connectedMediaRefs(node: ContentNode) {
-    return canvasConnectedRefs(node.id, node.data.kind, opts.edges.value, (id) => {
-      const other = opts.findNode(id)
-      if (!other || !isContentNode(other))
-        return null
-      return {
-        id: other.id,
-        kind: other.data.kind,
-        assetId: other.data.assetId,
-        url: canvasNodeMediaUrl(other),
-      }
-    })
-      .filter(item => item.kind === 'video' || item.kind === 'audio')
-      .map(item => ({ assetId: item.assetId, url: item.url, kind: item.kind }))
-  }
-
-  function buildTaskInputs(node: ContentNode, mode = '', model = node.data.model) {
-    const extra = [
-      ...connectedMediaRefs(node),
-      ...opts.uploadedRefList(node.data).map(item => ({
-        assetId: item.assetId,
-        url: item.url,
-        kind: opts.mediaKindOfUrl(item.url),
-      })),
-    ]
-    const inputs = buildCanvasTaskInputs(node, mode, collectRefImages(node), extra)
+  function inputSupport(node: ContentNode, model = node.data.model) {
     const name = String(model || '').trim()
     const detail = peekModelDetail(name)
     const listed = generationModels.value.find(item => item.model === name)
-    const support = canvasRefSupport({
+    return canvasRefSupport({
       kind: node.data.kind,
       detail: detail?.params ? detail : null,
       imageInput: detail?.image_input || listed?.image_input,
     })
-    return filterCanvasModeInputs(inputs, mode, support)
+  }
+
+  function buildTaskInputs(node: ContentNode, mode = '', model = node.data.model) {
+    return canvasGenerationInputs(node.data, upstreamOf(node.id), mode, inputSupport(node, model))
+  }
+
+  function agentInputIssue(node: ContentNode, support = inputSupport(node)) {
+    if (node.data.kind !== 'image')
+      return
+    const max = imageReferenceLimit(support)
+    if (max == null)
+      return
+    const count = plannedImageCount(node.data, upstreamOf(node.id))
+    if (count > max)
+      return opts.t('canvas.shared.agentImageOverflow', { count, max })
   }
 
   function countUnlinkedRefs(node: ContentNode) {
@@ -191,10 +167,11 @@ export function useCanvasGenerate(opts: {
     return sibling
   }
 
-  async function submitNodeTask(node: CanvasFlowNode, req: TaskRequest, agent?: AgentSubmission) {
+  async function submitNodeTask(node: CanvasFlowNode, req: TaskRequest, snapshot: InputSnapshot, agent?: AgentSubmission) {
     // 跟练回放：跟练期间所有提交都被它接住，返回 true 就不再真调接口（不花点数、不写库）
     if (opts.replaySubmit?.(node, req))
       return true
+    const epoch = opts.runEpoch()
     const res = await taskApi.create({
       type: req.type,
       model: req.model,
@@ -210,22 +187,14 @@ export function useCanvasGenerate(opts: {
       voice: req.type === 'audio' ? req.voice || undefined : undefined,
       reroll_reason: req.rerollReason?.length ? req.rerollReason : undefined,
     })
+    if (epoch !== opts.runEpoch())
+      return false
     if (!res?.success || !res.data) {
       opts.notify(res?.message || opts.t('提交失败'), 'error')
       return false
     }
-    agent?.accepted(res.data.id)
-    // 记下这次生成用的输入（模型 / 节点提示词原文 / 各上游产物签名）：之后上游或参数一变，
-    // 这个节点的结果就能被标成「已过期」，用户按一下按当前输入重跑，不必整条链从头再来。
-    opts.stampInputSnapshot(node.id, makeInputSnapshot({
-      model: req.model,
-      prompt: String((node.data as { prompt?: string } | undefined)?.prompt || ''),
-      upstream: opts.edges.value
-        .filter(edge => edge.target === node.id)
-        .map(edge => opts.findNode(edge.source))
-        .filter((item): item is CanvasFlowNode => Boolean(item))
-        .map(item => ({ id: item.id, data: item.data })),
-    }))
+    agent?.accepted?.(res.data.id)
+    opts.stampInputSnapshot(node.id, snapshot)
     opts.applyTaskToNode(node.id, res.data)
     if (res.data.status === 'pending' || res.data.status === 'running')
       opts.pollTask(node.id, res.data.id)
@@ -248,7 +217,8 @@ export function useCanvasGenerate(opts: {
     }
     // 只把「提交请求」排开，避免连续点击把节点编号写乱。
     // 请求一旦成功就返回，图还在跑也能接着提交别的节点，并发路数由套餐控制。
-    const start = () => runQueuedGenerate(payload, node, agent)
+    const epoch = opts.runEpoch()
+    const start = () => epoch === opts.runEpoch() ? runQueuedGenerate(payload, node, agent) : undefined
     const job = generateTail.then(start, start)
     generateTail = job.then(() => undefined, () => undefined)
     await job
@@ -277,12 +247,14 @@ export function useCanvasGenerate(opts: {
   }
 
   async function runGenerate(payload?: GeneratePayload, target?: CanvasFlowNode, agent?: AgentSubmission) {
+    const epoch = opts.runEpoch()
     const node = target ?? opts.selected.value
     if (!node || !isContentNode(node)) {
       opts.notify(opts.t('请先选择节点'))
       return
     }
-    opts.beforeGenerate?.(node)
+    if (!agent)
+      opts.beforeGenerate?.(node)
     const type = canvasGenerateTaskType(node.data.kind)
     if (!type) {
       opts.notify(opts.t('请先选择节点'))
@@ -303,7 +275,14 @@ export function useCanvasGenerate(opts: {
     const modelName = payload?.model || node.data.model
     if ((type === 'video' || type === 'image') && modelName)
       await loadModelDetail(modelName)
-    const inputs = buildTaskInputs(node, mode, payload?.model)
+    const support = inputSupport(node, modelName)
+    // 手动生成沿用检查器的筛选。Agent 不得静默丢掉超出模型上限的参考。
+    const issue = agent && agentInputIssue(node, support)
+    if (issue) {
+      opts.notify(issue, 'error')
+      return
+    }
+    const inputs = canvasGenerationInputs(node.data, upstreamOf(node.id), mode, support)
     // 爆款复刻的提示词把参考数写死了。再点生成时按当次 inputs 改那一句，其它提示词不动
     const syncedPrompt = syncViralPromptRefs(
       String(node.data.prompt || ''),
@@ -311,10 +290,11 @@ export function useCanvasGenerate(opts: {
     )
     if (syncedPrompt !== (node.data.prompt || ''))
       node.data.prompt = syncedPrompt
+    const connectedText = opts.connectedTextPrompt(node.id)
     const plan = planCanvasGenerate({
       node,
       payload,
-      connectedText: opts.connectedTextPrompt(node.id),
+      connectedText,
       plainText: opts.nodePlainText(node),
       inputs,
       unlinkedRefs: countUnlinkedRefs(node),
@@ -327,6 +307,9 @@ export function useCanvasGenerate(opts: {
       opts.notify(opts.t(plan.messageKey))
       return
     }
+    // 在校验、扣点确认和请求之前固定输入，多张副本共用同一份，避免等待期间的编辑被算进本次结果。
+    const patch = nodeGeneratePatch(plan.model, plan.params)
+    const snapshot = generationSnapshot({ ...node.data, ...patch }, plan.inputs, mode, support, connectedText)
     for (const notice of plan.notices) {
       if (notice.track)
         opts.track(notice.track.event, notice.track.props)
@@ -366,17 +349,17 @@ export function useCanvasGenerate(opts: {
         return
       }
     }
-    if (agent && !agent.valid())
+    if (epoch !== opts.runEpoch() || (agent && !agent.valid()))
       return
     // 上游就绪后如报价上涨，不能沿用旧授权或被全局提醒阈值放行。
     const points = opts.estimateSpend(plan.model, plan.params, plan.wanted, plan.inputs)
-    if (agent && points > agent.quotedPoints) {
+    if (agent?.quotedPoints != null && points > agent.quotedPoints) {
       opts.notify(opts.t('canvas.chat.draft.increased'), 'error')
       return
     }
-    if (!agent && !await opts.gateSpend(points))
+    if (agent?.quotedPoints == null && !await opts.gateSpend(points))
       return
-    if (agent && !agent.valid())
+    if (epoch !== opts.runEpoch() || (agent && !agent.valid()))
       return
     const req: TaskRequest = {
       type: plan.type,
@@ -391,7 +374,7 @@ export function useCanvasGenerate(opts: {
       voice: plan.voice,
     }
     // 把这次用的模型与档位记回节点：之后再点开还是这套，批量的副本也一起带上，不是空节点
-    Object.assign(node.data, nodeGeneratePatch(plan.model, plan.params))
+    Object.assign(node.data, patch)
 
     if (plan.ratio) {
       const [aw, ah] = plan.ratio.split(':').map(Number)
@@ -402,15 +385,15 @@ export function useCanvasGenerate(opts: {
     // 重抽原因只跟着顶替原结果的这一条走；下面批量的兄弟节点是新节点，不算重抽
     const rerollReason = payload?.reroll_reason?.filter(Boolean) ?? []
     pendingCopies.value = plan.wanted - 1
-    if (!await submitNodeTask(node, rerollReason.length ? { ...req, rerollReason } : req, agent)) {
+    if (!await submitNodeTask(node, rerollReason.length ? { ...req, rerollReason } : req, snapshot, agent)) {
       void opts.refreshWallet()
       return
     }
     const batch: string[] = [node.id]
-    for (let i = 1; i < plan.wanted && pendingCopies.value > 0; i++) {
+    for (let i = 1; i < plan.wanted && pendingCopies.value > 0 && epoch === opts.runEpoch(); i++) {
       pendingCopies.value--
       const sibling = spawnBatchSibling(node, i)
-      if (!await submitNodeTask(sibling, req)) {
+      if (!await submitNodeTask(sibling, req, snapshot)) {
         opts.dropNode(sibling.id)
         break
       }
@@ -433,6 +416,7 @@ export function useCanvasGenerate(opts: {
 
   return {
     collectRefImages,
+    agentInputIssue,
     buildTaskInputs,
     countUnlinkedRefs,
     spawnBatchSibling,

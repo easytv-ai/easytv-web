@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { slowTaskCount } from '~/utils/task-wait'
 import { LOGIN_MODAL_REQUIRED, OPEN_LOGIN_COOKIE, type LoginModalTab } from '~/utils/login-modal'
 
 const { t } = useI18n()
@@ -117,6 +118,10 @@ useSeoMeta({
       <UIcon name="i-lucide-info" />
     </div>
     <AuthWechatOAuthHandler />
+    <AssetUploadProgress />
+    <div v-if="slowTaskCount" class="pointer-events-none fixed top-16 left-1/2 z-[1000] max-w-[90vw] -translate-x-1/2 rounded-xl bg-[#2c2c30] px-4 py-3 text-sm text-white shadow-xl" role="status">
+      {{ t('assets.library.stillProcessing') }}
+    </div>
     <StudioConfirmModal />
     <AuthLoginModal />
     <NuxtLayout>

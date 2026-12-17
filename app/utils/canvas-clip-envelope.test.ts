@@ -80,6 +80,7 @@ describe('canvas-clip-envelope', () => {
       item('a', { assetId: 5, refAssetId: 6, styleAssetId: 5, subjectIds: [99], refItems: [{ assetId: 7, url: 'u' }, { url: 'v' }] }),
       item('b', { assetId: 0, voiceAssetId: -1, castAssetId: '8', talking: { setAssetId: 9 } }),
       item('c', { assetId: undefined, markUrl: 'https://x/12.png' }),
+      item('d', { inputSnapshot: { media: { items: [{ assetId: 11 }] } } }),
     ])
     expect([...ids].sort((x, y) => x - y)).toEqual([5, 6, 7, 8, 9])
   })
@@ -95,9 +96,11 @@ describe('canvas-clip-envelope', () => {
       subjectIds: [99],
       refItems: [{ assetId: 7, url: 'u' }, { assetId: 6, url: 'v' }],
       talking: { voiceAssetId: 9 },
+      inputSnapshot: { media: { items: [{ assetId: 7, role: 'image' }] } },
     } as any
     const out = remapClipAssetIds(data, new Map([[5, 50], [7, 70]]), new Set([6]))
     expect(out.assetId).toBe(50)
+    expect(out.inputSnapshot.media.items).toEqual([{ assetId: 70, role: 'image' }])
     expect(out.content).toBe('https://x/5.png')
     expect('refAssetId' in out).toBe(false)
     expect(out.refUrl).toBe('https://x/6.png')

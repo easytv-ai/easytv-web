@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
-import { createDraft, draftBudget, draftChanges, draftPrice, editDraft, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
+import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, editDraft, fitDraftReferences, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
+import { applyWorkflowGraph } from './canvas-workflow'
+import { fitAgentConnections, rankShotReferences } from './canvas-shot-references'
 import { normalizeAgentAsk, type AssistChange } from './canvas-assist'
 import { savedChatRows } from './canvas-chat-text-run'
 
@@ -26,6 +28,126 @@ function fixture() {
 }
 
 describe('Agent draft', () => {
+  it('四选三后，落图、生成、审查和重试预算均排除无用参考，换回大模型可恢复', () => {
+    const sources = ['a', 'b', 'c', 'd']
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: [...sources, 'shot'].map(id => ({ id, x: 0, y: 0, kind: 'image', data: { model: 'photo' } })),
+      edges: sources.map(source => ({ source, target: 'shot' })),
+    } }]
+    const draft = createDraft(changes, models, () => '', { images: [] })!
+    const shot = draft.items[4]!
+    const detail = (maxItems: number) => ({ ...models[0]!, params: { image: { properties: { images: { type: 'array', maxItems } } } } })
+    fitDraftReferences(shot, detail(3))
+    const active = activeDraftItems(draft, changes)
+    expect(active.map(row => row.node)).toEqual(['a', 'b', 'c', 'shot'])
+    expect(draftBudget(active.map(() => 10), active.map(row => row.kind === 'audio'), 2, true))
+      .toEqual({ first: 48, extra: 48, total: 96, audit: 8 })
+    for (const auto of [true, false]) {
+      const graph = draftChanges(changes, draft, auto)[0]!.graph!
+      let count = 0
+      const placed = applyWorkflowGraph(graph, { x: 0, y: 0 }, () => String(++count))
+      expect([...placed.idMap.keys()]).toEqual(['a', 'b', 'c', 'shot'])
+      expect(placed.nodes).toHaveLength(4)
+      expect(placed.edges).toHaveLength(3)
+    }
+    fitDraftReferences(shot, detail(4))
+    expect(activeDraftItems(draft, changes)).toHaveLength(5)
+    expect(draftChanges(changes, draft, true)).toEqual(changes)
+  })
+
+  it('递归跳过只给弃用参考供图的分支，保留共享图、独立出图、文本和其他图内的同名节点', () => {
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: ['shared', 'base', 'drop', 'keep', 'shot', 'poster', 'script'].map(id => ({
+        id, x: 0, y: 0, kind: id === 'script' ? 'text' : 'image', data: { model: 'photo' },
+      })),
+      edges: [
+        { source: 'script', target: 'base' }, { source: 'base', target: 'drop' },
+        { source: 'shared', target: 'drop' }, { source: 'shared', target: 'keep' },
+        { source: 'drop', target: 'shot' }, { source: 'keep', target: 'shot' },
+      ],
+    } }, { action: 'apply_graph', graph: {
+      version: 1, nodes: [{ id: 'drop', kind: 'image', data: { model: 'photo' }, x: 0, y: 0 }], edges: [],
+    } }]
+    const draft = createDraft(changes, models, () => '', { images: [] })!
+    const ref = draft.items.find(row => row.node === 'shot')!.inputs[0]!
+    ref.excluded = true
+    expect(activeDraftItems(draft, changes).map(row => row.node)).toEqual(['shared', 'keep', 'shot', 'poster', 'drop'])
+    const graph = draftChanges(changes, draft)[0]!.graph!
+    expect(graph.nodes.map(n => n.id)).toEqual(['shared', 'keep', 'shot', 'poster', 'script'])
+    expect(graph.edges).toEqual([{ source: 'shared', target: 'keep' }, { source: 'keep', target: 'shot' }])
+    ref.excluded = false
+    expect(draftChanges(changes, draft)).toEqual(changes)
+  })
+
+  it('补连线只用剩余名额，按新提示词选图，不动已有图和文本', () => {
+    const changes: AssistChange[] = ['原图', '蓝天', '路灯', '对白'].map(source => ({ action: 'connect', source, target: 'shot' }))
+    changes.push({ action: 'update_prompt', node_id: 'shot', prompt: '路灯下的行人' })
+    const fitted = fitAgentConnections(changes, id => id === '对白' ? undefined : { label: id },
+      () => ({ remaining: 1, existing: new Set(['原图']), shot: '蓝天' }))
+    expect(fitted.map(row => row.source || row.action)).toEqual(['原图', '路灯', '对白', 'update_prompt'])
+  })
+  it('按镜头选图，优先保留后面的关键角色、场景和道具，保留文本连线与其他镜头', () => {
+    const labels = ['李明角色锚点', '咖啡馆场景锚点', '小雨角色锚点', '怀表道具锚点']
+    const nodes = labels.map((label, i) => ({ id: 'p' + i, x: 0, y: 0, kind: 'image', data: { label, model: 'photo' } }))
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: [...nodes, { id: 'script', kind: 'text', data: {}, x: 0, y: 0 },
+        { id: 'shot', kind: 'image', data: { model: 'photo', prompt: '小雨坐在咖啡馆里打开怀表' }, x: 0, y: 0 },
+        { id: 'other', kind: 'image', data: { model: 'photo', prompt: '李明推门' }, x: 0, y: 0 }],
+      edges: [...nodes.map(node => ({ source: node.id, target: 'shot' })), { source: 'script', target: 'shot' }, { source: 'p0', target: 'other' }],
+    } }]
+    const draft = createDraft(changes, models, () => '', { images: [] })!
+    const shot = draft.items[4]!
+    const detail = (maxItems: number) => ({ ...models[0]!, params: { image: { properties: { images: { type: 'array', maxItems } } } } })
+    fitDraftReferences(shot, detail(3))
+    const graph = draftChanges(changes, draft, true)[0]!.graph!
+    expect(graph.edges.filter(e => e.target === 'shot').map(e => e.source)).toEqual(['p1', 'p2', 'p3', 'script'])
+    expect(graph.edges.at(-1)).toEqual({ source: 'p0', target: 'other' })
+    expect(draftPrice(draft.items, shot, (_, __, inputs) => inputs.length)).toBe(3)
+    expect(graph.nodes).toEqual(changes[0]!.graph!.nodes)
+    fitDraftReferences(shot, detail(4))
+    expect(draftChanges(changes, draft, true)).toEqual(changes)
+  })
+
+  it('直接绑定的图片按本镜头点名的图号和名称筛选，from 上游预留位置', () => {
+    const images = ['a', 'blue car.png', 'c', 'd'].map((name, i) => ({ name, assetId: 10 + i, url: name }))
+    const changes: AssistChange[] = [{ action: 'add_node', label: 'shot', model: 'photo', kind: 'image', prompt: '参考图4 beside a blue car', from: 'source' }]
+    const draft = createDraft(changes, models, () => '', { images }, [{
+      id: 'source', kind: 'image', label: '原图', prompt: '', content: '', has_media: true, task_id: 0, selected: true, upstream: [], downstream: [],
+    }])!
+    fitDraftReferences(draft.items[0]!, { ...models[0]!, params: { image: { properties: { images: { type: 'array', maxItems: 3 } } } } })
+    expect([...draftReferenceIds(draft).get('shot')!]).toEqual([11, 13])
+    expect(supportsDraftInputs(draft.items[0]!, null)).toBe(true)
+  })
+
+  it('无明显差异时按模型原顺序，有区分度的提示词优先', () => {
+    const refs = [{ label: '01', prompt: '电影感，古宅' }, { label: '02', prompt: '电影感，风车' }, { label: '03', prompt: '电影感，雨伞' }]
+    expect(rankShotReferences('电影感', refs)).toEqual([0, 1, 2])
+    expect(rankShotReferences('电影感，撑开雨伞', refs)).toEqual([2, 0, 1])
+  })
+  it('按图片模型的上限检查整图，未生成的上游也占用参考位', () => {
+    const parents = ['a', 'b', 'c', 'd']
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: [...parents, 'shot'].map(id => ({ id, kind: 'image', data: { model: 'photo' }, x: 0, y: 0 })),
+      edges: parents.map(source => ({ source, target: 'shot' })),
+    } }]
+    const draft = createDraft(changes, models, () => '', { images: [] })!
+    const shot = draft.items[4]!
+    const detail = { ...models[0]!, params: { image: { properties: { images: { type: 'array', description: '1-3 images' } } } } }
+    expect(supportsDraftInputs(shot, detail)).toBe(false)
+    expect(supportsDraftInputs(shot, { ...detail, image_input: 'url' })).toBe(false)
+    expect(supportsDraftInputs(shot, null)).toBe(true)
+    expect(supportsDraftInputs({ ...shot, inputs: shot.inputs.slice(0, 3) }, detail)).toBe(true)
+    shot.inputs[1]!.excluded = true
+    expect(supportsDraftInputs(shot, detail)).toBe(true)
+    expect(draftPrice(draft.items, shot, (_, __, inputs) => inputs.length)).toBe(3)
+    expect(draftChanges(changes, draft)[0]?.graph?.edges.map(edge => edge.source)).toEqual(['a', 'c', 'd'])
+    expect(draftChanges(changes, draft, true)[0]?.graph?.nodes.map(node => node.id)).toEqual(['a', 'c', 'd', 'shot'])
+    expect(changes[0]?.graph?.edges).toHaveLength(4)
+  })
   it('keeps the original plan and graph intact when editing only the second video', () => {
     const { changes, draft } = fixture()
     expect(editDraft('第二个镜头换成高清，其他不变。', draft, models)).toBe(true)

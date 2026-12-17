@@ -1,4 +1,6 @@
 import http from '~/api/http'
+import { trackAssetUpload } from '~/utils/asset-upload-progress'
+import { submitAI } from '~/api/ai-operation'
 import type { ApiResponse, PageQuery, Paged, Skill } from '~/types/creative'
 
 export type MySkillPayload = {
@@ -68,14 +70,14 @@ export const skillApi = {
 
   /** 从参考视频蒸馏草稿，不落库（API.md POST /user/skill/distill）。frameIds 由浏览器 ffmpeg 抽帧后上传。 */
   distill(assetIds: number[], frameIds: number[] = []): Promise<ApiResponse<SkillDraft>> {
-    return http.post('/user/skill/distill', { asset_ids: assetIds, frame_ids: frameIds })
+    return submitAI('/user/skill/distill', { asset_ids: assetIds, frame_ids: frameIds }, 600_000)
   },
 
   /** 从 SKILL.md / ZIP 导入草稿，不落库（API.md POST /user/skill/import） */
   importPackage(file: File): Promise<ApiResponse<SkillDraft>> {
     const form = new FormData()
     form.append('file', file, file.name)
-    return http.post('/user/skill/import', form)
+    return trackAssetUpload(file.name, progress => http.upload('/user/skill/import', form, progress))
   },
 
   update(id: number, data: MySkillPayload): Promise<ApiResponse<null>> {

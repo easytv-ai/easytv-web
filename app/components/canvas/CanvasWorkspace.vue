@@ -88,6 +88,7 @@ import { briefNodeTitle, briefPickShotRefs, briefTitleHead, defaultBriefModel, r
 import { useToast } from '#imports'
 import type { Asset, AssetType, CanvasGraph, GeneratePayload, GenerationModel, GenerationTask, MediaJob, NodeCandidate, Style } from '~/types/creative'
 import taskApi from '~/api/task'
+import { waitCanvasText } from '~/utils/canvas-text-wait'
 import mediaApi from '~/api/media'
 import { rangeToSeconds, retakeChargeSeconds } from '~/utils/canvas-media-job'
 import { composeRetakePrompt } from '~/utils/canvas-extend-studio'
@@ -150,7 +151,8 @@ import {
 import { runQueueBadge } from '~/utils/canvas-run-queue'
 import { agentTaskQuestion } from '~/utils/canvas-chat-text-run'
 import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
-import { canvasRefSupport, canvasThumbIssue, videoReferenceIssue } from '~/utils/canvas-reference-support'
+import { canvasRefSupport, canvasThumbIssue, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
+import { fitAgentConnections, rankShotReferences } from '~/utils/canvas-shot-references'
 import { canvasFlowPaneRect, canvasFlowToClient, canvasPanelBelowNode } from '~/utils/canvas-panel-layout'
 import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
@@ -282,7 +284,6 @@ const generationModels = useState<GenerationModel[]>('generation-models', () => 
 const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetail()
 /** 模型清单是否已拉过（与 Inspector / 各弹窗同一份 useState 键）：一稿多版面板打开时会补拉一次 */
 const generationModelsLoaded = useState('generation-models-loaded', () => false)
-let skipSpendConfirm = 0
 // 对话助手和分镜连跑由浏览器逐个提交。每次操作独立停止，已发请求继续由任务轮询接收。
 const localRuns = reactive(new Set<{ remaining: number, stopped: boolean }>())
 function beginLocalRun(total: number) {
@@ -292,6 +293,15 @@ function beginLocalRun(total: number) {
 }
 /** 剧本批量生成排队：同时只跑一条，上一条结束再交下一条 */
 let briefGenerateTail = Promise.resolve()
+let localRunEpoch = 0
+function stopLocalRuns() {
+  localRunEpoch++
+  for (const run of localRuns)
+    run.stopped = true
+  pendingCopies.value = 0
+  pendingExtensions.value = 0
+}
+watch(() => props.canvasId, stopLocalRuns, { flush: 'sync' })
 
 /** 已探到的视频时长（秒），按资产 id 和地址记。报价要把参考视频的秒数加进去 */
 const mediaSeconds = ref<Record<string, number>>({})
@@ -340,11 +350,7 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   return estimateTaskPoints(price, found.unit, count, seconds, factor)
 }
 
-async function gateSpend(points: number) {
-  if (skipSpendConfirm)
-    return true
-  return confirmSpend(points)
-}
+const gateSpend = confirmSpend
 const inspectorRef = ref<{
   generatePayload?: () => GeneratePayload
   videoMode?: string
@@ -372,6 +378,7 @@ const props = withDefaults(defineProps<{
   /** 对话栏当前风格，风格库从对话打开时用来点亮已选卡片 */
   chatStyleId?: number
   chatStyleName?: string
+  agentQueue?: { count: number, stop: () => void }
   /** 浮窗遮住的舞台宽度，只影响主动定位和新建节点。 */
   chatInsets?: CanvasInsets
 }>(), {
@@ -2247,9 +2254,18 @@ function briefAnchorName(node: BriefNode) {
   return briefTitleHead(String(node.data.label || ''))
 }
 
+function briefParentIds(nodeId: string) {
+  const ids = new Set<string>()
+  for (const edge of edges.value) {
+    if (edge.target === nodeId)
+      ids.add(edge.source)
+  }
+  return ids
+}
+
 /** 分镜接到角色/场景/道具图上，出图才带参考，脸和道具才跟锚点一致 */
-function linkBriefShotAnchors() {
-  const shots = briefGroupNodes('shot')
+function linkBriefShotAnchors(targets: Set<string>, model?: string) {
+  const shots = briefGroupNodes('shot').filter(shot => targets.has(shot.id) && !nodeLocked(shot))
   if (!shots.length)
     return
   const people = briefGroupNodes('character')
@@ -2264,11 +2280,21 @@ function linkBriefShotAnchors() {
   }
   for (const shot of shots) {
     const hits = briefPickShotRefs(`${shot.data.label}\n${shot.data.prompt}`, names)
-    const sources = [
+    const candidates = [
       ...people.filter(node => hits.characters.includes(briefAnchorName(node))),
       ...scenes.filter(node => hits.scenes.includes(briefAnchorName(node))),
       ...props.filter(node => hits.props.includes(briefAnchorName(node))),
     ]
+    // 保留已连素材，只在空余位置补本镜头需要的锚点。不能在每次提交前重连整张画布。
+    const existing = briefParentIds(shot.id)
+    const max = imageReferenceLimit(refSupportFor(shot, model))
+    const free = Math.max(0, (max ?? Infinity) - refKindCount(shot, 'image'))
+    const available = candidates.filter(node => !existing.has(node.id))
+    const order = rankShotReferences([shot.data.label, shot.data.prompt].join(' ').replace(SHOT_REF_HINT, ''),
+      available.map(node => ({ label: briefAnchorName(node), prompt: node.data.prompt })))
+    const sources = order.slice(0, free).map(index => available[index]!)
+    if (!sources.length)
+      continue
     for (const src of sources)
       linkNodes({ source: src.id, target: shot.id, sourceHandle: 'out', targetHandle: 'in' }, { force: false, allowLocked: true })
     const prompt = String(shot.data.prompt || '')
@@ -2393,6 +2419,17 @@ function limitBriefTargets(nodes: CanvasFlowNode[], limit?: number) {
   return nodes.slice(0, limit)
 }
 
+function briefQuoteFor(node: CanvasFlowNode, model: string) {
+  if (!model || !isContentNode(node))
+    return 0
+  const inputs = buildTaskInputs(node, String(node.data.params?.mode || node.data.videoMode || ''), model)
+  const pending = [...briefParentIds(node.id)].flatMap((id) => {
+    const src = findNode(id) as CanvasFlowNode | undefined
+    return isContentNode(src) && src.data.kind === 'image' && !src.data.assetId ? [{ role: 'reference_image' }] : []
+  })
+  return estimateSpend(model, node.data.params, 1, [...inputs, ...pending])
+}
+
 function estimateBriefPlaced(groups?: string[], models?: BriefMediaModels, limit?: number) {
   const targets = limitBriefTargets(briefNodesToGenerate(groups), limit)
   let points = 0
@@ -2400,7 +2437,7 @@ function estimateBriefPlaced(groups?: string[], models?: BriefMediaModels, limit
     const model = briefModelOf(node, models)
     if (!model)
       continue
-    points += estimateSpend(model, isContentNode(node) ? node.data.params : undefined, 1)
+    points += briefQuoteFor(node, model)
   }
   return { count: targets.length, points }
 }
@@ -2420,7 +2457,8 @@ function noteBriefSubmitted(report: BriefGenerateReport, taskId: number, status:
 }
 
 async function generateBriefPlaced(groups?: string[], opts?: BriefGenerateOpts) {
-  const run = () => generateBriefPlacedNow(groups, opts)
+  const epoch = localRunEpoch
+  const run = () => generateBriefPlacedNow(groups, { ...opts, shouldStop: () => epoch !== localRunEpoch || !!opts?.shouldStop?.() })
   const next = briefGenerateTail.then(run, run)
   briefGenerateTail = next.then(() => undefined, () => undefined)
   return next
@@ -2428,18 +2466,24 @@ async function generateBriefPlaced(groups?: string[], opts?: BriefGenerateOpts) 
 
 async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpts): Promise<BriefGenerateReport> {
   const report = emptyBriefReport()
-  if (props.readonly)
+  if (props.readonly || canvasLocked.value || practiceLocked.value || opts?.shouldStop?.())
     return report
   await ensureGenerationModels()
-  if (!groups?.length || groups.includes('shot'))
-    linkBriefShotAnchors()
   const targets = limitBriefTargets(briefNodesToGenerate(groups), opts?.limit)
   report.total = targets.length
   if (!targets.length) {
     notify(t('没有可以生成的节点'))
     return report
   }
-  const quote = estimateBriefPlaced(groups, opts?.models, opts?.limit)
+  if (!groups?.length || groups.includes('shot')) {
+    const model = preferredBriefModel('image', opts?.models)
+    if (model)
+      await loadModelDetail(model)
+    if (opts?.shouldStop?.())
+      return { ...report, stopped: true }
+    linkBriefShotAnchors(new Set(targets.map(node => node.id)), model)
+    await nextTick()
+  }
   if (targets.some(node => isContentNode(node) && !briefModelOf(node, opts?.models))) {
     notify(t('canvas.chat.brief.needModelInChat'), 'error')
     report.failed = targets.length
@@ -2449,11 +2493,14 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
     report.stopped = true
     return report
   }
-  if (!await gateSpend(quote.points))
+  const quotes = targets.map((node) => {
+    const model = briefModelOf(node, opts?.models)
+    return { model, points: briefQuoteFor(node, model) }
+  })
+  if (!await gateSpend(quotes.reduce((sum, quote) => sum + quote.points, 0)))
     return report
   const run = beginLocalRun(targets.length)
-  const shouldStop = () => run.stopped || Boolean(opts?.shouldStop?.())
-  skipSpendConfirm++
+  const shouldStop = () => run.stopped || props.readonly || canvasLocked.value || practiceLocked.value || Boolean(opts?.shouldStop?.())
   try {
     if (opts?.shouldStop?.()) {
       report.stopped = true
@@ -2470,20 +2517,34 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
       index++
       const label = isContentNode(node) ? String(node.data.label || node.data.tag || node.id) : node.id
       opts?.onProgress?.({ index, total: targets.length, label, status: 'start' })
-      const model = briefModelOf(node, opts?.models)
-      if (!model || !isContentNode(node)) {
+      const { model, points } = quotes[index - 1]!
+      const valid = () => !shouldStop() && findNode(node.id)?.data === node.data && !nodeLocked(node) && idleBriefNode(node)
+        && ![...briefParentIds(node.id)].some((id) => {
+          const parent = readProductionNode(id)
+          return parent && (!parent.ready || parent.stale)
+        })
+      if (!model || !isContentNode(node) || !valid()) {
         report.failed++
         opts?.onProgress?.({ index, total: targets.length, label, status: 'fail' })
         continue
       }
       if (node.data.kind === 'image' || node.data.kind === 'audio' || node.data.kind === 'video')
         writeCanvasLastModel(node.data.kind, model)
+      let taskId = 0
       await onGenerate({
         model,
-        params: { ...(node.data.params || {}) },
-      }, node)
+        params: { ...(node.data.params || {}), count: 1 },
+      }, node, { valid, quotedPoints: points, accepted: (id) => { taskId = id } })
+      if (!taskId || node.data.taskId !== taskId) {
+        if (shouldStop()) {
+          report.stopped = true
+          break
+        }
+        report.failed++
+        opts?.onProgress?.({ index, total: targets.length, label, status: 'fail' })
+        continue
+      }
       let status = String(node.data.taskStatus || '')
-      const taskId = Number(node.data.taskId) || 0
       if (shouldStop()) {
         report.stopped = true
         noteBriefSubmitted(report, taskId, status)
@@ -2497,7 +2558,7 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
           noteBriefSubmitted(report, taskId, String(task?.status || node.data.taskStatus || status))
           break
         }
-        status = String(task?.status || node.data.taskStatus || '')
+        status = nodeTaskView(node.id)?.taskId === taskId ? String(task?.status || node.data.taskStatus || '') : ''
       }
       if (status === 'pending' || status === 'running') {
         report.waiting = (report.waiting || 0) + 1
@@ -2516,7 +2577,6 @@ async function generateBriefPlacedNow(groups?: string[], opts?: BriefGenerateOpt
   }
   finally {
     localRuns.delete(run)
-    skipSpendConfirm--
   }
   return report
 }
@@ -2645,8 +2705,14 @@ function insertImageNodes(items: { label: string, prompt: string, ratio?: string
       linkNodes({ source: fromId, target: id, sourceHandle: 'out', targetHandle: 'in' }, { force: false, allowLocked: true })
     })
   }
-  if (ready.some(item => item.group === 'shot'))
-    linkBriefShotAnchors()
+  if (ready.some(item => item.group === 'shot')) {
+    const model = preferredBriefModel('image')
+    const epoch = localRunEpoch
+    void loadModelDetail(model).then(() => {
+      if (epoch === localRunEpoch && !props.readonly && !canvasLocked.value)
+        linkBriefShotAnchors(new Set(ids), model)
+    })
+  }
   frameChatInsert(ids)
   return ids
 }
@@ -3088,6 +3154,19 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
   // 涉及锁定节点（含父组锁定）的改动整条跳过：不改提示词、不连线、不重新生成，数量回给对话栏告诉用户
   const byLock = splitAssistChangesByLock(changes, nodes.value)
   result.locked = byLock.locked.length
+  const fitted = fitAgentConnections(byLock.open, (id) => {
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (isContentNode(node) && node.data.kind === 'image')
+      return node.data
+  }, (id) => {
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (!isContentNode(node) || node.data.kind !== 'image')
+      return
+    const model = byLock.open.find(change => change.action === 'regenerate' && change.node_id === id)?.model
+    const max = imageReferenceLimit(refSupportFor(node, model))
+    if (max != null)
+      return { shot: node.data.label + ' ' + node.data.prompt, remaining: max - refKindCount(node, 'image'), existing: briefParentIds(id) }
+  })
   const before = historySnaps.value[historyIndex.value]
   const regenerate: AssistChange[] = []
   const targets = agentReferenceTargets(changes, refs)
@@ -3104,6 +3183,9 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
       return
     let added = 0
     for (const image of refs.images) {
+      const selected = refs.selectedIds?.get(key)
+      if (selected && !selected.has(image.assetId))
+        continue
       if ([...items, ...upstream].some(item => item.assetId === image.assetId || item.url === image.url))
         continue
       const issue = refAddIssue(node, 'image', added)
@@ -3120,7 +3202,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
   }
   gate.lock = true
   try {
-    for (const change of orderAssistChanges(byLock.open)) {
+    for (const change of orderAssistChanges(fitted)) {
       if (change.action === 'apply_graph') {
         // 契约 3.5：整张图落到「选区右侧 / 视口中心」，id 全部重建，整批只占一步撤销（循环后统一 pushHistory）
         if (!isUsableWorkflowGraph(change.graph)) {
@@ -3208,7 +3290,6 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
   const immediate = refs?.deferPlaced ? [] : result.placedMediaIds
   if (generate && (immediate.length || regenerate.length)) {
     const run = beginLocalRun(immediate.length + regenerate.length)
-    skipSpendConfirm++
     try {
       await nextTick()
       for (const id of immediate) {
@@ -3225,7 +3306,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           continue
         }
         const previous = node.data.taskId
-        await onGenerate({ model: node.data.model, params: { ...(node.data.params || {}) } }, node)
+        await onGenerate({ model: node.data.model, params: { ...(node.data.params || {}), count: 1 } }, node, { valid: () => !run.stopped && !nodeLocked(node) })
         if (node.data.taskId && node.data.taskId !== previous)
           result.generated++
         else
@@ -3249,10 +3330,17 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           updateNodeData(node.id, subjectPatch(node.data.kind, subjects))
         const edit = change.params?.edit
         const previous = node.data.taskId
-        if (typeof edit === 'string' && edit)
-          await runImageEdit(edit as import('~/utils/canvas-image-edit').ImageEditAction, node.data.prompt, change.model, node)
-        else
-          await onGenerate({ model: change.model, params: { ...(change.params || {}) } }, node)
+        const valid = () => !run.stopped && !props.readonly && !canvasLocked.value && !practiceLocked.value
+          && !nodeLocked(node) && node.data.taskId === previous && findNode(node.id)?.data === node.data
+        if (typeof edit === 'string' && edit) {
+          const ok = await runImageEdit(edit as import('~/utils/canvas-image-edit').ImageEditAction, node.data.prompt, change.model, node, { valid, quotedPoints: change.points })
+          if (ok)
+            result.generated++
+          else
+            result.skipped++
+          continue
+        }
+        await onGenerate({ model: change.model, params: { ...(change.params || {}), count: 1 } }, node, { valid, quotedPoints: change.points })
         if (node.data.taskId && node.data.taskId !== previous)
           result.generated++
         else
@@ -3263,7 +3351,6 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
       if (run.stopped)
         result.skipped += run.remaining
       localRuns.delete(run)
-      skipSpendConfirm--
     }
   }
   return result
@@ -3311,6 +3398,7 @@ function readProductionNode(id: string): ProductionNode | null {
     priced: generationModels.value.some(row => row.model === model && row.priced),
     taskId: Number(data.taskId) || 0, assetId: Number(data.assetId) || 0,
     taskStatus: data.taskStatus, stale: !!staleMap.value[id],
+    inputIssue: agentInputIssue(node),
     error: data.taskError,
     trimIn: Number(data.trimIn) || 0, trimOut: Number(data.trimOut) || 0,
     points: estimateSpend(model, data.params, 1, [...inputs, ...queuedInputs]),
@@ -3454,14 +3542,14 @@ function useWorkflowPreset(preset: WorkflowPreset) {
     notify(t(preset.teachingPoint))
 }
 
-// ---- 节点级重跑与「结果已过期」（utils/canvas-upstream）----
+// ---- 节点级重跑与「输入已变化」（utils/canvas-upstream）----
 /** 提交任务成功时盖一份输入快照；失败不盖，免得标出一个其实没跑过的结果 */
 function stampInputSnapshot(id: string, snapshot: InputSnapshot) {
   updateNodeData(id, { inputSnapshot: snapshot })
 }
 
-/** 谁的结果过期了：上游产物或本节点的模型/提示词跟提交时不一致 */
-const staleMap = computed(() => computeStaleMap(nodes.value as any, edges.value as any))
+/** 与生成时相同，只有节点未填提示词时才使用相连的文本。 */
+const staleMap = computed(() => computeStaleMap(nodes.value, edges.value, connectedTextPrompt))
 provide(CANVAS_STALE_KEY, staleMap)
 
 /** 节点卡片上的「按当前输入重跑」按钮：走 useState 通知 workspace（与取消任务同一条路子） */
@@ -4158,8 +4246,8 @@ function refModeFor(node: CanvasFlowNode & { data: CanvasNodeData }) {
   return node.data.kind === 'image' ? 'imageRef' : String(node.data.videoMode || 'reference')
 }
 
-function refSupportFor(node: CanvasFlowNode & { data: CanvasNodeData }) {
-  const name = String(node.data.model || '').trim()
+function refSupportFor(node: CanvasFlowNode & { data: CanvasNodeData }, model = node.data.model) {
+  const name = String(model || '').trim()
   const detail = peekModelDetail(name)
   const listed = generationModels.value.find(item => item.model === name)
   return canvasRefSupport({
@@ -4294,17 +4382,6 @@ async function onBoardNodePick(id: string) {
   updateNodeData(target.id, syncRefFields(items))
   pushHistory()
   notify(t('已从画布添加参考：{name}', { name: source.data.label || t('节点') }))
-}
-
-function linkedImageOf(edge: Pick<Edge, 'source' | 'target'>, nodeId: string) {
-  // 参考图只认连进来的上游。连出去的下游图（例如三视图）不是这张图的参考
-  if (edge.target !== nodeId || edge.source === nodeId)
-    return null
-  const otherId = edge.source
-  const other = findNode(otherId) as CanvasFlowNode | undefined
-  if (!other || !isContentNode(other) || other.data.kind !== 'image')
-    return null
-  return other
 }
 
 function refPeer(id: string) {
@@ -5712,6 +5789,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopLocalRuns()
   releaseCanvasLocalUrls()
   if (dragAlignRaf) {
     cancelAnimationFrame(dragAlignRaf)
@@ -7252,6 +7330,7 @@ function startMarkPick(node = selected.value) {
 }
 
 let markHitEpoch = 0
+onUnmounted(() => { markHitEpoch++ })
 
 function closeMarkPick() {
   markHitEpoch++
@@ -7296,23 +7375,6 @@ function finishMarkHit() {
   markHitPending = Math.max(0, markHitPending - 1)
   if (markHitPending === 0 && canvasMarkPick.value.open)
     canvasMarkPick.value = { ...canvasMarkPick.value, analyzingId: '' }
-}
-
-async function waitMarkHit(taskId: number, alive: () => boolean) {
-  for (let i = 0; i < 45; i++) {
-    await new Promise(resolve => setTimeout(resolve, 1600))
-    if (!alive())
-      throw new Error('cancelled')
-    const res = await taskApi.get(taskId)
-    const task = res?.data
-    if (!res?.success || !task)
-      continue
-    if (task.status === 'succeeded')
-      return String(task.result_text || '')
-    if (task.status === 'failed' || task.status === 'cancelled')
-      throw new Error(task.error_msg || t('识别失败，请稍后重试'))
-  }
-  throw new Error(t('识别超时，请稍后重试'))
 }
 
 /** 点在图上的物体：看图模型认出名称和范围，再把这块裁下来放进提示词 */
@@ -7374,7 +7436,7 @@ async function placeMark(nodeId: string, x: number, y: number, drawn?: CanvasMar
           void refreshWallet()
           const text = res.data.status === 'succeeded'
             ? String(res.data.result_text || '')
-            : await waitMarkHit(res.data.id, alive)
+            : await waitCanvasText(res.data.id, alive, t('识别失败，请稍后重试'))
           if (!alive())
             return
           if (drawnBox) {
@@ -8200,11 +8262,13 @@ function groupNodeList(ids: string[], options?: { label?: string, layout?: impor
 
 const {
   collectRefImages,
+  agentInputIssue,
   buildTaskInputs,
   onGenerate,
   submitting: generating,
   pendingCopies,
 } = useCanvasGenerate({
+  runEpoch: () => localRunEpoch,
   mediaDuration: id => Number(mediaSeconds.value[`asset:${id}`]) || 0,
   selected,
   inspectorRef,
@@ -8221,7 +8285,7 @@ const {
   stampInputSnapshot,
   replaySubmit: (node, req) => practice.replaySubmit(node, req),
   pollTask,
-  beforeGenerate: () => linkBriefShotAnchors(),
+  beforeGenerate: node => linkBriefShotAnchors(new Set([node.id])),
   pushHistory,
   notify,
   t: tx,
@@ -8235,10 +8299,6 @@ const {
   nodePlainText,
   groupNodeList: ids => laterFns.groupNodeList(ids),
   joinGroup: (group, ids) => laterFns.joinGroup(group, ids),
-  linkedImageOf,
-  nodeImageUrl,
-  uploadedRefList,
-  mediaKindOfUrl,
   dropNode: id => laterFns.dropNode(id),
 })
 
@@ -8278,7 +8338,7 @@ function isDerivedNode(data: CanvasNodeData) {
 /**
  * 用户亲手点的生成（检查器按钮 / ⌘Enter / 工具条重新生成）都从这里进：
  * 节点已有结果就先弹询问面板，其余情况原样走 onGenerate。
- * 批量 / 对话 / 助手方案 / 过期重跑不经过这里，直接调 onGenerate，所以不会弹。
+ * 批量 / 对话 / 助手方案 / 输入变化后重跑不经过这里，直接调 onGenerate，所以不会弹。
  */
 function requestGenerate(trigger: RerollTrigger, payload?: GeneratePayload) {
   // 询问面板开着：这次生成等面板的确认，别让 ⌘Enter 再从旁边漏一条出去
@@ -8587,7 +8647,7 @@ const {
   refreshWallet,
   sourceOf: id => matrixSources.value.find(item => item.id === id) ?? null,
   estimate: matrixEstimate,
-  snapshotOf: id => snapshotNodeInput(id, nodes.value as any, edges.value as any),
+  snapshotOf: id => snapshotNodeInput(id, nodes.value, edges.value),
 })
 
 /**
@@ -9079,6 +9139,7 @@ const {
   onNodeMenuUpscale,
   retakeClip,
 } = useCanvasVideoOps({
+  runEpoch: () => localRunEpoch,
   trimReference,
   selected,
   canvasLocked,
@@ -9142,7 +9203,10 @@ const localStops = computed(() => {
     if (pending.value > 0)
       stops.push({ count: pending.value, stop: () => { pending.value = 0 } })
   }
-  return stops
+  return [
+    ...(props.agentQueue ? [{ ...props.agentQueue, label: 'canvas.shared.stopAgent' }] : []),
+    ...stops.map(entry => ({ ...entry, label: 'canvas.shared.stopCopies' })),
+  ]
 })
 const remakeStatus = computed(() => {
   const b = pendingBatch.value
@@ -9359,7 +9423,7 @@ async function stopFollowing() {
       <button v-if="pendingCount" type="button" class="text-rose-300" :disabled="stoppingBatch" :title="t('canvas.shared.queueTip')" @click="stopFollowing">
         {{ t('canvas.shared.stopPending', { n: pendingCount }) }}
       </button>
-      <button v-for="(entry, index) in localStops" :key="index" type="button" class="text-rose-300" @click="entry.stop()">{{ t('canvas.shared.stopCopies', { n: entry.count }) }}</button>
+      <button v-for="(entry, index) in localStops" :key="index" type="button" class="text-rose-300" :title="t('canvas.shared.queueTip')" @click="entry.stop()">{{ t(entry.label, { n: entry.count }) }}</button>
     </div>
     <CanvasToolsRail
       v-if="!readonly && !practiceLocked"
@@ -9451,7 +9515,7 @@ async function stopFollowing() {
         <div class="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-white/5 p-3 text-xs">
           <span class="flex-1">{{ t('canvas.shared.queueTip') }}</span>
           <button v-if="pendingCount" type="button" class="studio-chip" :disabled="stoppingBatch" @click="stopFollowing">{{ t('canvas.shared.stopPending', { n: pendingCount }) }}</button>
-          <button v-for="(entry, index) in localStops" :key="index" type="button" class="studio-chip" @click="entry.stop()">{{ t('canvas.shared.stopCopies', { n: entry.count }) }}</button>
+          <button v-for="(entry, index) in localStops" :key="index" type="button" class="studio-chip" @click="entry.stop()">{{ t(entry.label, { n: entry.count }) }}</button>
         </div>
       </template>
     </CanvasRunQueuePanel>

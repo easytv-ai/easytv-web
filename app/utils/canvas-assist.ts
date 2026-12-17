@@ -188,7 +188,7 @@ export type CitedNode = {
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
 export type AgentImage = { assetId: number, url: string, name: string }
 export type AgentMediaNode = AgentImage & { id: string, kind: 'image' | 'video', selected: boolean }
-export type AgentReferences = { images: AgentImage[], targets?: string[] | null, deferPlaced?: boolean }
+export type AgentReferences = { images: AgentImage[], targets?: string[] | null, deferPlaced?: boolean, selectedIds?: Map<string, Set<number>> }
 
 export type AssistBridge = {
   production?: ProductionBridge

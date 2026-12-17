@@ -16,9 +16,9 @@
  *   输入经 `buildCanvasTaskInputs` 推导（与 Inspector / 工作流同一条）。
  */
 
-import type { BatchItemRequest, TaskInput } from '~/types/creative'
+import type { BatchItemRequest } from '~/types/creative'
 import { canvasStageSize } from '~/utils/canvas-node-kinds'
-import { buildCanvasTaskInputs, type CanvasRefImage } from '~/utils/canvas-task-inputs'
+import { matrixInputs } from '~/utils/canvas-task-inputs'
 import { buildTalkingPrompt, normalizeTalkingData, talkingDuration, TALKING_PRESET, type TalkingData } from '~/utils/canvas-talking'
 import {
   placeWorkflowGraph,
@@ -495,24 +495,6 @@ export function matrixPlaceGraph(
   return { nodes: flow.nodes, edges: flow.edges, ids, derived }
 }
 
-/** 节点的输入素材：连线上的图片 + 节点自带的参考素材（与 Inspector / 工作流同一条 buildCanvasTaskInputs） */
-function matrixInputs(version: MatrixVersion, images: Array<{ assetId: number }>): TaskInput[] {
-  const data = version.data as { kind: string, refItems?: Array<{ assetId?: number, url?: string }> }
-  const refs: CanvasRefImage[] = images.filter(item => item.assetId > 0).map(item => ({ assetId: item.assetId, url: '' }))
-  const extra: Array<{ assetId?: number, url: string, kind: 'image' | 'video' | 'audio' }> = []
-  for (const item of data.refItems || []) {
-    const url = String(item.url || '')
-    if (!url)
-      continue
-    const kind = /\.(mp4|mov|webm)(\?|$)/i.test(url) ? 'video' : /\.(mp3|wav|m4a|aac)(\?|$)/i.test(url) ? 'audio' : 'image'
-    if (kind === 'image')
-      refs.push({ assetId: item.assetId, url })
-    else
-      extra.push({ assetId: item.assetId, url, kind })
-  }
-  return buildCanvasTaskInputs({ data: data as never }, String(version.params.mode || ''), refs, extra)
-}
-
 export type MatrixPoints = {
   total: number
   byVersion: number[]
@@ -545,7 +527,7 @@ export function matrixBatchItems(plan: MatrixPlan, derived: string[]): BatchItem
     model: String(version.data.model || ''),
     prompt: version.prompt,
     params: version.params,
-    inputs: matrixInputs(version, images),
+    inputs: matrixInputs(version.data, String(version.params.mode || ''), images),
     depends: [],
   }))
 }

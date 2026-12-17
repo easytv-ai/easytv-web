@@ -8,6 +8,7 @@ import mediaApi from '~/api/media'
 import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
+import { waitCanvasText } from '~/utils/canvas-text-wait'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { applyRemakePictures } from '~/utils/remake-source'
 import { viralAccentTimes, viralAssignDialogue, viralAudioAccents, viralCuesFromSrt } from '~/utils/canvas-viral-audio'
@@ -2791,25 +2792,11 @@ async function applyLocalImage(blob: Blob, name: string) {
   notify(t('canvas.imageEdit.imageCreated'))
 }
 
-/**
- * 等一个文本任务跑完，拿 result_text；超时或失败抛错。每 2 秒问一次，最多 60 次。
- * alive 判定这次等待是否还有效（默认绑提示词优化的 optimizeSeq），被新一轮取代就抛 cancelled
- */
-async function waitTextTask(taskId: number, seq: number, alive: () => boolean = () => seq === optimizeSeq) {
-  for (let i = 0; i < 60; i++) {
-    await new Promise(resolve => setTimeout(resolve, 2000))
-    if (!alive())
-      throw new Error('cancelled')
-    const res = await taskApi.get(taskId)
-    const task = res?.data
-    if (!res?.success || !task)
-      continue
-    if (task.status === 'succeeded')
-      return String(task.result_text || '')
-    if (task.status === 'failed' || task.status === 'cancelled')
-      throw new Error(task.error_msg || t('改写失败'))
-  }
-  throw new Error(t('改写超时，请稍后再试'))
+let textWaitDisposed = false
+onScopeDispose(() => { textWaitDisposed = true })
+
+function waitTextTask(taskId: number, seq: number, alive: () => boolean = () => seq === optimizeSeq) {
+  return waitCanvasText(taskId, () => !textWaitDisposed && alive(), t('改写失败'))
 }
 
 /**
@@ -3467,7 +3454,7 @@ async function runImageEdit(
   promptOverride?: string,
   preferredModel?: string,
   target?: CanvasFlowNode,
-  extra?: { maskAssetId?: number | null, extraImageIds?: number[], scale?: number, count?: number },
+  extra?: { maskAssetId?: number | null, extraImageIds?: number[], scale?: number, count?: number, valid?: () => boolean, quotedPoints?: number },
 ) {
   // 跟练期间画布只读：这条是真提交（taskApi.create），回放拦不到它，先退出跟练
   if (opts.blocked?.()) {
@@ -3513,6 +3500,8 @@ async function runImageEdit(
     inputs.push({ asset_id: id, role: 'image' })
   }
   const prompt = expandPromptTokens((promptOverride || node.data.prompt || IMAGE_EDIT_PROMPTS[action]).trim(), node.data.markElements)
+  if (extra?.valid && !extra.valid())
+    return false
   const label = action === 'smart-edit' ? '智能编辑' : action === 'inpaint' ? '移除物体' : '图片编辑'
   const sibling = spawnDerivedImage(node, label, prompt)
   const task = await submitDerivedTask(sibling, label, {
@@ -3525,7 +3514,7 @@ async function runImageEdit(
       ...(extra?.scale ? { scale: extra.scale } : {}),
     },
     inputs,
-  })
+  }, { valid: extra?.valid, quotedPoints: extra?.quotedPoints })
   return Boolean(task)
 }
 

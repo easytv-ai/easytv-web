@@ -1,3 +1,6 @@
+import { canvasMediaKindOfUrl, canvasNodeMediaUrl, canvasUploadedRefList } from '~/utils/canvas-refs'
+import type { CanvasFlowNode } from '~/utils/canvas-group'
+import { filterCanvasModeInputs, type CanvasRefSupport } from '~/utils/canvas-reference-support'
 import type { TaskInput } from '~/types/creative'
 import { markIdsInPrompt } from '~/utils/canvas-mark'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
@@ -24,6 +27,65 @@ export function pushCanvasRefImage(
   if (href)
     seenUrl.add(href)
   items.push({ assetId, url: href })
+}
+
+/** 提交和输入变化检测共用同一套去重、排序、素材槽和模型上限。 */
+export function canvasReferenceImages(data: CanvasNodeData, upstream: CanvasFlowNode[]) {
+  const images: CanvasRefImage[] = []
+  const ids = new Set<number>()
+  const urls = new Set<string>()
+  for (const node of upstream) {
+    if (node.data?.kind === 'image')
+      pushCanvasRefImage(images, ids, urls, node.data.assetId, canvasNodeMediaUrl(node))
+  }
+  for (const item of canvasUploadedRefList(data)) {
+    if (canvasMediaKindOfUrl(item.url) === 'image')
+      pushCanvasRefImage(images, ids, urls, item.assetId, item.url)
+  }
+  return images
+}
+
+/** Agent 报价前按原始输入计数。空白上游还没有资产，不能等生成后才发现超限。 */
+export function plannedImageCount(data: CanvasNodeData, upstream: CanvasFlowNode[]) {
+  const images = canvasReferenceImages(data, upstream)
+  const inputs = buildCanvasTaskInputs({ data }, '', images, [])
+  const pending = new Set(upstream.filter(node => node.data?.kind === 'image' && !node.data.assetId).map(node => node.id))
+  return inputs.filter(item => item.role !== 'mask' && item.role !== 'voice').length + pending.size
+}
+
+export function canvasGenerationInputs(data: CanvasNodeData, upstream: CanvasFlowNode[], mode: string, support: CanvasRefSupport) {
+  const extra: Array<CanvasRefImage & { kind: 'image' | 'video' | 'audio' }> = []
+  if (data.kind === 'video' || data.kind === 'director') {
+    for (const node of upstream) {
+      const source = node.data
+      if (!source || (source.kind !== 'video' && source.kind !== 'audio'))
+        continue
+      const url = canvasNodeMediaUrl(node)
+      if (url)
+        extra.push({ kind: source.kind, assetId: source.assetId, url })
+    }
+    for (const item of canvasUploadedRefList(data))
+      extra.push({ ...item, kind: canvasMediaKindOfUrl(item.url) })
+  }
+  const inputs = buildCanvasTaskInputs({ data }, mode, canvasReferenceImages(data, upstream), extra)
+  return filterCanvasModeInputs(inputs, mode, support)
+}
+
+/** 一稿多版只带连线图片与静态参考，不经过检查器的模型筛选。 */
+export function matrixInputs(data: Record<string, any>, mode: string, images: Array<{ assetId: number }>): TaskInput[] {
+  const refs: CanvasRefImage[] = images.filter(item => item.assetId > 0).map(item => ({ assetId: item.assetId, url: '' }))
+  const extra: Array<{ assetId?: number, url: string, kind: 'image' | 'video' | 'audio' }> = []
+  for (const item of data.refItems || []) {
+    const url = String(item.url || '')
+    if (!url)
+      continue
+    const kind = /\.(mp4|mov|webm)(\?|$)/i.test(url) ? 'video' : /\.(mp3|wav|m4a|aac)(\?|$)/i.test(url) ? 'audio' : 'image'
+    if (kind === 'image')
+      refs.push({ assetId: item.assetId, url })
+    else
+      extra.push({ assetId: item.assetId, url, kind })
+  }
+  return buildCanvasTaskInputs({ data: data as CanvasNodeData }, mode, refs, extra)
 }
 
 /**

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import promptApi from '~/api/prompt'
+import { usePromptOwnerChange } from '~/composables/usePromptOwnerChange'
+import { promptCover } from '~/utils/prompt-image'
 import StudioPromptDetail from '~/components/studio/StudioPromptDetail.vue'
 import { resolveMediaUrl } from '~/utils/media'
 import type { Prompt, PromptSourceBrief } from '~/types/creative'
@@ -24,7 +26,6 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 }
 
 const PAGE_SIZE = 24
-const { user } = useAuth()
 const { requireLogin } = useRequireLogin()
 const mine = ref(false)
 const editor = ref<{ item?: Prompt, editing: boolean }>()
@@ -157,7 +158,7 @@ function onChanged(deleted: boolean) {
   switchLibrary(true)
 }
 
-watch(() => user.value?.id ?? user.value?.user_id ?? user.value?.username, () => {
+usePromptOwnerChange(() => {
   if (mine.value || editor.value)
     switchLibrary(false)
 })
@@ -167,10 +168,12 @@ onMounted(() => {
   void fetchList()
 })
 
-// 详情接口会统计使用次数，浏览过的条目直接复用列表里的正文。
+// 公共详情统计使用次数，浏览过的条目复用正文。个人原图只在查看或编辑时保留。
 const selectedId = ref<number>()
 const detailIndex = computed(() => items.value.findIndex(row => row.id === selectedId.value))
-const detail = computed(() => items.value[detailIndex.value])
+const selectedItem = computed(() => items.value[detailIndex.value])
+const privateDetail = shallowRef<Prompt>()
+const detail = computed(() => privateDetail.value ?? selectedItem.value)
 const detailLoading = ref(false)
 const detailFailed = ref(false)
 let detailSeq = 0
@@ -184,7 +187,8 @@ function openDetail(item: Prompt, event: Event) {
 
 async function loadDetail() {
   const seq = ++detailSeq
-  const item = detail.value
+  privateDetail.value = undefined
+  const item = selectedItem.value
   detailFailed.value = false
   detailLoading.value = false
   if (!item || item.content)
@@ -194,8 +198,12 @@ async function loadDetail() {
     const res = await promptApi.get(item.id, mine.value)
     if (seq !== detailSeq)
       return
-    if (res?.success && res.data)
-      Object.assign(item, res.data)
+    if (res?.success && res.data?.id === item.id) {
+      if (mine.value)
+        privateDetail.value = res.data
+      else
+        Object.assign(item, res.data)
+    }
     else
       detailFailed.value = true
   }
@@ -209,7 +217,7 @@ async function loadDetail() {
   }
 }
 
-watch(detail, loadDetail)
+watch(selectedItem, loadDetail, { flush: 'sync' })
 
 async function moveDetail(delta: -1 | 1) {
   const current = selectedId.value
@@ -241,7 +249,7 @@ onUnmounted(() => {
         </div>
         <div class="projects-toolbar__right">
           <StudioExploreSearch v-model="keyword" :label="t('搜索提示词')" />
-          <button type="button" class="projects-tool-btn projects-tool-btn--ink" @click="editPrompt()">
+          <button v-if="mine" type="button" class="projects-tool-btn projects-tool-btn--ink" aria-haspopup="dialog" @click="editPrompt()">
             <UIcon name="i-lucide-plus" class="size-4" />
             {{ t('studio.prompts.create') }}
           </button>
@@ -337,6 +345,7 @@ onUnmounted(() => {
             v-for="item in items"
             :key="item.id"
             class="prompt-card"
+            :class="{ 'is-text': mine && !promptCover(item) }"
             role="button"
             tabindex="0"
             aria-haspopup="dialog"
@@ -344,14 +353,15 @@ onUnmounted(() => {
             @keydown.enter="openDetail(item, $event)"
             @keydown.space.prevent="openDetail(item, $event)"
           >
-            <p v-if="mine" class="prompt-preview" dir="auto">{{ item.preview }}</p>
+            <p v-if="mine && !promptCover(item)" class="prompt-preview" dir="auto">{{ item.preview }}</p>
             <div v-else class="prompt-card__thumb">
-              <StudioCoverImage v-if="item.result_url || item.cover_url" :src="resolveMediaUrl(item.result_url || item.cover_url)" :alt="item.title" />
+              <StudioCoverImage v-if="promptCover(item)" :src="resolveMediaUrl(promptCover(item))" :alt="item.title" />
               <UIcon v-else name="i-lucide-quote" class="size-5" />
             </div>
             <div class="prompt-card__body">
               <h3>{{ item.title }}</h3>
               <div class="prompt-card__meta">
+                <span v-if="item.category">{{ item.category }}</span>
                 <span v-for="tag in item.tags.slice(0, 3)" :key="tag">#{{ tag }}</span>
                 <em v-if="item.source_name">{{ item.source_name }}</em>
               </div>
@@ -390,7 +400,7 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
-.personal-grid .prompt-card {
+.personal-grid .prompt-card.is-text {
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-end;
@@ -398,9 +408,9 @@ onUnmounted(() => {
   padding: 18px;
   border: 1px solid var(--st-border);
 }
-.personal-grid .prompt-card:hover { background: var(--st-hover); }
-.personal-grid .prompt-card__body { position: static; padding: 0; color: var(--st-text); background: none; }
-.personal-grid .prompt-card__meta { color: var(--st-muted); }
+.personal-grid .prompt-card.is-text:hover { background: var(--st-hover); }
+.personal-grid .is-text .prompt-card__body { position: static; padding: 0; color: var(--st-text); background: none; }
+.personal-grid .is-text .prompt-card__meta { color: var(--st-muted); }
 .personal-grid .prompt-card__meta:empty { display: none; }
 .prompt-preview {
   display: -webkit-box;
@@ -414,6 +424,6 @@ onUnmounted(() => {
   color: var(--st-text-soft);
 }
 @media (max-width: 540px) {
-  .prompt-page .personal-grid { grid-template-columns: minmax(0, 1fr); }
+  .personal-grid .prompt-card.is-text { grid-column: 1 / -1; }
 }
 </style>

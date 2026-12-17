@@ -8,7 +8,7 @@ import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import { absPosition, type CanvasFlowNode } from '~/utils/canvas-group'
 import type { CanvasNodeData, CanvasNodeKind } from '~/utils/canvas-node-kinds'
 import type { BatchAction, CanvasGraph, GenerationBatch } from '~/types/creative'
-import type { InputSnapshot } from '~/utils/canvas-upstream'
+import { generationSnapshot, type InputSnapshot } from '~/utils/canvas-upstream'
 
 /** 批次轮询间隔：与服务端批量编排的节奏一致（成片向导用同一个值） */
 export const MATRIX_POLL_MS = 3000
@@ -57,10 +57,7 @@ export function useCanvasMatrix(opts: {
   removeNodes: (ids: string[]) => void
   /** 既有的打组（useCanvasGenerate 的批量副本也走它）；返回新组 id，回滚时连组一起收 */
   groupNodeList: (ids: string[]) => string | void
-  /**
-   * 任务挂回节点那一刻的输入快照（模型 / 提示词 / 上游产物签名）。批次任务不经 useCanvasGenerate.submit，
-   * 不在这里盖的话派生节点没有快照，之后真改了上游也标不出「结果已过期」。
-   */
+  /** 刷新恢复批次时没有提交计划，按画布现有的输入补快照。 */
   snapshotOf?: (nodeId: string) => InputSnapshot | null
   /** 画布既有的任务轮询：挂上新任务后取结果 */
   pollTask: (nodeId: string, taskId: number) => void
@@ -136,9 +133,17 @@ export function useCanvasMatrix(opts: {
   function applyBatch() {
     const items = matrixTargets(run.value?.batch)
     const patches = batchNodePatches(items, id => Number((opts.findNode(id)?.data as { taskId?: number } | undefined)?.taskId) || 0)
+    // 任务可能排队，使用提交计划中的素材和提示词，不把排队期间的编辑记进结果。
+    const plan = run.value?.plan
+    const requests = plan && patches.length ? matrixBatchItems(plan, run.value?.nodeIds ?? []) : []
     for (const { nodeId, patch } of patches) {
       const taskId = Number(patch.taskId) || 0
-      const snapshot = taskId > 0 ? opts.snapshotOf?.(nodeId) : null
+      const index = requests.findIndex(item => item.node_id === nodeId)
+      const request = requests[index]
+      const version = plan?.versions[index]
+      const snapshot = taskId > 0 && request && version
+        ? generationSnapshot(version.data as CanvasNodeData, request.inputs, String(request.params.mode || ''), null)
+        : taskId > 0 ? opts.snapshotOf?.(nodeId) : null
       opts.updateNodeData(nodeId, snapshot ? { ...patch, inputSnapshot: snapshot } : patch)
       if (taskId > 0)
         opts.pollTask(nodeId, taskId)

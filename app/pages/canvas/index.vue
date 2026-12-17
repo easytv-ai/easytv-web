@@ -16,6 +16,7 @@ import bibleApi from '~/api/bible'
 import projectApi from '~/api/project'
 import type { CanvasGraph } from '~/types/creative'
 import { canvasMergeUploading, flushMergeUploads, hasPendingMergeUploads } from '~/utils/canvas-merge-state'
+import { personalPromptText, type PersonalPromptEntry } from '~/utils/personal-prompt'
 import { takeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { beginSave,
   createSaveMachine,
@@ -197,9 +198,9 @@ function closeSpine() {
   spineDismissedFor = boundProjectId.value
   spineOpen.value = false
 }
-const promptEntry = useState<string>('personal-prompt-entry', () => '')
-const rawPrompt = route.query.from === 'personal-prompt' ? promptEntry.value : String(route.query.prompt ?? '').trim()
-promptEntry.value = ''
+const promptEntry = useState<PersonalPromptEntry | undefined>('personal-prompt-entry')
+const rawPrompt = route.query.from === 'personal-prompt' ? personalPromptText(promptEntry.value) : String(route.query.prompt ?? '').trim()
+promptEntry.value = undefined
 const skillIdHint = canvasId.value ? 0 : Number(route.query.skill) || 0
 const remakeHint = !canvasId.value && !skillIdHint && route.query.from === 'remake'
 const assetIdHint = canvasId.value ? 0 : remakeHint ? remakeAssetId(route.query.asset) : Number(route.query.asset) || 0
@@ -312,6 +313,7 @@ const CanvasChat = defineAsyncComponent({
 })
 
 type CanvasChatPane = {
+  agentQueue?: { count: number, stop: () => void }
   openAgentTask: (task: GenerationTask) => Promise<void>
   focusAssist: () => void
   addAssetAttachments: (assets: Asset[]) => void
@@ -1623,7 +1625,7 @@ function onResizeStart(event: PointerEvent) {
         @close="closeSpine"
       />
       <ClientOnly>
-        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @chat-task="onChatTask" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
+        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :agent-queue="chat?.agentQueue" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @chat-task="onChatTask" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
         <template #fallback>
           <div class="canvas-editor__stage" />
         </template>

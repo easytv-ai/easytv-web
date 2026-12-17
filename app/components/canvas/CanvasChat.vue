@@ -29,7 +29,8 @@ import CanvasBoardPicker from './CanvasBoardPicker.vue'
 import AgentProduction from './AgentProduction.vue'
 import AgentDraftCard from './AgentDraftCard.vue'
 import AgentQuestions from './AgentQuestions.vue'
-import { createDraft, draftChanges, draftSpecs, editDraft, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
+import { activeDraftItems, createDraft, draftChanges, draftReferenceIds, draftSpecs, editDraft, fitDraftReferences, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
+import { canvasRefSupport, imageReferenceLimit } from '~/utils/canvas-reference-support'
 import { pauseProduction, productionQuoteChanged, productionRequest, productionScope, productionSteps, regenerationSteps, resumeProductionSteps, runProduction, wantsProductionResume, type AgentDirection, type ProductionAction, type ProductionStep } from '~/utils/canvas-agent-run'
 import { reviewProductionTask } from '~/utils/canvas-agent-review'
 import { AMBIENT_SCORE, canAssemble, cutDependencies, directorContext, planVideos, productionCut, replanBranch, reviewReference, wantsProductionCut, type ProductionCut } from '~/utils/canvas-agent-director'
@@ -2814,7 +2815,7 @@ function messageHistoryText(item: ChatMsg) {
   }
   const progress = item.production?.map(step => [step.label, step.state, step.finding].filter(Boolean).join(' ')).join('\n')
   const specs = item.planState === 'ready' && item.draft
-    ? [t('canvas.chat.draft.title'), ...item.draft.items.map(row => row.label + ' ' + draftSpecs(row))].join('\n')
+    ? [t('canvas.chat.draft.title'), ...activeDraftItems(item.draft, item.plan?.changes || []).map(row => row.label + ' ' + draftSpecs(row))].join('\n')
     : ''
   const base = [progress, specs, item.text || (item.card ? briefHistoryText(item.card, t) : '')].filter(Boolean).join('\n')
   const question = item.ask?.question?.trim()
@@ -5136,17 +5137,37 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
     || question.trim() === t('canvas.chat.ignore')
   const auto = !restored && !hold && settings.value.autoGenerate
   const generate = !restored && !hold && (auto || wantsDirectorGenerate(question))
-  if (!noChanges && data.validate?.ok !== false && !auto && props.assist?.production?.estimate) {
+  let automaticDraft: AgentDraft | undefined
+  if (!noChanges && data.validate?.ok !== false && props.assist?.production?.estimate) {
     if (!models.value.length)
       await loadModels()
     if (guard != null && !runAlive(guard))
       return
-    reply.draft = createDraft(data.changes, models.value, resolvedGenModel, {
+    const draft = createDraft(auto ? pinGenModels(data.changes) : data.changes, models.value, resolvedGenModel, {
       images: agentContext(messagesUpTo(reply)).images, targets: data.reference_nodes,
     }, props.assist.context())
+    const connections = data.changes.flatMap(change => change.action === 'connect' && change.target
+      ? [props.assist?.production?.read(change.target)?.model || ''] : [])
+    if (connections.length) {
+      await agentModelDetails.prefetch(connections)
+      if (guard != null && !runAlive(guard))
+        return
+    }
+    if (draft) {
+      const images = draft.items.filter(row => row.kind === 'image' && row.inputs.length)
+      await agentModelDetails.prefetch(images.map(row => row.model))
+      if (guard != null && !runAlive(guard))
+        return
+      for (const row of images)
+        fitDraftReferences(row, agentModelDetails.peek(row.model), models.value.find(m => m.model === row.model)?.image_input)
+      if (auto)
+        automaticDraft = draft
+      else
+        reply.draft = draft
+    }
   }
   if (!restored && !noChanges && !reply.draft && data.validate?.ok !== false && (generate || !generationOnly(reply))) {
-    await applyPlan(reply, generate)
+    await applyPlan(reply, generate, automaticDraft)
     if (guard != null && !runAlive(guard))
       return
     if (reply.planState === 'applied' && reply.applyNote)
@@ -5204,6 +5225,13 @@ function mergeSeenImages(userIds: number[] | undefined, frameIds: number[]) {
  */
 async function askAgent(value: string, reply: ChatMsg, id = runId, canvasId = props.canvasId, frameIds: number[] = []) {
   runTaskId = 0
+  const imageModel = resolvedGenModel('image')
+  const detail = imageModel ? await agentModelDetails.load(imageModel) : null
+  if (!runAlive(id) || canvasId !== props.canvasId)
+    return
+  const max = imageReferenceLimit(canvasRefSupport({
+    kind: 'image', detail, imageInput: detail?.image_input || models.value.find(m => m.model === imageModel)?.image_input,
+  }))
   const steps = currentProduction()?.production
   const read = props.assist?.production?.read
   const progress = steps && read && !settings.value.buildFromScratch ? directorContext(steps, read) : undefined
@@ -5211,6 +5239,8 @@ async function askAgent(value: string, reply: ChatMsg, id = runId, canvasId = pr
   const history = assistHistory()
   if (progress)
     history.push({ role: 'assistant', content: progress.text })
+  if (max != null)
+    history.push({ role: 'assistant', content: `图片模型 ${imageModel} 的每个图片节点最多接收 ${max} 张参考图，上游图片连线和直接绑定图合计。逐镜判断画面实际出现的主体、动作道具、场景和连续性，按对本镜头的重要性从高到低连线，主动舍弃画外、不相关或重复的参考。无需凑满，也不要让用户挑选。不要创建无用途的素材节点。` })
   const mode = agentModeFor(nodes.length, settings.value.buildFromScratch)
   const { images, memory } = project.value
   const imageIds = mergeSeenImages(images.map(image => image.assetId), frameIds)
@@ -5478,12 +5508,12 @@ function productionPauseReason(steps: ProductionStep[]) {
     ? t('canvas.chat.production.inFlight') : t('canvas.chat.production.changed')
 }
 
-async function applyPlan(msg: ChatMsg, generate: boolean) {
+async function applyPlan(msg: ChatMsg, generate: boolean, automaticDraft?: AgentDraft) {
   if (!msg.plan || !props.assist || msg.planState === 'applying')
     return
-  const changes = msg.draft
-    ? draftChanges(msg.plan.changes, msg.draft).filter((_, i) => msg.picked?.[i] !== false)
-    : pinGenModels(msg.plan.changes.filter((_, i) => msg.picked?.[i] !== false))
+  const draft = msg.draft || automaticDraft
+  const base = msg.draft ? msg.plan.changes : pinGenModels(msg.plan.changes)
+  const changes = (draft ? draftChanges(base, draft, !!automaticDraft) : base).filter((_, i) => msg.picked?.[i] !== false)
   if (!changes.length) {
     notify(t('canvas.chat.plan.pickOne'))
     return
@@ -5511,7 +5541,9 @@ async function applyPlan(msg: ChatMsg, generate: boolean) {
     return
   msg.planState = 'applying'
   const images = agentContext(messagesUpTo(msg)).images
-  const result = await props.assist.apply(changes, generate, msg.subjects, { images, targets: msg.plan.reference_nodes, deferPlaced: !!bridge })
+  const result = await props.assist.apply(changes, generate, msg.subjects, {
+    images, targets: msg.plan.reference_nodes, deferPlaced: !!bridge, selectedIds: draft && draftReferenceIds(draft),
+  })
   if (result.placedMediaIds?.length)
     msg.placedMediaIds = result.placedMediaIds
   if (bridge && result.placedMediaIds?.length) {
@@ -5542,6 +5574,8 @@ function planPoints(msg: ChatMsg) {
   return msg.plan ? pickedPoints(msg.plan.changes, msg.picked ?? []) + (msg.plan.estimate?.points || 0) : 0
 }
 
+const agentModelDetails = useGenerationModelDetail()
+const agentQueue = shallowRef<{ count: number, stop: () => void }>()
 let productionController: AbortController | null = null
 const producing = ref<number>()
 
@@ -5549,6 +5583,7 @@ function stopProduction() {
   if (!productionController)
     return
   productionController.abort()
+  agentQueue.value = undefined
   productionController = null
   const msg = messages.value.find(item => item.id === producing.value)
   if (msg?.production)
@@ -5614,6 +5649,9 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
       return
     }
     const queued = steps.filter(step => scope.has(step.id) && step.state !== 'done')
+    await agentModelDetails.prefetch(queued.filter(step => step.kind === 'image').map(step => bridge.read(step.id)?.model || ''))
+    if (signal.aborted || canvasId !== props.canvasId)
+      return
     const checks = visual ? steps.filter(step => scope.has(step.id) && step.kind !== 'audio') : []
     const price = models.value.find(item => item.model === model)
     const reviewPrice = price ? effectiveUnitPrice(price, isMember.value) : 0
@@ -5621,6 +5659,11 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
     if (musicId)
       ids.add(musicId)
     const snapshots = new Map([...ids].map(id => [id, bridge.read(id)]))
+    const invalid = queued.map(step => snapshots.get(step.id)).find(node => node?.inputIssue)
+    if (invalid) {
+      notify([invalid.label, invalid.model, invalid.inputIssue].join(' · '), 'error')
+      return
+    }
     const quote = (step: ProductionStep) => snapshots.get(step.id)?.points || 0
     const points = queued.reduce((sum, row) => sum + quote(row), 0)
     const extra = autoFix ? checks.filter(step => step !== target && step.attempts < 2) : []
@@ -5672,8 +5715,16 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
       if (!signal.aborted && canvasId === props.canvasId)
         persistSession()
     }
+    const stop = () => {
+      if (productionController === controller)
+        stopProduction()
+    }
     await runProduction(original, {
       bridge, canvasId, signal, scope, autoFix: visual && autoFix, persist,
+      onRemaining: (remaining) => {
+        const count = remaining + Number(assemble)
+        agentQueue.value = count ? { count, stop } : undefined
+      },
       review: !visual ? undefined : (task, step) => reviewProductionTask(task, step, {
         referenceId: reviewReference(step, original, bridge.read)?.assetId,
         tasks: taskApi, assets: assetApi, model, signal, direction: msg.direction,
@@ -5686,6 +5737,7 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
       }),
     })
     if (assemble && !signal.aborted && canvasId === props.canvasId && !props.practice) {
+      agentQueue.value = undefined
       const cut = productionCut(original, msg.placedMediaIds || [], bridge.read, musicId, visual)
       const music = musicId && snapshots.get(musicId)
       const trimmed = shots.some((shot) => {
@@ -5711,6 +5763,7 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
   }
   finally {
     if (productionController === controller) {
+      agentQueue.value = undefined
       productionController = null
       producing.value = undefined
       busy.value = false
@@ -5760,7 +5813,7 @@ async function openAgentTask(task: GenerationTask) {
   bodyRef.value?.querySelector('[data-chat-task="' + task.id + '"]')?.scrollIntoView({ block: 'nearest' })
 }
 
-defineExpose({ openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName })
+defineExpose({ openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName, agentQueue })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -6442,6 +6495,7 @@ function promoOf(item: GenerationModel) {
             <AgentDraftCard
               v-if="item.draft && item.planState === 'ready' && !item.pending"
               :draft="item.draft"
+              :changes="item.plan?.changes || []"
               :models="models"
               :estimate="assist?.production?.estimate"
               :review-price="draftReviewPrice"

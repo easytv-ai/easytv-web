@@ -27,6 +27,18 @@ describe('首页视频复刻', () => {
     expect(applyRemakePictures(people)).toBe(people)
   })
 
+  it('直链有长度时给出总量，缺少长度时仍报告实际下载字节', async () => {
+    const progress = vi.fn()
+    for (const total of [5, 0]) {
+      const headers = new Headers({ 'Content-Type': 'video/mp4' })
+      if (total)
+        headers.set('Content-Length', String(total))
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('video', { headers })))
+      await fetchRemakeVideo('https://example.org/one.mp4', new AbortController().signal, progress)
+      expect(progress).toHaveBeenLastCalledWith(5, total)
+    }
+  })
+
   it('直链不带站点凭据，拒绝网页和超限文件', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(new Response('video', { headers: { 'Content-Type': 'video/mp4' } }))

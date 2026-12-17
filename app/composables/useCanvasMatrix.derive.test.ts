@@ -172,7 +172,7 @@ describe('一稿多版：派生 → 出片 → 回滚', () => {
       const data = store.find(node => node.id === id)!.data as any
       expect(data.taskId).toBeGreaterThan(0)
       expect(data.inputSnapshot.prompt).toBe(data.prompt)
-      expect(data.inputSnapshot.upstream.map((item: { id: string }) => item.id)).toEqual(['image-1'])
+      expect(data.inputSnapshot.media.items).toEqual([{ assetId: 42, role: 'image' }])
       expect(data.inputSnapshot).not.toEqual(SOURCE_SNAPSHOT)
       // 任务轮询把结果写回节点
       Object.assign(data, { taskStatus: 'succeeded', content: `https://cdn.example.com/${id}.png`, assetId: 100 })
@@ -186,6 +186,17 @@ describe('一稿多版：派生 → 出片 → 回滚', () => {
     // 改了派生节点自己的提示词同样判过期
     ;(store.find(node => node.id === derived[0])!.data as any).prompt = '换一句'
     expect(computeStaleMap(store, edges.value)[derived[0]!]).toBe('input')
+    stop()
+  })
+
+  it('批次用提交时的源图，等待任务挂回期间换图仍能识别', async () => {
+    const { matrix, store, edges, stop } = makeCanvas()
+    const plan = makePlan()
+    Object.assign(store[0]!.data!, { assetId: 88 })
+    await matrix.derive(plan, 20)
+    const id = matrix.run.value!.nodeIds[0]!
+    Object.assign(store.find(node => node.id === id)!.data!, { taskStatus: 'succeeded', assetId: 100 })
+    expect(computeStaleMap(store, edges.value)[id]).toBe('upstream')
     stop()
   })
 

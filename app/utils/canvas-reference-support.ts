@@ -297,8 +297,12 @@ export function canvasRefSupport(input: {
   // 视频参数已经拉到，但没有素材表：这个模型就是纯文生，不是「还没加载」。
   if (!support && (kind === 'video' || kind === 'director') && properties)
     support = { known: true, roles: new Set(), maxCount: {} }
-  if (!support && kind === 'image')
+  if (!support && kind === 'image') {
     support = imageFallback(input.imageInput)
+    // 部分模型详情只提供 images 数组规格，没有 image_input。
+    if (!support && imageRefMaxFromProperties(properties))
+      support = imageFallback('url')
+  }
   if (!support)
     return { known: false, roles: new Set(), maxCount: {} }
   if (kind === 'image' && support.known && support.roles.has('reference_image') && support.maxCount.reference_image == null) {
@@ -307,6 +311,10 @@ export function canvasRefSupport(input: {
       support = { ...support, maxCount: { ...support.maxCount, reference_image: max } }
   }
   return support
+}
+
+export function imageReferenceLimit(support: CanvasRefSupport) {
+  return support.known && !support.roles.has('reference_image') ? 0 : support.maxCount.reference_image
 }
 
 const IMAGE_REF_ROLES = new Set(['image', 'reference', 'character', 'scene', 'style', 'subject'])

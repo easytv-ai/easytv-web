@@ -66,6 +66,8 @@ function pendingSpecs(row: ProductionStep) {
   const node = props.read?.(row.id)
   if (!node)
     return ''
+  if (node.inputIssue)
+    return [node.model, node.inputIssue].join(' · ')
   const cost = node.priced === false ? t('canvas.chat.draft.unpriced') : t('canvas.chat.draft.points', { n: node.points })
   return [node.model, node.specs, cost].filter(Boolean).join(' · ')
 }

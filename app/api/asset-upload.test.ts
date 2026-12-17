@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { activeAssetUploads } from '~/utils/asset-upload-progress'
+import assetApi from './asset'
+import http from './http'
+import { skillApi } from './skill'
+
+vi.mock('~/utils/acceptLanguage', () => ({ resolveAcceptLanguageHeader: () => 'zh-CN' }))
+vi.mock('~/utils/auth-user', () => ({
+  authUserHeaders: (headers: Record<string, string>) => ({ ...headers, 'EasyTV-Team': '7' }),
+}))
+vi.mock('~/utils/auth-session-expired', () => ({
+  isSessionExpiredResponse: (res: { statusCode: number }) => res.statusCode === 401,
+  wrapIfUnauthorized: (res: unknown) => res,
+}))
+
+const requests: MockUpload[] = []
+class MockUpload {
+  timeout = 0
+  status = 200
+  response: unknown = { success: true, data: { id: 42 } }
+  open = vi.fn()
+  setRequestHeader = vi.fn()
+  send = vi.fn((_form: FormData) => requests.push(this))
+  upload = {
+    onprogress: (_event: { lengthComputable: boolean, loaded: number, total: number }) => {},
+    onload: () => {},
+  }
+
+  onload = () => {}
+  onerror = () => {}
+  ontimeout = () => {}
+}
+
+const file = new File(['sample'], 'clip.mp4', { type: 'video/mp4' })
+const fetchMock = vi.fn()
+
+describe('素材上传', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('tryUseNuxtApp', () => null)
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { apiBaseUrl: 'https://example.test/' } }))
+    vi.stubGlobal('XMLHttpRequest', MockUpload)
+    vi.stubGlobal('$fetch', fetchMock.mockReset().mockResolvedValue({ success: true }))
+  })
+
+  afterEach(() => {
+    requests.length = 0
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('普通请求仍为 120 秒，后台加工文件用 600 秒但不另弹提示', async () => {
+    await assetApi.get(1)
+    await http.post('/other', new FormData())
+    await assetApi.upload(file, undefined, 'media')
+    expect(fetchMock.mock.calls.map(([, options]) => options.timeout)).toEqual([120000, 120000, 600000])
+    expect(fetchMock.mock.calls[2]![1].body.get('source')).toBe('media')
+    expect(requests).toHaveLength(0)
+    expect(activeAssetUploads.size).toBe(0)
+  })
+
+  it('保留表单和请求头，按字节汇报进度，发完后等服务器确认才结束', async () => {
+    const result = assetApi.upload(file, 13)
+    const xhr = requests[0]!
+    expect(xhr.timeout).toBe(600000)
+    expect(xhr.open).toHaveBeenCalledWith('POST', 'https://example.test/user/asset/upload')
+    expect(xhr.setRequestHeader).toHaveBeenCalledWith('EasyTV-Team', '7')
+    expect(xhr.setRequestHeader).toHaveBeenCalledWith('Accept-Language', 'zh-CN')
+    const form = xhr.send.mock.calls[0]![0]
+    expect(form.get('project_id')).toBe('13')
+    expect(form.get('file')).toMatchObject({ name: file.name, size: file.size })
+    xhr.upload.onprogress({ lengthComputable: true, loaded: 3, total: 8 })
+    vi.advanceTimersByTime(500)
+    expect([...activeAssetUploads.values()]).toEqual([{ name: file.name, percent: 37 }])
+    xhr.upload.onload()
+    vi.advanceTimersByTime(120000)
+    expect([...activeAssetUploads.values()]).toEqual([{ name: file.name, percent: 100 }])
+    xhr.onload()
+    expect(await result).toEqual(xhr.response)
+    expect(activeAssetUploads.size).toBe(0)
+  })
+
+  it('同名上传互不干扰，超时、网络失败各自收起提示', async () => {
+    const first = assetApi.upload(file)
+    const second = assetApi.upload(file)
+    vi.advanceTimersByTime(500)
+    expect(activeAssetUploads.size).toBe(2)
+    requests[0]!.ontimeout()
+    expect(await first).toMatchObject({ success: false, message: expect.stringContaining('超时') })
+    expect(activeAssetUploads.size).toBe(1)
+    requests[1]!.onerror()
+    expect(await second).toMatchObject({ success: false, message: expect.stringContaining('网络') })
+    expect(activeAssetUploads.size).toBe(0)
+  })
+
+  it('技能包导入复用上传进度与 600 秒限制', async () => {
+    const result = skillApi.importPackage(new File(['zip'], 'skill.zip'))
+    const xhr = requests[0]!
+    expect(xhr.timeout).toBe(600000)
+    expect(xhr.open).toHaveBeenCalledWith('POST', 'https://example.test/user/skill/import')
+    vi.advanceTimersByTime(500)
+    expect(activeAssetUploads.size).toBe(1)
+    xhr.onload()
+    await result
+    expect(activeAssetUploads.size).toBe(0)
+  })
+
+  it('区分无状态码的超时、网络断开和网关超时', async () => {
+    fetchMock.mockRejectedValueOnce({ cause: { name: 'TimeoutError' } })
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockRejectedValueOnce({ statusCode: 504 })
+    expect(await http.get('/a')).toMatchObject({ transportError: 'timeout', message: '请求超时，请稍后重试' })
+    expect(await http.get('/b')).toMatchObject({ transportError: 'network' })
+    expect(await http.get('/c')).toMatchObject({ statusCode: 504, message: '网关超时，请稍后重试' })
+  })
+
+  it('快速返回的 HTTP 错误保留状态码和文案，不残留延迟提示', async () => {
+    const result = assetApi.upload(file)
+    const xhr = requests[0]!
+    xhr.status = 413
+    xhr.response = { message: '文件过大' }
+    xhr.onload()
+    expect(await result).toMatchObject({ success: false, statusCode: 413, message: '文件过大' })
+    vi.advanceTimersByTime(500)
+    expect(activeAssetUploads.size).toBe(0)
+  })
+})

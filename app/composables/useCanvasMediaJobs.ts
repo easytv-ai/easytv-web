@@ -491,7 +491,7 @@ export function useCanvasMediaJobs(opts: {
     sibling: CanvasFlowNode,
     label: string,
     body: Omit<Parameters<typeof taskApi.create>[0], 'canvas_id' | 'node_id'>,
-    options?: { confirm?: boolean },
+    options?: { confirm?: boolean, valid?: () => boolean, quotedPoints?: number },
   ) {
     // 同样先过跟练闸：这条会在 gateSpend 弹扣点确认后真 taskApi.create，挡不住就会真花点数
     if (opts.blocked?.()) {
@@ -499,11 +499,22 @@ export function useCanvasMediaJobs(opts: {
       return null
     }
     // confirm: false 用在已经按总价确认过的批量提交，避免每一镜再问一次
-    if (options?.confirm !== false && !await opts.gateSpend(opts.estimateSpend(String(body.model || ''), (body.params || {}) as Record<string, unknown>, 1, body.inputs))) {
-      opts.dropNode(sibling.id)
-      return null
+    if (options?.confirm !== false) {
+      const points = opts.estimateSpend(String(body.model || ''), (body.params || {}) as Record<string, unknown>, 1, body.inputs)
+      const allowed = options?.quotedPoints != null ? points <= options.quotedPoints : await opts.gateSpend(points)
+      if (options?.valid && !options.valid())
+        return null
+      if (!allowed) {
+        if (options?.quotedPoints != null)
+          opts.notify(opts.t('canvas.chat.draft.increased'), 'error')
+        opts.dropNode(sibling.id)
+        return null
+      }
     }
+    const canvas = opts.canvasId()
     const res = await taskApi.create({ ...body, canvas_id: opts.canvasId() || undefined, node_id: sibling.id })
+    if (canvas !== opts.canvasId())
+      return null
     if (!res?.success || !res.data) {
       opts.dropNode(sibling.id)
       opts.notify(res?.message || opts.t('提交失败'), 'error')

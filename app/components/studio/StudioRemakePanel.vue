@@ -76,6 +76,7 @@ const priceHint = computed(() => estimate.value
   : t('home.hero.remakeConfirm'))
 let disposed = false
 let controller: AbortController | undefined
+const downloaded = ref('')
 
 onMounted(async () => {
   document.addEventListener('pointerdown', dismissEditor)
@@ -234,9 +235,15 @@ async function addLink() {
   busy.value = true
   error.value = ''
   controller = new AbortController()
-  const timer = setTimeout(() => controller?.abort(), 60000)
+  const current = controller
+  downloaded.value = '0 MB'
+  const timer = setTimeout(() => current.abort(new DOMException('Download timeout', 'TimeoutError')), 600_000)
   try {
-    const file = await fetchRemakeVideo(link.value, controller.signal)
+    const file = await fetchRemakeVideo(link.value, current.signal, (loaded, total) => {
+      downloaded.value = total && loaded <= total
+        ? Math.floor(loaded / total * 100) + '%'
+        : (loaded / 1024 / 1024).toFixed(1) + ' MB'
+    })
     if (!disposed && linkMode.value) {
       addFiles([file])
       link.value = ''
@@ -244,10 +251,13 @@ async function addLink() {
   }
   catch {
     if (linkMode.value)
-      error.value = t('home.hero.remakeLinkError')
+      error.value = current.signal.reason?.name === 'TimeoutError'
+        ? t('assets.library.downloadTimeout')
+        : t('home.hero.remakeLinkError')
   }
   finally {
     clearTimeout(timer)
+    downloaded.value = ''
     controller = undefined
     busy.value = false
   }
@@ -340,7 +350,8 @@ function close() {
           <button class="primary" @click="input?.click()"><UIcon name="i-lucide-upload" class="size-4" />{{ t('home.hero.remakeDrop') }}</button>
           <button @click="showLink"><UIcon name="i-lucide-link" class="size-4" />{{ t('home.hero.remakePaste') }}</button>
         </div>
-        <p>{{ t('home.hero.remakeHintLine') }}</p>
+        <p v-if="linkMode && downloaded" role="status">{{ t('assets.library.downloadProgress', { amount: downloaded }) }}</p>
+        <p v-else>{{ t('home.hero.remakeHintLine') }}</p>
         <button v-if="!linkMode" class="library" @click="openPicker('video')"><UIcon name="i-lucide-folder-open" class="size-4" />{{ t('从资产库选择') }}</button>
         <button v-else class="library" @click="close">{{ t('返回') }}</button>
       </div>

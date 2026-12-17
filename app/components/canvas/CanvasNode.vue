@@ -265,9 +265,24 @@ const taskBusy = computed(() => props.data.taskStatus === 'pending' || props.dat
 const taskFailed = computed(() => props.data.taskStatus === 'failed')
 /** 已有画面时，生成中要盖一层，避免转圈压在图上看不清 */
 const generatingCover = computed(() => Boolean(imageSrc.value || videoSrc.value || audioSrc.value || (isText.value && (isWrite.value || hasContent.value))))
+// 图片接口没有实时进度，按服务端开始时间计时，刷新画布后也能接着显示。
+const imageElapsed = ref(0)
+watchEffect((onCleanup) => {
+  const started = props.data.taskStartedAt
+  if (!import.meta.client || !isImage.value || props.data.taskStatus !== 'running' || !started || props.data.mediaJobId || props.data.composeJobId) {
+    imageElapsed.value = 0
+    return
+  }
+  const tick = () => { imageElapsed.value = Math.max(0, Math.floor(Date.now() / 1000) - started) }
+  tick()
+  const timer = window.setInterval(tick, 1000)
+  onCleanup(() => window.clearInterval(timer))
+})
 const generatingLabel = computed(() => {
   const label = props.data.mediaJobId || props.data.composeJobId ? t('处理中') : t('生成中')
   const progress = Number(props.data.taskProgress)
+  if (imageElapsed.value > 0 && !progress)
+    return `${label} · ${t('{n} 秒', { n: imageElapsed.value })}`
   return progress > 0 ? `${label} ${Math.round(progress)}%` : label
 })
 const kindLabel = computed(() => CANVAS_NODE_ITEMS.find(item => item.kind === props.data.kind)?.label ?? '')
@@ -388,7 +403,7 @@ const stageSize = computed(() => {
 })
 
 const canvasChange = inject(CANVAS_CHANGE_KEY, null)
-/** 结果是否过期：由工作区算好 provide 下来（上游产物 / 本节点参数跟提交时不一致） */
+/** 生成输入是否变化：由工作区算好 provide 下来（上游产物 / 本节点参数跟提交时不一致） */
 const canvasStale = inject(CANVAS_STALE_KEY, null)
 
 function onFrameParamsUpdate(params: NonNullable<CanvasNodeData['frameParams']>) {
@@ -415,11 +430,11 @@ const canCancelTask = computed(() => taskBusy.value && Number(props.data.taskId)
 const canRetryTask = computed(() =>
   taskFailed.value && Number(props.data.taskId) > 0 && !writeFrozen.value)
 
-/** 过期提示只在有结果、且不是「生成中 / 失败」时露出来 */
+/** 输入变化提示只在有结果、且不是「生成中 / 失败」时露出来 */
 const staleReason = computed(() => (taskBusy.value || taskFailed.value ? null : canvasStale?.value?.[props.id] ?? null))
 const staleTitle = computed(() => (staleReason.value === 'upstream'
-  ? t('上游的结果变了，这个结果已经不是最新的')
-  : t('模型或提示词改过，这个结果已经不是最新的')))
+  ? t('canvas.node.referencesChanged')
+  : t('canvas.node.settingsChanged')))
 
 function onRerunStale(event: MouseEvent) {
   event.preventDefault()
@@ -1273,7 +1288,7 @@ onMounted(() => {
         </span>
         <span v-else-if="staleReason" class="cnode__task is-stale" :title="staleTitle">
           <UIcon name="i-lucide-history" class="size-3.5" />
-          {{ t('结果已过期') }}
+          {{ t('canvas.node.inputsChanged') }}
           <button
             v-if="!writeFrozen"
             type="button"

@@ -1,7 +1,10 @@
 import http from '~/api/http'
 import type { ApiResponse, PageQuery, Paged, Prompt, PromptSourceBrief } from '~/types/creative'
 
-export type PromptDraft = Pick<Prompt, 'title' | 'tags'> & { content: string }
+export type PromptDraft = Pick<Prompt, 'title' | 'tags' | 'category' | 'cover_url' | 'result_url'> & {
+  content: string
+  from_prompt_id?: number
+}
 
 function library(mine: boolean) {
   return mine ? '/user/prompt' : '/prompt'

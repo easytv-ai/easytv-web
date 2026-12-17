@@ -6,6 +6,7 @@ describe('canvasTaskPatch', () => {
     expect(canvasTaskPatch({
       id: 9,
       status: 'running',
+      started_at: 123456,
       progress: 40,
       type: 'image',
       result_text: '',
@@ -15,6 +16,7 @@ describe('canvasTaskPatch', () => {
     }, '生成失败')).toEqual({
       taskId: 9,
       taskStatus: 'running',
+      taskStartedAt: 123456,
       taskProgress: 40,
       taskError: '',
     })
@@ -33,6 +35,7 @@ describe('canvasTaskPatch', () => {
     }, '生成失败')).toEqual({
       taskId: 2,
       taskStatus: 'succeeded',
+      taskStartedAt: undefined,
       taskProgress: 100,
       taskError: '',
       content: 'https://cdn.example/a.png',

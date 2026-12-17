@@ -44,6 +44,41 @@ function setup() {
 }
 
 describe('画布计划执行', () => {
+  it('下游参考图超限时整批不提交，调整后可重新生成', async () => {
+    const { nodes, steps, options, calls } = setup()
+    nodes.movie!.inputIssue = '参考图最多 3 张'
+    await runProduction(steps, options)
+    expect(calls).toEqual([])
+    expect(steps.map(row => row.state)).toEqual(['ready', 'ready'])
+    nodes.movie!.inputIssue = undefined
+    await runProduction(steps, options)
+    expect(calls).toEqual(['still:original', 'movie:original'])
+  })
+
+  it('从队列停止时保留已提交的任务，不再提交其他分支或下游', async () => {
+    const { calls, controller, options } = setup()
+    const steps = productionSteps(['still', 'movie', 'audio'], options.bridge.read)
+    const remaining = vi.fn()
+    options.bridge.wait = async () => {
+      controller.abort()
+      return null
+    }
+    await runProduction(steps, { ...options, onRemaining: remaining })
+    expect(remaining.mock.calls).toEqual([[2]])
+    expect(calls).toEqual(['still:original'])
+    expect(steps[0]).toMatchObject({ taskId: 1, state: 'stopped' })
+    expect(steps.slice(1).map(row => row.state)).toEqual(['ready', 'ready'])
+  })
+
+  it('范围外的节点不影响本次生成和剩余计数', async () => {
+    const { nodes, options, calls } = setup()
+    nodes.movie!.inputIssue = '参考图最多 3 张'
+    const steps = productionSteps(['still', 'movie', 'audio'], options.bridge.read)
+    const remaining = vi.fn()
+    await runProduction(steps, { ...options, scope: new Set(['still', 'audio']), onRemaining: remaining })
+    expect(calls).toEqual(['still:original', 'audio:original'])
+    expect(remaining.mock.calls).toEqual([[1], [0]])
+  })
   it('只把明确的续跑请求交给现有计划', () => {
     for (const text of ['继续生成吧', '请继续生成。', '接着生成', '帮我重试失败的节点', '生成剩下的镜头', 'resume generation'])
       expect(wantsProductionResume(text)).toBe(true)

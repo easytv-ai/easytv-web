@@ -103,9 +103,9 @@ const blocks = computed(() => [
   },
   {
     icon: 'i-lucide-history',
-    title: t('结果已过期'),
+    title: t('canvas.node.inputsChanged'),
     lines: [
-      t('上游变了，或改过模型、提示词，节点上会标「结果已过期」。点旁边的刷新，只重跑这一个节点。'),
+      t('canvas.node.inputsChangedHelp'),
     ],
   },
   {

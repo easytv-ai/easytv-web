@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
-import type { GenerationModel, GenerationTask } from '~/types/creative'
+import { waitCanvasText } from '~/utils/canvas-text-wait'
+import type { GenerationModel } from '~/types/creative'
 import { cropImage } from '~/utils/canvas-image-edit'
 import { buildSmartEditPrompt } from '~/utils/canvas-smart-edit'
 import { listImageEditModels } from '~/utils/image-input'
@@ -769,25 +770,6 @@ async function uploadRegionCrop(item: SmartRegion, gen: number): Promise<{ id: n
   return { id: uploaded.data.id, url: uploaded.data.url }
 }
 
-async function waitRecognizeTask(id: number, gen: number): Promise<GenerationTask | null | undefined> {
-  const deadline = Date.now() + 90_000
-  while (Date.now() < deadline) {
-    if (gen !== recognizeGen || !props.open)
-      return null
-    await new Promise(resolve => setTimeout(resolve, 1600))
-    if (gen !== recognizeGen || !props.open)
-      return null
-    const poll = await taskApi.get(id)
-    if (!poll?.success || !poll.data)
-      continue
-    const task = poll.data
-    if (task.status === 'pending' || task.status === 'running')
-      continue
-    return task
-  }
-  return undefined
-}
-
 async function recognizeRegion(item: SmartRegion) {
   if (props.readonly || isRecognizing(item.id))
     return
@@ -814,24 +796,16 @@ async function recognizeRegion(item: SmartRegion) {
       useToast().add({ title: created?.message || t('识别失败，请稍后重试'), color: 'error' })
       return
     }
-    let task = created.data
-    if (task.status === 'pending' || task.status === 'running') {
-      const polled = await waitRecognizeTask(task.id, gen)
-      if (polled === null)
-        return
-      if (!polled) {
-        useToast().add({ title: t('识别超时，请稍后重试'), color: 'error' })
-        return
-      }
-      task = polled
-    }
-    if (gen !== recognizeGen || !props.open)
+    const task = created.data
+    const alive = () => gen === recognizeGen && props.open
+    const text = task.status === 'pending' || task.status === 'running'
+      ? await waitCanvasText(task.id, alive, t('识别失败，请稍后重试'))
+      : task.result_text || ''
+    if (!alive())
       return
-    if (task.status !== 'succeeded') {
-      useToast().add({ title: task.error_msg || t('识别失败，请稍后重试'), color: 'error' })
-      return
-    }
-    const label = cleanLabel(task.result_text || '') || t('未命名')
+    if (task.status === 'failed' || task.status === 'cancelled')
+      throw new Error(task.error_msg || t('识别失败，请稍后重试'))
+    const label = cleanLabel(text) || t('未命名')
     if (props.refs.some(entry => entry.assetId === cropped.id))
       return
     emit('update:refs', [...props.refs, {

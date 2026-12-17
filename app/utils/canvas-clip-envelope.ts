@@ -123,6 +123,9 @@ function walkAssetIds(value: unknown, out: Set<number>) {
   if (!isPlainObject(value))
     return
   for (const [key, entry] of Object.entries(value)) {
+    // 快照中的旧素材只用于比较。仍在使用的素材由节点本身收集，导入后一起映射。
+    if (key === 'inputSnapshot')
+      continue
     if (isAssetIdKey(key)) {
       const id = Number(entry)
       if (Number.isInteger(id) && id > 0)

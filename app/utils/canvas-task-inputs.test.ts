@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildCanvasTaskInputs, countUnlinkedCanvasRefs, pushCanvasRefImage } from './canvas-task-inputs'
+import { buildCanvasTaskInputs, countUnlinkedCanvasRefs, plannedImageCount, pushCanvasRefImage } from './canvas-task-inputs'
+import type { CanvasFlowNode } from './canvas-group'
 import type { CanvasNodeData } from './canvas-node-kinds'
 
 function node(data: Partial<CanvasNodeData>): { data: CanvasNodeData } {
@@ -16,6 +17,21 @@ describe('pushCanvasRefImage', () => {
     pushCanvasRefImage(items, seenId, seenUrl, 2, 'https://a')
     pushCanvasRefImage(items, seenId, seenUrl, undefined, '')
     expect(items).toEqual([{ assetId: 1, url: 'https://a' }])
+  })
+})
+
+describe('plannedImageCount', () => {
+  it('合并已生成、未生成和上传参考，忽略重复连线、重复素材、文本和蒙版', () => {
+    const data = node({ refItems: [{ assetId: 1, url: 'a.png' }, { assetId: 2, url: 'b.png' }], markAssetId: 9 }).data
+    const upstream = [
+      { id: 'a', ...node({ assetId: 1 }) },
+      { id: 'b', ...node({}) },
+      { id: 'b', ...node({}) },
+      { id: 'c', ...node({}) },
+      { id: 'd', ...node({ kind: 'text' }) },
+    ] as CanvasFlowNode[]
+    expect(plannedImageCount(data, upstream)).toBe(4)
+    expect(plannedImageCount(data, upstream.filter(row => row.id !== 'c'))).toBe(3)
   })
 })
 
