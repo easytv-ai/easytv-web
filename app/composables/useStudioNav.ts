@@ -1,3 +1,5 @@
+import { assetSourceTabs } from '~/utils/asset-library'
+
 export function useStudioNav() {
   const localePath = useLocalePath()
 
@@ -26,11 +28,7 @@ export function useStudioNav() {
 
   /** 素材来源、收藏和风格共用资产页，主体库保留独立路由。 */
   const libraryTabs = [
-    { to: '/assets', label: 'assets.library.personal', source: 'library' },
-    { to: '/assets', label: '生成历史', source: 'generated' },
-    { to: '/assets', label: 'assets.library.uploads', source: 'upload' },
-    { to: '/assets', label: 'assets.library.all', source: 'all' },
-    { to: '/assets', label: 'assets.library.favorites', source: 'favorites' },
+    ...assetSourceTabs.map(tab => ({ to: '/assets', ...tab })),
     { to: '/subjects', label: '主体库' },
     { to: '/assets', label: 'canvas.styleLibrary.myStyles', source: 'styles' },
   ] as const

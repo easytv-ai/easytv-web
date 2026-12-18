@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAssetTrashPreview } from '~/composables/useAssetTrashPreview'
-import { assetFilters, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
+import { assetFilters, assetSourceTabs, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
 import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
@@ -13,7 +13,7 @@ const { state: confirmState } = useConfirm()
 const { confirmTrash, previewing } = useAssetTrashPreview()
 
 /**
- * 资产选择器：生成历史和上传分开列，和资产页同一套分法。
+ * 资产选择器默认展示已收录素材，来源标签与资产页共用。
  * - accept 限定可选类型
  * - 点卡片多选，确定后提交；删除需二次确认；放大看原图/视频/音频
  */
@@ -25,6 +25,8 @@ const props = withDefaults(defineProps<{
   single?: boolean
   /** 打开即弹系统文件选择框 */
   autoUpload?: boolean
+  /** 只用于此处新上传的业务附件。选择已有素材不会改变它的来源和用途。 */
+  uploadSource?: 'cover' | 'skill_video'
 }>(), {
   title: '',
   accept: () => ['image', 'video', 'audio'],
@@ -47,14 +49,7 @@ watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
 const { user } = useAuth()
 const { teamId } = useWorkspace()
-const sourceFilter = ref<AssetSourceTab>('all')
-const sourceTabs = [
-  { key: 'library', label: 'assets.library.personal' },
-  { key: 'all', label: 'assets.library.all' },
-  { key: 'generated', label: 'common.shared.generationHistory' },
-  { key: 'upload', label: 'assets.library.uploads' },
-  { key: 'favorites', label: 'assets.library.favorites' },
-] as const
+const sourceFilter = ref<AssetSourceTab>('library')
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const body = ref<HTMLElement | null>(null)
@@ -252,7 +247,7 @@ async function onFilesChosen(event: Event) {
   if (props.autoUpload)
     emit('upload-start', file)
   try {
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, props.uploadSource)
     if (!res?.success || !res.data) {
       notify(res?.message || t('上传失败'), 'error')
       if (props.autoUpload) {
@@ -270,7 +265,8 @@ async function onFilesChosen(event: Event) {
       }
       return
     }
-    if (props.autoUpload) {
+    // 业务附件不会进入上传记录，上传成功直接交给发起表单。
+    if (props.autoUpload || props.uploadSource) {
       emit('pick', [uploaded])
       return
     }
@@ -321,41 +317,39 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 watch(() => props.open, (open) => {
-  if (!open)
+  if (!open) {
+    seq++
+    clearTimeout(keywordTimer)
     return
+  }
   if (props.autoUpload) {
     nextTick(() => pickFiles())
     return
   }
   keyword.value = ''
-  sourceFilter.value = 'all'
+  sourceFilter.value = 'library'
   typeFilter.value = ''
-  page.value = 1
   pageSize.value = 15
-  jumpPage.value = '1'
   selected.value = []
   preview.value = null
-  void load()
 }, { immediate: true })
 
-watch([typeFilter, sourceFilter], () => {
-  if (props.open && !props.autoUpload) {
-    page.value = 1
-    jumpPage.value = '1'
+watch([() => props.open, typeFilter, sourceFilter, keyword], ([open, type, source], [wasOpen, oldType, oldSource]) => {
+  clearTimeout(keywordTimer)
+  if (!open || props.autoUpload) return
+  page.value = 1
+  jumpPage.value = '1'
+  if (!wasOpen || type !== oldType || source !== oldSource) {
+    // 切换来源时立即清空旧结果，避免加载中或请求失败后显示其他来源的素材。
+    assets.value = []
+    total.value = 0
+    loadedPage = 1
     void load()
   }
-})
-
-watch(keyword, () => {
-  window.clearTimeout(keywordTimer)
-  keywordTimer = window.setTimeout(() => {
-    if (props.open && !props.autoUpload) {
-      page.value = 1
-      jumpPage.value = '1'
-      void load()
-    }
-  }, 320)
-})
+  else {
+    keywordTimer = window.setTimeout(() => void load(), 320)
+  }
+}, { immediate: true })
 
 onMounted(() => window.addEventListener('keydown', onKeydown, true))
 onUnmounted(() => {
@@ -372,7 +366,7 @@ onUnmounted(() => {
         <header v-if="!canvas" class="asset-picker__head">
           <div>
             <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ t('assets.library.pickerHint') }}</p>
+            <p>{{ t(uploadSource ? 'assets.library.attachmentHint' : 'assets.library.pickerHint') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -387,14 +381,14 @@ onUnmounted(() => {
           <div class="picker-filters">
             <div class="asset-picker__tabs picker-sources">
               <button
-                v-for="tab in sourceTabs"
-                :key="tab.key"
+                v-for="tab in assetSourceTabs"
+                :key="tab.source"
                 type="button"
-                :aria-pressed="sourceFilter === tab.key"
-                :class="{ 'is-on': sourceFilter === tab.key }"
-                @click="sourceFilter = tab.key"
+                :aria-pressed="sourceFilter === tab.source"
+                :class="{ 'is-on': sourceFilter === tab.source }"
+                @click="sourceFilter = tab.source"
               >
-                {{ t(tab.key === 'library' && teamId ? 'assets.library.team' : tab.label) }}
+                {{ t(tab.source === 'library' && teamId ? 'assets.library.team' : tab.label) }}
               </button>
             </div>
             <div v-if="tabs.length" class="picker-types show-tags show-tags--filters show-tags--scroll">
@@ -446,11 +440,23 @@ onUnmounted(() => {
             <span class="asset-picker__empty-mark">
               <UIcon name="i-lucide-images" class="size-8" />
             </span>
-            <strong>{{ keyword.trim() ? t('common.shared.noMatch') : (sourceFilter === 'favorites' ? t('assets.library.noFavorites') : t('还没有可用资产')) }}</strong>
-            <p v-if="keyword.trim() || sourceFilter === 'favorites' || !canvas">{{ keyword.trim() ? t('换个关键词试试') : (sourceFilter === 'favorites' ? t('assets.library.starHint') : t('assets.library.pickerHint')) }}</p>
-            <button v-if="sourceFilter !== 'favorites' && !keyword.trim()" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
+            <template v-if="keyword.trim() || typeFilter">
+              <strong>{{ t('common.shared.noMatch') }}</strong>
+              <button type="button" class="asset-picker__cta" @click="keyword = ''; typeFilter = ''">{{ t('assets.library.clear') }}</button>
+            </template>
+            <template v-else-if="sourceFilter === 'library'">
+              <strong>{{ t('assets.library.emptySaved') }}</strong>
+              <p>{{ t('assets.library.emptyHint') }}</p>
+            </template>
+            <template v-else-if="sourceFilter === 'favorites'">
+              <strong>{{ t('assets.library.noFavorites') }}</strong>
+              <p>{{ t('assets.library.starHint') }}</p>
+            </template>
+            <strong v-else-if="sourceFilter === 'generated'">{{ t('assets.library.noGenerated') }}</strong>
+            <strong v-else>{{ t('assets.library.empty') }}</strong>
+            <button v-if="sourceFilter === 'upload' && !keyword.trim() && !typeFilter" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
-              {{ uploading ? t('上传中…') : t('上传资产') }}
+              {{ uploading ? t('上传中…') : t('上传素材') }}
             </button>
           </div>
           <div v-else class="asset-picker__grid">

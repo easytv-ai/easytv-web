@@ -389,7 +389,7 @@ async function runPromptReverse() {
     }
     const assetId = await ensureNodeImageAsset(from)
     if (!assetId) {
-      notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+      notify(t('assets.library.imageUnreadable'), 'error')
       return
     }
     await submitDerivedTask(spawnDerivedText(from, '反推提示词'), '反推提示词', {
@@ -443,7 +443,7 @@ async function onLightSubmit(payload: { prompt: string }) {
   try {
     const assetId = await ensureNodeImageAsset(from)
     if (!assetId) {
-      notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+      notify(t('assets.library.imageUnreadable'), 'error')
       return
     }
     await submitDerivedTask(spawnDerivedImage(from, '打光', payload.prompt), '打光', {
@@ -483,7 +483,7 @@ async function runUpscale(scale: import('~/utils/canvas-image-edit').UpscaleScal
   }
   const assetId = await ensureNodeImageAsset(from)
   if (!assetId) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return
   }
   const px = await imagePixelSize(currentImageSrc(from))
@@ -636,7 +636,7 @@ async function onImageHdSubmit() {
     : 2
   const assetId = await ensureNodeImageAsset(from)
   if (!assetId) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return
   }
   const px = await imagePixelSize(currentImageSrc(from))
@@ -698,7 +698,7 @@ async function runRemoveBg(action: 'bg-object' | 'bg-person') {
   }
   const assetId = await ensureNodeImageAsset(from)
   if (!assetId) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return
   }
   const tag = action === 'bg-person' ? '保留人物' : '保留物品'
@@ -738,7 +738,7 @@ async function runThreeView(action: 'view-char' | 'view-face' | 'view-prop') {
   }
   const assetId = await ensureNodeImageAsset(from)
   if (!assetId) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return
   }
   const tag = THREE_VIEW_TAG[action]
@@ -795,7 +795,7 @@ async function onAngleSubmit(payload: { prompt: string }) {
   try {
     const assetId = await ensureNodeImageAsset(from)
     if (!assetId) {
-      notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+      notify(t('assets.library.imageUnreadable'), 'error')
       return
     }
     await submitDerivedTask(spawnDerivedImage(from, '多视角', payload.prompt), '多视角', {
@@ -1683,7 +1683,7 @@ async function onViralSubmit(extra?: string) {
 async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData }, direction: string): Promise<ViralAnalysisJob | undefined> {
   const sourceAssetId = Number(from.data.assetId)
   if (!(sourceAssetId > 0)) {
-    notify(t('请先把视频保存到资产库'), 'error')
+    notify(t('assets.library.selectVideo'), 'error')
     return
   }
   const src = currentImageSrc(from)
@@ -2034,7 +2034,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     return
   const sourceAssetId = Number(plan.sourceAssetId) || Number(from.data.assetId)
   if (!(sourceAssetId > 0)) {
-    notify(t('请先把视频保存到资产库'), 'error')
+    notify(t('assets.library.selectVideo'), 'error')
     return
   }
   ensureViralModel()
@@ -2722,7 +2722,7 @@ async function onOutpaintSubmit(payload: { model: string, ratio: string }) {
   try {
     const assetId = await ensureNodeImageAsset(from)
     if (!assetId) {
-      notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+      notify(t('assets.library.imageUnreadable'), 'error')
       return
     }
     const prompt = outpaintPrompt(payload.ratio)
@@ -2899,7 +2899,7 @@ async function onMontageConfirm(opts: MontageOptions) {
     return
   const urls = ordered.map(item => item.url).filter(Boolean)
   if (urls.length < 2) {
-    notify(t('请先把图片保存到资产库'), 'error')
+    notify(t('assets.library.selectImage'), 'error')
     return
   }
   const right = Math.max(...ordered.map(item => item.x + item.w))
@@ -3485,7 +3485,7 @@ async function runImageEdit(
   }
   const assetId = await ensureNodeImageAsset(node)
   if (!assetId) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return false
   }
   const inputs: TaskInput[] = [{ asset_id: assetId, role: 'image' }]

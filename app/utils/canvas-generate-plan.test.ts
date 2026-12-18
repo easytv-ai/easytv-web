@@ -159,7 +159,7 @@ describe('planCanvasGenerate', () => {
     expect(video.params.camera).toBe('orbit')
   })
 
-  it('不在资产库的参考素材只提醒，不拦提交；失败率每个模型只提醒一次', () => {
+  it('不可用的参考素材只提醒，不拦提交；失败率每个模型只提醒一次', () => {
     const first = planCanvasGenerate({
       node: node('image', { prompt: '一只猫' }),
       payload: model,
@@ -171,7 +171,7 @@ describe('planCanvasGenerate', () => {
     if (!first.ok)
       return
     expect(first.notices.map(item => item.key)).toEqual([
-      '有 {n} 个参考素材不在你的资产库里（常见于复制来的画布），本次生成不会使用，请重新上传或从资产库选入',
+      'assets.library.missingReferences',
       '这个模型近 7 天失败率 {rate}%，可以换一个再试',
     ])
     expect(first.notices[0]?.params).toEqual({ n: 2 })

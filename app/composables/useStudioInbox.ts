@@ -2,7 +2,7 @@ import notificationApi from '~/api/notification'
 
 /**
  * 消息中心：公告（面向全员）+ 站内通知（发给本人，API.md 1.9）。
- * unreadCount 供侧栏铃铛角标。点红点或悬停勾只标已读；点正文或前往查看才跳转并标已读。
+ * unreadCount 供顶栏铃铛和消息页签共用。点未读圆点只标已读，点正文展开或跳转。
  */
 export function useStudioInbox() {
   const inboxOpen = useState('studio-inbox-open', () => false)

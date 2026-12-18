@@ -8,7 +8,8 @@ if (localAssetLab && !/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(process.e
   throw new Error('Asset lab requires a loopback API')
 
 export default defineNuxtConfig({
-  ignore: ['**/pages/**/components/**'],
+  // home-commerce.ts 是工具函数，与 StudioHomeCommerce.vue 的自动组件名冲突。
+  ignore: ['**/pages/**/components/**', '**/components/studio/home-commerce.ts'],
   app: {
     head: {
       script: [
@@ -117,6 +118,15 @@ export default defineNuxtConfig({
     transpile: ['@kangc/v-md-editor', '@tresjs/core', '@tresjs/cientos'],
   },
   vite: {
+    // 开发服务器冷启动时先转换这些按需加载的入口，避免切换空间或打开分享直链时首屏请求超时。
+    server: {
+      warmup: {
+        clientFiles: [
+          './pages/{assets,projects,skills,explore}/index.vue',
+          './pages/{watch,process}/*.vue',
+        ],
+      },
+    },
     resolve: {
       dedupe: ['three'],
     },

@@ -31,7 +31,7 @@ const emit = defineEmits<{
     </div>
     <div class="film-result__info">
       <h2>{{ title || t('一句话成片') }}</h2>
-      <p v-if="canPublish">{{ t('成片已保存到资产库，可以直接发布为作品，或回到画布继续调整。') }}</p>
+      <p v-if="canPublish">{{ t('assets.library.filmReady') }}</p>
       <div class="film-result__actions">
         <button type="button" class="plan-btn plan-btn--solid" :disabled="!canPublish" @click="emit('publish')">
           <UIcon name="i-lucide-send" class="size-4 shrink-0" />

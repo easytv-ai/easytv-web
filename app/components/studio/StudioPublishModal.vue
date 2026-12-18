@@ -277,6 +277,8 @@ async function submit() {
     <CanvasAssetPicker
       :open="pickerOpen"
       :title="t('选择封面')"
+      upload-source="cover"
+      single
       :accept="['image']"
       @close="pickerOpen = false"
       @pick="onCoverPicked"

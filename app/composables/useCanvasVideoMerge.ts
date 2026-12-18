@@ -151,7 +151,7 @@ export function useCanvasVideoMerge(opts: {
 }
 
 async function uploadAssetOnce(file: File) {
-  const uploaded = await assetApi.upload(file, undefined, 'media')
+  const uploaded = await assetApi.upload(file, undefined, 'compose')
   if (uploaded?.success && uploaded.data?.url)
     return uploaded.data
   throw new Error(uploaded?.message || '')

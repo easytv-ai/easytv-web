@@ -161,6 +161,7 @@ const showConfirming = computed(() => wechatOAuthResolving.value && !qrLoading.v
             {{ errorMessage }}
           </p>
           <button
+            v-if="qrError !== 'notConfigured'"
             type="button"
             class="ea-wechat-qr-retry"
             @click="initQr"
@@ -203,6 +204,7 @@ const showConfirming = computed(() => wechatOAuthResolving.value && !qrLoading.v
       </div>
 
       <p
+        v-if="qrError !== 'notConfigured'"
         class="ea-wechat-qr-panel__hint flex w-full items-center justify-center gap-1.5 text-center"
         :class="embedded ? 'is-embed' : 'mt-4 text-xs'"
       >

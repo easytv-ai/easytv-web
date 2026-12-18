@@ -6065,7 +6065,7 @@ async function loadCompose(trigger: ComposerTrigger) {
     }
     const [flows, assets, subjects] = await Promise.all([
       workflowApi.list({ page: 1, page_size: 6, keyword: query || undefined }).catch(() => null),
-      assetApi.list({ page: 1, page_size: 8, keyword: query || undefined }).catch(() => null),
+      assetApi.list({ source: 'library', page: 1, page_size: 8, keyword: query || undefined }).catch(() => null),
       user.value ? subjectApi.list({ page: 1, page_size: 6, keyword: query || undefined }).catch(() => null) : null,
     ])
     if (token !== composeToken)

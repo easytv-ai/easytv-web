@@ -290,7 +290,7 @@ export const WORKFLOW_PRESETS: WorkflowPreset[] = [
     scenario: 'generic',
     platform: { ratio: '16:9', durationSeconds: 5, resolution: '1080P' },
     estimatedPoints: 91,
-    copyTemplate: '【首帧 prompt】一张能当第一帧的画面：主体、环境、光线写清。【成片 prompt】只写动作与运镜。【高清】成片生成成功、进了资产库之后，再点右侧「成片高清」节点的生成。分辨率是 2K。卡片上的点数只含出片这一段。',
+    copyTemplate: '【首帧 prompt】一张能当第一帧的画面：主体、环境、光线写清。【成片 prompt】只写动作与运镜。【高清】成片生成成功后，再点右侧「成片高清」节点的生成。分辨率是 2K。卡片上的点数只含出片这一段。',
     teachingPoint: 'canvas.workflowTeach.hd',
     graph: {
       version: PRESET_VERSION,

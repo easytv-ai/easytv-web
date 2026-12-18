@@ -60,6 +60,12 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
+  it.each(['cover', 'skill_video', 'avatar', 'auxiliary', 'compose'] as const)('上传用途 %s 透传给服务端', async (source) => {
+    await assetApi.upload(file, undefined, source)
+    expect(fetchMock.mock.calls[0]![1].body.get('source')).toBe(source)
+    expect(activeAssetUploads.size).toBe(0)
+  })
+
   it('保留表单和请求头，按字节汇报进度，发完后等服务器确认才结束', async () => {
     const result = assetApi.upload(file, 13)
     const xhr = requests[0]!

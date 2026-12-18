@@ -4,6 +4,8 @@ import assetApi, { type AssetSort } from '~/api/asset'
 import projectApi from '~/api/project'
 import CanvasStyleEditModal, { type StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
 import { assetCategories, assetFilters, assetTab, canGroupSubject, ownsAsset } from '~/utils/asset-library'
+import { collectTrashIds, purgeTrashBatches } from '~/utils/asset-trash-purge'
+import { useTrashPurgeScope } from '~/composables/useTrashPurgeScope'
 import StudioAssetSaveModal from '~/components/studio/StudioAssetSaveModal.vue'
 import { downloadAssets } from '~/utils/asset-download'
 import subjectApi from '~/api/subject'
@@ -24,6 +26,7 @@ definePageMeta({
 })
 
 const toast = useToast()
+const { confirm } = useConfirm()
 const { confirmTrash, previewing } = useAssetTrashPreview()
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
@@ -33,7 +36,7 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 const keyword = ref('')
 const typeFilter = ref<AssetType | ''>('')
 const { user } = useAuth()
-const { teamId } = useWorkspace()
+const { teamId, canGenerate } = useWorkspace()
 const sourceFilter = computed(() => assetTab(route.query.source))
 const libraryOpen = computed(() => sourceFilter.value === 'library')
 const saveTarget = ref<Asset | null>(null)
@@ -125,11 +128,10 @@ function mine(item: Asset) {
 const title = computed(() => {
   if (trashOpen.value) return t('回收站')
   if (stylesOpen.value) return t('canvas.styleLibrary.myStyles')
-  if (libraryOpen.value) return teamId.value ? t('assets.library.team') : t('assets.library.personal')
   if (sourceFilter.value === 'upload') return t('assets.library.uploads')
   if (sourceFilter.value === 'generated') return t('common.shared.generationHistory')
   if (sourceFilter.value === 'favorites') return t('assets.library.favorites')
-  return t('assets.library.all')
+  return teamId.value ? t('assets.library.team') : t('assets.library.personal')
 })
 useHead({ title })
 const usageVersion = ref(0)
@@ -190,6 +192,7 @@ const {
   hasMore: trashHasMore,
   reload: reloadTrash,
   loadMore: loadMoreTrash,
+  removeById: removeTrashItem,
 } = useStudioPaged<TrashAsset>({
   pageSize: TRASH_PAGE_SIZE,
   async fetch(page, pageSize) {
@@ -205,6 +208,9 @@ const {
 // ---- 回收站 ----
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
+const purging = ref<'selected' | 'all' | ''>('')
+const capturePurgeScope = useTrashPurgeScope(() => trashOpen.value)
+const trashPending = computed(() => restoring.value || !!purging.value)
 const allTrashSelected = computed(() => trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length)
 
 function toggleTrashItem(id: number) {
@@ -218,7 +224,7 @@ function toggleAllTrash() {
 }
 
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value)
+  if (!selectedTrash.value.length || trashPending.value)
     return
   restoring.value = true
   try {
@@ -232,6 +238,65 @@ async function restoreTrash() {
   }
   finally {
     restoring.value = false
+  }
+}
+
+async function purgeTrash(mode: 'selected' | 'all') {
+  if (trashPending.value || !canGenerate.value) return
+  const { valid, owns } = capturePurgeScope()
+  const all = mode === 'all'
+  purging.value = mode
+  try {
+    const ids = all
+      ? await collectTrashIds<TrashAsset>(async (page) => {
+          if (!valid()) return null
+          const res = await assetApi.trash({ page, page_size: 100 })
+          return res?.success ? res.data ?? null : null
+        }, owns).catch(() => null)
+      : selectedTrash.value.slice()
+    if (!valid() || !ids?.length || (!all && ids.some(id => !trashItems.value.some(row => row.id === id && owns(row))))) {
+      if (active && trashOpen.value) notify(t('common.shared.purgeReload'), 'error')
+      return
+    }
+    const only = ids.length === 1 ? trashItems.value.find(item => item.id === ids[0]) : null
+    const question = all
+      ? t('assets.page.emptyConfirm', { n: ids.length })
+      : only ? t('common.shared.purgeConfirm', { name: only.name }) : t('assets.page.purgeConfirm', { n: ids.length })
+    const ok = await confirm({
+      title: t(all ? 'assets.page.emptyTrash' : 'common.shared.purge'),
+      message: [question, t('assets.page.purgeHint')].join('\n'),
+      confirmText: t('common.shared.purge'),
+      danger: true,
+    })
+    if (!ok) return
+    if (!valid()) {
+      if (active && trashOpen.value) notify(t('common.shared.purgeReload'), 'error')
+      return
+    }
+    const result = await purgeTrashBatches(ids, async batch => {
+      if (!valid()) return null
+      return ids.length === 1 ? assetApi.purge(batch[0]!) : assetApi.purgeMany(batch)
+    })
+    if (!valid()) return
+    const details = [
+      result.error,
+      result.queued || result.retained ? t('assets.page.purgeStorage', { queued: result.queued, retained: result.retained }) : '',
+      result.protected || result.missing || result.unresolved
+        ? t('assets.page.purgeSkipped', { blocked: result.protected, missing: result.missing, unresolved: result.unresolved }) : '',
+      result.unknown && !result.error ? t('assets.page.purgeUnknown', { n: result.unknown }) : '',
+    ]
+    toast.add({
+      title: t('common.shared.purgeDone', { n: result.purged.length, total: ids.length }),
+      description: details.filter(Boolean).join(' '),
+      color: result.purged.length === ids.length ? 'success' : 'error',
+    })
+    selectedTrash.value = []
+    for (const id of result.purged) removeTrashItem(id)
+    usageVersion.value++
+    await reloadTrash()
+  }
+  finally {
+    purging.value = ''
   }
 }
 
@@ -696,7 +761,7 @@ function onModalKeydown(event: KeyboardEvent) {
   else if (subjectAsset.value) closeSubject()
   else if (renaming.value && !renameBusy.value) renaming.value = null
   else if (trashOpen.value) {
-    if (!restoring.value) selectedTrash.value = []
+    if (!trashPending.value) selectedTrash.value = []
   }
   else if (!preview.value && !publishAsset.value && !stylePreset.value) clearPicked()
 }
@@ -756,10 +821,19 @@ onBeforeUnmount(deactivate)
         </StudioLibraryHeader>
         <input ref="fileInput" type="file" multiple accept="image/*,video/*,audio/*" hidden @change="onFilesChosen">
         <div v-if="trashOpen" class="projects-toolbar projects-toolbar--filters projects-trash__head">
-          <p class="projects-trash__note">{{ t('common.shared.purgePaused') }}</p>
-          <button type="button" class="projects-trash__all" :disabled="!trashItems.length || restoring" @click="toggleAllTrash">
-            {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
-          </button>
+          <p class="projects-trash__note">{{ t('assets.page.retention') }}</p>
+          <div class="projects-toolbar__right">
+            <button type="button" class="projects-trash__all" :disabled="!trashItems.length || trashPending" @click="toggleAllTrash">
+              {{ allTrashSelected ? t('common.shared.deselectAll') : t('assets.library.selectAll') }}
+            </button>
+            <button
+              v-if="canGenerate" type="button" class="projects-trash__all empty-trash"
+              :disabled="!trashItems.length || trashPending" @click="purgeTrash('all')"
+            >
+              <UIcon name="i-lucide-trash-2" class="size-4" />
+              {{ purging === 'all' ? t('common.shared.loading') : t('assets.page.emptyTrash') }}
+            </button>
+          </div>
         </div>
         <div v-else-if="showMedia" class="media-tools">
           <div v-if="libraryOpen" class="library-categories" role="group" :aria-label="t('assets.library.categories')">
@@ -866,12 +940,15 @@ onBeforeUnmount(deactivate)
               <template v-else-if="libraryOpen">
                 <h2>{{ t('assets.library.emptySaved') }}</h2>
                 <p>{{ t('assets.library.emptyHint') }}</p>
-                <NuxtLink :to="localePath({ path: '/assets', query: { source: 'all' } })">{{ t('assets.library.browseRecords') }}</NuxtLink>
+                <div class="media-empty__sources">
+                  <NuxtLink :to="localePath({ path: '/assets', query: { source: 'generated' } })">{{ t('common.shared.generationHistory') }}</NuxtLink>
+                  <NuxtLink :to="localePath({ path: '/assets', query: { source: 'upload' } })">{{ t('assets.library.uploads') }}</NuxtLink>
+                </div>
               </template>
               <template v-else-if="sourceFilter === 'favorites'">
                 <h2>{{ t('assets.library.noFavorites') }}</h2>
                 <p>{{ t('assets.library.starHint') }}</p>
-                <NuxtLink :to="localePath({ path: '/assets', query: { source: 'all' } })">{{ t('assets.library.all') }}</NuxtLink>
+                <NuxtLink :to="localePath('/assets')">{{ t(teamId ? 'assets.library.team' : 'assets.library.personal') }}</NuxtLink>
               </template>
               <template v-else-if="sourceFilter === 'generated'">
                 <h2>{{ t('assets.library.noGenerated') }}</h2>
@@ -934,7 +1011,7 @@ onBeforeUnmount(deactivate)
           :loading="trashBusy"
           :error="trashFailed"
           :loading-more="trashLoadingMore"
-          :has-more="trashHasMore"
+          :has-more="trashHasMore && !trashPending"
           :count="trashItems.length"
           :empty-title="t('回收站是空的')"
           :empty-description="t('common.shared.trashEmpty')"
@@ -963,7 +1040,7 @@ onBeforeUnmount(deactivate)
                 class="projects-card__thumb"
                 :aria-label="item.name"
                 :aria-pressed="selectedTrash.includes(item.id)"
-                :disabled="restoring"
+                :disabled="trashPending"
                 @click="toggleTrashItem(item.id)"
               >
                 <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy" decoding="async">
@@ -983,8 +1060,8 @@ onBeforeUnmount(deactivate)
         </StudioPaging>
         <StudioTrashSelectionBar
           :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('assets.library.selectAll')"
-          :restoring="restoring"
-          @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash"
+          :restoring="restoring" :purging="!!purging" :can-purge="canGenerate"
+          @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash('selected')"
         />
       </div>
 
@@ -1102,6 +1179,13 @@ onBeforeUnmount(deactivate)
 
 <style scoped>
 .asset-library { min-height: 100%; }
+.projects-trash__head .projects-toolbar__right { flex-wrap: wrap; margin-left: auto; }
+.projects-trash__head .empty-trash {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px;
+  color: #dc2626; border-radius: 8px;
+}
+.projects-trash__head .empty-trash:hover:not(:disabled) { color: #dc2626; background: #e74c5114; }
+html.dark .projects-trash__head .empty-trash { color: #f87171; }
 .asset-library .projects-stick { margin-bottom: 8px; }
 .media-tools, .media-kinds, .media-display, .media-views, .upload-retry, .subject-images {
   display: flex; align-items: center; min-width: 0;
@@ -1146,6 +1230,7 @@ onBeforeUnmount(deactivate)
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   min-height: clamp(300px, 52vh, 560px); padding: 36px 16px; gap: 8px;
 }
+.media-empty__sources { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .media-empty h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
 .media-empty p { font-size: 14px; color: var(--st-text-soft); }
 .media-empty :is(button,a) { height: 38px; padding: 0 16px; margin-top: 14px; color: var(--st-on-text); background: var(--st-on); }

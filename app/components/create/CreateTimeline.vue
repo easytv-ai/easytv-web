@@ -34,7 +34,8 @@ const loading = ref(false)
 const timeline = ref<Timeline | null>(null)
 const shots = ref<Shot[]>([])
 const version = ref(0)
-const bgmAssets = ref<Asset[]>([])
+const bgmPickerOpen = ref(false)
+const bgmAsset = ref<Asset | null>(null)
 /** 字幕来源候选（API.md 35.4）：画布里装着 SRT 的文本节点 */
 const subtitleNodes = ref<Array<{ id: string, label: string }>>([])
 /** 正在预览的片段 id */
@@ -112,20 +113,21 @@ async function loadSubtitleNodes() {
   }
 }
 
-async function loadBgm() {
-  try {
-    const res = await assetApi.list({ type: 'audio', page: 1, page_size: 50 })
-    if (!res?.success || !res.data) {
-      if (!bgmAssets.value.length)
-        notify(res?.message || t('资产加载失败'), 'error')
-      return
-    }
-    bgmAssets.value = res.data.items
-  }
-  catch {
-    if (!bgmAssets.value.length)
-      notify(t('资产加载失败'), 'error')
-  }
+// 已选配乐可能来自生成历史或上传记录，按 ID 回显，避免依赖当前库的第一页。
+watch(() => timeline.value?.bgm_asset_id, async (id) => {
+  if (id && bgmAsset.value?.id === id) return
+  bgmAsset.value = null
+  if (!id) return
+  const res = await assetApi.get(id).catch(() => null)
+  if (timeline.value?.bgm_asset_id === id && res?.success && res.data)
+    bgmAsset.value = res.data
+})
+
+function pickBgm([audio]: Asset[]) {
+  bgmPickerOpen.value = false
+  if (!audio || readOnly.value) return
+  bgmAsset.value = audio
+  update({ bgm_asset_id: audio.id })
 }
 
 // ---- 保存：防抖 + 串行；失败保留草稿与 dirty，冲突时停下等用户选（API.md 24.4）----
@@ -575,10 +577,6 @@ const subtitleSourceOptions = computed(() => {
     list.push({ value: current, label: t('create.timeline.subtitle.missingNode') })
   return list
 })
-const bgmOptions = computed(() => [
-  { value: 0, label: t('create.timeline.audio.noBgm') },
-  ...bgmAssets.value.map(item => ({ value: item.id, label: item.name })),
-])
 const voiceModeOptions = computed(() => [
   { value: 'mix', label: t('create.timeline.audio.mix') },
   { value: 'replace', label: t('create.timeline.audio.voiceOnly') },
@@ -619,7 +617,6 @@ function onSubtitle(index: number, event: Event) {
 watch(() => props.canvasId, () => void load(), { immediate: true })
 onMounted(() => {
   void loadLangs()
-  void loadBgm()
   void loadSubtitleNodes()
   void ensureModelNames()
 })
@@ -732,17 +729,22 @@ onBeforeUnmount(() => {
             @update:model-value="update({ subtitle_node_id: String($event) })"
           />
         </label>
-        <label class="ctl-field ctl-field--bgm">
+        <div class="ctl-field">
           <span>{{ t('create.timeline.audio.bgm') }}</span>
-          <StudioSelect
-            size="compact"
-            :model-value="timeline.bgm_asset_id"
-            :options="bgmOptions"
-            :disabled="readOnly"
-            :sr-label="t('create.timeline.audio.bgm')"
-            @update:model-value="update({ bgm_asset_id: Number($event) })"
+          <div class="flex items-center gap-1">
+            <button type="button" class="studio-chip" :disabled="readOnly" @click="bgmPickerOpen = true">
+              <UIcon name="i-lucide-music" class="size-3.5" />
+              <span class="max-w-44 truncate">{{ timeline.bgm_asset_id ? bgmAsset?.name || ('#' + timeline.bgm_asset_id) : t('从资产库选择') }}</span>
+            </button>
+            <button v-if="timeline.bgm_asset_id" type="button" class="studio-chip" :disabled="readOnly" :aria-label="t('create.timeline.audio.noBgm')" :title="t('create.timeline.audio.noBgm')" @click="update({ bgm_asset_id: 0 })">
+              <UIcon name="i-lucide-x" class="size-3.5" />
+            </button>
+          </div>
+          <CanvasAssetPicker
+            v-if="bgmPickerOpen" open single :accept="['audio']" :title="t('create.timeline.audio.bgm')"
+            @close="bgmPickerOpen = false" @pick="pickBgm"
           />
-        </label>
+        </div>
         <label v-if="timeline.bgm_asset_id" class="ctl-field">
           <span>{{ t('create.timeline.audio.bgmVolume') }} {{ Math.round(timeline.bgm_volume * 100) }}%</span>
           <input type="range" min="0" max="1" step="0.05" :value="timeline.bgm_volume" :disabled="readOnly" @change="update({ bgm_volume: Number(($event.target as HTMLInputElement).value) })">
@@ -1010,7 +1012,6 @@ onBeforeUnmount(() => {
   align-self: stretch;
 }
 
-.ctl-field--bgm :deep(.studio-select),
 .ctl-clip__controls :deep(.studio-select) {
   width: 220px;
   min-width: 180px;
@@ -1452,7 +1453,6 @@ onBeforeUnmount(() => {
   }
 
   .ctl-field :deep(.studio-select),
-  .ctl-field--bgm :deep(.studio-select),
   .ctl-clip__controls :deep(.studio-select) {
     width: 100%;
     max-width: none;

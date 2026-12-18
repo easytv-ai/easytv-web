@@ -86,7 +86,7 @@ onMounted(() => {
 
 <template>
   <div class="canvas-empty" data-guide="starts">
-    <p class="canvas-empty__hint">
+    <p v-if="!readonly && !canvasLocked" class="canvas-empty__hint">
       <UIcon name="i-lucide-mouse-pointer-2" class="size-3.5" />
       <span>{{ t('双击画布 自由添加节点') }}</span>
     </p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assetTab } from '~/utils/asset-library'
 import { useStudioNavigation } from '~/composables/useStudioNavigation'
 /**
  * 探索和资产页面的一级标签。
@@ -45,10 +46,8 @@ function isOn(item: SectionTab) {
   if (!pathOn)
     return false
   const current = String(route.query.source ?? '')
-  if (item.to === '/assets' && item.source === 'library')
-    return route.query.source === undefined || current === 'library'
-  if (item.to === '/assets' && item.source === 'all')
-    return route.query.source !== undefined && !['library', 'generated', 'upload', 'favorites', 'styles'].includes(current)
+  if (item.to === '/assets')
+    return item.source === (route.query.source === 'styles' ? 'styles' : assetTab(route.query.source))
   if (item.source === 'all')
     return !['generated', 'upload', 'favorites', 'styles', 'mine'].includes(current)
   if (item.source)

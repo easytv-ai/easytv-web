@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { assetFilters, assetTab, canGroupSubject, ownsAsset } from './asset-library'
+import { assetFilters, assetSourceTabs, assetTab, canGroupSubject, ownsAsset } from './asset-library'
 
 describe('asset library', () => {
-  it('opens the saved library by default and retains an explicit all-records view', () => {
+  it('uses the saved library for default, retired and invalid sources', () => {
     expect(assetTab(undefined)).toBe('library')
     expect(assetFilters('library', '', '').source).toBe('library')
-    expect(assetFilters('all', '', '').source).toBeUndefined()
+    expect(assetSourceTabs.map(tab => tab.source)).toEqual(['library', 'generated', 'upload', 'favorites'])
     for (const source of ['all', 'old', ['upload'], 'styles'])
-      expect(assetTab(source)).toBe('all')
+      expect(assetTab(source)).toBe('library')
     for (const source of ['generated', 'upload', 'favorites', 'library'])
       expect(assetTab(source)).toBe(source)
   })
@@ -19,7 +19,7 @@ describe('asset library', () => {
     expect(assetFilters('upload', '', '   ', 8)).toMatchObject({
       favorite: undefined, type: undefined, source: 'upload', keyword: undefined, project_id: 8,
     })
-    expect(assetFilters('all', '', '').project_id).toBeUndefined()
+    expect(assetFilters('library', '', '').project_id).toBeUndefined()
     expect(assetFilters('generated', '', '').source).toBe('generated')
   })
 

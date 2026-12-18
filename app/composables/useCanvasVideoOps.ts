@@ -299,7 +299,7 @@ export function useCanvasVideoOps(opts: {
     const start = clip?.start ?? 0
     const end = clip?.end ?? duration
     if (!(end > start + 0.08)) {
-      opts.notify(opts.t('请先把视频保存到资产库'), 'error')
+      opts.notify(opts.t('assets.library.selectVideo'), 'error')
       return null
     }
     const server = await opts.trimReference?.(assetId, start, end)
@@ -410,7 +410,7 @@ export function useCanvasVideoOps(opts: {
     // 全能参考 / 视频编辑要源视频已入库。延长按选区裁好再传；首尾帧用浏览器抽出的尾帧
     const assetId = Number(node.data.assetId)
     if ((payload.type === 'reference' || payload.type === 'edit') && !(assetId > 0)) {
-      opts.notify(opts.t('请先把视频保存到资产库'), 'error')
+      opts.notify(opts.t('assets.library.selectVideo'), 'error')
       return
     }
     if (payload.type === 'fl2v' && !payload.firstFrameAssetId) {

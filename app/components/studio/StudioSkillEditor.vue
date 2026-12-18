@@ -291,6 +291,7 @@ async function submit(toPlaza = false) {
             />
             <small class="skill-editor__hint">{{ t('studio.skillEditor.instructionHint') }}</small>
           </label>
+          <small class="skill-editor__hint">{{ t('assets.library.attachmentHint') }}</small>
           <div class="skill-editor__media">
             <div class="skill-editor__slot">
               <span>{{ t('封面') }} <i v-if="canSubmitPlaza">*</i></span>
@@ -389,6 +390,8 @@ async function submit(toPlaza = false) {
       :title="pickerKind === 'video' ? t('studio.skillEditor.pickVideo') : t('选择封面')"
       :accept="pickerKind === 'video' ? ['video'] : ['image']"
       :auto-upload="pickerAuto"
+      :upload-source="pickerKind === 'video' ? 'skill_video' : 'cover'"
+      single
       @close="pickerOpen = false"
       @pick="onPicked"
       @uploading="onPickerUploading"

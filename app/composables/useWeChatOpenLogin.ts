@@ -4,6 +4,7 @@ import userManagement from '~/api/user-management'
 import { parseEmailFromSelfResponse } from '~/composables/useAuthSelfSync'
 import { redirectAfterAuthLogin } from '~/composables/usePostLoginRedirect'
 import { useAuth } from '~/composables/useAuth'
+import { resolveWechatPreauth } from '~/utils/wechat-preauth'
 import { useI18n, useToast } from '#imports'
 
 export const WECHAT_OPEN_PROVIDER = 'wechat-open'
@@ -29,15 +30,6 @@ const WECHAT_OAUTH_ERROR_I18N: Record<string, string> = {
   already_bound: 'auth.wechat.alreadyBound',
   bind_failed: 'auth.wechat.bindFailed',
   user_not_found: 'auth.wechat.userNotFound',
-}
-
-interface WechatPreauthData {
-  app_id?: string
-  appid?: string
-  state?: string
-  redirect_uri?: string
-  scope?: string
-  auth_url?: string
 }
 
 interface WechatLoginStatusData {
@@ -490,28 +482,12 @@ export function useWeChatOpenLogin() {
     return { ok: true }
   }
 
-  function parseWechatPreauth(res: any): WechatPreauthData | null {
-    if (!res?.success)
-      return null
-    const data = (res.data ?? res) as WechatPreauthData
-    const state = String(data.state ?? '').trim()
-    const appId = String(data.app_id ?? data.appid ?? '').trim()
-    const redirectUri = String(data.redirect_uri ?? '').trim()
-    if (!state || !appId || !redirectUri)
-      return null
-    return data
-  }
-
-  async function fetchWechatPreauth(redirectUrl?: string): Promise<WechatPreauthData | null> {
+  async function fetchWechatPreauth(redirectUrl?: string) {
     const url = redirectUrl ?? (import.meta.client ? window.location.href : '')
-    const fromPost = parseWechatPreauth(await oauth.wechatOAuthPreauth({
-      redirect_url: url,
-    }))
-    if (fromPost)
-      return fromPost
-    return parseWechatPreauth(await oauth.wechat({
-      redirect_uri: url,
-    }))
+    return resolveWechatPreauth(
+      await oauth.wechatOAuthPreauth({ redirect_url: url }),
+      () => oauth.wechat({ redirect_uri: url }),
+    )
   }
 
   async function completeLoginFromEvidence(evidence: string): Promise<{ ok: true } | { ok: false, message?: string }> {
@@ -571,8 +547,8 @@ export function useWeChatOpenLogin() {
       const preauth = await fetchWechatPreauth(redirectUrl)
       if (token !== mountQrCodeToken)
         return
-      if (!preauth) {
-        qrError.value = 'stateFailed'
+      if (!preauth || preauth === 'notConfigured') {
+        qrError.value = preauth ?? 'stateFailed'
         return
       }
 
@@ -580,11 +556,6 @@ export function useWeChatOpenLogin() {
       const state = String(preauth.state ?? '').trim()
       const redirectUri = String(preauth.redirect_uri ?? '').trim()
       const scope = String(preauth.scope ?? 'snsapi_login').trim() || 'snsapi_login'
-
-      if (!appId) {
-        qrError.value = 'notConfigured'
-        return
-      }
 
       await loadWxLoginScript()
       if (token !== mountQrCodeToken)

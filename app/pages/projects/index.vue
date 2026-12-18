@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useProjectMove } from '~/composables/useProjectMove'
+import { useTrashPurgeScope } from '~/composables/useTrashPurgeScope'
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
@@ -112,6 +113,7 @@ const {
   hasMore: trashHasMore,
   reload: reloadTrash,
   loadMore: loadMoreTrash,
+  removeById: removeTrashItem,
 } = useStudioPaged<Project>({
   pageSize: TRASH_PAGE_SIZE,
   async fetch(page, pageSize) {
@@ -134,6 +136,9 @@ const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
 const tab = ref<'list' | 'trash'>('list')
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
+const purging = ref(false)
+const trashPending = computed(() => restoring.value || purging.value)
+const capturePurgeScope = useTrashPurgeScope(() => tab.value === 'trash')
 /** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
 const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)
@@ -286,7 +291,7 @@ onDeactivated(() => finishRecovery())
 onBeforeUnmount(() => finishRecovery())
 
 async function restoreTrash() {
-  if (!selectedTrash.value.length || restoring.value)
+  if (!selectedTrash.value.length || trashPending.value)
     return
   restoring.value = true
   try {
@@ -318,6 +323,53 @@ async function restoreTrash() {
   }
   finally {
     restoring.value = false
+  }
+}
+
+async function purgeTrash() {
+  if (trashPending.value || !selectedTrash.value.length || !canGenerate.value) return
+  const { valid, owns } = capturePurgeScope()
+  const selected = new Set(selectedTrash.value)
+  const picked = trashItems.value.filter(item => selected.has(item.id))
+  if (!valid() || picked.length !== selected.size || !picked.every(owns)) {
+    notify(t('common.shared.purgeReload'), 'error')
+    return
+  }
+  purging.value = true
+  try {
+    const question = picked.length === 1
+      ? t('common.shared.purgeConfirm', { name: picked[0]!.name })
+      : t('projects.page.purgeConfirm', { n: picked.length })
+    if (!(await confirm({
+      title: t('common.shared.purge'),
+      message: [question, t('projects.page.purgeHint')].join('\n'),
+      confirmText: t('common.shared.purge'),
+      danger: true,
+    }))) return
+    let deleted = 0
+    let error = ''
+    for (const item of picked) {
+      if (!valid()) break
+      const res = await projectApi.purge(item.id).catch(() => null)
+      if (!res?.success) {
+        error ||= res?.message || t('删除失败')
+        if (!res) break
+        continue
+      }
+      deleted++
+      removeTrashItem(item.id)
+    }
+    if (!valid()) return
+    toast.add({
+      title: t('common.shared.purgeDone', { n: deleted, total: picked.length }),
+      description: error,
+      color: deleted === picked.length ? 'success' : 'error',
+    })
+    selectedTrash.value = []
+    await reloadTrash()
+  }
+  finally {
+    purging.value = false
   }
 }
 
@@ -517,7 +569,7 @@ watch(keyword, () => {
     </header>
       </div>
 
-    <ProjectsGridSkeleton v-if="tab === 'list' && !projectsLoaded && projectStatus !== 'error'" />
+    <StudioProjectsGridSkeleton v-if="tab === 'list' && !projectsLoaded && projectStatus !== 'error'" />
     <StudioPaging
       v-else-if="tab === 'list'"
       grid-class="projects-grid"
@@ -717,15 +769,15 @@ watch(keyword, () => {
 
     <div
       v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }"
-      @keydown.esc="!restoring && (selectedTrash = [])"
+      @keydown.esc="!trashPending && (selectedTrash = [])"
     >
       <div class="projects-trash__head">
-        <p class="projects-trash__note">{{ t('common.shared.purgePaused') }}</p>
+        <p class="projects-trash__note">{{ t('projects.page.purgeHint') }}</p>
         <button
           v-if="trashItems.length"
           type="button"
-          class="projects-trash__all"
-          :disabled="restoring"
+          class="projects-trash__all shrink-0"
+          :disabled="trashPending"
           @click="toggleAllTrash"
         >
           {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
@@ -737,7 +789,7 @@ watch(keyword, () => {
         :loading="trashBusy"
         :error="trashFailed"
         :loading-more="trashLoadingMore"
-        :has-more="trashHasMore"
+        :has-more="trashHasMore && !trashPending"
         :count="trashItems.length"
         :empty-title="t('回收站是空的')"
         :empty-description="t('common.shared.trashEmpty')"
@@ -766,7 +818,7 @@ watch(keyword, () => {
               class="projects-card__thumb"
               :aria-label="item.name"
               :aria-pressed="selectedTrash.includes(item.id)"
-              :disabled="restoring"
+              :disabled="trashPending"
               @click="toggleTrashItem(item.id)"
             >
               <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
@@ -784,8 +836,8 @@ watch(keyword, () => {
       </StudioPaging>
       <StudioTrashSelectionBar
         :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('common.shared.selectAll')"
-        :restoring="restoring"
-        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash"
+        :restoring="restoring" :purging="purging" :can-purge="canGenerate"
+        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
       />
     </div>
     </div>

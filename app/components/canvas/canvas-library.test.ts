@@ -37,6 +37,19 @@ describe('画布保存到资产库', () => {
   })
 })
 
+it('技能、作品和风格的本地附件不走普通素材上传', () => {
+  const component = (path: string) => readFileSync('app/components/' + path + '.vue', 'utf8')
+  for (const path of ['studio/StudioPublishModal', 'studio/StudioWorkEditModal', 'canvas/CanvasStyleEditModal'])
+    expect(component(path)).toContain('upload-source="cover"')
+  expect(component('studio/StudioSkillEditor')).toContain("pickerKind === 'video' ? 'skill_video' : 'cover'")
+  const distill = component('studio/StudioSkillDistillModal')
+  expect(distill).toContain('upload-source="skill_video"')
+  expect(distill).toContain("assetApi.upload(clip.file, undefined, 'skill_video')")
+  const picker = component('canvas/CanvasAssetPicker')
+  expect(picker).toContain('assetApi.upload(file, undefined, props.uploadSource)')
+  expect(picker).toContain("if (props.autoUpload || props.uploadSource)")
+})
+
 it('导演台自动封面和主体分析帧分开上传，已有封面且场景未改时跳过截图', () => {
   const director = readFileSync('app/pages/canvas/director.vue', 'utf8')
   const preview = director.slice(director.indexOf('async function snapshotCardPreview'), director.indexOf('function prepareLeave'))

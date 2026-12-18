@@ -3077,7 +3077,7 @@ function pickAssetFromChat(autoUpload = false, kind?: 'image' | 'video') {
     mode: 'add',
     accept: kind ? [kind] : undefined,
     autoUpload,
-    title: autoUpload ? t('上传资产') : t('从资产库选择'),
+    title: autoUpload ? t('上传素材') : t('从资产库选择'),
     chatPick: assets => emit('chat-assets', assets),
   })
 }
@@ -6400,7 +6400,7 @@ function onPick(kind: CanvasMenuKind) {
     openAssetPicker({
       mode: 'add',
       autoUpload: kind === 'upload',
-      title: kind === 'upload' ? t('上传资产') : t('从资产库选择'),
+      title: kind === 'upload' ? t('上传素材') : t('从资产库选择'),
       flowX: origin ? origin.flowX - 20 : undefined,
       flowY: origin ? origin.flowY - 40 : undefined,
       link: origin && (origin.source || origin.target)
@@ -7506,7 +7506,7 @@ async function placeMark(nodeId: string, x: number, y: number, drawn?: CanvasMar
     if (message === 'cancelled')
       return
     const unreadable = message === 'image' || message === 'ctx' || message === 'blob'
-    notify(unreadable ? t('原图无法读取，请先把图片上传到资产库再编辑') : (message || t('标记上传失败')), 'error')
+    notify(unreadable ? t('assets.library.imageUnreadable') : (message || t('标记上传失败')), 'error')
   }
   finally {
     finishMarkHit()
@@ -7548,7 +7548,7 @@ async function onMarkConfirm(blob: Blob, model?: string, ink?: Blob) {
   }
   const src = markSrc.value
   if (!src) {
-    notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+    notify(t('assets.library.imageUnreadable'), 'error')
     return
   }
   inpaintBusy.value = true
@@ -7638,7 +7638,7 @@ async function runInpaint(blob: Blob, preferredModel?: string) {
   try {
     const assetId = await ensureNodeImageAsset(from)
     if (!assetId) {
-      notify(t('原图无法读取，请先把图片上传到资产库再编辑'), 'error')
+      notify(t('assets.library.imageUnreadable'), 'error')
       return
     }
     const file = new File([blob], 'inpaint-mask.png', { type: 'image/png' })
@@ -7913,7 +7913,7 @@ async function runStyleExtract() {
   try {
     const assetId = await ensureNodeImageAsset(node)
     if (!assetId)
-      throw new Error(t('原图无法读取，请先把图片上传到资产库再编辑'))
+      throw new Error(t('assets.library.imageUnreadable'))
     const res = await taskApi.create({
       type: 'text',
       model,

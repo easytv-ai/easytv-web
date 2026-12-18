@@ -105,7 +105,7 @@ export function planCanvasGenerate(input: {
   const unlinkedRefs = input.unlinkedRefs || 0
   if (unlinkedRefs) {
     notices.push({
-      key: '有 {n} 个参考素材不在你的资产库里（常见于复制来的画布），本次生成不会使用，请重新上传或从资产库选入',
+      key: 'assets.library.missingReferences',
       params: { n: unlinkedRefs },
       track: {
         event: 'ref_missing',

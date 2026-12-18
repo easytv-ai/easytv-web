@@ -98,14 +98,15 @@ onDeactivated(() => { active = false })
       <p v-if="pending">{{ t('加载中…') }}</p>
       <template v-else-if="summary">
         <dl>
-          <div><dt>{{ t('account.asset.legacy') }}</dt><dd>{{ bytes(summary.legacy_bytes) }}</dd></div>
+          <div v-if="summary.billable_bytes != null"><dt>{{ t('assets.library.billable') }}</dt><dd>{{ bytes(summary.billable_bytes) }}</dd></div>
+          <div v-else><dt>{{ t('account.asset.legacy') }}</dt><dd>{{ bytes(summary.legacy_bytes) }}</dd></div>
           <div v-if="summary.project_bytes != null"><dt>{{ t('assets.library.processingBytes') }}</dt><dd>{{ bytes(summary.project_bytes) }}</dd></div>
           <div v-if="summary.auxiliary_bytes != null"><dt>{{ t('assets.library.auxiliaryBytes') }}</dt><dd>{{ bytes(summary.auxiliary_bytes) }}</dd></div>
           <div><dt>{{ t('account.asset.tracked') }}</dt><dd>{{ bytes(summary.tracked_bytes) }}</dd></div>
           <div><dt>{{ t('account.asset.trashed') }}</dt><dd>{{ bytes(summary.trash_bytes) }}</dd></div>
           <div><dt>{{ t('account.asset.protected') }}</dt><dd>{{ summary.protected_count }}</dd></div>
         </dl>
-        <p>{{ t('account.asset.capacityHint') }} {{ t('account.asset.unresolved', { n: summary.unresolved_count }) }}</p>
+        <p>{{ t(summary.billable_bytes == null ? 'account.asset.capacityHint' : 'assets.library.capacityHint') }} {{ t('account.asset.unresolved', { n: summary.unresolved_count }) }}</p>
       </template>
       <p v-else>{{ t('account.asset.noSummary') }} <button type="button" class="underline" @click="loadSummary(revision)">{{ t('重试') }}</button></p>
     </section>

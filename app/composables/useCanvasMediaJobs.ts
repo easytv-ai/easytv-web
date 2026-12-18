@@ -88,7 +88,7 @@ export function useCanvasMediaJobs(opts: {
     const source = mediaSourceRef(node.data)
     if (source)
       return source
-    opts.notify(opts.t('请先把视频保存到资产库'), 'error')
+    opts.notify(opts.t('assets.library.selectVideo'), 'error')
     return null
   }
 

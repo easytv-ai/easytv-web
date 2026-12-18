@@ -1,11 +1,30 @@
 import { describe, expect, it, vi } from 'vitest'
 import assetApi from './asset'
 import http from './http'
+import projectApi from './project'
 import skillApi from './skill'
 
 vi.mock('~/api/http', () => ({ default: { delete: vi.fn(), post: vi.fn(), get: vi.fn() } }))
 
 describe('素材回收保护', () => {
+  it('仅对确认过的 ID 发起单项或批量彻底删除，保留保护原因和文件结果', async () => {
+    const blocked = { success: false, message: 'protected', data: { reason: 'asset_protected' } }
+    const partial = { success: true, data: { purged: [5], retained: [5], protected: [7] } }
+    const one = vi.mocked(http.delete).mockReset().mockResolvedValueOnce(blocked)
+    const many = vi.mocked(http.post).mockReset().mockResolvedValueOnce(partial)
+    expect(await assetApi.purge(7)).toEqual(blocked)
+    expect(await assetApi.purgeMany([5, 7])).toEqual(partial)
+    expect(one.mock.calls).toEqual([['/user/asset/7/purge']])
+    expect(many.mock.calls).toEqual([['/user/asset/batch-purge', { ids: [5, 7] }]])
+  })
+
+  it('项目彻底删除保留不可删除原因，不连带调用资产删除', async () => {
+    const blocked = { success: false, message: 'blocked', data: { reason: 'project_purge_blocked' } }
+    const request = vi.mocked(http.delete).mockReset().mockResolvedValueOnce(blocked)
+    expect(await projectApi.purge(11)).toEqual(blocked)
+    expect(request.mock.calls).toEqual([['/user/project/11/purge']])
+  })
+
   it.each(['asset_protected', 'in_use'])('保留 %s 原因，不附加强制删除参数或重试', async (reason) => {
     const request = vi.mocked(http.delete).mockReset()
     const response = { success: false, data: { reason } }

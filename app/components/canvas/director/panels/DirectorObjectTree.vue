@@ -367,7 +367,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeyDown))
               <span class="director-row__name">{{ importing ? t('导入中…') : t('导入角色模型') }}</span>
             </button>
           </li>
-          <li class="director-catalog__hint">{{ t('支持 GLB / GLTF，保存时会上传到资产库') }}</li>
+          <li class="director-catalog__hint">{{ t('assets.library.modelUploadHint') }}</li>
           <li v-for="item in characterItems" :key="item.id">
             <button
               type="button"
@@ -397,7 +397,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeyDown))
               <span class="director-row__name">{{ importing ? t('导入中…') : t('导入模型') }}</span>
             </button>
           </li>
-          <li class="director-catalog__hint">{{ t('支持 GLB / GLTF，保存时会上传到资产库') }}</li>
+          <li class="director-catalog__hint">{{ t('assets.library.modelUploadHint') }}</li>
           <li v-for="item in geometryItems" :key="item.type">
             <button
               type="button"

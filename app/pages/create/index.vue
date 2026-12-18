@@ -775,7 +775,7 @@ async function startCompose() {
     mergePhase.value = 'uploading'
     mergeProgress.value = 100
     const file = new File([blob], `${plan.value?.title || 'film'}.mp4`, { type: 'video/mp4' })
-    const uploaded = await assetApi.upload(file, projectId.value || undefined)
+    const uploaded = await assetApi.upload(file, projectId.value || undefined, 'compose')
     if (!uploaded?.success || !uploaded.data?.url) {
       error.value = uploaded?.message || t('canvas.merge.uploadFail')
       return

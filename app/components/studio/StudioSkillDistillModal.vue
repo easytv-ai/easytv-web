@@ -220,7 +220,7 @@ async function generate() {
       if (!clip.file)
         continue
       clip.uploading = true
-      const res = await assetApi.upload(clip.file)
+      const res = await assetApi.upload(clip.file, undefined, 'skill_video')
       clip.uploading = false
       if (!res?.success || !res.data) {
         notifyError(res?.message || t('studio.skillCreate.uploadFailed'))
@@ -383,6 +383,7 @@ onUnmounted(() => {
       :open="pickerOpen"
       :title="t('studio.skillEditor.pickVideo')"
       :accept="['video']"
+      upload-source="skill_video"
       @close="pickerOpen = false"
       @pick="onPicked"
     />

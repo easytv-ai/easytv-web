@@ -146,6 +146,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   position: static;
   margin: 28px 0 16px;
   padding: 0;
+  background: transparent;
   scroll-margin-top: 16px;
 }
 
