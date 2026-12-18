@@ -5,7 +5,7 @@ import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
 import { ConnectionLineType, ConnectionMode, Position, SelectionMode, VueFlow, getBezierPath, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import type { Connection, Edge, EdgeChange, NodeChange, NodeDragEvent, NodeMouseEvent } from '@vue-flow/core'
-import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
+import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import {
   CANVAS_NODE_VIEW_KEY,
   CANVAS_ZOOM_KEY,
@@ -127,7 +127,8 @@ import { isMergeResult, MergeVideoError, mergeShotIndex, mergeVideoOrder } from 
 import { canvasLocalUrl, releaseCanvasLocalUrls } from '~/utils/canvas-local-url'
 import { canvasMergeRunning, flushMergeUploads, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
-import type { RemakeEntry } from '~/utils/remake-source'
+import { applyRemakePictures, isRemakeFile, remakeFingerprint, updateRemakePlans, type RemakeDraft } from '~/utils/remake-source'
+import { useCanvasRemakeUpload } from '~/composables/useCanvasRemakeUpload'
 import { hasVideoReference } from '~/utils/canvas-viral'
 import { waitingNodeIds } from '~/utils/create-batch'
 import { viralOutcomeFromPlan, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
@@ -677,12 +678,15 @@ const CanvasFlowEdge = defineComponent({
   },
 })
 const edgeTypes = { easytv: markRaw(CanvasFlowEdge) } as any
+const remakeUpload = useCanvasRemakeUpload(t)
+const remakeUploading = remakeUpload.uploading
+const selectingUpload = computed(() => selectedNodes.value.some(node => isContentNode(node) && !!node.data.remakeLocal))
 const showInspector = computed(() => {
   const node = selected.value
   if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director')
     return false
   // 右键上传的占位节点：上传中只显示卡片本身，成功后才弹功能检查器
-  if (canvasNodeUploadingId.value === node.id)
+  if (canvasNodeUploadingId.value === node.id || selectingUpload.value)
     return false
   // 上传 / 资产库素材只留上方工具条，底部生成框留给还要写提示词或重跑的节点
   if (isSourceAssetNode(node) || isQuietImageResult(node.data))
@@ -910,7 +914,7 @@ const hideEdges = ref(false)
 const panOnDrag = false
 /** 多选虚线框离卡片留出的屏幕间距 */
 const SEL_BOX_PAD = 20
-const barMode = computed(() => canvasBarMode(selectedNodes.value, selectedGroup.value))
+const barMode = computed(() => selectingUpload.value ? null : canvasBarMode(selectedNodes.value, selectedGroup.value))
 const overlay = computed(() => {
   void flowPaneRectTick.value
   const z = committedViewport.value.zoom || 1
@@ -2983,6 +2987,8 @@ function getGraph(): CanvasGraph {
 function loadGraph(graph: CanvasGraph | null | undefined, opts: { keepHistory?: boolean, rebaseHistory?: boolean } = {}) {
   // rebaseHistory：队友保存后换成新版本。记下换图前的样子，稍后把差异补进自己的撤销栈
   const beforeLoad = opts.rebaseHistory ? historySnapshot() : null
+  if (!opts.rebaseHistory)
+    remakeUpload.clear()
   gate.suppress = true
   gate.lock = true
   const loaded = (Array.isArray(graph?.nodes) ? graph!.nodes : []).map((node) => {
@@ -5108,7 +5114,12 @@ async function onAssetPicked(list: Asset[]) {
       return
     applyMediaNodeSize(node.id, asset.width, asset.height)
     const replacing = Boolean(node.data.content?.trim() && isMediaUrl(node.data.content))
-    updateNodeData(node.id, { content: asset.url, assetId: asset.id, label: asset.name })
+    updateNodeData(node.id, {
+      content: asset.url, assetId: asset.id, label: asset.name,
+      ...(node.data.kind === 'video' && node.data.assetId !== asset.id
+        ? { viralPlan: undefined, viralAnalysisJob: undefined, remakeGroup: undefined, remakeLocal: undefined, remakeVersions: undefined, remakeOptions: undefined }
+        : {}),
+    })
     pushHistory()
     notify(replacing
       ? (asset.type === 'image'
@@ -5822,7 +5833,7 @@ onMounted(() => {
       pushHistory()
     }
   }
-  void loadMediaActions()
+  mediaActionsReady = loadMediaActions()
   resumePolling()
   scheduleFullCull()
 })
@@ -6687,6 +6698,7 @@ function pollMediaJob(nodeId: string, jobId: number) {
   pollMediaJobRaw(nodeId, jobId)
 }
 
+let mediaActionsReady: Promise<void> | undefined
 const {
   mediaActions,
   loadMediaActions,
@@ -7772,31 +7784,118 @@ async function selectViralSource(node: CanvasFlowNode) {
     openViralBar()
 }
 
-// 首页只交接原片，等待用户在复刻条确认拉片，不能复用聊天的自动提交。
-async function prepareViralRemake(asset: Asset, entry: RemakeEntry | null) {
-  if (props.readonly || canvasLocked.value || asset.type !== 'video' || !isMediaUrl(asset.url))
+provide(CANVAS_REMAKE_KEY, {
+  preview: remakeUpload.preview,
+  relink: relinkRemake,
+  analyzing: computed(() => analyzingSource.value),
+  open(id) {
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (isContentNode(node) && !props.readonly && !canvasLocked.value && !practiceLocked.value && !nodeLocked(node))
+      void selectViralSource(node)
+  },
+})
+
+async function openRemakeAsset(asset: Asset) {
+  if (props.readonly || canvasLocked.value || practiceLocked.value || asset.type !== 'video' || !isMediaUrl(asset.url))
     return false
-  const versions = entry?.versions || 1
-  const origin = centerFlowPoint()
-  let first: CanvasFlowNode | undefined
-  let y = origin.y
-  // 每版独立一行，右侧留给画布原有的分镜和生成结果。
-  const size = refNodeSize('video', asset)
-  for (let version = 1; version <= versions; version++) {
-    const label = versions === 1 ? asset.name : asset.name + ' · ' + version
-    const id = addAssetNodeAt({ ...asset, name: label }, origin.x, y)
-    if (!id)
-      return false
-    if (entry)
-      updateNodeData(id, { remakeOptions: entry.options })
-    first ??= findNode(id) as CanvasFlowNode | undefined
-    y += size.h + 180
+  const id = addAssetNodeAtCenter(asset)
+  const node = id ? findNode(id) as CanvasFlowNode | undefined : undefined
+  if (!isContentNode(node))
+    return false
+  await selectViralSource(node)
+  return viralOpen.value && viralNodeId.value === node.id
+}
+
+function relinkRemake(id: string) {
+  const node = findNode(id) as CanvasFlowNode | undefined
+  if (props.readonly || canvasLocked.value || practiceLocked.value || !isContentNode(node) || nodeLocked(node))
+    return
+  const local = node.data.remakeLocal
+  if (!local)
+    return
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.mp4,.mov,.webm'
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file)
+      return
+    if (!isRemakeFile(file) || file.size !== local.size || (local.fingerprint
+      ? await remakeFingerprint(file).catch(() => '') !== local.fingerprint : file.name !== local.name)) {
+      notify(t('home.hero.remakeMismatch'), 'error')
+      return
+    }
+    const latest = findNode(id) as CanvasFlowNode | undefined
+    if (isContentNode(latest) && latest.data.remakeLocal?.key === local.key)
+      remakeUpload.attach(local.key, file)
   }
-  if (!first || !isContentNode(first))
+  input.click()
+}
+
+/** 一个原片节点承载多个可独立编辑的版本。只交接这次点击授权的分析，不自动出片。 */
+function prepareViralRemake(draft: RemakeDraft) {
+  if (props.readonly || canvasLocked.value || practiceLocked.value || remakeUploading.value || viralBusy.value)
     return false
+  const id = nextId('video')
+  const { x, y } = centerFlowPoint()
+  const { w, h } = refNodeSize('video', draft)
+  const { width, height, duration, media, versions } = draft
+  const video = media.video
+  const key = crypto.randomUUID?.() || id + '-' + Date.now()
+  if (!('id' in video))
+    remakeUpload.attach(key, video)
+  addNodes({
+    id, type: 'easytv',
+    position: { x: x - w / 2, y: y - h / 2 },
+    width: w, height: h, style: { width: w + 'px', height: h + 'px' },
+    data: {
+      kind: 'video', mode: 'idle', label: video.name, prompt: '',
+      ...('id' in video ? { content: video.url, assetId: video.id } : {
+        content: '', remakeLocal: { key, name: video.name, size: video.size, duration },
+      }),
+      remakeVersions: versions > 1 ? { count: versions, index: 0, saved: {} } : undefined,
+      remakeOptions: { ...draft.options, pictures: {}, pendingPictures: (['role', 'scene'] as const).filter(k => media[k]) },
+    },
+  })
+  const first = findNode(id)
+  if (first)
+    addSelectedNodes([first])
   pushHistory()
-  await selectViralSource(first)
-  return viralOpen.value && viralNodeId.value === first.id
+  if (!('id' in video)) {
+    void remakeFingerprint(video).then((fingerprint) => {
+      const node = findNode(id) as CanvasFlowNode | undefined
+      if (isContentNode(node) && node.data.remakeLocal?.key === key) {
+        updateNodeData(id, { remakeLocal: { ...node.data.remakeLocal, fingerprint } })
+        pushHistory()
+      }
+    }).catch(() => {}) // 非安全上下文不支持 Web Crypto，重连时仍校验文件名与大小。
+  }
+  remakeUpload.startPictures(media, (pictures) => {
+    const node = findNode(id) as CanvasFlowNode | undefined
+    if (!isContentNode(node) || !node.data.remakeOptions)
+      return
+    const options = node.data.remakeOptions
+    const pending = options.pendingPictures || []
+    if (!pending.some(kind => pictures[kind]))
+      return
+    const remakeOptions = { ...options, pictures: { ...options.pictures, ...pictures }, pendingPictures: pending.filter(k => !pictures[k]) }
+    updateNodeData(id, {
+      remakeOptions,
+      ...updateRemakePlans(node.data, (plan) => {
+        const incoming = { ...pictures }
+        for (const entity of plan.entities) {
+          if ((entity.assetId || entity.target) && (entity.kind === 'role' || entity.kind === 'scene'))
+            delete incoming[entity.kind]
+        }
+        return { ...plan, entities: applyRemakePictures(plan.entities, { ...options, pictures: incoming }) }
+      }),
+    })
+    pushHistory()
+  })
+  if (selectedId.value === id && !viralOpen.value)
+    openViralBar()
+  void startRemakeAnalysis(id, draft.analysisPoints, { width, height, duration })
+  return true
 }
 
 /**
@@ -7859,7 +7958,7 @@ async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutco
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -8929,6 +9028,11 @@ const {
   openMattingBar,
   onMattingSubmit,
   viralPlan,
+  viralAnalysisPending,
+  viralVersions,
+  switchViralVersion,
+  viralPicturesPending,
+  skipViralPictures,
   viralReviewPlan,
   viralSourceUrl,
   viralAudioBusy,
@@ -8958,6 +9062,8 @@ const {
   viralResolutionValue,
   viralResolutionOptions,
   openViralBar,
+  startRemakeAnalysis,
+  analyzingSource,
   onViralSubmit,
   ensureMergedViralClip,
   applyViralOptions,
@@ -8999,6 +9105,12 @@ const {
 } = useCanvasImageEdits({
   waitMediaJob,
   selected,
+  remakeUpload,
+  prepareRemake: async (local: boolean) => {
+    await nextTick()
+    await Promise.all([local ? undefined : mediaActionsReady, props.requestSave?.()])
+  },
+  analysisSubmitted: () => runQueueNotify.submitted(),
   selectViralSource,
   selectedGroup,
   notify,
@@ -9105,7 +9217,7 @@ const {
   saveCanvas: async () => { await props.requestSave?.() },
   dropNode: (id: string) => laterFns.dropNode(id),
   // 图片编辑 / 视频派生自己的两处 taskApi.create 也吃这道闸（回放拦不到它们，会真花点数）
-  blocked: () => practiceLocked.value,
+  blocked: () => props.readonly || canvasLocked.value || practiceLocked.value,
 })
 
 const {
@@ -9703,7 +9815,7 @@ async function stopFollowing() {
 
     <CanvasViralBar
       :background="viralBackground"
-      v-if="viralOpen"
+      v-if="viralOpen && (viralPlan || (!viralBusy && !viralAnalysisPending))"
       :open="viralOpen"
       :panel-style="viralBarStyle"
       :stage="viralPlan ? 'review' : 'confirm'"
@@ -9714,6 +9826,14 @@ async function stopFollowing() {
       :plan="viralReviewPlan"
       :clip-seconds="viralClipSeconds"
       :source-url="viralSourceUrl"
+      :versions="viralVersions"
+      :pictures-pending="viralPicturesPending"
+      :pictures-busy="remakeUpload.pictureBusy.value"
+      :picture-error="remakeUpload.pictureError.value"
+      @relink="relinkRemake(viralNodeId)"
+      @retry-pictures="remakeUpload.retry"
+      @skip-pictures="skipViralPictures"
+      @version="switchViralVersion"
       :audio-busy="viralAudioBusy"
       :transcribing="viralTranscribing"
       @bind="onViralBind"

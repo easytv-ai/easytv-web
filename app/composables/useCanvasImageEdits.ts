@@ -10,9 +10,11 @@ import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { applyRemakePictures } from '~/utils/remake-source'
+import { matchesRemakeSource, updateRemakePlans } from '~/utils/remake-source'
+import type { useCanvasRemakeUpload } from './useCanvasRemakeUpload'
+import { analysisPlan, useCanvasViralAnalysis } from './useCanvasViralAnalysis'
 import { viralAccentTimes, viralAssignDialogue, viralAudioAccents, viralCuesFromSrt } from '~/utils/canvas-viral-audio'
-import { viralBindShot, viralShotEntities, buildViralShotPrompt, parseViralBreakdown, pickViralModel, viralAnalysisInstruction, viralAttachPictures, viralChangeEntities, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralReviewShots, viralSegmentLimit, viralSegments, viralSegmentTiming, viralShotBatchItems, viralUseSource, VIRAL_BATCH_LAYER, type ViralPicture, type ViralPlan } from '~/utils/canvas-viral'
+import { viralBindShot, viralShotEntities, buildViralShotPrompt, pickViralModel, viralAnalysisInstruction, viralAttachPictures, viralChangeEntities, viralEffectiveRatio, viralEffectiveResolution, viralInputsForChain, viralMappedEntities, viralModels, viralParamOptions, viralRatio, viralReviewShots, viralSegmentLimit, viralSegments, viralSegmentTiming, viralShotBatchItems, viralUseSource, VIRAL_BATCH_LAYER, type ViralPicture, type ViralPlan } from '~/utils/canvas-viral'
 import { effectiveUnitPrice } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail'
@@ -39,6 +41,7 @@ import {
 } from '~/utils/canvas-image-edit'
 import {
   captureVideoFrame,
+  captureRemakeSheets,
   formatFrameClock,
   probeMediaDuration,
   pickKnownDuration,
@@ -80,6 +83,7 @@ import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
 
 export function useCanvasImageEdits(opts: {
   blocked?: () => boolean
+  remakeUpload?: ReturnType<typeof useCanvasRemakeUpload>
   selectViralSource: (node: CanvasFlowNode) => Promise<void>
   trackTask: ReturnType<typeof useCanvasTaskSettle>['track']
 } & Record<string, any>) {
@@ -281,9 +285,10 @@ type VideoReverseMaterial = {
  * 视频反推的原料：浏览器抽关键帧 → 上传成图片素材，顺带带回原片时长与像素尺寸。
  * 读不到像素（跨域）时返回 null，不回退到服务端 ffmpeg。
  */
-async function collectVideoReverseInputs(src: string, assetId = 0, remake = false): Promise<VideoReverseMaterial | null> {
-  notify(t('正在抽取关键帧…'))
-  const duration = await resolveVideoDuration(src, assetId)
+async function collectVideoReverseInputs(src: string, assetId = 0, remake = false, knownDuration = 0): Promise<VideoReverseMaterial | null> {
+  if (!remake)
+    notify(t('正在抽取关键帧…'))
+  const duration = knownDuration || await resolveVideoDuration(src, assetId)
   if (!(duration > 0)) {
     // 没有时长只能抽到首帧，反推出来的分镜时间轴是假的，不如直说
     notify(t('canvas.videoTool.durationUnknown'), 'error')
@@ -974,14 +979,48 @@ async function onMattingSubmit() {
 const viralDurationReady = ref(false)
 let viralDurationWait = Promise.resolve()
 
+function viralVideoUrl(node: ReturnType<typeof currentViralNode>) {
+  if (node?.data.remakeLocal && !node.data.content)
+    return opts.remakeUpload?.preview(node.data.remakeLocal.key) || ''
+  return currentImageSrc(node)
+}
+
+const viralVersions = computed(() => currentViralNode()?.data.remakeVersions)
+const viralPicturesPending = computed(() => !!currentViralNode()?.data.remakeOptions?.pendingPictures?.length)
+function skipViralPictures() {
+  const node = currentViralNode()
+  const options = node?.data.remakeOptions
+  if (!node || !options || nodeFrozen(node) || opts.remakeUpload?.pictureBusy.value)
+    return
+  updateNodeData(node.id, { remakeOptions: { ...options, pendingPictures: [] } })
+  pushHistory()
+}
+
+function switchViralVersion(index: number) {
+  const node = currentViralNode()
+  const versions = viralVersions.value
+  const plan = viralPlan.value
+  const next = versions?.saved[index]
+  if (!node || !versions || !plan || !next || nodeFrozen(node) || viralBusy.value || viralAudioBusy.value || viralTranscribing.value || !matchesRemakeSource(node.data, next))
+    return
+  const saved = { ...versions.saved, [versions.index]: plan }
+  delete saved[index]
+  updateNodeData(node.id, { viralPlan: next, remakeVersions: { ...versions, index, saved } })
+  applyViralSettings(node)
+  pushHistory()
+}
+
 /** 当前原片上的拉片结果。没有分镜就当还没拉过 */
 const viralPlan = computed(() => {
   const node = findNode(viralNodeId.value) as CanvasFlowNode | undefined
-  const plan = node && isContentNode(node) ? node.data.viralPlan : null
-  return plan?.shots?.length ? plan : null
+  if (!isContentNode(node))
+    return null
+  const plan = node.data.viralPlan
+  return plan?.shots?.length && matchesRemakeSource(node.data, plan) ? plan : null
 })
 
-const viralSourceUrl = computed(() => currentImageSrc(currentViralNode()))
+const viralAnalysisPending = computed(() => Boolean(currentViralNode()?.data.viralAnalysisJob))
+const viralSourceUrl = computed(() => viralVideoUrl(currentViralNode()))
 const viralReviewPlan = computed(() => {
   const plan = viralPlan.value
   return plan ? { ...plan, shots: viralReviewShots(plan, locale.value) } : null
@@ -1372,8 +1411,7 @@ function openViralBar() {
   const node = selected.value
   if (!node || !isContentNode(node) || node.data.kind !== 'video' || nodeFrozen(node))
     return
-  const content = node.data.content?.trim() || ''
-  if (!content || !isMediaUrl(content)) {
+  if (!viralVideoUrl(node) && !node.data.remakeLocal) {
     notify(t('请先生成或添加一段视频'), 'error')
     return
   }
@@ -1384,6 +1422,14 @@ function openViralBar() {
   closeOverlays(['smartEdit', 'depth', 'light', 'angle', 'crop', 'erase', 'outpaint', 'flip', 'mark', 'extendStrip', 'clipStrip', 'splitStrip', 'matting'])
   viralNodeId.value = node.id
   viralOpen.value = true
+  applyViralSettings(node)
+  viralDurationWait = loadViralDuration(node)
+  restoreViralAnalysis(node)
+  if (node.data.viralPlan?.rhythmJobId)
+    void onViralRhythm()
+}
+
+function applyViralSettings(node: CanvasFlowNode & { data: CanvasNodeData }) {
   const preset = node.data.remakeOptions
   const preferredModel = node.data.viralPlan?.outputModel || preset?.videoModel
   if (preferredModel && viralModels(generationModelList.value).some(item => item.model === preferredModel))
@@ -1392,10 +1438,6 @@ function openViralBar() {
   viralRatioPick.value = node.data.viralPlan?.outputRatio || ''
   viralResolutionPick.value = node.data.viralPlan?.outputClarity ?? (preset?.videoModel === viralModelId.value ? preset?.resolution || '' : '')
   void loadViralDetail()
-  viralDurationWait = loadViralDuration(node)
-  restoreViralAnalysis(node)
-  if (node.data.viralPlan?.rhythmJobId)
-    void onViralRhythm()
 }
 
 /** 原片时长：悬浮条按它估复刻扣分；只读 metadata 不用跨域（带 crossOrigin 在 OSS 没 CORS 头时要等满 12 秒），读不到用资产库的时长兜底 */
@@ -1403,7 +1445,7 @@ async function loadViralDuration(node: CanvasFlowNode & { data: CanvasNodeData }
   viralDurationReady.value = false
   viralSourceSeconds.value = 0
   const assetId = Number(node.data.assetId) || 0
-  const duration = await resolveVideoDuration(currentImageSrc(node), assetId)
+  const duration = node.data.remakeLocal?.duration || await resolveVideoDuration(currentImageSrc(node), assetId)
   if (viralNodeId.value !== node.id || (Number(node.data.assetId) || 0) !== assetId)
     return
   viralSourceSeconds.value = duration
@@ -1463,7 +1505,9 @@ function writeViralPlan(plan: ViralPlan | null, history = true, nodeId = viralNo
 }
 
 type ViralAnalysis = NonNullable<CanvasNodeData['viralAnalysis']>
-type ViralAnalysisJob = { textId: string, taskId: number, analysis: ViralAnalysis, media?: boolean }
+useCanvasViralAnalysis({ nodes, updateNodeData, pushHistory, refreshWallet, notify, t })
+
+type LegacyAnalysisJob = { textId: string, taskId: number, analysis: ViralAnalysis, media?: boolean }
 let stopAnalysis = () => {}
 onScopeDispose(() => stopAnalysis())
 
@@ -1491,21 +1535,16 @@ function applyViralAnalysis(nodeId: string, analysis: ViralAnalysis, text: strin
   const node = findNode(nodeId)
   if (!isContentNode(node) || node.data.kind !== 'video' || node.data.viralPlan?.shots?.length || Number(node.data.assetId) !== analysis.sourceAssetId)
     return false
-  const parsed = parseViralBreakdown(text, analysis.duration)
-  if (!parsed)
+  const plan = analysisPlan(analysis, text, node.data.remakeOptions)
+  if (!plan)
     return false
-  writeViralPlan({
-    ...analysis,
-    duration: analysis.duration || Math.max(...parsed.shots.map(shot => shot.end)),
-    shots: parsed.shots,
-    entities: applyRemakePictures(parsed.entities, node.data.remakeOptions),
-  }, true, nodeId)
+  writeViralPlan(plan, true, nodeId)
   return true
 }
 
 /** 旧画布可能只有拉片文本。null 是用户主动点过「重新拉片」，不能再捡回旧结果。 */
 function restoreViralAnalysis(node: CanvasFlowNode & { data: CanvasNodeData }) {
-  if (viralBusy.value || node.data.viralPlan !== undefined || !node.data.assetId)
+  if (viralBusy.value || node.data.viralAnalysisJob || node.data.viralPlan !== undefined || !node.data.assetId)
     return
   const edges = opts.edges.value as Array<{ source: string, target: string }>
   for (const edge of edges.toReversed()) {
@@ -1518,11 +1557,11 @@ function restoreViralAnalysis(node: CanvasFlowNode & { data: CanvasNodeData }) {
     if (viralAnalysis && viralAnalysis.sourceAssetId !== Number(node.data.assetId))
       continue
     if (viralAnalysis && text.data.mediaAction === 'viral_analysis' && (taskStatus === 'pending' || taskStatus === 'running')) {
-      void analyzeViral(node, '', { textId: text.id, taskId: 0, analysis: viralAnalysis, media: true })
+      void resumeLegacyAnalysis(node, { textId: text.id, taskId: 0, analysis: viralAnalysis, media: true })
       return
     }
     if (viralAnalysis && taskId && (taskStatus === 'pending' || taskStatus === 'running')) {
-      void analyzeViral(node, '', { textId: text.id, taskId, analysis: viralAnalysis })
+      void resumeLegacyAnalysis(node, { textId: text.id, taskId, analysis: viralAnalysis })
       return
     }
     // 旧版普通反推也用同一个标题，只恢复有分镜数组的结构化结果。
@@ -1539,13 +1578,11 @@ function restoreViralAnalysis(node: CanvasFlowNode & { data: CanvasNodeData }) {
   }
 }
 
-/** 复用派生任务已有的轮询。任务超过原先的三分钟等待时间，也要在文本写回时进入编辑。 */
-async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, direction: string, pending?: ViralAnalysisJob) {
+/** 老画布仍通过已有文本任务恢复。新分析不再创建文本节点。 */
+async function resumeLegacyAnalysis(from: CanvasFlowNode & { data: CanvasNodeData }, job: LegacyAnalysisJob) {
   viralBusy.value = true
-  viralStep.value = t('正在拉片…')
   try {
-    const job = pending ?? await submitViralAnalysis(from, direction)
-    if (!job || !findNode(job.textId))
+    if (!findNode(job.textId))
       return
     const { textId, taskId, analysis } = job
     let content = ''
@@ -1565,11 +1602,8 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
       notify(t('拉片没有得到分镜，请重试'), 'error')
       return
     }
-    const source = currentViralNode()
-    if (source?.id === from.id && !nodeFrozen(source) && (viralOpen.value || selected.value?.id === textId))
-      await opts.selectViralSource(source)
-    else
-      notify(t('拉片完成。替换角色、场景或元素后再生成，每个镜头会单独出一条视频'))
+    if (viralOpen.value && currentViralNode()?.id === from.id)
+      await opts.selectViralSource(from)
   }
   finally {
     viralBusy.value = false
@@ -1672,7 +1706,7 @@ async function onViralSubmit(extra?: string) {
   const from = currentViralNode()
   if (!from || nodeFrozen(from) || viralBusy.value)
     return
-  if (from.data.viralPlan?.shots?.length) {
+  if (viralPlan.value) {
     if (viralAudioBusy.value || viralTranscribing.value)
       return false
     return generateViralShots(from)
@@ -1680,73 +1714,196 @@ async function onViralSubmit(extra?: string) {
   await analyzeViral(from, (typeof extra === 'string' && extra.trim()) || from.data.remakeOptions?.direction || '')
 }
 
-async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData }, direction: string): Promise<ViralAnalysisJob | undefined> {
-  const sourceAssetId = Number(from.data.assetId)
-  if (!(sourceAssetId > 0)) {
+/** 首页只允许发起分析，绝不通过会切换到出片的 onViralSubmit 自动提交。 */
+type RemakeMetadata = { width: number, height: number, duration: number }
+const analyzingSource = ref('')
+
+async function startRemakeAnalysis(id: string, quote: number, metadata?: RemakeMetadata) {
+  const source = findNode(id)
+  if (!isContentNode(source) || source.data.kind !== 'video' || !Number.isFinite(quote) || quote < 0)
+    return
+  await analyzeViral(source, source.data.remakeOptions?.direction || '', quote, metadata)
+}
+
+async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, direction: string, quote?: number, metadata?: RemakeMetadata) {
+  if (viralBusy.value || from.data.viralPlan?.shots?.length || from.data.viralAnalysisJob || opts.blocked?.() || nodeFrozen(from))
+    return
+  const identity = { sourceAssetId: Number(from.data.assetId) || 0, sourceKey: from.data.remakeLocal?.key }
+  const group = from.data.remakeGroup
+  // 首页分析跟随原片，用户可以在上传期间切换选区、移动或新增其他节点。
+  const current = () => {
+    const node = findNode(from.id)
+    return !viralDisposed && !opts.blocked?.() && isContentNode(node) && !nodeFrozen(node)
+      && (quote !== undefined || currentViralNode()?.id === from.id)
+      && matchesRemakeSource(node.data, identity) && node.data.remakeGroup === group
+      && !node.data.viralPlan?.shots?.length && !node.data.viralAnalysisJob
+  }
+  analyzingSource.value = from.id
+  viralBusy.value = true
+  viralStep.value = t('home.hero.remakeAnalyzing')
+  try {
+    const local = from.data.remakeLocal
+    const src = local && viralVideoUrl(from)
+    // 本地解码与新画布保存并行，只有保存成功才发送图片并提交计费任务。
+    const capture = local && src ? captureLocalRemake(src, local.duration, current) : undefined
+    if (quote !== undefined) {
+      await opts.prepareRemake?.(!!identity.sourceKey)
+      if (!current())
+        return
+      if (!canvasId()) {
+        notify(t('canvas.imageEdit.remakeCanvasUnsaved'), 'error')
+        return
+      }
+    }
+    const job = await submitViralAnalysis(from, direction, current, quote, metadata, capture)
+    if (!job || viralDisposed)
+      return
+    for (const node of nodes.value) {
+      if (!isContentNode(node) || node.data.kind !== 'video' || !matchesRemakeSource(node.data, identity))
+        continue
+      if (node.id !== from.id && (!group || node.data.remakeGroup !== group))
+        continue
+      if (!node.data.viralAnalysisJob && !node.data.viralPlan?.shots?.length)
+        updateNodeData(node.id, { viralAnalysisJob: job, viralPlan: undefined })
+    }
+    pushHistory()
+    opts.analysisSubmitted?.()
+    void refreshWallet()
+    await opts.saveCanvas?.()
+    // 对话入口会等待分镜。关闭面板不会取消任务，也不会在完成时抢回焦点。
+    const pendingJob = () => {
+      const node = findNode(from.id)
+      return isContentNode(node) ? node.data.viralAnalysisJob : undefined
+    }
+    if (!viralDisposed && pendingJob()) {
+      await new Promise<void>((resolve) => {
+        const stop = watch(pendingJob, (pending) => {
+          if (pending?.kind !== job.kind || pending.id !== job.id)
+            stopAnalysis()
+        })
+        stopAnalysis = () => { stop(); resolve() }
+      })
+    }
+  }
+  catch {
+    if (!viralDisposed)
+      notify(t('提交失败'), 'error')
+  }
+  finally {
+    analyzingSource.value = ''
+    viralBusy.value = false
+    viralStep.value = ''
+  }
+}
+
+async function captureLocalRemake(src: string, duration: number, current: () => boolean) {
+  // 短视频加密采样，长视频保留开场及首尾，总帧数与模型输入上限不变。
+  const times = duration < 24 ? samplePromptReverseTimes(duration, 16, 0.7) : reverseSamples(duration, true).times
+  const frames = await captureRemakeSheets(src, times, current).catch(() => null)
+  return { frames, ranges: promptReverseFrameRanges(times, duration), duration }
+}
+
+async function collectRemakeInputs(capture: ReturnType<typeof captureLocalRemake>, current: () => boolean): Promise<VideoReverseMaterial | null> {
+  const { frames, ranges, duration } = await capture
+  if (!current())
+    return null
+  if (!frames) {
+    notify(t('canvas.shared.videoReadFail'), 'error')
+    return null
+  }
+  const inputs: TaskInput[] = []
+  // 最多两路并行上传，结果按原始时间顺序提交，任意一张失败都不扣分析积分。
+  for (let i = 0; i < frames.sheets.length; i += 2) {
+    const results = await Promise.all(frames.sheets.slice(i, i + 2).map((blob, index) =>
+      assetApi.upload(new File([blob], 'remake-' + (i + index + 1) + '.jpg', { type: 'image/jpeg' }), undefined, 'media')))
+    if (!current())
+      return null
+    for (const res of results) {
+      if (!res?.success || !res.data?.id) {
+        notify(res?.message || t('关键帧上传失败'), 'error')
+        return null
+      }
+      inputs.push({ asset_id: res.data.id, role: 'image' })
+    }
+  }
+  return { width: frames.width, height: frames.height, inputs, duration, ranges }
+}
+
+async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData }, direction: string, current: () => boolean, quote?: number, metadata?: RemakeMetadata, capture?: ReturnType<typeof captureLocalRemake>): Promise<CanvasNodeData['viralAnalysisJob']> {
+  const sourceAssetId = Number(from.data.assetId) || 0
+  const local = from.data.remakeLocal
+  if (!sourceAssetId && !local) {
     notify(t('assets.library.selectVideo'), 'error')
     return
   }
-  const src = currentImageSrc(from)
+  const src = viralVideoUrl(from)
   if (!src) {
     notify(t('请先生成或添加一段视频'), 'error')
     return
   }
-  const vision = remakeVision(from) || await resolveVisionTextModel()
+  const preferred = remakeVision(from)
+  if (quote !== undefined && !generationModelList.value.some(item => item.model === preferred && item.priced)) {
+    notify(t('暂无看图模型，暂时不能拉片'), 'error')
+    return
+  }
+  const vision = preferred || await resolveVisionTextModel()
   if (!vision) {
     notify(t('暂无看图模型，暂时不能拉片'), 'error')
     return
   }
-  if (workerAvailable('viral_analysis')) {
-    await viralDurationWait
-    const duration = viralSourceSeconds.value
+  const authorize = async (params: Record<string, unknown>, inputs?: TaskInput[]) => {
+    const budget = Math.ceil(estimateSpend(vision, params, 1, inputs))
+    if (quote !== undefined && budget > quote) {
+      notify(t('home.hero.remakeReprice'), 'error')
+      return
+    }
+    // 首页已按展示的价格执行过用户设置的积分提醒。
+    if (current() && (quote !== undefined || await gateSpend(budget)) && current())
+      return budget
+  }
+  const extra = direction.trim().slice(0, 300)
+  if (sourceAssetId > 0 && workerAvailable('viral_analysis')) {
+    if (!metadata)
+      await viralDurationWait
+    const duration = metadata?.duration || viralSourceSeconds.value
     if (!(duration > 0)) {
       notify(t('canvas.videoTool.durationUnknown'), 'error')
       return
     }
     const { times, ranges } = reverseSamples(duration, true)
-    const budget = Math.ceil(estimateSpend(vision, { reverse: 'timestamped', frames: times.length }))
-    if (!await gateSpend(budget))
+    const budget = await authorize({ reverse: 'timestamped', frames: times.length })
+    if (budget === undefined)
       return
-    const asset = await assetApi.get(sourceAssetId)
-    if (viralDisposed || currentViralNode()?.id !== from.id || currentViralNode()?.data.assetId !== sourceAssetId)
+    const asset = metadata ?? (await assetApi.get(sourceAssetId)).data
+    if (!current())
       return
     const { w, h } = nodeSize(from)
-    const analysis = { sourceAssetId, duration, width: asset.data?.width || w, height: asset.data?.height || h, extra: direction.trim().slice(0, 300) }
-    const text = spawnDerivedText(from, 'Timestamped prompts')
-    updateNodeData(text.id, { viralAnalysis: analysis })
-    if (from.data.viralPlan === null)
-      updateNodeData(from.id, { viralPlan: undefined })
-    const accepted = await submitMediaJob(text, 'viral_analysis', { asset_id: sourceAssetId }, {
-      times, prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction), model: vision, budget_points: budget,
-    }, { label: '拉片', dropOnFail: [text.id] })
-    if (!accepted)
-      return
-    notify(t('canvas.remix.accepted'))
-    return { textId: text.id, taskId: 0, media: true, analysis }
-  }
-  const material = await collectVideoReverseInputs(src, sourceAssetId, true)
-  if (!material || !findNode(from.id))
+    const analysis = { sourceAssetId, duration, width: asset?.width || w, height: asset?.height || h, extra }
+    const res = await mediaApi.create({
+      action: 'viral_analysis', asset_id: sourceAssetId, canvas_id: canvasId() || undefined,
+      params: { times, prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction), model: vision, budget_points: budget },
+    })
+    if (res?.success && res.data?.id)
+      return { kind: 'media', id: res.data.id, analysis }
+    notify(res?.message || t('提交失败'), 'error')
     return
-  const textNode = spawnDerivedText(from, 'Timestamped prompts')
-  const analysis: ViralAnalysis = {
-    sourceAssetId, duration: material.duration, width: material.width, height: material.height,
-    extra: direction.trim().slice(0, 300),
   }
-  updateNodeData(textNode.id, { viralAnalysis: analysis })
-  const task = await submitDerivedTask(textNode, '拉片', {
-    type: 'text',
-    model: vision,
-    prompt: viralAnalysisInstruction(locale.value, material.ranges, material.duration, direction),
-    params: { reverse: 'timestamped', frames: material.ranges.length },
-    inputs: material.inputs,
+  const material = capture
+    ? await collectRemakeInputs(capture, current)
+    : await collectVideoReverseInputs(src, sourceAssetId, true, metadata?.duration)
+  if (!material || !current())
+    return
+  const { duration, width, height, ranges, inputs } = material
+  const params = { reverse: 'timestamped', frames: ranges.length }
+  if (await authorize(params, inputs) === undefined)
+    return
+  const res = await taskApi.create({
+    type: 'text', model: vision, canvas_id: canvasId() || undefined, params, inputs,
+    prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction),
   })
-  if (!task)
-    return
-  if (from.data.viralPlan === null) {
-    updateNodeData(from.id, { viralPlan: undefined })
-    pushHistory()
-  }
-  return { textId: textNode.id, taskId: task.id, analysis }
+  if (res?.success && res.data?.id)
+    return { kind: 'task', id: res.data.id, analysis: { sourceAssetId, sourceKey: local?.key, duration, width, height, extra } }
+  notify(res?.message || t('提交失败'), 'error')
 }
 
 const workerAvailable = (action: string) => !!mediaActions?.value.some(a => a.action === action && a.available)
@@ -1994,23 +2151,41 @@ async function applyViralOptions(nodeId: string, opts: { pictures?: ViralPicture
   return viralReviewPlan.value
 }
 
+// 同一原片先后生成的不同版本纵向排列，避免新镜头盖住上一版。
+function viralOutputY(from: CanvasFlowNode & { data: CanvasNodeData }) {
+  let y = from.position.y
+  if (from.data.remakeVersions) {
+    for (const node of nodes.value) {
+      if (isContentNode(node) && node.data.viralParentId === from.id && node.parentNode === from.parentNode)
+        y = Math.max(y, node.position.y + nodeSize(node).h + 80)
+    }
+  }
+  return y
+}
+
+function viralVersionLabel(data: CanvasNodeData) {
+  const name = (data.label || t('视频')).slice(0, 18)
+  return data.remakeVersions ? name + ' · V' + (data.remakeVersions.index + 1) : name
+}
+
 function mergedViralClip(from: CanvasFlowNode) {
   if (!isContentNode(from))
     return undefined
   return nodes.value.find(node => isContentNode(node) && node.data.kind === 'video'
     && node.data.viralClip && node.data.viralParentId === from.id
-    && node.data.viralSourceAssetId === from.data.assetId && !node.data.taskId)
+    && node.data.viralSourceAssetId === (Number(from.data.assetId) || 0)
+    && node.data.viralVersion === from.data.remakeVersions?.index && !node.data.taskId)
 }
 
 /** 预放和实际提交复用同一个片段，避免不同版本的同一原片互相覆盖。 */
 function ensureMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, plan: ViralPlan, place = true, item = viralPreview.value[0]) {
   const model = viralActiveModel()
-  if (!item || !model || plan.sourceAssetId !== Number(from.data.assetId))
+  if (!item || !model || !matchesRemakeSource(from.data, plan) || (viralUseSource(plan) && !plan.sourceAssetId))
     return null
   const existing = mergedViralClip(from)
   const data = {
     prompt: item.prompt, model: model.model, videoMode: item.params.mode === 't2v' ? 't2v' as const : 'reference' as const, params: item.params,
-    viralSourceAssetId: plan.sourceAssetId, viralParentId: from.id, viralClip: true,
+    viralSourceAssetId: plan.sourceAssetId, viralParentId: from.id, viralVersion: from.data.remakeVersions?.index, viralClip: true,
     viralReferenceAssetId: item.inputs.find(ref => ref.role === 'reference_video')?.asset_id,
     ...viralNodeRefs(item, currentImageSrc(from)),
   }
@@ -2020,23 +2195,44 @@ function ensureMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, 
   }
   if (!place)
     return null
-  const label = (from.data.label || t('视频')).slice(0, 18) + '-片段A'
+  const label = viralVersionLabel(from.data) + '-片段A'
   const sibling = spawnMediaNode(from, 'video', '爆款复刻', label, {
-    link: false, at: { x: from.position.x + nodeSize(from).w + 420, y: from.position.y }, data,
+    link: false, at: { x: from.position.x + nodeSize(from).w + 420, y: viralOutputY(from) }, data,
   })
   pushHistory()
   return sibling
 }
 
-async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
-  const plan = from.data.viralPlan
-  if (!plan?.shots.length)
-    return
-  const sourceAssetId = Number(plan.sourceAssetId) || Number(from.data.assetId)
-  if (!(sourceAssetId > 0)) {
-    notify(t('assets.library.selectVideo'), 'error')
+/** 仅在用户明确提交原片参考时上传。已上传的资产由所有版本共享。 */
+async function uploadViralSource(from: CanvasFlowNode & { data: CanvasNodeData }, plan: ViralPlan) {
+  const key = from.data.remakeLocal?.key
+  if (!key || !opts.remakeUpload?.preview(key)) {
+    notify(t('home.hero.remakeRelink'), 'error')
     return
   }
+  viralStep.value = t('上传中…')
+  try {
+    const asset = await opts.remakeUpload.ensureVideo(key)
+    const node = currentViralNode()
+    if (!asset || viralDisposed || !node || node.id !== from.id || nodeFrozen(node)
+      || !matchesRemakeSource(node.data, plan) || node.data.viralPlan !== plan)
+      return
+    updateNodeData(node.id, {
+      content: asset.url, assetId: asset.id, remakeLocal: undefined,
+      ...updateRemakePlans(node.data, item => ({ ...item, sourceAssetId: asset.id, sourceKey: undefined })),
+    })
+    pushHistory()
+    return currentViralNode()
+  }
+  catch (error) {
+    notify(error instanceof Error ? error.message : t('上传失败，请稍后重试'), 'error')
+  }
+}
+
+async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
+  let plan = from.data.viralPlan
+  if (!plan?.shots.length || !matchesRemakeSource(from.data, plan) || viralPicturesPending.value)
+    return
   ensureViralModel()
   await Promise.all([loadViralDetail(), viralDurationWait])
   if (viralBusy.value || from.id !== viralNodeId.value || !viralSpecReady.value)
@@ -2047,18 +2243,24 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     return
   }
   rememberViralModel(model.model)
-  if (sourceAssetId !== Number(from.data.assetId)) {
-    notify(t('canvas.shared.referenceClipInvalid'), 'error')
+  if (currentViralNode()?.data.viralPlan !== plan)
     return
-  }
   const detail = viralDetail.value
-  const prepared = viralRequests(plan, model, detail)
-  if (!prepared.length)
-    return false
   const size = nodeSize(from)
   viralBusy.value = true
   viralStep.value = t('canvas.remix.checking')
   try {
+    if (!plan.sourceAssetId && viralUseSource(plan)) {
+      const uploaded = await uploadViralSource(from, plan)
+      if (!uploaded?.data.viralPlan)
+        return
+      from = uploaded
+      plan = uploaded.data.viralPlan
+    }
+    const sourceAssetId = plan.sourceAssetId
+    const prepared = viralRequests(plan, model, detail)
+    if (!prepared.length)
+      return false
     const background = viralBackground.value
     const budget = Math.ceil(viralCost(model.model, prepared))
     if (!await prepareViralInputs(from, model, detail, prepared, plan, background))
@@ -2083,6 +2285,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       }
       return Boolean(task)
     }
+    const outputY = viralOutputY(from)
     const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown>, inputs?: TaskInput[], waitOnly: boolean }> = []
     const created: string[] = []
     for (let index = 0; index < prepared.length; index++) {
@@ -2099,8 +2302,8 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
         continue
       }
       const mode = params.mode
-      const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${from.data.label || t('视频')}_${t('镜头')}${index + 1}`, {
-        at: { x: from.position.x + size.w + 420, y: from.position.y + index * (size.h + 36) },
+      const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${viralVersionLabel(from.data)}_${t('镜头')}${index + 1}`, {
+        at: { x: from.position.x + size.w + 420, y: outputY + index * (size.h + 36) },
         link: index === 0 && !item.waitOnly,
         data: {
           prompt,
@@ -2110,6 +2313,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
           ...(item.waitOnly ? viralNodeRefs(item, currentImageSrc(from)) : {}),
           viralReferenceAssetId: mine.find(ref => ref.role === 'reference_video')?.asset_id,
           viralSourceAssetId: sourceAssetId,
+          viralParentId: from.id, viralVersion: from.data.remakeVersions?.index,
           // 只有第一镜马上就交；后面的镜等上一镜末帧，先别显示生成中
           ...(index === 0 ? { taskStatus: 'pending' as const, taskProgress: 0, taskError: '' } : {}),
         },
@@ -2131,8 +2335,8 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     let mergeNodeId = ''
     if (background && spawned.length > 1 && plan.autoMerge !== false) {
       mergeNodeId = spawnMediaNode(from, 'video', t('canvas.merge.tag'), t('canvas.merge.label', { n: spawned.length }), {
-        link: false, select: false, at: { x: from.position.x + 2 * (size.w + 420), y: from.position.y },
-        data: { viralMerge: true, taskStatus: 'pending', taskProgress: 0 },
+        link: false, select: false, at: { x: from.position.x + 2 * (size.w + 420), y: outputY },
+        data: { viralMerge: true, viralParentId: from.id, viralVersion: from.data.remakeVersions?.index, taskStatus: 'pending', taskProgress: 0 },
       }).id
       created.push(mergeNodeId)
     }
@@ -2382,7 +2586,7 @@ function selectedMediaSource() {
  * 语音转字幕（API.md 35.2）：模型动作 transcribe，派生一个文本节点承接 SRT。
  * 先弹小窗选语种 / 区分说话人并显示预估积分（弹窗里已经给了花费，不再走二次确认）。
  */
-const transcribeDialog = reactive({ open: false, sourceId: '', sourceLabel: '', duration: 0, remakeAssetId: 0 })
+const transcribeDialog = reactive({ open: false, sourceId: '', sourceLabel: '', duration: 0, remakeAssetId: 0, remakeKey: '' })
 const viralAudioBusy = ref(false)
 
 async function onViralRhythm() {
@@ -2394,10 +2598,14 @@ async function onViralRhythm() {
     writeViralPlan({ ...plan, accents: undefined })
     return
   }
-  const url = currentImageSrc(from)
+  const url = viralVideoUrl(from)
+  if (!url) {
+    notify(t('home.hero.remakeRelink'), 'error')
+    return
+  }
   viralAudioBusy.value = true
   try {
-    if (plan.rhythmJobId || (workerAvailable('viral_accents') && plan.duration <= 1200)) {
+    if (plan.rhythmJobId || (plan.sourceAssetId && workerAvailable('viral_accents') && plan.duration <= 1200)) {
       let id = plan.rhythmJobId
       if (!id) {
         const res = await mediaApi.create({ action: 'viral_accents', asset_id: plan.sourceAssetId, canvas_id: Number(canvasId()), node_id: from.id })
@@ -2448,7 +2656,7 @@ function onViralTranscribe() {
     return
   Object.assign(transcribeDialog, {
     open: true, sourceId: from.id, sourceLabel: from.data.label || t('视频'),
-    duration: plan.duration, remakeAssetId: plan.sourceAssetId,
+    duration: plan.duration, remakeAssetId: plan.sourceAssetId, remakeKey: plan.sourceKey || '',
   })
 }
 
@@ -2484,7 +2692,7 @@ async function onTranscribe() {
   const { from, src } = picked
   // 弹窗先开，时长读到后再补上预估积分
   Object.assign(transcribeDialog, {
-    open: true, remakeAssetId: 0,
+    open: true, remakeAssetId: 0, remakeKey: '',
     sourceId: from.id,
     sourceLabel: from.data.label || t(from.data.kind === 'audio' ? '音频' : '视频'),
     duration: 0,
@@ -2497,13 +2705,13 @@ async function onTranscribe() {
 async function onTranscribeConfirm(opts: { language: string, diarize: boolean, model: string }) {
   const request = { ...transcribeDialog }
   transcribeDialog.open = false
-  if (request.remakeAssetId)
+  if (request.remakeAssetId || request.remakeKey)
     viralAudioBusy.value = true
   try {
     await submitTranscription(request, opts)
   }
   finally {
-    if (request.remakeAssetId)
+    if (request.remakeAssetId || request.remakeKey)
       viralAudioBusy.value = false
   }
 }
@@ -2512,13 +2720,15 @@ async function submitTranscription(request: typeof transcribeDialog, opts: { lan
   const from = findNode(request.sourceId) as CanvasFlowNode | undefined
   if (!from || !isContentNode(from) || nodeFrozen(from) || (request.remakeAssetId && request.remakeAssetId !== from.data.assetId))
     return
-  const raw = String(from.data.content || '').trim()
-  if (!raw || !isMediaUrl(raw))
+  if (request.remakeKey && request.remakeKey !== from.data.remakeLocal?.key)
+    return
+  const raw = request.remakeKey ? viralVideoUrl(from) : String(from.data.content || '').trim()
+  if (!raw || (!request.remakeKey && !isMediaUrl(raw)))
     return
   const server = !!from.data.assetId && workerAvailable('transcribe') && workerAvailable('trim')
   let audioId = from.data.assetId
   if (!server) {
-    const url = resolveMediaUrl(raw)
+    const url = request.remakeKey ? raw : resolveMediaUrl(raw)
     const blob = await withBrowserMediaJob('split-av', async () => {
       const { extractSpeechBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
       return extractSpeechBlob(url, publishMergeProgress)
@@ -2533,7 +2743,7 @@ async function submitTranscription(request: typeof transcribeDialog, opts: { lan
     }
     audioId = uploaded.data.id
   }
-  if (request.remakeAssetId && currentViralNode()?.id !== from.id)
+  if ((request.remakeAssetId || request.remakeKey) && currentViralNode()?.id !== from.id)
     return
   const textNode = spawnDerivedText(from, '字幕') as CanvasFlowNode & { data: CanvasNodeData }
   updateNodeData(textNode.id, { label: `${request.sourceLabel}_${t('字幕')}` })
@@ -2545,9 +2755,10 @@ async function submitTranscription(request: typeof transcribeDialog, opts: { lan
   if (opts.diarize)
     params.diarize = true
   const accepted = await submitMediaJob(textNode, 'transcribe', { asset_id: audioId }, params, { label: '语音转字幕', model: opts.model, dropOnFail: [textNode.id] })
-  if (accepted && request.remakeAssetId) {
+  if (accepted && (request.remakeAssetId || request.remakeKey)) {
     const source = findNode(request.sourceId) as CanvasFlowNode | undefined
-    if (isContentNode(source) && source.data.viralPlan?.sourceAssetId === request.remakeAssetId)
+    if (isContentNode(source) && source.data.viralPlan?.sourceAssetId === request.remakeAssetId
+      && (!request.remakeKey || request.remakeKey === source.data.remakeLocal?.key))
       writeViralPlan({ ...source.data.viralPlan, transcriptId: textNode.id }, true, source.id)
   }
 }
@@ -3547,6 +3758,7 @@ async function runImageEdit(
     openMattingBar,
     onMattingSubmit,
     viralPlan,
+    viralAnalysisPending,
     viralReviewPlan,
     viralSourceUrl,
     viralAudioBusy,
@@ -3577,6 +3789,12 @@ async function runImageEdit(
     viralResolutionValue,
     viralResolutionOptions,
     openViralBar,
+    startRemakeAnalysis,
+    viralVersions,
+    switchViralVersion,
+    viralPicturesPending,
+    skipViralPictures,
+    analyzingSource,
     onViralSubmit,
     ensureMergedViralClip,
     applyViralOptions,

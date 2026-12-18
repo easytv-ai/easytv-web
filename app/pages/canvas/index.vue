@@ -10,7 +10,7 @@ import skillApi from '~/api/skill'
 import assetApi from '~/api/asset'
 import subjectApi from '~/api/subject'
 import { takeSubjectEntry, type SubjectUse } from '~/utils/subject-canvas'
-import { remakeAssetId, type RemakeEntry } from '~/utils/remake-source'
+import { remakeAssetId, takeRemakeDraft } from '~/utils/remake-source'
 import canvasApi from '~/api/canvas'
 import bibleApi from '~/api/bible'
 import projectApi from '~/api/project'
@@ -201,7 +201,6 @@ promptEntry.value = undefined
 const skillIdHint = canvasId.value ? 0 : Number(route.query.skill) || 0
 const remakeHint = !canvasId.value && !skillIdHint && route.query.from === 'remake'
 const assetIdHint = canvasId.value ? 0 : remakeHint ? remakeAssetId(route.query.asset) : Number(route.query.asset) || 0
-const remakeEntry = useState<RemakeEntry | null>('home-remake-entry', () => null)
 if (remakeHint)
   chatOpen.value = false
 /** 带 skill 时由 applyEntryHints 用模板生成文本节点，这里不重复建 */
@@ -541,26 +540,36 @@ async function applyEntryHints() {
     }
   }
   if (remakeHint) {
-    const entry = remakeEntry.value?.assetId === assetIdHint ? remakeEntry.value : null
+    const draft = takeRemakeDraft(route.query.entry)
+    await router.replace({ query: { ...route.query, from: undefined, entry: undefined, asset: undefined, prompt: undefined } })
+    if (pageLeft || !workspace.value)
+      return
+    if (draft) {
+      if (!nameHint)
+        draftName.value = t('home.hero.remake')
+      if (!workspace.value.prepareViralRemake(draft))
+        notify(t('home.hero.remakeUnavailable'), 'error')
+      return
+    }
+    // 旧链接只引入已保存的原片，不发起付费分析。
     const result = assetIdHint ? await assetApi.get(assetIdHint).catch(() => null) : null
     if (pageLeft || !workspace.value)
       return
-    if (!result?.success || !result.data || !await workspace.value.prepareViralRemake(result.data, entry)) {
+    if (!result?.success || !result.data || !await workspace.value.openRemakeAsset(result.data)) {
       notify(t('home.hero.remakeUnavailable'), 'error')
     }
     else if (!nameHint) {
       draftName.value = t('home.hero.remake')
       markDirty()
     }
-    if (entry)
-      remakeEntry.value = null
+    return
   }
   else if (assetIdHint) {
     const res = await assetApi.get(assetIdHint)
     if (res?.success && res.data)
       workspace.value?.addAssetNodeAtCenter(res.data)
   }
-  await router.replace({ query: { ...route.query, from: remakeHint ? undefined : route.query.from, skill: undefined, asset: undefined, prompt: undefined } })
+  await router.replace({ query: { ...route.query, skill: undefined, asset: undefined, prompt: undefined } })
 }
 watch(workspace, () => void applyEntryHints())
 
@@ -985,7 +994,7 @@ function onDocumentClick(event: MouseEvent) {
 /** 离开当前画布前确认。回到主页、全部项目走路由守卫；创建新项目停在本页，要自己问一次 */
 async function confirmLeaveCanvas() {
   const m = saveMachine.value
-  if (!hasUnsavedChanges(m))
+  if (!hasUnsavedChanges(m) && !workspace.value?.remakeUploading)
     return true
   return await confirm({
     title: t('离开画布'),
@@ -1381,7 +1390,7 @@ async function onOpenDirector(nodeId: string) {
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent) {
-  if (hasUnsavedChanges(saveMachine.value)) {
+  if (hasUnsavedChanges(saveMachine.value) || workspace.value?.remakeUploading) {
     event.preventDefault()
     event.returnValue = ''
   }

@@ -87,6 +87,23 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
+  it('画布自己显示上传进度，等待服务器响应时也不弹全局进度条', async () => {
+    const progress = vi.fn()
+    const result = assetApi.upload(file, undefined, undefined, undefined, progress)
+    const xhr = requests[0]!
+    expect(xhr.send.mock.calls[0]![0].has('source')).toBe(false)
+    xhr.upload.onprogress({ lengthComputable: true, loaded: 1, total: 2 })
+    vi.advanceTimersByTime(500)
+    expect(progress).toHaveBeenLastCalledWith(50)
+    expect(activeAssetUploads.size).toBe(0)
+    xhr.upload.onload()
+    vi.advanceTimersByTime(30000)
+    expect(progress).toHaveBeenLastCalledWith(100)
+    expect(activeAssetUploads.size).toBe(0)
+    xhr.onload()
+    await result
+  })
+
   it('同名上传互不干扰，超时、网络失败各自收起提示', async () => {
     const first = assetApi.upload(file)
     const second = assetApi.upload(file)

@@ -564,6 +564,7 @@ export type ViralPlan = {
   outputRatio?: string
   outputClarity?: string
   useSourceVideo?: boolean
+  sourceKey?: string
   sourceAssetId: number
   duration: number
   width: number

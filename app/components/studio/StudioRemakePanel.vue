@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import assetApi from '~/api/asset'
 import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
 import type { Asset, GenerationModelDetail } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
-import { estimateRemakePoints } from '~/utils/remake-price'
-import { fetchRemakeVideo, isRemakeFile, type RemakeEntry, type RemakeOptions } from '~/utils/remake-source'
+import { estimateRemakePoints, remakeAnalysisPoints } from '~/utils/remake-price'
+import { fetchRemakeVideo, isRemakeFile, stashRemakeDraft, takeRemakeDraft } from '~/utils/remake-source'
 import { pickViralModel, viralEffectiveResolution, viralModels, viralParamOptions } from '~/utils/canvas-viral'
 import { isVisionTextModel, pickVisionTextModel } from '~/utils/image-input'
 import { shortModelName } from '~/utils/model-name'
@@ -15,10 +14,10 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
+const { confirmSpend } = useCanvasAgentSettings()
 const { models, growth, ensureModels } = useCanvasCatalog()
 const { isMember } = useWallet()
 const { load } = useGenerationModelDetail()
-const entry = useState<RemakeEntry | null>('home-remake-entry', () => null)
 const panel = useTemplateRef('panel')
 const input = useTemplateRef('input')
 const picInput = useTemplateRef('picInput')
@@ -57,22 +56,25 @@ const { issues: imageIssues, warning: imageWarning, pending: checkingImages } = 
   t,
 )
 const videoModels = computed(() => viralModels(models.value))
-const visionModels = computed(() => models.value.filter(m => m.type === 'text' && (m.model === growth.value?.vision_text_model || (m.priced && isVisionTextModel(m)))))
+const visionModels = computed(() => models.value.filter(m => m.type === 'text' && m.priced && (m.model === growth.value?.vision_text_model || isVisionTextModel(m))))
 const currentModel = computed(() => videoModels.value.find(m => m.model === videoModel.value))
+const currentVision = computed(() => visionModels.value.find(m => m.model === visionModel.value))
+const analysisPoints = computed(() => remakeAnalysisPoints(currentVision.value, isMember.value))
 const params = computed(() => viralParamOptions(detail.value, currentModel.value))
 const quality = computed(() => viralEffectiveResolution(resolution.value, params.value, currentModel.value?.resolutions))
 const estimate = computed(() => loadingDetail.value ? null : estimateRemakePoints({
   duration: clip.value?.duration || 0,
   versions: versions.value,
   video: currentModel.value,
-  vision: visionModels.value.find(m => m.model === visionModel.value),
+  vision: currentVision.value,
   detail: detail.value,
   resolution: quality.value,
+  localVideo: !!clip.value?.file,
   hasPictures: kinds.some(kind => pictures.value[kind]),
   isMember: isMember.value,
 }))
 const priceHint = computed(() => estimate.value
-  ? t('home.hero.remakeEstimate', estimate.value) + ' ' + t('home.hero.remakeConfirm')
+  ? t('home.hero.remakeEstimate', estimate.value)
   : t('home.hero.remakeConfirm'))
 let disposed = false
 let controller: AbortController | undefined
@@ -81,6 +83,7 @@ const downloaded = ref('')
 onMounted(async () => {
   document.addEventListener('pointerdown', dismissEditor)
   panel.value?.focus({ preventScroll: true })
+  void preloadRouteComponents(localePath('/canvas')).catch(() => {})
   await ensureModels()
   videoModel.value = pickViralModel(models.value, { configModel: growth.value?.compose_video_model })?.model || ''
   visionModel.value = pickVisionTextModel(visionModels.value, growth.value?.vision_text_model)
@@ -263,49 +266,41 @@ async function addLink() {
   }
 }
 
-async function upload(item: Media, type: 'video' | 'image') {
-  if (item.asset)
-    return item.asset
-  if (!item.file)
-    throw new Error(t('上传失败，请稍后重试'))
-  const result = await assetApi.upload(item.file)
-  if (!result?.success || !result.data?.id || result.data.type !== type)
-    throw new Error(result?.message || t('上传失败，请稍后重试'))
-  item.asset = result.data
-  return result.data
-}
 async function proceed() {
-  if (!clip.value?.duration || busy.value || loadingDetail.value || checkingImages.value || imageWarning.value || !requireLogin())
+  const quote = analysisPoints.value
+  const vision = visionModel.value
+  if (quote === null || !clip.value?.duration || busy.value || loadingDetail.value || checkingImages.value || imageWarning.value || !requireLogin())
     return
   editing.value = undefined
   busy.value = true
   error.value = ''
-  const refs: RemakeOptions['pictures'] = {}
+  let entry = ''
   try {
-    const video = await upload(clip.value, 'video')
-    if (disposed)
+    if (!await confirmSpend(quote) || disposed)
       return
-    for (const kind of kinds) {
-      const picture = pictures.value[kind]
-      if (!picture)
-        continue
-      const asset = await upload(picture, 'image')
-      if (disposed)
-        return
-      refs[kind] = { assetId: asset.id, assetName: asset.name, url: resolveMediaUrl(asset.url) }
-    }
+    const video = clip.value.asset || clip.value.file
+    if (!video || !preview.value)
+      return
     const note = [
       direction.value.trim(),
       descriptions.role.trim() && t('home.hero.remakeRole') + ' ' + descriptions.role.trim(),
       descriptions.scene.trim() && t('home.hero.remakeScene') + ' ' + descriptions.scene.trim(),
     ].filter(Boolean).join('\n')
-    entry.value = { assetId: video.id, versions: versions.value, options: {
-      direction: note, pictures: refs, videoModel: videoModel.value,
-      visionModel: visionModel.value, resolution: quality.value,
-    } }
-    await navigateTo(localePath({ path: '/canvas', query: { from: 'remake', asset: video.id } }))
+    entry = stashRemakeDraft({
+      media: {
+        video,
+        role: pictures.value.role?.asset || pictures.value.role?.file,
+        scene: pictures.value.scene?.asset || pictures.value.scene?.file,
+      },
+      width: preview.value.videoWidth, height: preview.value.videoHeight, duration: clip.value.duration,
+      versions: versions.value, analysisPoints: quote,
+      options: { direction: note, videoModel: videoModel.value, visionModel: vision, resolution: quality.value },
+    })
+    if (await navigateTo(localePath({ path: '/canvas', query: { from: 'remake', entry } })))
+      takeRemakeDraft(entry)
   }
   catch (err) {
+    takeRemakeDraft(entry)
     error.value = err instanceof Error ? err.message : t('上传失败，请稍后重试')
   }
   finally {
@@ -361,7 +356,7 @@ function close() {
       <fieldset class="editor" :disabled="busy">
         <div class="intro">
           <h2>{{ t('home.hero.remake') }}</h2>
-          <p>{{ t('home.hero.remakeEditHint') }}</p>
+          <p>{{ t(clip.file ? 'home.hero.remakeLocalHint' : 'home.hero.remakeEditHint') }}</p>
         </div>
         <div class="brief">
           <div class="preview">
@@ -439,13 +434,12 @@ function close() {
           </button>
           <span v-if="quality" class="quality">{{ quality }}</span>
           <div class="estimate" role="status" :title="priceHint">
-            <span v-if="estimate">{{ t('canvas.chat.plan.points', { n: estimate.total }) }}</span>
-            <span v-else>{{ loadingDetail || !clip.duration ? '…' : t('home.hero.remakePriceUnknown') }}</span>
-            <small>{{ t('home.hero.remakeNoCharge') }}</small>
+            <span v-if="estimate">{{ t('home.hero.remakeGeneration', { n: estimate.total - estimate.analysis }) }}</span>
+            <span v-else-if="analysisPoints === null">{{ loadingDetail || !clip.duration ? '…' : t('home.hero.remakePriceUnknown') }}</span>
           </div>
-          <button class="send" :aria-label="t('home.hero.remakeContinue')" :title="imageWarning || t('home.hero.remakeContinue') + ' · ' + t('home.hero.remakeConfirm')" aria-describedby="remake-confirm" :disabled="!clip.duration || busy || loadingDetail || checkingImages || Boolean(imageWarning)" @click="proceed">
-            {{ t('home.hero.remakeContinue') }}
-            <UIcon :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-arrow-right'" class="size-4" :class="{ 'animate-spin': busy }" />
+          <button class="send" aria-describedby="remake-confirm" :disabled="analysisPoints === null || !clip.duration || busy || loadingDetail || checkingImages || Boolean(imageWarning)" @click="proceed">
+            <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
+            {{ busy ? t('加载中…') : t('home.hero.remakeContinue', { n: analysisPoints ?? '…' }) }}
           </button>
         </div>
         <div v-if="editing === 'settings'" ref="editorPopup" class="popup settings" tabindex="-1">

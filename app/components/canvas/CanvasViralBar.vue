@@ -25,6 +25,10 @@ const props = withDefaults(defineProps<{
   plan?: ViralPlan | null
   clipSeconds?: number[]
   sourceUrl?: string
+  versions?: { index: number, count: number }
+  picturesPending?: boolean
+  picturesBusy?: boolean
+  pictureError?: string
   audioBusy?: boolean
   transcribing?: boolean
   submitting?: boolean
@@ -62,6 +66,10 @@ const emit = defineEmits<{
   close: []
   submit: []
   reset: []
+  version: [index: number]
+  relink: []
+  retryPictures: []
+  skipPictures: []
   pick: [id: string]
   clear: [id: string]
   source: [enabled: boolean]
@@ -119,7 +127,7 @@ function refNumber(shot: ViralShot, id: string) {
   return viralShotEntities(mapped.value, shot).findIndex(item => item.id === id) + 1
 }
 
-watch(() => props.plan?.sourceAssetId, () => {
+watch(() => [props.sourceUrl, props.versions?.index] as const, () => {
   activeIndex.value = 0
   previewFailed.value = false
 })
@@ -178,7 +186,7 @@ const sendDisabled = computed(() => {
     return true
   if (props.stage === 'confirm')
     return !props.durationReady
-  return props.transcribing || props.audioBusy || !props.clipSeconds.length || !props.plan?.shots.length || !props.specReady || Object.keys(props.imageIssues).length > 0
+  return props.picturesPending || (faithful.value && !!props.plan?.sourceKey && !props.sourceUrl) || props.transcribing || props.audioBusy || !props.clipSeconds.length || !props.plan?.shots.length || !props.specReady || Object.keys(props.imageIssues).length > 0
 })
 
 const pointsText = computed(() => props.points === null ? '…' : String(props.points))
@@ -251,7 +259,7 @@ function onSubmit() {
           <header class="canvas-viral__head">
             <UIcon name="i-lucide-clapperboard" class="size-5" />
             <strong>{{ t('爆款复刻') }}</strong>
-            <button type="button" class="canvas-viral__reset" :disabled="submitting" @click="emit('reset')">
+            <button type="button" class="canvas-viral__reset" :disabled="submitting || audioBusy || transcribing || (!!plan.sourceKey && !sourceUrl)" @click="emit('reset')">
               <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
               {{ t('重新拉片') }}
             </button>
@@ -260,6 +268,13 @@ function onSubmit() {
             </button>
           </header>
           <div class="canvas-viral__options">
+            <div v-if="versions" class="canvas-viral__modes">
+              <button
+                v-for="n in versions.count" :key="n" type="button"
+                :aria-pressed="versions.index === n - 1" :disabled="submitting || audioBusy || transcribing"
+                @click="emit('version', n - 1)"
+              >V{{ n }}</button>
+            </div>
             <div class="canvas-viral__modes">
               <button type="button" :disabled="submitting" :aria-pressed="!!faithful" @click="emit('source', true)">
                 {{ t('canvas.remix.faithful') }}
@@ -268,7 +283,7 @@ function onSubmit() {
                 {{ t('canvas.remix.creative') }}
               </button>
             </div>
-            <span>{{ faithful ? t('canvas.remix.faithfulHint') : t('canvas.remix.creativeHint') }}</span>
+            <span>{{ faithful ? t(plan.sourceKey ? 'home.hero.remakeOriginalHint' : 'canvas.remix.faithfulHint') : t('canvas.remix.creativeHint') }}</span>
           </div>
           <div class="canvas-viral__review">
             <section class="canvas-viral__materials">
@@ -285,6 +300,9 @@ function onSubmit() {
                   @timeupdate="stopAtCut"
                   @error="previewFailed = true"
                 />
+                <button v-else-if="plan.sourceKey" type="button" class="canvas-viral__reset" @click="emit('relink')">
+                  {{ t('home.hero.remakeRelink') }}
+                </button>
                 <span v-else>{{ t('canvas.shared.videoReadFail') }}</span>
                 <div v-if="activeShot" class="canvas-viral__comparison">
                   <strong>{{ t('canvas.remix.original') }} · {{ t('镜头 {n}', { n: activeIndex + 1 }) }}</strong>
@@ -292,16 +310,23 @@ function onSubmit() {
                 </div>
               </div>
               <div class="canvas-viral__audio">
-                <button type="button" :disabled="submitting || audioBusy || transcribing" @click="emit('rhythm')">
+                <button type="button" :disabled="submitting || audioBusy || transcribing || (!!plan.sourceKey && !sourceUrl)" @click="emit('rhythm')">
                   <UIcon :name="audioBusy ? 'i-lucide-loader-circle' : 'i-lucide-audio-lines'" class="size-4" :class="{ 'animate-spin': audioBusy }" />
                   {{ plan.accents ? t('canvas.remix.accents', { n: plan.accents.length }) : t('canvas.remix.rhythm') }}
                 </button>
-                <button type="button" :disabled="submitting || audioBusy || transcribing" @click="emit('transcribe')">
+                <button type="button" :disabled="submitting || audioBusy || transcribing || (!!plan.sourceKey && !sourceUrl)" @click="emit('transcribe')">
                   <UIcon name="i-lucide-captions" class="size-4" />
                   {{ transcribing ? t('canvas.remix.transcribing') : t('语音转字幕') }}
                 </button>
               </div>
               <h3>{{ t('替换素材') }}<span>{{ plan.entities.length }}</span></h3>
+              <div v-if="picturesPending" class="canvas-viral__audio" role="status">
+                <span v-if="picturesBusy">{{ t('home.hero.remakePreparing') }}</span>
+                <template v-else>
+                  <button v-if="pictureError" type="button" :title="pictureError" @click="emit('retryPictures')">{{ t('home.hero.remakeRetryUpload') }}</button>
+                  <button type="button" @click="emit('skipPictures')">{{ t('home.hero.remakeSkipPicture') }}</button>
+                </template>
+              </div>
               <div v-if="plan.entities.length" class="canvas-viral__entities">
                 <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity flex-wrap" :class="{ 'is-picked': entity.assetId }">
                   <button type="button" class="canvas-viral__entity-main" :disabled="submitting" :title="imageIssues[entity.id] || t('换素材')" @click="emit('pick', entity.id)">
@@ -422,7 +447,7 @@ function onSubmit() {
             <button type="button" class="canvas-viral__x" :aria-label="t('关闭')" @click="emit('close')">
               <UIcon name="i-lucide-x" class="size-4" />
             </button>
-            <span class="canvas-viral__title">{{ t('爆款复刻') }}</span>
+            <span class="canvas-viral__title">{{ t('home.hero.remake') }}</span>
             <button type="button" class="canvas-viral__info" :aria-label="t('功能说明')">
               <UIcon name="i-lucide-info" class="size-4" />
               <span class="canvas-tip canvas-tip--up">{{ t('先拉片，再替换角色、场景和元素，最后按分镜生成') }}</span>
@@ -513,24 +538,22 @@ function onSubmit() {
             </div>
           </div>
           <span v-if="step" class="canvas-viral__step" role="status">{{ step }}</span>
-          <span class="canvas-viral__cost" :title="t('积分')">
+          <span v-if="showGenerateParams" class="canvas-viral__cost" :title="t('积分')">
             <UIcon name="i-lucide-sparkles" class="size-4" />
             {{ pointsText }}
           </span>
           <button
             type="button"
             class="canvas-viral__send"
-            :aria-label="stage === 'review' ? t('按分镜生成') : t('开始复刻')"
             :disabled="sendDisabled"
             @click="onSubmit"
           >
             <UIcon
-              v-if="submitting || !showGenerateParams"
-              :name="submitting ? 'i-lucide-loader-circle' : 'i-lucide-arrow-up'"
-              class="size-4"
-              :class="{ 'animate-spin': submitting }"
+              v-if="submitting"
+              name="i-lucide-loader-circle"
+              class="size-4 animate-spin"
             />
-            <span v-if="showGenerateParams">{{ t('按分镜生成') }}</span>
+            <span>{{ showGenerateParams ? t('按分镜生成') : t('home.hero.remakeContinue', { n: pointsText }) }}</span>
           </button>
         </div>
       </div>

@@ -107,7 +107,13 @@ export type CanvasNodeData = {
   /** 爆款复刻拉片结果：分镜和可替换的角色 / 场景 / 元素。有它时悬浮条进入替换再生成，不再直接出片 */
   viralPlan?: import('~/utils/canvas-viral').ViralPlan | null
   /** 拉片文本随画布保存原片信息，刷新后可继续编辑分镜。 */
-  viralAnalysis?: Pick<import('~/utils/canvas-viral').ViralPlan, 'sourceAssetId' | 'duration' | 'width' | 'height' | 'extra'>
+  viralAnalysis?: Pick<import('~/utils/canvas-viral').ViralPlan, 'sourceAssetId' | 'sourceKey' | 'duration' | 'width' | 'height' | 'extra'>
+  /** 多个原片版本共享同一份待处理任务。与视频自身的生成任务分开，不能覆盖原片地址。 */
+  viralAnalysisJob?: { kind: 'media' | 'task', id: number, analysis: NonNullable<CanvasNodeData['viralAnalysis']> }
+  remakeGroup?: string
+  remakeLocal?: { key: string, name: string, size: number, duration: number, fingerprint?: string }
+  remakeVersions?: { count: number, index: number, saved: Record<number, import('~/utils/canvas-viral').ViralPlan> }
+  viralVersion?: number
   remakeOptions?: import('~/utils/remake-source').RemakeOptions
   /** 配乐节点生成完成后要混进的视频。混音作业提交成功后清掉 */
   bgmMix?: { videoNodeId: string, videoAssetId: number } | null
@@ -410,6 +416,8 @@ export function cloneContentNodeData(data: CanvasNodeData, extra?: Partial<Canva
     silent: data.silent,
     scene,
     viralPlan: data.viralPlan ? JSON.parse(JSON.stringify(data.viralPlan)) as CanvasNodeData['viralPlan'] : data.viralPlan,
+    viralAnalysisJob: undefined,
+    remakeGroup: undefined,
     bgmMix: undefined,
     retakeStitch: undefined,
     taskId: undefined,

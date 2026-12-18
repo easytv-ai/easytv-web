@@ -12,6 +12,13 @@ export type CanvasChangeNotifier = {
   commit: () => void
 }
 
+export const CANVAS_REMAKE_KEY: InjectionKey<{
+  preview: (key: string) => string
+  relink: (id: string) => void
+  analyzing: Readonly<Ref<string>>
+  open: (id: string) => void
+}> = Symbol('canvas-remake')
+
 export const CANVAS_CHANGE_KEY: InjectionKey<CanvasChangeNotifier> = Symbol('canvas-change')
 
 /** 工作区点「重命名」或刚成组时，把要改名的节点 id 写到这里，对应卡片自己打开输入框 */

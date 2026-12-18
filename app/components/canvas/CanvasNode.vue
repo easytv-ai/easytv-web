@@ -24,11 +24,13 @@ import {
   type CanvasNodeData,
 } from '~/utils/canvas-node-kinds'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
+import { matchesRemakeSource } from '~/utils/remake-source'
+import { parseViralBreakdown } from '~/utils/canvas-viral'
 import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 import CanvasVideoPlayer from '~/components/canvas/CanvasVideoPlayer.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
-import { CANVAS_CHANGE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
+import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
 import { displayedClickToImage, emptyMarkPick, markDragBox, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
@@ -63,6 +65,14 @@ const isStoryboard = computed(() => props.data.kind === 'storyboard')
 const storyboardShots = computed(() => storyboardShotsOf(props.data))
 const storyboardReady = computed(() => storyboardShots.value.some(item => item.prompt.trim()))
 const storyboardSplit = ref(false)
+const remake = inject(CANVAS_REMAKE_KEY, null)
+const remakePreview = computed(() => props.data.remakeLocal && !props.data.content
+  ? remake?.preview(props.data.remakeLocal.key) : '')
+const analyzing = computed(() => Boolean(props.data.viralAnalysisJob || remake?.analyzing.value === props.id))
+const reviewedShots = computed(() => {
+  const plan = props.data.viralPlan
+  return plan && matchesRemakeSource(props.data, plan) ? plan.shots.length : 0
+})
 const expandStoryboard = inject(CANVAS_STORYBOARD_KEY, null)
 
 watch(() => storyboardShots.value.map(item => `${item.id}\n${item.prompt}\n${item.seconds}`).join('\u0001'), () => {
@@ -82,7 +92,14 @@ const nodeLocked = computed(() => Boolean(nodeView.value.locked[props.id]))
 /** 跟练或节点（含父组）锁定：卡片上的写入入口一起冻住 */
 const writeFrozen = computed(() => practiceLocked.value || nodeLocked.value)
 const isMediaCard = computed(() => isStage.value && !isText.value)
-const isWrite = computed(() => isText.value && props.data.mode === 'write' && !writeFrozen.value)
+// 保留老画布上的原始数据和下游引用，只将结构化拉片结果渲染为分镜列表。
+const legacyShots = computed(() => {
+  const { tag, content, viralAnalysis } = props.data
+  if (!isText.value || tag !== 'Timestamped prompts' || !/["“](?:shots?|镜头)["”]\s*:\s*\[/.test(content))
+    return null
+  return parseViralBreakdown(content, viralAnalysis?.duration)?.shots ?? []
+})
+const isWrite = computed(() => isText.value && !legacyShots.value && props.data.mode === 'write' && !writeFrozen.value)
 const hasContent = computed(() => {
   if (isDirector.value)
     return Boolean(imageSrc.value)
@@ -129,6 +146,8 @@ const markInkSrc = computed(() => {
   return resolveMediaUrl(url)
 })
 const videoSrc = computed(() => {
+  if (remakePreview.value)
+    return remakePreview.value
   const value = props.data.content?.trim() || ''
   if (props.data.kind !== 'video' || !value || !isMediaUrl(value))
     return ''
@@ -751,7 +770,7 @@ function onStageDblClick(event: MouseEvent) {
     canvasDirectorOpenId.value = props.id
     return
   }
-  if (!isText.value)
+  if (!isText.value || legacyShots.value)
     return
   // 跟练中画布只读：文本节点是跟练的教具（角色设定 / 分镜脚本），双击进编辑态就是能改画布内容。
   // 提前 return 且不吞事件：冒泡到 Workspace 的 onNodeDblClick，由它弹「跟练中画布是只读的」提示。
@@ -1009,6 +1028,12 @@ onMounted(() => {
           @pointerdown.stop
           @dblclick.stop
         />
+        <div v-else-if="legacyShots" class="cnode__preview nowheel" :style="textStyle">
+          <p v-for="(shot, i) in legacyShots" :key="i" class="mb-2">
+            <strong>{{ shot.start }}–{{ shot.end }}s</strong> {{ shot.text }}
+          </p>
+          <span v-if="!legacyShots.length">{{ t('拉片没有得到分镜，请重试') }}</span>
+        </div>
         <ClientOnly v-else-if="isText && hasContent">
           <v-md-preview
             class="cnode__preview is-rich nowheel"
@@ -1134,6 +1159,14 @@ onMounted(() => {
               {{ t('打开导演台') }}
             </button>
             <button
+              v-else-if="data.remakeLocal && !practiceLocked"
+              type="button" class="cnode__upload nodrag nopan nowheel" :disabled="writeFrozen"
+              @pointerdown.stop @dblclick.stop @click.stop="remake?.relink(id)"
+            >
+              <UIcon name="i-lucide-link" class="size-3.5" />
+              {{ t('home.hero.remakeRelink') }}
+            </button>
+            <button
               v-else-if="isMediaCard && !practiceLocked"
               type="button"
               class="cnode__upload nodrag nopan nowheel"
@@ -1160,6 +1193,19 @@ onMounted(() => {
           alt=""
           draggable="false"
         >
+        <span v-if="analyzing" class="cnode__analysis" role="status">
+          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+          {{ t('home.hero.remakeAnalyzing') }}
+        </span>
+        <button
+          v-else-if="remake && (reviewedShots || (videoSrc && data.remakeOptions)) && !markPickOn"
+          type="button" class="cnode__analysis nodrag nopan nowheel" :disabled="writeFrozen"
+          @pointerdown.stop @dblclick.stop @click.stop="remake.open(id)"
+        >
+          <UIcon name="i-lucide-clapperboard" class="size-3.5" />
+          {{ reviewedShots ? t('home.hero.remakeReview', { n: reviewedShots }) : t('home.hero.remake') }}
+          <UIcon name="i-lucide-chevron-right" class="size-3" />
+        </button>
         <span v-if="isRetake && data.retakeParams?.sourceLabel && videoSrc" class="cnode__src-chip">
           <UIcon name="i-lucide-film" class="size-3" />
           {{ data.retakeParams.sourceLabel }}<template v-if="retakeSpanLabel"> · {{ retakeSpanLabel }}</template>
@@ -1206,7 +1252,7 @@ onMounted(() => {
           </button>
         </div>
         <div
-          v-else-if="((data.kind === 'video' && videoSrc) || (data.kind === 'audio' && audioSrc)) && !markPickOn"
+          v-else-if="!remakePreview && ((data.kind === 'video' && videoSrc) || (data.kind === 'audio' && audioSrc)) && !markPickOn"
           class="cnode-player__tools nodrag nopan nowheel"
         >
           <button

@@ -8,6 +8,8 @@ const jobs = vi.hoisted(() => ({
   montage: vi.fn(async () => new Blob(['montage'], { type: 'image/jpeg' })),
   action: vi.fn(),
   createCuts: vi.fn(),
+  createText: vi.fn(async () => ({ success: true, data: { id: 42 } })),
+  readText: vi.fn(async () => ({ success: true, data: { id: 42, status: 'succeeded', result_text: result } })),
   readCuts: vi.fn(),
   upload: vi.fn(async (_file: File) => ({ success: true, data: { id: 12 } })),
   latest: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock('~/utils/canvas-image-edit', async importOriginal => ({
   ...await importOriginal<typeof import('~/utils/canvas-image-edit')>(),
   montageImages: jobs.montage,
 }))
+vi.mock('~/api/task', () => ({ default: { create: jobs.createText, get: jobs.readText } }))
 vi.mock('~/api/media', () => ({ default: { create: jobs.createCuts, get: jobs.readCuts } }))
 vi.mock('~/api/batch', () => ({ batchApi: { latest: jobs.latest, action: jobs.action, create: jobs.batch } }))
 vi.mock('~/api/canvas', () => ({ default: { get: async () => ({ data: { graph: { nodes: ['v1', 'v2', 'v3', 'v4'].map(id => ({ id })) } } }) } }))
@@ -46,6 +49,7 @@ vi.mock('~/composables/useGenerationModelDetail', () => ({ useGenerationModelDet
 vi.mock('~/utils/canvas-video-frame', async (importOriginal) => ({
   ...await importOriginal<typeof import('~/utils/canvas-video-frame')>(),
   probeMediaDuration: async (src: string) => src.startsWith('blob:') ? jobs.clipSeconds : jobs.sourceSeconds,
+  captureRemakeSheets: async () => ({ width: 1280, height: 720, sheets: [new Blob(['a']), new Blob(['b'])] }),
   captureVideoFrame: async () => ({ blob: new Blob(), width: 1280, height: 720 }),
 }))
 
@@ -54,7 +58,7 @@ const result = '{"shots":[{"start":0,"end":1.3,"text":"男子奔跑","rewrite":"
 function setup(generate = false, server = false, background = false) {
   vi.stubGlobal('useWallet', () => ({ isMember: ref(false) }))
   vi.stubGlobal('useCanvasCatalog', () => ({
-    models: ref(generate ? [{ type: 'video', model: 'video-model', priced: true, abilities: ['video_reference'] }] : []),
+    models: ref(generate ? [{ type: 'text', model: 'vision', priced: true }, { type: 'video', model: 'video-model', priced: true, abilities: ['video_reference'] }] : []),
     growth: ref(null), resolveVisionTextModel: async () => 'vision',
   }))
   const scope = effectScope()
@@ -91,18 +95,23 @@ function setup(generate = false, server = false, background = false) {
   })
   const pollTask = vi.fn()
   const submitMediaJob = vi.fn(async () => true)
+  const notify = vi.fn()
+  const saveCanvas = vi.fn()
+  const ensureVideo = vi.fn(async () => ({ id: 91, url: '/videos/uploaded.mp4' }))
+  const preview = vi.fn(() => 'blob:local')
   const edits = scope.run(() => useCanvasImageEdits({
     mediaActions: ref([{ action: 'trim_ranges', available: server }, { action: 'viral_remake', available: background }, { action: 'viral_analysis', available: background }]),
+    remakeUpload: { preview, ensureVideo } as unknown as ReturnType<typeof import('./useCanvasRemakeUpload').useCanvasRemakeUpload>,
     nodes, edges, findNode, selected: ref(source), selectViralSource: vi.fn(),
     updateNodeData: (id: string, patch: Partial<CanvasNodeData>) => Object.assign(findNode(id)!.data, patch),
     viralOpen, viralBusy, viralStep, viralModelId: ref(''), viralNodeId: ref(''),
     viralSourceSeconds: ref(0), viralRatioPick, viralResolutionPick,
     canvasId: () => generate ? 1 : 0, locale: ref('zh'), t: (key: string) => key,
     gateSpend, estimateSpend, spawnMediaNode, submitMediaJob, pollTask, refreshWallet: vi.fn(),
-    pushHistory: vi.fn(), closeOverlays: vi.fn(), notify: vi.fn(),
+    pushHistory: vi.fn(), closeOverlays: vi.fn(), notify, saveCanvas,
     submitDerivedTask, spawnDerivedText, trackTask: settle.track,
   }))!
-  return { edits, scope, video, viralStep, viralOpen, viralBusy, spawnDerivedText, findNode, submitDerivedTask, estimateSpend, gateSpend, spawnMediaNode, submitMediaJob, pollTask }
+  return { edits, scope, preview, ensureVideo, video, nodes, notify, saveCanvas, viralStep, viralOpen, viralBusy, spawnDerivedText, findNode, submitDerivedTask, estimateSpend, gateSpend, spawnMediaNode, submitMediaJob, pollTask }
 }
 
 afterEach(() => {
@@ -112,22 +121,195 @@ afterEach(() => {
 })
 
 describe('爆款复刻分镜弹窗', () => {
+  function localSource(data: CanvasNodeData) {
+    data.assetId = undefined
+    data.content = ''
+    data.remakeLocal = { key: 'local-1', name: 'original.mp4', size: 400, duration: 5 }
+    data.remakeOptions = { visionModel: 'vision', direction: '', resolution: '720p', videoModel: 'video-model', pictures: {} }
+    data.remakeVersions = { index: 0, count: 3, saved: {} }
+  }
+
+  it('即使 Worker 在线，本地三版本只交一份图像分析，刷新后无原片也能创意生成', async () => {
+    const { edits, video, scope, ensureVideo, nodes, preview, submitDerivedTask } = setup(true, true, true)
+    localSource(video.value)
+    video.value.remakeOptions!.pendingPictures = ['role']
+    edits.openViralBar()
+    await Promise.all([edits.startRemakeAnalysis('video-1', 1), edits.startRemakeAnalysis('video-1', 1)])
+    expect(jobs.createCuts).not.toHaveBeenCalled()
+    expect(jobs.upload.mock.calls.map(([f]) => f.type)).toEqual(['image/jpeg', 'image/jpeg'])
+    expect(jobs.createText).toHaveBeenCalledOnce()
+    expect(nodes.value).toHaveLength(1)
+    expect(JSON.stringify(video.value)).not.toContain('blob:')
+    expect(edits.viralPlan.value?.useSourceVideo).toBe(false)
+    edits.onViralShot(0, '版本一')
+    edits.switchViralVersion(1)
+    expect(edits.viralPlan.value?.shots[0]?.text).toBe('主角奔跑')
+    edits.onViralShot(0, '版本二')
+    edits.switchViralVersion(0)
+    expect(edits.viralPlan.value?.shots[0]?.text).toBe('版本一')
+    await edits.onViralSubmit()
+    expect(jobs.batch).not.toHaveBeenCalled()
+    video.value.remakeOptions!.pendingPictures = []
+    preview.mockReturnValue('')
+    await edits.onViralSubmit()
+    expect(ensureVideo).not.toHaveBeenCalled()
+    expect(submitDerivedTask).not.toHaveBeenCalled()
+    expect(jobs.batch).toHaveBeenCalledOnce()
+    expect(JSON.stringify(jobs.batch.mock.calls)).not.toContain('reference_video')
+    scope.stop()
+  })
+
+  it('高相似模式提交才上传一次，切换版本复用资产，失败不误提交', async () => {
+    const { edits, video, scope, ensureVideo, submitDerivedTask } = setup(true)
+    localSource(video.value)
+    edits.openViralBar()
+    await edits.startRemakeAnalysis('video-1', 1)
+    edits.onViralUseSource(true)
+    expect(ensureVideo).not.toHaveBeenCalled()
+    ensureVideo.mockRejectedValueOnce(new Error('network'))
+    await edits.onViralSubmit()
+    expect(submitDerivedTask).not.toHaveBeenCalled()
+    expect(video.value.remakeLocal?.key).toBe('local-1')
+    await edits.onViralSubmit()
+    expect(submitDerivedTask).toHaveBeenCalledOnce()
+    expect(JSON.stringify(submitDerivedTask.mock.calls)).toContain('"asset_id":91')
+    expect(video.value.remakeLocal).toBeUndefined()
+    edits.switchViralVersion(2)
+    expect(edits.viralPlan.value).toMatchObject({ sourceAssetId: 91, useSourceVideo: false })
+    expect(ensureVideo).toHaveBeenCalledTimes(2)
+    scope.stop()
+  })
+
   it('后台拉片只发送时间点和预算，模型返回后停在分镜审核', async () => {
     jobs.sourceSeconds = 60
-    const { edits, scope, findNode, submitMediaJob, submitDerivedTask } = setup(true, true, true)
+    const { edits, scope, video, nodes, submitDerivedTask, saveCanvas, gateSpend } = setup(true, true, true)
+    video.value.remakeOptions = { visionModel: 'vision', direction: '换主角', resolution: '720p', videoModel: 'video-model', pictures: { role: { assetId: 55, url: '/a.jpg', assetName: '角色' } } }
+    video.value.remakeGroup = 'video-1'
+    for (const id of ['video-2', 'video-3'])
+      nodes.value.push({ id, position: { x: 0, y: 1 }, data: { ...video.value } })
+    nodes.value.push({ id: 'unrelated', position: { x: 0, y: 2 }, data: { ...video.value, remakeGroup: undefined } })
+    jobs.createCuts.mockResolvedValueOnce({ success: true, data: { id: 65 } })
+    jobs.readCuts.mockResolvedValueOnce({ success: true, data: { id: 65, status: 2, result_text: result } })
     edits.openViralBar()
-    const pending = edits.onViralSubmit('换主角')
-    await vi.waitFor(() => expect(submitMediaJob).toHaveBeenCalledOnce())
-    expect(submitMediaJob).toHaveBeenCalledWith(expect.anything(), 'viral_analysis', { asset_id: 8 }, expect.objectContaining({
-      model: 'vision', times: expect.arrayContaining([0, 1, 2]), budget_points: 1,
-    }), expect.anything())
+    await Promise.all([edits.startRemakeAnalysis('video-1', 1), edits.startRemakeAnalysis('video-1', 1)])
+    await edits.startRemakeAnalysis('video-1', 1)
+    expect(jobs.createCuts).toHaveBeenCalledExactlyOnceWith({
+      action: 'viral_analysis', canvas_id: 1, asset_id: 8, params: expect.objectContaining({
+        model: 'vision', times: expect.arrayContaining([0, 1, 2]), budget_points: 1,
+      }),
+    })
+    expect(jobs.readCuts).toHaveBeenCalledExactlyOnceWith(65)
+    expect(saveCanvas).toHaveBeenCalledOnce()
+    expect(gateSpend).not.toHaveBeenCalled()
+    expect(nodes.value).toHaveLength(4)
+    expect(nodes.value[3]!.data.viralPlan).toBeUndefined()
+    for (const node of nodes.value.slice(0, 3)) {
+      expect(node.data.viralPlan?.entities[0]?.assetId).toBe(55)
+      expect(node.data.viralAnalysisJob).toBeUndefined()
+      expect(node.data.content).toBe('/videos/test.mp4')
+    }
+    edits.onViralShot(0, '独立修改')
+    expect(nodes.value[1]!.data.viralPlan?.shots[0]?.text).toBe('主角奔跑')
     expect(jobs.montage).not.toHaveBeenCalled()
     expect(jobs.upload).not.toHaveBeenCalled()
     expect(submitDerivedTask).not.toHaveBeenCalled()
-    Object.assign(findNode('text-1')!.data, { taskStatus: 'succeeded', content: result })
-    await pending
-    expect(edits.viralPlan.value).toMatchObject({ width: 1280, height: 720, extra: '换主角', shots: [{ text: '主角奔跑' }] })
+    expect(edits.viralPlan.value).toMatchObject({ width: 1280, height: 720, extra: '换主角', shots: [{ text: '独立修改' }] })
     expect(jobs.batch).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('上传期间用户改选了别的节点，仍按原片信息分析且不抢回焦点', async () => {
+    const { edits, scope, video, viralOpen } = setup(true, true, true)
+    video.value.remakeOptions = { visionModel: 'vision', direction: '黄昏', videoModel: '', resolution: '', pictures: {} }
+    jobs.createCuts.mockResolvedValueOnce({ success: true, data: { id: 71 } })
+    jobs.readCuts.mockResolvedValueOnce({ success: true, data: { id: 71, status: 2, result_text: result } })
+    await edits.startRemakeAnalysis('video-1', 1, { duration: 12, width: 640, height: 960 })
+    expect(video.value.viralPlan).toMatchObject({ duration: 12, width: 640, height: 960, extra: '黄昏' })
+    expect(viralOpen.value).toBe(false)
+    expect(jobs.createCuts).toHaveBeenCalledOnce()
+    scope.stop()
+  })
+
+  it('首次保存未成功时不提交分析任务', async () => {
+    const { edits, scope, notify } = setup()
+    edits.openViralBar()
+    await edits.startRemakeAnalysis('video-1', 1)
+    expect(notify).toHaveBeenCalledWith('canvas.imageEdit.remakeCanvasUnsaved', 'error')
+    expect(jobs.createCuts).not.toHaveBeenCalled()
+    expect(jobs.createText).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('首页报价失效或超过预算时不自动提交', async () => {
+    const { edits, scope, video, notify } = setup(true, true, true)
+    edits.openViralBar()
+    await edits.startRemakeAnalysis('video-1', 1)
+    expect(notify).toHaveBeenCalledWith('暂无看图模型，暂时不能拉片', 'error')
+    video.value.remakeOptions = { visionModel: 'vision', direction: '', videoModel: '', resolution: '', pictures: {} }
+    await edits.startRemakeAnalysis('video-1', 0)
+    expect(notify).toHaveBeenCalledWith('home.hero.remakeReprice', 'error')
+    expect(jobs.createCuts).not.toHaveBeenCalled()
+    expect(jobs.createText).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('浏览器抽帧也只分析一次，关闭面板后完成不会重新打开', async () => {
+    const { edits, video, nodes, viralOpen, scope } = setup(true)
+    video.value.remakeOptions = { visionModel: 'vision', direction: '换背景', videoModel: '', resolution: '', pictures: {} }
+    video.value.remakeGroup = 'first'
+    nodes.value.push({ id: 'video-2', position: { x: 0, y: 1 }, data: { ...video.value } })
+    edits.openViralBar()
+    const pending = edits.startRemakeAnalysis('video-1', 1)
+    viralOpen.value = false
+    await pending
+    expect(jobs.createText).toHaveBeenCalledOnce()
+    expect(jobs.readText).toHaveBeenCalledOnce()
+    expect(viralOpen.value).toBe(false)
+    expect(nodes.value.every(node => node.data.viralPlan?.extra === '换背景')).toBe(true)
+    expect(nodes.value).toHaveLength(2)
+    expect(jobs.batch).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('无法解析时保留原片和版本组，用户主动重试后共用结果', async () => {
+    const { edits, video, nodes, notify, gateSpend, scope } = setup(true, true, true)
+    video.value.remakeOptions = { visionModel: 'vision', direction: '', videoModel: '', resolution: '', pictures: {} }
+    video.value.remakeGroup = 'first'
+    nodes.value.push({ id: 'video-2', position: { x: 0, y: 1 }, data: { ...video.value } })
+    jobs.createCuts.mockResolvedValueOnce({ success: true, data: { id: 80 } })
+    jobs.readCuts.mockResolvedValueOnce({ success: true, data: { id: 80, status: 2, result_text: '{"shots":[]}' } })
+    edits.openViralBar()
+    await edits.startRemakeAnalysis('video-1', 1)
+    expect(notify).toHaveBeenCalledExactlyOnceWith('拉片没有得到分镜，请重试', 'error')
+    expect(jobs.createCuts).toHaveBeenCalledOnce()
+    for (const node of nodes.value) {
+      expect(node.data.viralAnalysisJob).toBeUndefined()
+      expect(node.data.viralPlan).toBeUndefined()
+      expect(node.data.content).toBe('/videos/test.mp4')
+    }
+    jobs.createCuts.mockResolvedValueOnce({ success: true, data: { id: 81 } })
+    jobs.readCuts.mockResolvedValueOnce({ success: true, data: { id: 81, status: 2, result_text: result } })
+    await edits.onViralSubmit()
+    expect(gateSpend).toHaveBeenCalledExactlyOnceWith(1)
+    expect(jobs.createCuts).toHaveBeenCalledTimes(2)
+    expect(nodes.value.every(node => node.data.viralPlan?.shots.length === 1 && !node.data.remakeGroup)).toBe(true)
+    expect(jobs.batch).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('刷新后多个版本按同一任务号恢复，不创建文本节点或再次提交', async () => {
+    const { edits, scope, video, nodes } = setup()
+    video.value.viralAnalysisJob = { kind: 'task', id: 42, analysis: { sourceAssetId: 8, width: 720, height: 1280, duration: 5, extra: '恢复' } }
+    nodes.value.push({ id: 'video-2', position: { x: 0, y: 1 }, data: { ...video.value } })
+    nodes.value.push({ id: 'video-3', position: { x: 0, y: 2 }, data: { ...video.value, assetId: 10 } })
+    edits.openViralBar()
+    await edits.onViralSubmit()
+    await vi.waitFor(() => expect(video.value.viralPlan?.extra).toBe('恢复'))
+    expect(nodes.value[1]?.data.viralPlan?.extra).toBe('恢复')
+    expect(nodes.value[2]?.data.viralPlan).toBeUndefined()
+    expect(jobs.readText).toHaveBeenCalledExactlyOnceWith(42)
+    expect(jobs.createText).not.toHaveBeenCalled()
+    expect(nodes.value).toHaveLength(3)
     scope.stop()
   })
 
@@ -544,32 +726,33 @@ describe('爆款复刻分镜弹窗', () => {
 
   it('60 秒拉片将首尾 16 帧拼成 4 张，保留开场动作和结尾', async () => {
     jobs.sourceSeconds = 60
-    const { edits, scope, findNode, submitDerivedTask } = setup()
+    const { edits, scope, nodes } = setup()
     edits.openViralBar()
-    const pending = edits.onViralSubmit()
-    await vi.waitFor(() => expect(submitDerivedTask).toHaveBeenCalledOnce())
+    await edits.onViralSubmit()
     expect(jobs.montage).toHaveBeenCalledTimes(4)
-    expect(submitDerivedTask).toHaveBeenCalledWith(expect.anything(), '拉片', expect.objectContaining({
+    expect(jobs.createText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       inputs: Array.from({ length: 4 }, () => ({ asset_id: 12, role: 'image' })),
       params: { reverse: 'timestamped', frames: 16 },
       prompt: expect.stringMatching(/图1第2格：约 1.0s[\s\S]*图4第4格：约 60.0s/),
     }))
-    Object.assign(findNode('text-1')!.data, { taskStatus: 'succeeded', content: result })
-    await pending
+    expect(nodes.value).toHaveLength(1)
+    expect(edits.viralPlan.value?.shots[0]?.text).toBe('主角奔跑')
     scope.stop()
   })
 
   it('后台轮询晚到的成功文本仍进入分镜编辑，不再次拉片', async () => {
-    const { edits, scope, viralOpen, viralBusy, findNode, submitDerivedTask } = setup()
+    const { edits, scope, viralOpen, viralBusy } = setup()
+    const delayed = Promise.withResolvers<Awaited<ReturnType<typeof jobs.readText>>>()
+    jobs.readText.mockReturnValueOnce(delayed.promise)
     edits.openViralBar()
     const pending = edits.onViralSubmit('换主角')
-    await vi.waitFor(() => expect(submitDerivedTask).toHaveBeenCalledOnce())
-    Object.assign(findNode('text-1')!.data, { taskStatus: 'succeeded', content: result })
+    await vi.waitFor(() => expect(jobs.readText).toHaveBeenCalledOnce())
+    delayed.resolve({ success: true, data: { id: 42, status: 'succeeded', result_text: result } })
     await pending
     expect(viralBusy.value).toBe(false)
     expect(viralOpen.value).toBe(true)
     expect(edits.viralPlan.value).toMatchObject({ width: 1280, height: 720, extra: '换主角', shots: [{ text: '主角奔跑' }] })
-    expect(submitDerivedTask).toHaveBeenCalledOnce()
+    expect(jobs.createText).toHaveBeenCalledOnce()
     scope.stop()
   })
 

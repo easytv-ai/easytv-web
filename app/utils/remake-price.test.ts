@@ -16,10 +16,16 @@ const input = {
 }
 
 describe('首页复刻预估积分', () => {
-  it('按输出档位加原片秒数计费，每版分别计算拉片和视频费用', () => {
+  it('按输出档位加原片秒数计费，多版共用一次分析', () => {
     expect(estimateRemakePoints(input)).toEqual({ analysis: 4, generation: 33, total: 37 })
     expect(estimateRemakePoints({ ...input, versions: 3, resolution: '1080P' }))
-      .toEqual({ analysis: 4, generation: 66, total: 210 })
+      .toEqual({ analysis: 4, generation: 66, total: 202 })
+  })
+
+  it('本地原片默认不计视频参考费用，多版本只计一次分析', () => {
+    const creative = estimateRemakePoints({ ...input, localVideo: true, versions: 3 })!
+    expect(creative.total).toBe(4 + creative.generation * 3)
+    expect(creative.generation).toBeLessThan(estimateRemakePoints(input)!.generation)
   })
 
   it('会员和促销使用生效单价，指定图片后按参考图倍率计费', () => {

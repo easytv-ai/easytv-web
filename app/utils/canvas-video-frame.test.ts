@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  captureRemakeSheets,
   isOssSnapshotableUrl,
   ossImageDisplayUrl,
   ossVideoSnapshotUrl,
@@ -8,6 +9,51 @@ import {
   samplePromptReverseTimes,
   stripFrameTimes,
 } from './canvas-video-frame'
+
+describe('本地复刻抽帧', () => {
+  it('只解码一次，按时间绘制 16 帧，释放播放器并限制拼图像素尺寸', async () => {
+    const drawn: number[] = []
+    const load = vi.fn()
+    const video = Object.assign(new EventTarget(), {
+      videoWidth: 3840, videoHeight: 2160, readyState: 2, load, removeAttribute: vi.fn(),
+    })
+    let time = 0
+    Object.defineProperties(video, {
+      src: { set: () => queueMicrotask(() => video.dispatchEvent(new Event('loadedmetadata'))) },
+      currentTime: {
+        get: () => time,
+        set: (value: number) => {
+          time = value
+          queueMicrotask(() => video.dispatchEvent(new Event('seeked')))
+        },
+      },
+    })
+    const canvas = {
+      width: 0, height: 0,
+      getContext: () => ({ drawImage: () => drawn.push(time), fillText: vi.fn(), fillRect: vi.fn() }),
+      toBlob: (cb: (blob: Blob) => void) => cb(new Blob(['jpeg'])),
+    }
+    const create = vi.fn((tag: string) => tag === 'video' ? video : canvas)
+    vi.stubGlobal('document', { createElement: create })
+    vi.stubGlobal('window', { setTimeout, clearTimeout })
+    try {
+      const times = samplePromptReverseTimes(20, 16, 0.7)
+      const result = await captureRemakeSheets('blob:local', times, () => true)
+      expect(result.sheets).toHaveLength(4)
+      expect(result.width).toBe(3840)
+      expect([canvas.width, canvas.height]).toEqual([1540, 868])
+      expect(drawn).toEqual(times)
+      expect(create.mock.calls.map(([name]) => name)).toEqual(['video', 'canvas'])
+      expect(load).toHaveBeenCalledOnce()
+      await expect(captureRemakeSheets('blob:local', times, () => false)).rejects.toThrow()
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(drawn).toEqual(times)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
 
 describe('samplePromptReverseTimes', () => {
   it('时长为 0 只取首帧', () => {

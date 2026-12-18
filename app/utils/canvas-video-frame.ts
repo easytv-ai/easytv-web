@@ -209,17 +209,19 @@ function seekLanded(current: number, target: number) {
   return Number.isFinite(current) && Math.abs(current - target) < 0.35
 }
 
-/** 等到画面真的停在目标时间附近。没到位就返回 false，调用方不能把当前帧当成这一张。 */
+/** 等到画面实际停在目标时间附近。没到位就返回 false，调用方不能把当前帧当成这一张。 */
 async function seekVideo(video: HTMLVideoElement, time: number) {
   const target = Math.max(0, time)
   if (seekLanded(video.currentTime, target) && video.readyState >= 2)
     return true
   return await new Promise<boolean>((resolve) => {
     let settled = false
+    let timer: number | undefined
     const finish = (ok: boolean) => {
       if (settled)
         return
       settled = true
+      window.clearTimeout(timer)
       video.removeEventListener('seeked', onSeeked)
       resolve(ok)
     }
@@ -232,8 +234,55 @@ async function seekVideo(video: HTMLVideoElement, time: number) {
       finish(false)
       return
     }
-    window.setTimeout(() => finish(seekLanded(video.currentTime, target)), 2500)
+    if (!settled)
+      timer = window.setTimeout(() => finish(seekLanded(video.currentTime, target)), 2500)
   })
+}
+
+/** 本地复刻只打开一次独立播放器，按提示词的顺序直接绘制最多四张缩略拼图。 */
+export async function captureRemakeSheets(src: string, times: number[], current: () => boolean) {
+  const { video, dispose } = bindCaptureVideo(src)
+  try {
+    await waitVideo(video, 'loadedmetadata', 8000)
+    const width = video.videoWidth
+    const height = video.videoHeight
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx || !width || !height || !times.length)
+      throw new Error('video')
+    const scale = Math.min(1, 768 / Math.max(width, height))
+    const w = Math.max(1, Math.round(width * scale))
+    const h = Math.max(1, Math.round(height * scale))
+    const group = Math.ceil(times.length / 4)
+    const sheets: Blob[] = []
+    for (let start = 0; start < times.length; start += group) {
+      const cells = times.slice(start, start + group)
+      const cols = Math.min(2, cells.length)
+      canvas.width = (w + 4) * cols - 4
+      canvas.height = (h + 4) * Math.ceil(cells.length / cols) - 4
+      for (const [i, time] of cells.entries()) {
+        if (!current() || !await seekVideo(video, time) || video.readyState < 2)
+          throw new Error('seek')
+        const x = (i % cols) * (w + 4)
+        const y = Math.floor(i / cols) * (h + 4)
+        ctx.drawImage(video, x, y, w, h)
+        if (cells.length > 1) {
+          ctx.fillStyle = '#000a'
+          ctx.fillRect(x, y, 26, 26)
+          ctx.fillStyle = '#fff'
+          ctx.font = 'bold 16px sans-serif'
+          ctx.fillText(String(i + 1), x + 8, y + 19)
+        }
+      }
+      sheets.push(await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('jpeg')), 'image/jpeg', 0.84)
+      }))
+    }
+    return { width, height, sheets }
+  }
+  finally {
+    dispose()
+  }
 }
 
 async function grabStripFromVideo(
@@ -441,14 +490,14 @@ export async function probeMediaDuration(src: string, timeoutMs = 6000): Promise
  * 反推用抽帧时刻：约每 2 秒一帧，至少 2 帧（时长够时），最多 maxFrames。
  * 首尾略内收，避免个别编码 seek 不到 duration。
  */
-export function samplePromptReverseTimes(duration: number, maxFrames = 8): number[] {
+export function samplePromptReverseTimes(duration: number, maxFrames = 8, interval = 2): number[] {
   const d = Math.max(0, Number(duration) || 0)
   if (d <= 0)
     return [0]
   const end = Math.max(0, d - 0.04)
   if (end < 0.2)
     return [0]
-  const count = Math.min(maxFrames, Math.max(2, Math.ceil(end / 2)))
+  const count = Math.min(maxFrames, Math.max(2, Math.ceil(end / (interval > 0 ? interval : 2))))
   if (count === 1)
     return [0]
   const times: number[] = []

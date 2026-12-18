@@ -28,7 +28,7 @@ export const assetApi = {
   },
 
   /** 加工素材仅主动收录时展示。头像和内部预览不进入素材列表。 */
-  upload(file: File, projectId?: number, source?: AssetUploadSource, retryKey?: string): Promise<ApiResponse<Asset>> {
+  upload(file: File, projectId?: number, source?: AssetUploadSource, retryKey?: string, onProgress?: (percent: number) => void): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)
     if (projectId)
@@ -38,6 +38,9 @@ export const assetApi = {
     // 同一逻辑请求可以复用键，重新选择同一文件或并发上传均分配新键。
     const key = retryKey || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
     const send = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
+    // 已在调用方展示进度的上传不再弹全局提示，仍按原来的素材类型入库。
+    if (onProgress)
+      return send(onProgress)
     // 裁切、抽帧等后台任务有自己的进度提示。
     return source || typeof XMLHttpRequest === 'undefined'
       ? send()

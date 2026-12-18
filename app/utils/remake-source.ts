@@ -1,6 +1,36 @@
-import type { ViralEntity } from './canvas-viral'
+import type { Asset } from '~/types/creative'
+import type { CanvasNodeData } from './canvas-node-kinds'
+import type { ViralPlan, ViralEntity } from './canvas-viral'
+
+/** 本地原片必须匹配本次导入的身份，不能让两条未上传视频因缺少资产 ID 而相等。 */
+export function matchesRemakeSource(data: CanvasNodeData, source: Pick<ViralPlan, 'sourceKey' | 'sourceAssetId'>) {
+  return source.sourceAssetId > 0
+    ? source.sourceAssetId === Number(data.assetId)
+    : !!source.sourceKey && source.sourceKey === data.remakeLocal?.key && !data.assetId && !data.content
+}
+
+/** 重连时校验首、中、尾三段，避免整条视频进内存。 */
+export async function remakeFingerprint(file: File) {
+  const size = 64 * 1024
+  const bytes = await new Blob([0, Math.floor(file.size / 2), Math.max(0, file.size - size)]
+    .map(offset => file.slice(offset, offset + size))).arrayBuffer()
+  const hash = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
+}
+
+export function updateRemakePlans(data: CanvasNodeData, update: (plan: ViralPlan) => ViralPlan) {
+  const versions = data.remakeVersions
+  return {
+    viralPlan: data.viralPlan ? update(data.viralPlan) : data.viralPlan,
+    remakeVersions: versions && {
+      ...versions,
+      saved: Object.fromEntries(Object.entries(versions.saved).map(([i, plan]) => [i, update(plan)])),
+    },
+  }
+}
 
 export type RemakeOptions = {
+  pendingPictures?: ('role' | 'scene')[]
   direction: string
   videoModel: string
   visionModel: string
@@ -8,7 +38,32 @@ export type RemakeOptions = {
   pictures: Partial<Record<'role' | 'scene', { assetId: number, assetName: string, url: string }>>
 }
 
-export type RemakeEntry = { assetId: number, versions: number, options: RemakeOptions }
+/** 仅在首页点击后交接一次，路由和画布数据都不能单独发起扣费。 */
+export type RemakeDraft = {
+  versions: number
+  options: Omit<RemakeOptions, 'pictures'>
+  analysisPoints: number
+  width: number
+  height: number
+  duration: number
+  media: { video: File | Asset, role?: File | Asset, scene?: File | Asset }
+}
+
+// 仅在同一标签页的客户端导航期间持有 File。首页预览 URL 会在卸载时释放。
+let pending: { id: string, draft: RemakeDraft } | undefined
+export function stashRemakeDraft(draft: RemakeDraft) {
+  const id = globalThis.crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)
+  pending = { id, draft }
+  return id
+}
+
+export function takeRemakeDraft(id: unknown) {
+  if (!pending || pending.id !== id)
+    return null
+  const draft = pending.draft
+  pending = undefined
+  return draft
+}
 
 /** 对应类型的首个识别对象预填替换图，未识别到也保留为可编辑的替换项。 */
 export function applyRemakePictures(entities: ViralEntity[], options?: RemakeOptions) {
