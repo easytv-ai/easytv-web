@@ -11,6 +11,8 @@ const props = defineProps<{
   selected: boolean
   selecting: boolean
   saving: boolean
+  removing: boolean
+  removeLabel: string
   project: string
   date: string
 }>()
@@ -85,7 +87,11 @@ const actions = computed(() => {
   }
   if (props.item.type === 'video')
     manage.push({ label: t('发布为作品'), icon: 'i-lucide-send', onSelect: () => emit('publish') })
-  return [common, manage, [{ label: t('移到回收站'), icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => emit('remove') }]]
+  if (!props.removeLabel) return [common, manage]
+  return [common, manage, [{
+    label: props.removeLabel, icon: 'i-lucide-trash', color: 'error' as const,
+    disabled: props.removing, onSelect: () => emit('remove'),
+  }]]
 })
 </script>
 

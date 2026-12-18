@@ -5,13 +5,11 @@ import { formatAssetSize } from '~/utils/asset-format'
 
 const props = defineProps<{
   placeholder: string
-  trash?: boolean
   refresh?: number
 }>()
 const keyword = defineModel<string>({ required: true })
 const { libraryTabs } = useStudioNav()
 const { t } = useI18n()
-const localePath = useLocalePath()
 const usage = ref<UsageView['storage']>()
 const { teamId } = useWorkspace()
 const tabs = computed(() => libraryTabs.map(tab => tab.label === 'assets.library.personal' && teamId.value
@@ -72,7 +70,7 @@ onDeactivated(() => { active = false })
 <template>
   <header class="library-head">
     <div class="library-title">
-      <h1>{{ trash ? t('回收站') : t('资产') }}</h1>
+      <h1>{{ t('资产') }}</h1>
       <button type="button" class="library-quota" :aria-expanded="expanded" @click="toggleSummary" :title="t('存储空间')" :aria-label="t('存储空间')">
         <UIcon name="i-lucide-cloud" class="size-4" />
         <span v-if="usage?.limit_bytes">{{ formatAssetSize(usage.used_bytes) || '0 B' }} / {{ formatAssetSize(usage.limit_bytes) }}</span>
@@ -82,17 +80,11 @@ onDeactivated(() => { active = false })
       </button>
     </div>
     <div class="library-actions">
-      <label v-if="!trash" class="library-search">
+      <label class="library-search">
         <UIcon name="i-lucide-search" class="size-4" />
         <input v-model="keyword" :placeholder="placeholder" :aria-label="placeholder" type="search" autocomplete="off">
       </label>
-      <NuxtLink v-if="!trash" class="library-bin" :to="localePath({ path: '/assets', query: { trash: '1' } })" :title="t('回收站')" :aria-label="t('回收站')">
-        <UIcon name="i-lucide-trash" class="size-4" />
-      </NuxtLink>
-      <NuxtLink v-else class="library-return" :to="localePath('/assets')">
-        <UIcon name="i-lucide-arrow-left" class="size-4" />{{ t('assets.library.back') }}
-      </NuxtLink>
-      <slot v-if="!trash" />
+      <slot />
     </div>
     <section v-if="expanded" class="library-storage" aria-live="polite">
       <p v-if="pending">{{ t('加载中…') }}</p>
@@ -103,19 +95,18 @@ onDeactivated(() => { active = false })
           <div v-if="summary.project_bytes != null"><dt>{{ t('assets.library.processingBytes') }}</dt><dd>{{ bytes(summary.project_bytes) }}</dd></div>
           <div v-if="summary.auxiliary_bytes != null"><dt>{{ t('assets.library.auxiliaryBytes') }}</dt><dd>{{ bytes(summary.auxiliary_bytes) }}</dd></div>
           <div><dt>{{ t('account.asset.tracked') }}</dt><dd>{{ bytes(summary.tracked_bytes) }}</dd></div>
-          <div><dt>{{ t('account.asset.trashed') }}</dt><dd>{{ bytes(summary.trash_bytes) }}</dd></div>
           <div><dt>{{ t('account.asset.protected') }}</dt><dd>{{ summary.protected_count }}</dd></div>
         </dl>
-        <p>{{ t(summary.billable_bytes == null ? 'account.asset.capacityHint' : 'assets.library.capacityHint') }} {{ t('account.asset.unresolved', { n: summary.unresolved_count }) }}</p>
+        <p>{{ t('assets.library.capacityHint') }} {{ t('account.asset.unresolved', { n: summary.unresolved_count }) }}</p>
       </template>
       <p v-else>{{ t('account.asset.noSummary') }} <button type="button" class="underline" @click="loadSummary(revision)">{{ t('重试') }}</button></p>
     </section>
-    <StudioSectionTabs v-if="!trash" :items="tabs" :label="t('资产')" />
+    <StudioSectionTabs :items="tabs" :label="t('资产')" />
   </header>
 </template>
 
 <style scoped>
-.library-head, .library-title, .library-actions, .library-search, .library-bin, .library-return, .library-quota {
+.library-head, .library-title, .library-actions, .library-search, .library-quota {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -130,12 +121,11 @@ onDeactivated(() => { active = false })
 .library-quota__bar { width: 64px; height: 4px; border-radius: 5px; background: var(--st-border); overflow: hidden; }
 .library-quota__bar i { display: block; height: 100%; border-radius: inherit; background: var(--st-text-soft); }
 .library-actions { gap: 9px; }
-.library-bin, .library-search, .library-return {
+.library-search {
   border: 1px solid var(--st-chip-border); background: var(--st-chip-bg); border-radius: 10px;
   height: 38px; gap: 8px; padding: 0 12px; font-size: 13px; color: var(--st-text-soft);
+  width: clamp(215px, 21vw, 300px);
 }
-.library-bin { width: 38px; padding: 0; justify-content: center; flex: none; }
-.library-search { width: clamp(215px, 21vw, 300px); }
 .library-search input { min-width: 0; flex: 1; background: transparent; outline: none; color: var(--st-text); }
 .library-search input::placeholder { color: var(--st-muted); }
 .library-search:focus-within { border-color: var(--st-text-soft); }
@@ -145,7 +135,6 @@ onDeactivated(() => { active = false })
 }
 .library-head :deep(.library-primary:hover) { opacity: .85; }
 .library-head :deep(.library-primary:disabled) { opacity: .6; cursor: wait; }
-.library-bin:hover, .library-return:hover { background: var(--st-hover); color: var(--st-text); }
 .library-head .section-tabs { flex: 1 0 100%; }
 @media (max-width: 1160px) {
   .library-head .section-tabs { gap: 15px; }

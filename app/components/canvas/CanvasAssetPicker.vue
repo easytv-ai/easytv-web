@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAssetTrashPreview } from '~/composables/useAssetTrashPreview'
+import { useAssetRemoval } from '~/composables/useAssetRemoval'
 import { assetFilters, assetSourceTabs, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
 import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
@@ -10,7 +10,6 @@ import { resolveMediaUrl } from '~/utils/media'
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { state: confirmState } = useConfirm()
-const { confirmTrash, previewing } = useAssetTrashPreview()
 
 /**
  * 资产选择器默认展示已收录素材，来源标签与资产页共用。
@@ -48,8 +47,9 @@ const uploading = ref(false)
 watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
 const { user } = useAuth()
-const { teamId } = useWorkspace()
+const { teamId, canGenerate } = useWorkspace()
 const sourceFilter = ref<AssetSourceTab>('library')
+const { remove, removeLabel, removing } = useAssetRemoval(() => props.open ? sourceFilter.value : null)
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const body = ref<HTMLElement | null>(null)
@@ -286,19 +286,14 @@ async function onFilesChosen(event: Event) {
 }
 
 async function removeAsset(item: Asset) {
-  if (!ownsAsset(item, Number(user.value?.id), teamId.value)) return
-  if (!(await confirmTrash([item])).length)
-    return
-  const res = await assetApi.remove(item.id)
-  if (!res?.success) {
-    const reason = res?.data?.reason
-    notify(reason === 'asset_protected' || reason === 'in_use' ? t('account.asset.protectedCount', { n: 1 }) : (res?.message || t('删除失败')), 'error')
-    return
+  const result = await remove([item])
+  if (!result) return
+  if (result.complete) {
+    selected.value = selected.value.filter(row => row.id !== item.id)
+    assets.value = assets.value.filter(row => row.id !== item.id)
+    if (preview.value?.id === item.id)
+      preview.value = null
   }
-  selected.value = selected.value.filter(row => row.id !== item.id)
-  if (preview.value?.id === item.id)
-    preview.value = null
-  notify(t('已移到回收站'))
   await load()
 }
 
@@ -334,12 +329,17 @@ watch(() => props.open, (open) => {
   preview.value = null
 }, { immediate: true })
 
-watch([() => props.open, typeFilter, sourceFilter, keyword], ([open, type, source], [wasOpen, oldType, oldSource]) => {
+watch([() => props.open, typeFilter, sourceFilter, keyword, teamId, () => user.value?.id], ([open, type, source, , team, account], [wasOpen, oldType, oldSource, , oldTeam, oldAccount]) => {
   clearTimeout(keywordTimer)
   if (!open || props.autoUpload) return
   page.value = 1
   jumpPage.value = '1'
-  if (!wasOpen || type !== oldType || source !== oldSource) {
+  const changedSpace = team !== oldTeam || account !== oldAccount
+  if (changedSpace) {
+    selected.value = []
+    preview.value = null
+  }
+  if (!wasOpen || changedSpace || type !== oldType || source !== oldSource) {
     // 切换来源时立即清空旧结果，避免加载中或请求失败后显示其他来源的素材。
     assets.value = []
     total.value = 0
@@ -481,8 +481,11 @@ onUnmounted(() => {
                   <UIcon v-else-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
                 </span>
                 <span class="asset-picker__actions">
-                  <button v-if="ownsAsset(item, Number(user?.id), teamId)" type="button" :disabled="previewing" :aria-label="t('删除')" @click.stop="removeAsset(item)">
-                    <UIcon name="i-lucide-trash-2" class="size-3.5" />
+                  <button
+                    v-if="canGenerate && removeLabel && ownsAsset(item, Number(user?.id), teamId)" type="button"
+                    :disabled="removing" :aria-label="removeLabel" :title="removeLabel" @click.stop="removeAsset(item)"
+                  >
+                    <UIcon :name="sourceFilter === 'library' ? 'i-lucide-bookmark-minus' : 'i-lucide-trash-2'" class="size-3.5" />
                   </button>
                   <button type="button" :aria-label="t('放大')" @click.stop="preview = item">
                     <UIcon name="i-lucide-maximize-2" class="size-3.5" />

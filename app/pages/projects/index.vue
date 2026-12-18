@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useProjectMove } from '~/composables/useProjectMove'
-import { useTrashPurgeScope } from '~/composables/useTrashPurgeScope'
+import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
@@ -138,7 +138,7 @@ const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
 const purging = ref(false)
 const trashPending = computed(() => restoring.value || purging.value)
-const capturePurgeScope = useTrashPurgeScope(() => tab.value === 'trash')
+const capturePurgeScope = useStudioRemovalScope(() => tab.value === 'trash')
 /** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
 const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)

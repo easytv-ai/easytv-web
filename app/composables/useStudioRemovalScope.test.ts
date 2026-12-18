@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { getUserId } from '~/utils/auth-user'
 import { readWorkspaceTeamId } from '~/utils/workspace'
-import { useTrashPurgeScope } from './useTrashPurgeScope'
+import { useStudioRemovalScope } from './useStudioRemovalScope'
 
 vi.mock('~/utils/auth-user', () => ({ getUserId: vi.fn() }))
 vi.mock('~/utils/workspace', () => ({ readWorkspaceTeamId: vi.fn() }))
@@ -28,7 +28,7 @@ describe('回收站彻底删除的作用域', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('只接受本人在当前空间的条目，查看者不允许提交', () => {
-    const scope = useTrashPurgeScope(() => true)()
+    const scope = useStudioRemovalScope(() => true)()
     expect(scope.valid()).toBe(true)
     expect(scope.owns({ user_id: 2, team_id: 4 })).toBe(true)
     expect(scope.owns({ user_id: 8, team_id: 4 })).toBe(false)
@@ -38,7 +38,7 @@ describe('回收站彻底删除的作用域', () => {
   })
 
   it('其他标签页更换账号或空间后不再提交', () => {
-    const capture = useTrashPurgeScope(() => true)
+    const capture = useStudioRemovalScope(() => true)
     const scope = capture()
     vi.mocked(getUserId).mockReturnValue('7')
     expect(scope.valid()).toBe(false)
@@ -51,7 +51,7 @@ describe('回收站彻底删除的作用域', () => {
   })
 
   it('页面停用后不能继续之前的确认', () => {
-    const capture = useTrashPurgeScope(() => true)
+    const capture = useStudioRemovalScope(() => true)
     const scope = capture()
     deactivate.mock.calls[0]![0]()
     expect(scope.valid()).toBe(false)

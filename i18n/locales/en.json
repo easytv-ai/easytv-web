@@ -4927,22 +4927,11 @@
       "refsLead": "These canvases, subjects, or works still use this asset.",
       "refsEmpty": "Not used anywhere yet",
       "select": "Select this asset",
-      "bulkTrash": "Move {n} selected items to the trash? You can restore them from there.",
-      "referenceCheckIncomplete": "Could not finish checking asset references. Try again later.",
-      "trashHint": "Assets in use or protected will stay in place.",
-      "impactCount": "Can move {n}. Protected {blocked}. Unavailable {missing}.",
-      "impactSize": "Selected records total {total}, including {kept} protected. Space freed now: {released}.",
       "unresolved": "Awaiting verification: {n}.",
-      "noPreview": "Preview unavailable. Items will be checked again when you confirm.",
       "legacy": "Current accounting",
       "tracked": "Tracked primary files",
-      "trashed": "Trash only",
       "protected": "Tracked protected items",
-      "capacityHint": "Your quota still uses the current calculation. Tracked totals count each registered primary file once. Files found only in the trash are shown separately. Moving files to trash does not immediately free storage.",
-      "noSummary": "Storage comparison unavailable.",
-      "protectedCount": "Items kept because they are in use or protected: {n}.",
-      "bulkInUse": "{n} items are still in use. Deleting them will break those places.",
-      "bulkFailed": "{n} items could not be moved to Trash"
+      "noSummary": "Storage comparison unavailable."
     },
     "task": {
       "copyNo": "Copy task ID",
@@ -5896,7 +5885,7 @@
       "other": "Other",
       "processing": "Edited media",
       "billable": "Media counted in this space",
-      "capacityHint": "Uploads, generations, exports and saved edits count toward your quota. Working files and attachments have a separate limit. Trash frees quota while retaining the original file.",
+      "capacityHint": "Uploads, generations, exports and saved edits count toward your quota. Working files and attachments have a separate limit. Deleting records may not free up space immediately.",
       "attachmentHint": "Local files are attached here only. Existing media stays in its original location.",
       "processingBytes": "Unsaved edits (excluded)",
       "auxiliaryBytes": "Covers and attachments (excluded)",
@@ -5975,17 +5964,12 @@
       "mediaError": "Preview unavailable",
       "taskError": "Could not load generation details"
     },
-    "page": {
-      "deleteFailCount": "{n} failed to delete",
-      "goCanvasGenerate": "Generate on canvas",
-      "emptyTrash": "Empty trash",
-      "retention": "Newly trashed items may be cleared automatically after 30 days. Protected and unverified items are kept.",
-      "emptyConfirm": "Permanently delete all {n} of your items in this workspace’s trash, including those not yet loaded? This cannot be undone.",
-      "purgeHint": "Protected and unverified items stay in the trash. Space is freed only after unused files are removed.",
-      "purgeStorage": "{queued} queued for cleanup. Files still in use were kept for {retained} items.",
-      "purgeSkipped": "{blocked} protected, {unresolved} awaiting verification, {missing} unavailable.",
-      "purgeUnknown": "Results for {n} items are unknown. Refresh to check.",
-      "purgeConfirm": "Permanently delete the {n} selected items? This cannot be undone."
+    "removal": {
+      "generated": "Delete from generation history",
+      "upload": "Delete from uploads",
+      "recordHint": "You can’t restore these records. Existing canvases and saved assets are unaffected. Unsaved items will also be removed from favorites.",
+      "deleted": "Deleted {n} records",
+      "partial": "Confirmed removal of {done} of {total} items. Check the list."
     }
   },
   "projects": {
