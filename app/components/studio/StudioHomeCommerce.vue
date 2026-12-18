@@ -4,16 +4,23 @@ import type { Asset, Skill } from '~/types/creative'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { resolveMediaUrl } from '~/utils/media'
 import {
+  COMMERCE_COUNTRIES,
+  COMMERCE_LANGUAGES,
   COMMERCE_TOOLS,
   commerceReady,
   commerceSkillMap,
   composeCommercePrompt,
+  viralImageBrief,
+  viralVideoBrief,
   emptyCommerceForm,
   extraShotMax,
+  hasCommerceField,
   isExtraShotField,
   togglePick,
   type CommerceForm,
+  type CommerceNeed,
   type CommerceTool,
+  type CommerceToolId,
   type ExtraShotKey,
 } from './home-commerce'
 
@@ -37,6 +44,19 @@ const extraTarget = ref<ExtraShotKey>('logo')
 const reference = ref<Shot | null>(null)
 const video = ref<Shot | null>(null)
 const picking = ref<PickKind>()
+const linkOpen = ref(false)
+const TOOL_ICONS: Record<CommerceToolId, string> = {
+  viralImage: 'i-lucide-images',
+  productSet: 'i-lucide-layout-grid',
+  promoHero: 'i-lucide-badge-percent',
+  socialSell: 'i-lucide-smartphone',
+  shopDrama: 'i-lucide-clapperboard',
+  viralVideo: 'i-lucide-video',
+  detailPage: 'i-lucide-panels-top-left',
+  poster: 'i-lucide-megaphone',
+  outfitTryon: 'i-lucide-shirt',
+  talkingSell: 'i-lucide-mic',
+}
 const busy = ref(false)
 const error = ref('')
 const atStart = ref(true)
@@ -56,7 +76,36 @@ function coverOf(tool: CommerceTool) {
 }
 
 function productLabel() {
-  return active.value?.id === 'outfitTryon' ? t('home.commerce.garment') : t('home.commerce.products')
+  return toolText('productLabel', active.value?.id === 'outfitTryon' ? 'home.commerce.garment' : 'home.commerce.products')
+}
+
+function toolText(name: string, fallback: string) {
+  const id = active.value?.id
+  if (!id)
+    return t(fallback)
+  const key = `home.commerce.tools.${id}.${name}`
+  const label = t(key)
+  return label === key ? t(fallback) : label
+}
+
+function isRequired(need: CommerceNeed) {
+  return Boolean(active.value?.required.includes(need))
+}
+
+function bumpQty(key: 'count' | 'screens', delta: number) {
+  const tool = active.value
+  const min = tool?.countMin ?? 1
+  const max = tool?.countMax ?? 10
+  const current = Number(form.value[key]) || min
+  form.value[key] = String(Math.min(max, Math.max(min, current + delta)))
+}
+
+function clampQty(key: 'count' | 'screens') {
+  const tool = active.value
+  const min = tool?.countMin ?? 1
+  const max = tool?.countMax ?? 10
+  const current = Number(form.value[key])
+  form.value[key] = String(Math.min(max, Math.max(min, Number.isFinite(current) ? Math.round(current) : min)))
 }
 
 function sellingLabel() {
@@ -90,14 +139,21 @@ function extraUploadLabel(field: ExtraShotKey) {
   return t(`home.commerce.${field}Upload`)
 }
 
+function followText() {
+  const kind = active.value?.followKind
+  if (kind === 'video')
+    return t('home.commerce.ratioFollowVideo')
+  if (kind === 'ref')
+    return t('home.commerce.ratioFollowRef')
+  return t('home.commerce.ratioFollow')
+}
+
 function ratioLabel(item: string) {
-  if (item !== 'follow')
-    return item
-  return active.value?.id === 'viralVideo' ? t('home.commerce.ratioFollowVideo') : t('home.commerce.ratioFollow')
+  return item === 'follow' ? followText() : item
 }
 
 function durationLabel(item: string) {
-  return item === 'follow' ? t('home.commerce.durationFollow') : `${item}s`
+  return item === 'follow' ? t('home.commerce.durationFollow') : t('home.commerce.seconds', { n: item })
 }
 
 function langLabel(item: string) {
@@ -127,7 +183,7 @@ const ready = computed(() => {
   return commerceReady(tool, form.value, {
     products: images.value.length,
     hasReference: Boolean(reference.value),
-    hasVideo: Boolean(video.value),
+    hasVideo: Boolean(video.value) || Boolean(form.value.mediaLink.trim()),
   })
 })
 
@@ -135,6 +191,7 @@ function open(tool: CommerceTool) {
   releaseAll()
   active.value = tool
   form.value = emptyCommerceForm(tool)
+  linkOpen.value = false
   error.value = ''
 }
 
@@ -339,9 +396,6 @@ function promptLabels() {
   const named = (prefix: string, keys: readonly string[]) => Object.fromEntries(keys.map(key => [key, t(`home.commerce.${prefix}.${key}`)]))
   return {
     selling: sellingLabel(),
-    platform: t('home.commerce.platform'),
-    ratio: t('home.commerce.ratio'),
-    count: t('home.commerce.count'),
     fidelity: t('home.commerce.fidelity'),
     fidelityStyle: t('home.commerce.fidelityStyle'),
     fidelityStrict: t('home.commerce.fidelityStrict'),
@@ -349,7 +403,6 @@ function promptLabels() {
     remakeStrict: t('home.commerce.remakeStrict'),
     remakeStructure: t('home.commerce.remakeStructure'),
     name: t('home.commerce.productName'),
-    language: t('home.commerce.language'),
     country: t('home.commerce.country'),
     imageType: t('home.commerce.imageType'),
     imageHero: t('home.commerce.imageHero'),
@@ -384,10 +437,15 @@ function promptLabels() {
     screens: t('home.commerce.screens'),
     setItems: t('home.commerce.setItems'),
     pageModules: t('home.commerce.pageModules'),
-    ratioFollow: active.value?.id === 'viralVideo' ? t('home.commerce.ratioFollowVideo') : t('home.commerce.ratioFollow'),
-    extra: t('home.commerce.extra'),
-    languages: named('languages', ['zh', 'en', 'ja', 'ko']),
-    countries: named('countries', ['cn', 'us', 'jp', 'kr', 'sea']),
+    platform: toolText('platformLabel', 'home.commerce.platform'),
+    ratio: toolText('ratioLabel', 'home.commerce.ratio'),
+    count: toolText('countLabel', 'home.commerce.count'),
+    language: toolText('languageLabel', 'home.commerce.language'),
+    ratioFollow: followText(),
+    extra: toolText('extraLabel', 'home.commerce.extra'),
+    mediaLink: t('home.commerce.mediaLink'),
+    languages: named('languages', COMMERCE_LANGUAGES),
+    countries: named('countries', COMMERCE_COUNTRIES),
     ethnicities: named('ethnicities', ['asian', 'latino', 'caucasian', 'african', 'middleEast', 'southeast']),
     setItem: named('setItem', ['hero', 'detail', 'scene', 'selling', 'specs']),
     pageModule: named('pageModule', ['brand', 'points', 'detail', 'scene', 'specs']),
@@ -404,22 +462,56 @@ async function generate() {
     const uploaded = []
     for (const item of images.value)
       uploaded.push(await uploadMedia(item, 'image'))
-    const extraUploaded: Shot[] = []
-    for (const list of Object.values(extraShots.value)) {
-      for (const item of list)
-        extraUploaded.push({ ...item, asset: await uploadMedia(item, 'image') })
+    const extras: { field: ExtraShotKey, asset: Asset }[] = []
+    for (const field of ['logo', 'modelRef', 'personRef', 'bgRef'] as const) {
+      for (const item of extraShots.value[field])
+        extras.push({ field, asset: await uploadMedia(item, 'image') })
     }
     const refShot = reference.value ? await uploadMedia(reference.value, 'image') : null
     const clip = video.value ? await uploadMedia(video.value, 'video') : null
     const skill = matched.value.get(tool.slug)
+    const labels = promptLabels()
+    const shotRole = (field: 'product' | 'reference' | ExtraShotKey) => {
+      if (tool.id === 'viralImage' && (field === 'product' || field === 'reference'))
+        return field
+      if (tool.id !== 'viralVideo')
+        return undefined
+      if (field === 'product')
+        return 'product' as const
+      if (field === 'personRef')
+        return 'person' as const
+      if (field === 'bgRef')
+        return 'background' as const
+      return undefined
+    }
+    const imageShot = (item: Asset, role?: 'product' | 'reference' | 'person' | 'background') => ({
+      key: `asset-${item.id}`,
+      kind: 'image' as const,
+      name: item.name,
+      assetId: item.id,
+      url: resolveMediaUrl(item.url),
+      role,
+      width: item.width,
+      height: item.height,
+    })
     const draft: ChatEntryDraft = {
-      prompt: composeCommercePrompt(
-        titleOf(tool),
-        tool,
-        form.value,
-        promptLabels(),
-        t(`home.commerce.platforms.${form.value.platform}`),
-      ),
+      prompt: [
+        composeCommercePrompt(
+          titleOf(tool),
+          tool,
+          form.value,
+          labels,
+          t(`home.commerce.platforms.${form.value.platform}`),
+        ),
+        tool.id === 'viralImage' ? viralImageBrief(uploaded.length, Boolean(refShot)) : '',
+        tool.id === 'viralVideo'
+          ? viralVideoBrief({
+              products: uploaded.length,
+              people: extras.filter(item => item.field === 'personRef').length,
+              backgrounds: extras.filter(item => item.field === 'bgRef').length,
+            })
+          : '',
+      ].filter(Boolean).join('\n'),
       workCategory: '商业广告',
       skill: skill
         ? {
@@ -438,28 +530,10 @@ async function generate() {
       styleName: '',
       stylePrompt: '',
       attachments: [
-        ...uploaded.map(item => ({
-          key: `asset-${item.id}`,
-          kind: 'image' as const,
-          name: item.name,
-          assetId: item.id,
-          url: resolveMediaUrl(item.url),
-        })),
-        ...extraUploaded.filter(item => item.asset).map(item => ({
-          key: `asset-${item.asset!.id}`,
-          kind: 'image' as const,
-          name: item.name,
-          assetId: item.asset!.id,
-          url: resolveMediaUrl(item.asset!.url),
-        })),
+        ...uploaded.map(item => imageShot(item, shotRole('product'))),
+        ...extras.map(item => imageShot(item.asset, shotRole(item.field))),
         ...(refShot
-          ? [{
-              key: `asset-${refShot.id}`,
-              kind: 'image' as const,
-              name: refShot.name,
-              assetId: refShot.id,
-              url: resolveMediaUrl(refShot.url),
-            }]
+          ? [imageShot(refShot, shotRole('reference'))]
           : []),
         ...(clip
           ? [{
@@ -561,7 +635,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
         <form class="home-commerce-dialog__form" @submit.prevent="generate">
           <div class="home-commerce-dialog__head">
             <h2 :id="`commerce-${active.id}`">
-              <span class="home-commerce-dialog__mark"><UIcon name="i-lucide-sparkles" class="size-4" /></span>
+              <span class="home-commerce-dialog__mark"><UIcon :name="TOOL_ICONS[active.id]" class="size-5" /></span>
               {{ titleOf(active) }}
             </h2>
             <button type="button" class="home-commerce-dialog__close" :aria-label="t('关闭')" :disabled="busy" @click="close">
@@ -572,7 +646,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
             <template v-for="field in active.fields" :key="field">
               <div v-if="field === 'products'" class="field">
                 <span class="home-commerce-dialog__legend">
-                  {{ productLabel() }} ({{ images.length }}/{{ active.imageMax }})
+                  <span>{{ productLabel() }}<i v-if="isRequired('products')" class="home-commerce-dialog__req">*</i><template v-if="active.imageCount !== false"> ({{ images.length }}/{{ active.imageMax }})</template></span>
                   <button type="button" class="home-commerce-dialog__library" @click="requireLogin() && (picking = 'product')">{{ t('从资产库选择') }}</button>
                 </span>
                 <div class="home-commerce-dialog__shots">
@@ -593,7 +667,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
               </div>
               <div v-else-if="field === 'reference'" class="field">
                 <span class="home-commerce-dialog__legend">
-                  {{ t('home.commerce.reference') }}
+                  <span>{{ t('home.commerce.reference') }}<i v-if="isRequired('reference')" class="home-commerce-dialog__req">*</i></span>
                   <button type="button" class="home-commerce-dialog__library" @click="requireLogin() && (picking = 'reference')">{{ t('从资产库选择') }}</button>
                 </span>
                 <button
@@ -616,7 +690,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
               </div>
               <div v-else-if="field === 'video'" class="field">
                 <span class="home-commerce-dialog__legend">
-                  {{ videoLabel() }}
+                  <span>{{ videoLabel() }}<i v-if="isRequired('video')" class="home-commerce-dialog__req">*</i></span>
                   <button type="button" class="home-commerce-dialog__library" @click="requireLogin() && (picking = 'video')">{{ t('从资产库选择') }}</button>
                 </span>
                 <button
@@ -636,6 +710,8 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                     <button type="button" :aria-label="t('删除')" @click="removeVideo"><UIcon name="i-lucide-x" class="size-3" /></button>
                   </span>
                 </div>
+                <button type="button" class="home-commerce-dialog__library" @click="linkOpen = !linkOpen">{{ t('home.commerce.mediaLink') }}</button>
+                <input v-if="linkOpen || form.mediaLink" v-model="form.mediaLink" type="url" :placeholder="t('home.commerce.mediaLinkHint')">
               </div>
               <div v-else-if="field === 'fidelity'" class="field">
                 <span>{{ t('home.commerce.fidelity') }}</span>
@@ -652,16 +728,22 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 </div>
               </div>
               <label v-else-if="field === 'name'">
-                {{ t('home.commerce.productName') }}
-                <input v-model="form.name" type="text" :placeholder="t('home.commerce.productNameHint')">
+                <span class="home-commerce-dialog__legend">{{ t('home.commerce.productName') }}<i v-if="isRequired('name')" class="home-commerce-dialog__req">*</i></span>
+                <input v-model="form.name" type="text" maxlength="1000" :placeholder="t('home.commerce.productNameHint')">
               </label>
               <label v-else-if="field === 'selling'">
-                {{ sellingLabel() }}
-                <textarea v-model="form.copy" maxlength="1000" rows="4" :placeholder="t(`home.commerce.tools.${active.id}.copyHint`)" />
+                <span class="home-commerce-dialog__legend">
+                  <span>{{ sellingLabel() }}<i v-if="isRequired('selling')" class="home-commerce-dialog__req">*</i></span>
+                  <em class="home-commerce-dialog__meter">{{ form.copy.length }}/{{ active.copyMax || 200 }}</em>
+                </span>
+                <textarea v-model="form.copy" :maxlength="active.copyMax || 200" rows="4" :placeholder="toolText('copyHint', 'home.commerce.extraHint')" />
               </label>
               <label v-else-if="field === 'extra'">
-                {{ t('home.commerce.extra') }}
-                <textarea v-model="form.extra" maxlength="500" rows="4" :placeholder="t('home.commerce.extraHint')" />
+                <span class="home-commerce-dialog__legend">
+                  <span>{{ toolText('extraLabel', 'home.commerce.extra') }}</span>
+                  <em class="home-commerce-dialog__meter">{{ form.extra.length }}/{{ active.extraMax || 500 }}</em>
+                </span>
+                <textarea v-model="form.extra" :maxlength="active.extraMax || 500" rows="4" :placeholder="toolText('extraHint', 'home.commerce.extraHint')" />
               </label>
               <div v-else-if="isExtraShotField(field)" class="field">
                 <span class="home-commerce-dialog__legend">
@@ -685,7 +767,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 </div>
               </div>
               <div v-else-if="field === 'setItems'" class="field">
-                <span>{{ t('home.commerce.setItems') }}</span>
+                <span>{{ t('home.commerce.setItems') }}<i v-if="isRequired('setItems')" class="home-commerce-dialog__req">*</i></span>
                 <div class="home-commerce-dialog__picks">
                   <button
                     v-for="item in active.setItems"
@@ -699,7 +781,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 </div>
               </div>
               <div v-else-if="field === 'pageModules'" class="field">
-                <span>{{ t('home.commerce.pageModules') }}</span>
+                <span>{{ t('home.commerce.pageModules') }}<i v-if="isRequired('pageModules')" class="home-commerce-dialog__req">*</i></span>
                 <div class="home-commerce-dialog__picks">
                   <button
                     v-for="item in active.pageModules"
@@ -774,7 +856,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 </div>
               </div>
               <div v-else-if="field === 'platform'" class="field">
-                <span>{{ t('home.commerce.platform') }}</span>
+                <span>{{ toolText('platformLabel', 'home.commerce.platform') }}<i v-if="isRequired('platform')" class="home-commerce-dialog__req">*</i></span>
                 <StudioSelect
                   v-model="form.platform"
                   :options="opts(active.platforms, item => t(`home.commerce.platforms.${item}`))"
@@ -782,11 +864,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 />
               </div>
               <div v-else-if="field === 'language'" class="field">
-                <span>{{ t('home.commerce.language') }}</span>
-                <StudioSelect v-model="form.language" :options="opts(active.languages, langLabel)" :sr-label="t('home.commerce.language')" />
+                <span>{{ toolText('languageLabel', 'home.commerce.language') }}</span>
+                <StudioSelect v-model="form.language" :options="opts(active.languages, langLabel)" :sr-label="toolText('languageLabel', 'home.commerce.language')" />
               </div>
               <div v-else-if="field === 'country'" class="field">
-                <span>{{ t('home.commerce.country') }}</span>
+                <span>{{ t('home.commerce.country') }}<i v-if="isRequired('country')" class="home-commerce-dialog__req">*</i></span>
                 <StudioSelect v-model="form.country" :options="opts(active.countries, countryLabel)" :sr-label="t('home.commerce.country')" />
               </div>
               <div v-else-if="field === 'ethnicity'" class="field">
@@ -798,16 +880,32 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                 />
               </div>
               <div v-else-if="field === 'ratio'" class="field">
-                <span>{{ t('home.commerce.ratio') }}</span>
+                <span>{{ toolText('ratioLabel', 'home.commerce.ratio') }}</span>
                 <StudioSelect v-model="form.ratio" :options="opts(active.ratios, ratioLabel)" :sr-label="t('home.commerce.ratio')" />
               </div>
               <div v-else-if="field === 'count'" class="field">
-                <span>{{ t('home.commerce.count') }}</span>
-                <StudioSelect v-model="form.count" :options="opts(active.counts)" :sr-label="t('home.commerce.count')" />
+                <span>{{ toolText('countLabel', 'home.commerce.count') }}</span>
+                <div class="home-commerce-dialog__stepper">
+                  <button type="button" :aria-label="t('home.commerce.decrease')" :disabled="Number(form.count) <= (active.countMin || 1)" @click="bumpQty('count', -1)">
+                    <UIcon name="i-lucide-minus" class="size-3.5" />
+                  </button>
+                  <input v-model="form.count" type="number" :min="active.countMin || 1" :max="active.countMax || 10" step="1" @change="clampQty('count')">
+                  <button type="button" :aria-label="t('home.commerce.increase')" :disabled="Number(form.count) >= (active.countMax || 10)" @click="bumpQty('count', 1)">
+                    <UIcon name="i-lucide-plus" class="size-3.5" />
+                  </button>
+                </div>
               </div>
               <div v-else-if="field === 'screens'" class="field">
                 <span>{{ t('home.commerce.screens') }}</span>
-                <StudioSelect v-model="form.screens" :options="opts(active.screens)" :sr-label="t('home.commerce.screens')" />
+                <div class="home-commerce-dialog__stepper">
+                  <button type="button" :aria-label="t('home.commerce.decrease')" :disabled="Number(form.screens) <= (active.countMin || 1)" @click="bumpQty('screens', -1)">
+                    <UIcon name="i-lucide-minus" class="size-3.5" />
+                  </button>
+                  <input v-model="form.screens" type="number" :min="active.countMin || 1" :max="active.countMax || 10" step="1" @change="clampQty('screens')">
+                  <button type="button" :aria-label="t('home.commerce.increase')" :disabled="Number(form.screens) >= (active.countMax || 10)" @click="bumpQty('screens', 1)">
+                    <UIcon name="i-lucide-plus" class="size-3.5" />
+                  </button>
+                </div>
               </div>
               <div v-else-if="field === 'duration'" class="field">
                 <span>{{ t('home.commerce.duration') }}</span>
@@ -816,10 +914,12 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
             </template>
             <p v-if="error" class="home-commerce-dialog__error">{{ error }}</p>
           </div>
-          <button class="home-commerce-dialog__go" :disabled="busy || !ready">
-            <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
-            {{ t('home.commerce.generate') }}
-          </button>
+          <div class="home-commerce-dialog__submit">
+            <button class="home-commerce-dialog__go" :disabled="busy || !ready">
+              <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
+              {{ t('home.commerce.generate') }}
+            </button>
+          </div>
         </form>
       </div>
     </div>

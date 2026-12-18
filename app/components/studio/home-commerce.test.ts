@@ -8,6 +8,8 @@ import {
   commerceToolById,
   composeCommercePrompt,
   composeCommerceRemixPrompt,
+  viralImageBrief,
+  viralVideoBrief,
   emptyCommerceForm,
   filterCommerceTemplates,
   isCommerceHome,
@@ -92,6 +94,7 @@ const labels = {
   pageModules: '详情页模块',
   ratioFollow: '跟随复刻图',
   extra: '补充说明',
+  mediaLink: '素材链接',
   languages: { zh: '简体中文', en: 'English', ja: '日本語', ko: '한국어' },
   countries: { cn: '中国', us: '美国', jp: '日本', kr: '韩国', sea: '东南亚' },
   ethnicities: { asian: '亚洲人' },
@@ -109,7 +112,7 @@ describe('首页电商工具卡', () => {
     expect(COMMERCE_TOOLS.every(item => item.cover.startsWith('/images/commerce/'))).toBe(true)
     expect(new Set(COMMERCE_TOOLS.map(item => item.fields.join(','))).size).toBe(10)
     expect(COMMERCE_TOOLS.every(item => item.fields.includes('ratio'))).toBe(true)
-    expect(COMMERCE_TOOLS.every(item => item.fields.includes('extra'))).toBe(true)
+    expect(COMMERCE_TOOLS.filter(item => !item.fields.includes('extra')).map(item => item.id)).toEqual(['socialSell', 'shopDrama'])
     expect(COMMERCE_TOOLS.find(item => item.id === 'detailPage')?.fields).toEqual(expect.arrayContaining(['name', 'logo', 'country', 'language', 'pageModules', 'screens']))
     expect(COMMERCE_TOOLS.find(item => item.id === 'viralVideo')?.fields).toEqual(expect.arrayContaining(['remakeMode', 'subtitle', 'personRef', 'ethnicity']))
     expect(COMMERCE_TOOLS.find(item => item.id === 'talkingSell')?.fields).toContain('tone')
@@ -142,22 +145,38 @@ describe('首页电商工具卡', () => {
     expect(composeCommercePrompt('A+ / 详情页', tool, form, labels, '淘宝／天猫')).toBe([
       'A+ / 详情页',
       '商品名称：白桃气泡水',
-      '详情页模块：品牌介绍、核心卖点、细节展示、使用场景、规格参数',
+      '详情页模块：品牌介绍、核心卖点、细节展示、使用场景',
       '平台：淘宝／天猫',
       '国家：中国',
       '语言：简体中文',
       '画幅：9:16',
-      '详情页屏数：6',
+      '详情页屏数：5',
       '补充说明：不要水印',
     ].join('\n'))
   })
 
-  it('爆款图复刻必须有商品图和复刻图', () => {
-    const tool = COMMERCE_TOOLS.find(item => item.id === 'viralImage')!
-    const form = emptyCommerceForm(tool)
-    expect(commerceReady(tool, form, { products: 0, hasReference: false, hasVideo: false })).toBe(false)
-    expect(commerceReady(tool, form, { products: 1, hasReference: false, hasVideo: false })).toBe(false)
-    expect(commerceReady(tool, form, { products: 1, hasReference: true, hasVideo: false })).toBe(true)
+  it('必填对齐：爆款图只卡复刻图，口播文案和详情页名称要填', () => {
+    const viral = COMMERCE_TOOLS.find(item => item.id === 'viralImage')!
+    const form = emptyCommerceForm(viral)
+    expect(commerceReady(viral, form, { products: 0, hasReference: false, hasVideo: false })).toBe(false)
+    expect(commerceReady(viral, form, { products: 0, hasReference: true, hasVideo: false })).toBe(true)
+    const strict = composeCommercePrompt('爆款图复刻', viral, { ...form, fidelity: 'strict', ratio: 'follow' }, labels, '淘宝')
+    expect(strict).toContain('复刻程度：高度复刻')
+    expect(strict).not.toContain('按复刻图直接出图')
+    expect(viralImageBrief(1, true)).toBe('图片顺序（从 1 开始，和附带图片一致）：\n1. 商品图\n2. 复刻图')
+    const videoBrief = viralVideoBrief({ products: 1, people: 1, backgrounds: 1 })
+    expect(videoBrief).toContain('1. 商品图：要替换进成片的商品')
+    expect(videoBrief).toContain('2. 指定模特：出镜的人')
+    expect(videoBrief).toContain('3. 指定背景：场景')
+    expect(videoBrief).not.toContain('不要再问')
+    expect(videoBrief).not.toContain('第一张')
+    const talk = COMMERCE_TOOLS.find(item => item.id === 'talkingSell')!
+    expect(commerceReady(talk, emptyCommerceForm(talk), { products: 1, hasReference: false, hasVideo: false })).toBe(false)
+    const detail = commerceToolById('detailPage')!
+    expect(emptyCommerceForm(detail).screens).toBe('5')
+    expect(emptyCommerceForm(detail).pageModules).not.toContain('specs')
+    expect(emptyCommerceForm(commerceToolById('productSet')!).count).toBe('4')
+    expect(commerceToolById('viralVideo')?.durations).toEqual(expect.arrayContaining(['120', '300']))
   })
 
   it('表单模板按分类和标题筛选，做同款收成进画布的需求', () => {

@@ -6883,6 +6883,40 @@ html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input:focus-within 
   opacity: 0.4;
 }
 
+.canvas-chat__sent-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.canvas-chat__sent-shots figure {
+  margin: 0;
+  width: 88px;
+}
+
+.canvas-chat__sent-shots img,
+.canvas-chat__sent-shots video {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.canvas-chat__sent-shots figure.is-video video {
+  background: #111;
+}
+
+.canvas-chat__sent-shots figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--st-muted);
+}
+
 .canvas-chat__msg.user {
   align-self: flex-end;
   max-width: min(336px, 100%);

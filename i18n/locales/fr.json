@@ -4103,6 +4103,13 @@
       "requestVideo": "Importer une vidéo",
       "forgetContext": "Ne plus utiliser ce contexte et ses images",
       "imageLimit": "Retirez les images en trop pour continuer. Maximum de 4 images par message.",
+      "sentShot": {
+        "product": "Produit",
+        "reference": "Référence",
+        "person": "Mannequin",
+        "background": "Fond",
+        "video": "Vidéo de référence"
+      },
       "askOtherPlaceholder": "Saisir une autre réponse",
       "agentAutoSpend": "L'Agent de création peut dépenser des crédits directement",
       "agentAskFirst": "L'Agent de création demande avant chaque génération",
@@ -4672,7 +4679,23 @@
       "deleteOwnOnly": "Vous ne pouvez supprimer que vos propres projets",
       "episodeCanvases": "Canevas des épisodes",
       "backHome": "Retour à l'accueil",
-      "saveBeforeDelete": "Enregistrez le canevas avant de supprimer le projet"
+      "saveBeforeDelete": "Enregistrez le canevas avant de supprimer le projet",
+      "libtvToggle": "Import LibTV",
+      "libtvImport": "Coller depuis LibTV",
+      "libtvLocal": "Visible seulement en développement local, pas en production",
+      "libtvTitle": "Importer depuis LibTV",
+      "libtvSteps": "Ouvrez le canevas sur LibTV, appuyez sur F12, collez le code d'extraction dans la console puis validez. Revenez et collez le presse-papiers ci-dessous.",
+      "libtvCopy": "Copier le code d'extraction",
+      "libtvCopied": "Code d'extraction copié. Collez-le dans la console LibTV",
+      "libtvPlaceholder": "Collez ici ce que la console a copié",
+      "libtvPreview": "{nodes} nœuds, {edges} liens",
+      "libtvSubmit": "Importer comme nouveau canevas",
+      "libtvBusy": "Import en cours…",
+      "libtvInvalid": "Ce contenu n'est pas un canevas",
+      "libtvEmpty": "Aucun nœud",
+      "libtvTooBig": "Le canevas dépasse 2 Mo et ne peut pas être importé",
+      "libtvFailed": "Échec de l'import",
+      "libtvCopyFailed": "Copie impossible. Réessayez"
     },
     "gridSplit": {
       "skipCell": "Ignorer cette case",

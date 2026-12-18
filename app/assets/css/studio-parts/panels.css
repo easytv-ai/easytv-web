@@ -7457,6 +7457,66 @@ html.dark .skill-modal__md .github-markdown-body .hljs * {
   background: var(--st-hover);
 }
 
+.canvas-more__menu.is-wide {
+  min-width: 210px;
+}
+
+.canvas-more__rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--st-border);
+}
+
+.canvas-more__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  color: var(--st-text);
+  font-size: 12.5px;
+}
+
+.canvas-more__menu .canvas-switch {
+  position: relative;
+  display: inline-block;
+  width: 32px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--st-border);
+  cursor: pointer;
+}
+
+.canvas-more__menu .canvas-switch[aria-checked='true'] {
+  background: var(--st-on);
+}
+
+.canvas-more__menu .canvas-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+
+.canvas-more__menu .canvas-switch[aria-checked='true'] span {
+  transform: translateX(14px);
+}
+
+.canvas-more__menu .canvas-switch:hover {
+  background: var(--st-border);
+}
+
+.canvas-more__menu .canvas-switch[aria-checked='true']:hover {
+  background: var(--st-on);
+}
+
 /* ===== 设置页 · 协议与注销 ===== */
 .legal-links {
   display: flex;

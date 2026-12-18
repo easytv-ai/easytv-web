@@ -225,11 +225,10 @@
 .home-commerce-dialog__mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--st-on) 14%, transparent);
+  width: 22px;
+  height: 22px;
   color: var(--st-text);
+  flex: none;
 }
 
 .home-commerce-dialog__close {
@@ -285,6 +284,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.home-commerce-dialog__req {
+  margin-left: 2px;
+  color: #e11d48;
+  font-style: normal;
+}
+
+.home-commerce-dialog__meter {
+  color: var(--st-muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
 }
 
 .home-commerce-dialog input,
@@ -483,19 +495,77 @@
   color: var(--st-text);
 }
 
-.home-commerce-dialog__go {
+.home-commerce-dialog__stepper {
   display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--st-text) 5.5%, var(--st-pop));
+}
+
+.home-commerce-dialog__stepper button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--st-text);
+}
+
+.home-commerce-dialog__stepper button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-text) 8%, transparent);
+}
+
+.home-commerce-dialog__stepper button:disabled {
+  color: color-mix(in srgb, var(--st-muted) 55%, transparent);
+}
+
+.home-commerce-dialog__stepper input {
+  width: 42px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  font-weight: 650;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.home-commerce-dialog__stepper input::-webkit-outer-spin-button,
+.home-commerce-dialog__stepper input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.home-commerce-dialog__submit {
   flex: none;
+  margin-top: 4px;
+  padding: 14px 18px 2px 0;
+  border-top: 1px solid color-mix(in srgb, var(--st-text) 8%, transparent);
+}
+
+.home-commerce-dialog__go {
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 48px;
-  margin: 8px 20px 0 0;
+  width: 100%;
+  height: 46px;
+  margin: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--st-on);
   color: var(--st-on-text);
+  font-size: 15px;
   font-weight: 650;
+  letter-spacing: 0.01em;
 }
 
 .home-commerce-dialog__go:disabled {
@@ -540,8 +610,8 @@
     padding-right: 12px;
   }
 
-  .home-commerce-dialog__go {
-    margin-right: 16px;
+  .home-commerce-dialog__submit {
+    padding-right: 12px;
   }
 }
 

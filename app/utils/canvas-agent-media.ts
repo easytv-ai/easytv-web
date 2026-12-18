@@ -45,9 +45,12 @@ export function agentImages(uploads: AgentImage[], cited: string[], nodes: Agent
   if (!images.length && !cited.length && !hasSelection)
     return previous
   const unique = new Map<number, AgentImage>()
-  for (const { assetId, url, name } of images) {
-    if (assetId > 0 && url && !unique.has(assetId))
-      unique.set(assetId, { assetId, url, name })
+  for (const image of images) {
+    if (image.assetId > 0 && image.url && !unique.has(image.assetId)) {
+      unique.set(image.assetId, image.role
+        ? { assetId: image.assetId, url: image.url, name: image.name, role: image.role }
+        : { assetId: image.assetId, url: image.url, name: image.name })
+    }
   }
   return [...unique.values()]
 }

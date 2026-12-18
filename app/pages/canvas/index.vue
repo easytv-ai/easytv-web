@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, type Component } from 'vue'
 import CanvasWorkspace from '~/components/canvas/CanvasWorkspace.vue'
 import CanvasGuideTour from '~/components/canvas/CanvasGuideTour.vue'
 import type { AssistBridge } from '~/utils/canvas-assist'
@@ -42,6 +42,7 @@ import { practiceSessionDefault } from '~/composables/useCanvasPractice'
 import { findPracticeScript } from '~/utils/canvas-practice'
 import type { ChatMediaReport } from '~/utils/canvas-chat-media-report'
 import { CHAT_MIN_WIDTH } from '~/utils/canvas-chat-window'
+import { libtvImportEnabled, setLibtvImportEnabled } from '~/utils/libtv-import-switch'
 
 const { t } = useI18n()
 const { load: loadAppConfig } = useStudioAppConfig()
@@ -937,6 +938,42 @@ const skillEditorOpen = ref(false)
 const skillPreset = ref<{ title: string, prompt: string, cover_url: string, cover_asset_id?: number, description: string } | null>(null)
 const skillNodeCount = ref(0)
 
+const devLibtv = import.meta.dev
+const CanvasLibtvImport: Component | null = devLibtv
+  ? defineAsyncComponent(() => import('~/components/canvas/CanvasLibtvImport.vue'))
+  : null
+const libtvImportOn = ref(devLibtv && import.meta.client ? libtvImportEnabled(localStorage) : true)
+const libtvOpen = ref(false)
+
+function toggleLibtvImport() {
+  libtvImportOn.value = !libtvImportOn.value
+  setLibtvImportEnabled(localStorage, libtvImportOn.value)
+  if (!libtvImportOn.value)
+    libtvOpen.value = false
+}
+
+function openLibtvImport() {
+  moreOpen.value = false
+  if (blockedByPractice())
+    return
+  libtvOpen.value = true
+}
+
+async function beforeLibtvImport() {
+  if (saveMachine.value.inFlight) {
+    notify(t('保存中…'))
+    return false
+  }
+  if (blockedByPractice())
+    return false
+  return confirmLeaveCanvas()
+}
+
+function openImportedCanvas(id: number) {
+  saveMachine.value = createSaveMachine()
+  window.location.assign(localePath({ path: '/canvas', query: { id: String(id) } }))
+}
+
 function onDocumentClick(event: MouseEvent) {
   const target = event.target as HTMLElement
   if (!target.closest('.canvas-more'))
@@ -1579,10 +1616,30 @@ function onResizeStart(event: PointerEvent) {
                 <UIcon name="i-lucide-ellipsis" class="size-4" />
                 <span class="canvas-tip canvas-tip--down">{{ t('更多') }}</span>
               </button>
-              <div v-if="moreOpen" class="canvas-more__menu">
+              <div v-if="moreOpen" class="canvas-more__menu" :class="{ 'is-wide': devLibtv }">
                 <button type="button" @click="saveAsSkill"><UIcon name="i-lucide-sparkles" class="size-4" />{{ t('存为 Skill') }}</button>
                 <button type="button" @click="exportCanvas"><UIcon name="i-lucide-download" class="size-4" />{{ t('导出画布文件') }}</button>
                 <button type="button" @click="pickImport"><UIcon name="i-lucide-upload" class="size-4" />{{ t('导入画布文件') }}</button>
+                <ClientOnly v-if="devLibtv">
+                  <span class="canvas-more__rule" />
+                  <div class="canvas-more__switch">
+                    <span>{{ t('canvas.page.libtvToggle') }}</span>
+                    <button
+                      type="button"
+                      class="canvas-switch"
+                      role="switch"
+                      :aria-checked="libtvImportOn"
+                      :aria-label="t('canvas.page.libtvToggle')"
+                      :title="t('canvas.page.libtvLocal')"
+                      @click.stop="toggleLibtvImport"
+                    >
+                      <span />
+                    </button>
+                  </div>
+                  <button v-if="libtvImportOn" type="button" @click="openLibtvImport">
+                    <UIcon name="i-lucide-clipboard-paste" class="size-4" />{{ t('canvas.page.libtvImport') }}
+                  </button>
+                </ClientOnly>
               </div>
               <input ref="importInput" type="file" accept="application/json,.json" hidden @change="onImportFile">
             </div>
@@ -1670,6 +1727,13 @@ function onResizeStart(event: PointerEvent) {
     </Transition>
     <ClientOnly>
       <CanvasShareModal :open="shareOpen" :canvas-id="canvasId" @close="shareOpen = false" />
+      <CanvasLibtvImport
+        v-if="devLibtv && CanvasLibtvImport"
+        :open="libtvOpen"
+        :before-import="beforeLibtvImport"
+        @close="libtvOpen = false"
+        @imported="openImportedCanvas"
+      />
       <StudioSkillEditor :open="skillEditorOpen" :skill="null" :preset="skillPreset" :canvas-id="canvasId" :canvas-nodes="skillNodeCount" @close="skillEditorOpen = false" />
       <CanvasHistoryPanel
         :open="historyOpen"

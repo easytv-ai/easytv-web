@@ -11,6 +11,10 @@ export type ChatEntryAttachment = {
   url?: string
   /** 原文件地址：视频 / 音频预览用，缩略图仍走 url */
   src?: string
+  /** 商品、复刻图、指定模特、指定背景要分开，不能都当成普通参考 */
+  role?: 'product' | 'reference' | 'person' | 'background'
+  width?: number
+  height?: number
 }
 
 export type ChatEntrySkill = {

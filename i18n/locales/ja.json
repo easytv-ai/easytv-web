@@ -4104,6 +4104,13 @@
       "requestVideo": "動画をアップロード",
       "forgetContext": "この情報と参照画像の使用を終了",
       "imageLimit": "参照画像は一度に4枚までです。余分な画像を外してください。",
+      "sentShot": {
+        "product": "商品",
+        "reference": "参考画像",
+        "person": "モデル",
+        "background": "背景",
+        "video": "参考動画"
+      },
       "askOtherPlaceholder": "その他の回答を入力",
       "agentAutoSpend": "制作 Agent はクレジットを直接消費できます",
       "agentAskFirst": "制作 Agent は生成のたびに確認します",
@@ -4673,7 +4680,23 @@
       "deleteOwnOnly": "自分のプロジェクトだけ削除できます",
       "episodeCanvases": "各話のキャンバス",
       "backHome": "ホームに戻る",
-      "saveBeforeDelete": "プロジェクトを削除する前にキャンバスを保存してください"
+      "saveBeforeDelete": "プロジェクトを削除する前にキャンバスを保存してください",
+      "libtvToggle": "LibTV 読み込み",
+      "libtvImport": "LibTV から貼り付け",
+      "libtvLocal": "ローカル開発環境だけで表示され、本番には出ません",
+      "libtvTitle": "LibTV から読み込む",
+      "libtvSteps": "LibTV でキャンバスを開き、F12 でコンソールを開いて抽出コードを貼り付け、Enter を押します。戻って、クリップボードの内容を下に貼り付けてください。",
+      "libtvCopy": "抽出コードをコピー",
+      "libtvCopied": "抽出コードをコピーしました。LibTV のコンソールに貼り付けてください",
+      "libtvPlaceholder": "コンソールでコピーした内容を貼り付け",
+      "libtvPreview": "ノード {nodes} 件、接続 {edges} 件",
+      "libtvSubmit": "新しいキャンバスとして読み込む",
+      "libtvBusy": "読み込み中…",
+      "libtvInvalid": "キャンバスデータではありません",
+      "libtvEmpty": "ノードがありません",
+      "libtvTooBig": "キャンバスが 2MB を超えているため読み込めません",
+      "libtvFailed": "読み込みに失敗しました",
+      "libtvCopyFailed": "コピーできませんでした。もう一度押してください"
     },
     "gridSplit": {
       "skipCell": "このマスを外す",

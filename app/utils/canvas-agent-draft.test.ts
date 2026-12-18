@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
-import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, editDraft, fitDraftReferences, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
+import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, draftWithoutSlots, editDraft, fitDraftReferences, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
 import { applyWorkflowGraph } from './canvas-workflow'
 import { fitAgentConnections, rankShotReferences } from './canvas-shot-references'
 import { normalizeAgentAsk, type AssistChange } from './canvas-assist'
@@ -197,5 +197,45 @@ describe('Agent draft', () => {
     const rows = savedChatRows([{ role: 'assistant', draft, group, planState: 'ready' }])
     expect(JSON.parse(JSON.stringify(rows))[0]).toMatchObject({ draft, group, planState: 'ready' })
     expect(createDraft([{ action: 'add_node', kind: 'text' }], models, () => '', { images: [] })).toBeUndefined()
+  })
+  it('商品图和复刻图不进入待生成列表，复刻结果还在', () => {
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: [
+        { id: 'p1', kind: 'image', data: { label: '商品图', model: 'photo', prompt: '原图' }, x: 0, y: 0 },
+        { id: 'r1', kind: 'image', data: { label: '复刻图', model: 'photo', prompt: '原图' }, x: 1, y: 0 },
+        { id: 'out', kind: 'image', data: { label: '复刻结果', model: 'photo', prompt: '换成商品' }, x: 2, y: 0 },
+      ],
+      edges: [{ source: 'p1', target: 'out' }, { source: 'r1', target: 'out' }],
+    } }]
+    const draft = draftWithoutSlots(createDraft(changes, models, () => '', { images: [] }), [
+      { node: 'p1', index: 1 },
+      { node: 'r1', index: 2 },
+    ])
+    expect(draft?.items.map(row => row.node)).toEqual(['out'])
+    expect(draftChanges(changes, draft!).find(change => change.action === 'apply_graph')?.graph?.nodes).toHaveLength(3)
+  })
+  it('商品图和复刻图不会因为参考张数不够被丢掉', () => {
+    const changes: AssistChange[] = [{ action: 'apply_graph', graph: {
+      version: 1,
+      nodes: [
+        { id: 'p1', kind: 'image', data: { label: '商品图', model: 'photo', prompt: '原图' }, x: 0, y: 0 },
+        { id: 'r1', kind: 'image', data: { label: '复刻图', model: 'photo', prompt: '原图' }, x: 1, y: 0 },
+        { id: 'extra', kind: 'image', data: { label: '装饰', model: 'photo', prompt: '花' }, x: 2, y: 0 },
+        { id: 'out', kind: 'image', data: { label: '复刻结果', model: 'photo', prompt: '换成商品' }, x: 3, y: 0 },
+      ],
+      edges: [
+        { source: 'p1', target: 'out' },
+        { source: 'r1', target: 'out' },
+        { source: 'extra', target: 'out' },
+      ],
+    } }]
+    const draft = createDraft(changes, models, () => '', { images: [] })!
+    const out = draft.items.find(row => row.node === 'out')!
+    const detail = { ...models[0]!, params: { image: { properties: { images: { type: 'array', maxItems: 1 } } } } }
+    fitDraftReferences(out, detail)
+    expect(out.inputs.filter(input => !input.excluded).map(input => input.parent).sort()).toEqual(['p1', 'r1'])
+    expect(out.inputs.find(input => input.parent === 'extra')?.excluded).toBe(true)
+    expect(supportsDraftInputs(out, detail)).toBe(false)
   })
 })

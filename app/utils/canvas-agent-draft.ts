@@ -110,6 +110,10 @@ export function fitDraftReferences(row: DraftItem, detail?: GenerationModelDetai
   const available = Math.max(0, (max ?? Infinity) - (images.length - choices.length))
   choices.sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
   choices.forEach((input, i) => {
+    if ((input.priority ?? Infinity) < 0) {
+      delete input.excluded
+      return
+    }
     if (i >= available)
       input.excluded = true
     else if (input.excluded)
@@ -160,6 +164,16 @@ export function createDraft(changes: AssistChange[], models: GenerationModel[], 
         choices[index]!.priority = rank
       })
     }
+    // 爆款图复刻的商品图和复刻图不能被张数上限挤掉，否则成片会沿用海报上的原商品。
+    if (kind === 'image' && change.graph) {
+      for (const input of inputs) {
+        const name = String(change.graph.nodes.find(n => n.id === input.parent)?.data.label || '')
+        if (name === '商品图' || name.startsWith('商品图'))
+          input.priority = -2
+        else if (name === '复刻图' || name.startsWith('复刻图'))
+          input.priority = -1
+      }
+    }
     const params = data.params && typeof data.params === 'object' ? { ...data.params } : {}
     const item: DraftItem = { index, ...(node ? { node } : {}), kind, model: String(data.model || ''), label, params, inputs }
     const catalog = draftModels(models, item)
@@ -175,6 +189,19 @@ export function createDraft(changes: AssistChange[], models: GenerationModel[], 
       append(index, change.kind || '', change)
   })
   return items.length ? { items, page: Math.max(0, items.findIndex(row => row.kind === 'video')), review: false, retry: false } : undefined
+}
+
+/** 商品图和复刻图已经是用户上传的原图，不能再当成待生成镜头。 */
+export function draftWithoutSlots(draft: AgentDraft | undefined, slots?: { node: string }[]) {
+  if (!draft || !slots?.length)
+    return draft
+  const skip = new Set(slots.map(slot => slot.node))
+  const items = draft.items.filter(row => !row.node || !skip.has(row.node))
+  if (items.length === draft.items.length)
+    return draft
+  return items.length
+    ? { ...draft, items, page: Math.max(0, items.findIndex(row => row.kind === 'video')) }
+    : undefined
 }
 
 /** 从失去用途的参考图往上找。只跳过因本次筛选才失去所有下游的图片，独立出图和共享素材保留。 */

@@ -4103,6 +4103,13 @@
       "requestVideo": "Tải video lên",
       "forgetContext": "Ngừng sử dụng thông tin và ảnh tham chiếu này",
       "imageLimit": "Mỗi tin nhắn chỉ dùng tối đa 4 ảnh tham chiếu. Hãy bỏ bớt ảnh để tiếp tục.",
+      "sentShot": {
+        "product": "Sản phẩm",
+        "reference": "Ảnh mẫu",
+        "person": "Người mẫu",
+        "background": "Nền",
+        "video": "Video mẫu"
+      },
       "askOtherPlaceholder": "Nhập câu trả lời khác",
       "agentAutoSpend": "Agent sáng tạo được trực tiếp tiêu điểm",
       "agentAskFirst": "Agent sáng tạo hỏi trước mỗi lần tạo",
@@ -4672,7 +4679,23 @@
       "deleteOwnOnly": "Bạn chỉ có thể xóa dự án của mình",
       "episodeCanvases": "Canvas các tập",
       "backHome": "Về trang chủ",
-      "saveBeforeDelete": "Hãy lưu bảng vẽ trước khi xóa dự án"
+      "saveBeforeDelete": "Hãy lưu bảng vẽ trước khi xóa dự án",
+      "libtvToggle": "Nhập từ LibTV",
+      "libtvImport": "Dán từ LibTV",
+      "libtvLocal": "Chỉ hiện khi phát triển local, bản trực tuyến không có",
+      "libtvTitle": "Nhập từ LibTV",
+      "libtvSteps": "Mở canvas trên LibTV, nhấn F12, dán mã trích vào console rồi Enter. Quay lại và dán nội dung clipboard vào ô dưới.",
+      "libtvCopy": "Sao chép mã trích",
+      "libtvCopied": "Đã sao chép mã trích. Dán vào console của LibTV",
+      "libtvPlaceholder": "Dán nội dung console đã sao chép",
+      "libtvPreview": "{nodes} nút, {edges} đường nối",
+      "libtvSubmit": "Nhập thành canvas mới",
+      "libtvBusy": "Đang nhập…",
+      "libtvInvalid": "Nội dung này không phải dữ liệu canvas",
+      "libtvEmpty": "Không có nút nào",
+      "libtvTooBig": "Canvas vượt 2MB, không nhập được",
+      "libtvFailed": "Nhập thất bại",
+      "libtvCopyFailed": "Không sao chép được. Hãy bấm lại"
     },
     "gridSplit": {
       "skipCell": "Bỏ qua ô này",

@@ -30,7 +30,7 @@ import CanvasBoardPicker from './CanvasBoardPicker.vue'
 import AgentProduction from './AgentProduction.vue'
 import AgentDraftCard from './AgentDraftCard.vue'
 import AgentQuestions from './AgentQuestions.vue'
-import { activeDraftItems, createDraft, draftChanges, draftReferenceIds, draftSpecs, editDraft, fitDraftReferences, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
+import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, draftSpecs, draftWithoutSlots, editDraft, fitDraftReferences, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
 import { canvasRefSupport, imageReferenceLimit } from '~/utils/canvas-reference-support'
 import { pauseProduction, productionQuoteChanged, productionRequest, productionScope, productionSteps, regenerationSteps, resumeProductionSteps, runProduction, wantsProductionResume, type AgentDirection, type ProductionAction, type ProductionStep } from '~/utils/canvas-agent-run'
 import { reviewProductionTask } from '~/utils/canvas-agent-review'
@@ -209,6 +209,8 @@ type ChatMsg = {
   draft?: AgentDraft
   group?: QuestionGroup
   images?: AgentImage[]
+  /** 发出去时附上的视频，气泡里直接播，不再只留文件名 */
+  clips?: { assetId: number, url: string, cover?: string, name: string }[]
   memory?: AgentPlan['memory']
   resetContext?: boolean
   subjects?: SubjectUse[]
@@ -816,6 +818,9 @@ type ChatAttachment = {
   src?: string
   /** 资产上传中 */
   pending?: boolean
+  role?: 'product' | 'reference' | 'person' | 'background'
+  width?: number
+  height?: number
 }
 const attachments = ref<ChatAttachment[]>([])
 const attachPreview = ref<{ src: string, kind: ChatAttachment['kind'], caption: string } | null>(null)
@@ -1090,6 +1095,18 @@ function attachmentSummary(list: ChatAttachment[]) {
   if (!list.length)
     return ''
   return `[${t('参考素材')}：${list.map(item => item.name).join('、')}]`
+}
+
+function sentShotCaption(role?: ChatAttachment['role']) {
+  if (role === 'product')
+    return t('canvas.chat.sentShot.product')
+  if (role === 'reference')
+    return t('canvas.chat.sentShot.reference')
+  if (role === 'person')
+    return t('canvas.chat.sentShot.person')
+  if (role === 'background')
+    return t('canvas.chat.sentShot.background')
+  return ''
 }
 
 // ---- 会话与历史 ----
@@ -4316,6 +4333,13 @@ function isViralRemakeSkill(skill: ChatSkill | null) {
   return slug.endsWith('/viral-remake') || slug.endsWith('viral-remake') || skill.title.includes('爆款拉片')
 }
 
+function isViralShopVideo(skill: ChatSkill | null) {
+  if (!skill)
+    return false
+  const slug = skill.slug.replace(/\/+$/, '')
+  return slug.endsWith('/viral-shop-video') || skill.title.includes('爆款视频复刻')
+}
+
 function viralUserText(value: string, list: ChatAttachment[]) {
   const prefix = list.length ? `[${t('参考素材')}：${list.map(item => item.name).join('、')}]\n` : ''
   const body = prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value
@@ -4635,7 +4659,12 @@ async function runDirector(value: string, reply: ChatMsg, attachments: ChatAttac
   if (!runAlive(id))
     return
   reply.skillDrive = true
-  const glanceNote = glance?.note || (shotSource ? t('canvas.chat.refVideoNoFrames') : '')
+  const viralShop = activeSkills.value.some(item => isViralShopVideo(item))
+  const glanceNote = glance?.note || (shotSource
+    ? (viralShop
+        ? '【参考视频】这次没抽到画面。不要停下来问用户选图。商品图、指定模特、指定背景，以及平台、复刻方向、配音、字幕、人种、比例、时长、数量都已经写在用户要求里。按这些直接出方案，reply 用一句人话说明打算怎么拍。'
+        : t('canvas.chat.refVideoNoFrames'))
+    : '')
   const question = `${styleRequestPrefix()}${value}${glanceNote ? `\n\n${glanceNote}` : ''}`
   await askAgent(question, reply, id, canvasId, glance?.imageIds)
 }
@@ -4788,12 +4817,20 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
   }
   skipOpenMediaConfirms()
   const uploads = attachments.value.flatMap(item => item.kind === 'image' && item.assetId && item.src
-    ? [{ assetId: item.assetId, url: item.src, name: item.name }] : [])
+    ? [{ assetId: item.assetId, url: item.src, name: item.name, role: item.role }] : [])
+  const clips = attachments.value.flatMap((item) => {
+    if (item.kind !== 'video')
+      return []
+    const url = item.src || ''
+    if (!url)
+      return []
+    return [{ assetId: item.assetId || 0, url, cover: item.url && item.url !== url ? item.url : '', name: item.name }]
+  })
   const images = props.assist && !startBriefNow && !openBrief
     ? agentImages(uploads, composerNodes.value.map(node => node.id), props.assist.mediaNodes?.() ?? [],
         attachments.value.length || openAgentAsk?.ask?.kind ? [] : project.value.images, !!props.selection.length)
     : []
-  if (images.length > 4) {
+  if (images.length > seenImageCap(images)) {
     notify(t('canvas.chat.imageLimit'), 'error')
     return
   }
@@ -4803,7 +4840,8 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
     openAgentAsk.ask.note = raw || attachmentSummary(attachments.value)
     openAgentAsk.ask.locked = true
   }
-  const attachText = attachmentSummary(attachments.value)
+  const attachText = attachmentSummary(attachments.value.filter(item => item.kind !== 'image' && item.kind !== 'video'))
+  const videoNote = attachmentSummary(attachments.value.filter(item => item.kind === 'video'))
   const mentions: ChatMention[] = [
     ...activeSkills.value.map(item => ({
       kind: 'skill' as const,
@@ -4822,9 +4860,9 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
   const cited = composerNodes.value.map(item => `@节点「${item.label}」`).join(' ')
   const named = subjects?.map(item => `@主体「${item.name}」`).join(' ')
   const visible = [attachText, named, raw].filter(Boolean).join('\n')
-  const spoken = [cited, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
+  const spoken = [cited, videoNote, visible].filter(Boolean).join('\n') || mentions.filter(item => item.kind === 'skill').map(item => item.title).join('、')
   const value = spoken
-  messages.value.push({ id: ++seq, role: 'user', text: visible, images, subjects, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
+  messages.value.push({ id: ++seq, role: 'user', text: visible, images, clips: clips.length ? clips : undefined, subjects, workCategory: chatCategory.value, mentions: mentions.length ? mentions : undefined })
   prompt.value = ''
   composerNodes.value = []
   composerSubjects.value = []
@@ -5023,6 +5061,9 @@ function applyEntryDraft(draft: ChatEntryDraft) {
       assetId: item.assetId,
       src,
       url: item.kind === 'video' ? (videoCoverUrl(src, cover) || cover) : (item.url || src),
+      role: item.role,
+      width: item.width,
+      height: item.height,
     }
   })
 }
@@ -5153,9 +5194,9 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
       await loadModels()
     if (guard != null && !runAlive(guard))
       return
-    const draft = createDraft(auto ? pinGenModels(data.changes) : data.changes, models.value, resolvedGenModel, {
+    const draft = draftWithoutSlots(createDraft(auto ? pinGenModels(data.changes) : data.changes, models.value, resolvedGenModel, {
       images: agentContext(messagesUpTo(reply)).images, targets: data.reference_nodes,
-    }, props.assist.context())
+    }, props.assist.context()), data.image_slots)
     const connections = data.changes.flatMap(change => change.action === 'connect' && change.target
       ? [props.assist?.production?.read(change.target)?.model || ''] : [])
     if (connections.length) {
@@ -5215,15 +5256,20 @@ function fitAgentQuestion(text: string) {
   return chars.slice(0, limit).join('')
 }
 
+/** 普通对话一次看 4 张。爆款图复刻要同时看到商品图和最后一张复刻图，最多 6 张。 */
+function seenImageCap(list: AgentImage[]) {
+  return list.some(image => image.role === 'product' || image.role === 'reference') ? 6 : 4
+}
+
 /** 用户明确选的图优先，剩余位置放视频帧。 */
-function mergeSeenImages(userIds: number[] | undefined, frameIds: number[]) {
+function mergeSeenImages(userIds: number[] | undefined, frameIds: number[], cap = 4) {
   const users = userIds || []
   const frames = frameIds.filter(id => id > 0)
   if (!frames.length)
-    return users.length ? users.slice(0, 4) : undefined
+    return users.length ? users.slice(0, cap) : undefined
   if (!users.length)
-    return frames.slice(0, 4)
-  const merged = [...new Set([...users, ...frames])].slice(0, 4)
+    return frames.slice(0, cap)
+  const merged = [...new Set([...users, ...frames])].slice(0, cap)
   return merged.length ? merged : undefined
 }
 
@@ -5253,8 +5299,11 @@ async function askAgent(value: string, reply: ChatMsg, id = runId, canvasId = pr
     history.push({ role: 'assistant', content: `图片模型 ${imageModel} 的每个图片节点最多接收 ${max} 张参考图，上游图片连线和直接绑定图合计。逐镜判断画面实际出现的主体、动作道具、场景和连续性，按对本镜头的重要性从高到低连线，主动舍弃画外、不相关或重复的参考。无需凑满，也不要让用户挑选。不要创建无用途的素材节点。` })
   const mode = agentModeFor(nodes.length, settings.value.buildFromScratch)
   const { images, memory } = project.value
-  const imageIds = mergeSeenImages(images.map(image => image.assetId), frameIds)
-  const mediaNote = images.length ? `\n[前${images.length}张为创作参考图，按顺序为${JSON.stringify(images.map(item => item.name.slice(0, 80)))}。其余为视频抽帧。]` : ''
+  const imageIds = mergeSeenImages(images.map(image => image.assetId), frameIds, seenImageCap(images))
+  const mediaNote = images.length ? `\n[前${images.length}张为创作参考图，按顺序为${JSON.stringify(images.map((item) => {
+    const role = item.role === 'product' ? '商品图' : item.role === 'reference' ? '复刻图' : item.role === 'person' ? '指定模特' : item.role === 'background' ? '指定背景' : ''
+    return role ? `${role} ${item.name.slice(0, 80)}` : item.name.slice(0, 80)
+  }))}。其余为视频抽帧。${images.some(item => item.role === 'person' || item.role === 'background') ? '指定模特是出镜的人，指定背景是场景。' : ''}]` : ''
   await submitTextReply(reply, id, { kind: 'agent' }, canvasApi.agent(canvasId, {
     question: fitAgentQuestion(value + mediaNote),
     work_category: chatCategory.value,
@@ -5484,6 +5533,38 @@ const draftReviewPrice = computed(() => {
   return found ? effectiveUnitPrice(found, isMember.value) : undefined
 })
 
+async function confirmDraftRun(msg: ChatMsg) {
+  const draft = msg.draft
+  if (!draft)
+    return false
+  const items = activeDraftItems(draft, msg.plan?.changes || [])
+  if (!items.length)
+    return false
+  const estimate = props.assist?.production?.estimate
+  const prices = items.map(row => draftPrice(items, row, estimate))
+  const vision = draft.review ? pickVisionTextModel(models.value.filter(item => item.priced), growthConfig.value?.vision_text_model) : ''
+  if (draft.review && !vision) {
+    notify(t('canvas.chat.production.noVision'), 'error')
+    return false
+  }
+  const budget = draftBudget(prices, items.map(row => row.kind === 'audio'), draft.review ? draftReviewPrice.value : 0, draft.review && draft.retry)
+  if (!budget) {
+    notify(t('canvas.chat.draft.unpriced'), 'error')
+    return false
+  }
+  const lines = items.map((row, index) => [row.label, row.model, draftSpecs(row), prices[index] == null ? '' : t('canvas.chat.draft.points', { n: prices[index]! })].filter(Boolean).join(' · '))
+  const checks = items.filter(row => row.kind !== 'audio').length
+  const extra = draft.review && draft.retry ? checks : 0
+  const detail = draft.review
+    ? t('canvas.chat.production.confirm', { n: items.length, k: checks + extra, r: extra, points: budget.total, model: vision })
+    : t('canvas.chat.draft.confirm', { n: items.length, points: budget.total })
+  return confirm({
+    title: t('canvas.chat.production.title'),
+    message: [...lines, detail].join('\n'),
+    confirmText: t('继续'),
+  })
+}
+
 async function acceptDraft(msg: ChatMsg, run: boolean) {
   if (busy.value || props.practice || !msg.draft || msg.planState !== 'ready' || !props.assist?.production)
     return
@@ -5491,6 +5572,10 @@ async function acceptDraft(msg: ChatMsg, run: boolean) {
   const { review, retry } = msg.draft
   busy.value = true
   try {
+    if (run && !await confirmDraftRun(msg))
+      return
+    if (props.canvasId !== canvas || !messages.value.includes(msg))
+      return
     await applyPlan(msg, false)
   }
   catch {
@@ -5504,7 +5589,7 @@ async function acceptDraft(msg: ChatMsg, run: boolean) {
     busy.value = false
   }
   if (run && props.canvasId === canvas && msg.production?.length && messages.value.includes(msg))
-    await startProduction(msg, review ? 'generateReview' : 'generate', review && retry)
+    await startProduction(msg, review ? 'generateReview' : 'generate', review && retry, undefined, undefined, true)
 }
 
 function generationOnly(msg: ChatMsg) {
@@ -5552,7 +5637,7 @@ async function applyPlan(msg: ChatMsg, generate: boolean, automaticDraft?: Agent
   msg.planState = 'applying'
   const images = agentContext(messagesUpTo(msg)).images
   const result = await props.assist.apply(changes, generate, msg.subjects, {
-    images, targets: msg.plan.reference_nodes, deferPlaced: !!bridge, selectedIds: draft && draftReferenceIds(draft),
+    images, targets: msg.plan.reference_nodes, slots: msg.plan.image_slots, deferPlaced: !!bridge, selectedIds: draft && draftReferenceIds(draft),
   })
   if (result.placedMediaIds?.length)
     msg.placedMediaIds = result.placedMediaIds
@@ -5604,7 +5689,7 @@ function stopProduction() {
 }
 
 /** 每次授权只针对这批节点。普通「开始生成」只做产物检查，不隐式追加视觉模型费用。 */
-async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix = false, target?: ProductionStep, soundtrack?: string) {
+async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix = false, target?: ProductionStep, soundtrack?: string, skipConfirm = false) {
   const bridge = props.assist?.production
   // 首次自动执行时传入的可能是 push 前的原始消息，始终通过响应式列表写进度。
   const original = messages.value.find(item => item.id === msg.id)?.production
@@ -5703,15 +5788,20 @@ async function startProduction(msg: ChatMsg, action: ProductionAction, autoFix =
         music: autoScore ? t('canvas.chat.production.score') : music?.label || t('canvas.compose.bgmNone'),
       }))
     }
-    const ok = visual || resume || msg.draft || !settings.value.autoGenerate
-      ? await confirm({
-          title: t('canvas.chat.production.title'),
-          message: [...lines, detail].join('\n'),
-          confirmText: t('继续'),
-        })
-      : await confirmSpend(points)
-    if (!ok || signal.aborted || canvasId !== props.canvasId || props.practice)
+    if (!skipConfirm) {
+      const ok = visual || resume || msg.draft || !settings.value.autoGenerate
+        ? await confirm({
+            title: t('canvas.chat.production.title'),
+            message: [...lines, detail].join('\n'),
+            confirmText: t('继续'),
+          })
+        : await confirmSpend(points)
+      if (!ok || signal.aborted || canvasId !== props.canvasId || props.practice)
+        return
+    }
+    else if (signal.aborted || canvasId !== props.canvasId || props.practice) {
       return
+    }
     if ([...snapshots].some(([id, before]) => productionQuoteChanged(before, bridge.read(id)))) {
       notify(t('canvas.chat.production.changed'), 'error')
       return
@@ -6432,6 +6522,16 @@ function promoOf(item: GenerationModel) {
               </button>
               <div v-if="item.traceOpen && item.trace?.length" class="canvas-chat__trace">
                 <p v-for="(line, ti) in item.trace" :key="ti">{{ line }}</p>
+              </div>
+              <div v-if="item.role === 'user' && (item.images?.length || item.clips?.length)" class="canvas-chat__sent-shots">
+                <figure v-for="(image, index) in item.images" :key="`${image.assetId}-${index}`">
+                  <img :src="image.url" :alt="sentShotCaption(image.role) || image.name">
+                  <figcaption v-if="sentShotCaption(image.role)">{{ sentShotCaption(image.role) }}</figcaption>
+                </figure>
+                <figure v-for="(clip, index) in item.clips" :key="`clip-${clip.assetId}-${index}`" class="is-video">
+                  <video :src="clip.url" :poster="clip.cover || undefined" muted playsinline preload="metadata" />
+                  <figcaption>{{ t('canvas.chat.sentShot.video') }}</figcaption>
+                </figure>
               </div>
               <div v-if="item.role === 'user' && item.mentions?.length" class="canvas-chat__mentions">
                 <button

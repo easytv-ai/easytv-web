@@ -1926,6 +1926,13 @@
       "requestVideo": "上传视频",
       "forgetContext": "不再沿用以上信息和参考图",
       "imageLimit": "每次最多可使用 4 张参考图，请移除多余图片后再发送",
+      "sentShot": {
+        "product": "商品图",
+        "reference": "复刻图",
+        "person": "模特",
+        "background": "背景",
+        "video": "复刻视频"
+      },
       "askOtherPlaceholder": "其他，请直接输入",
       "agentAutoSpend": "创作 Agent 可直接消耗积分",
       "agentAskFirst": "创作 Agent 每次生成前询问",
@@ -2495,7 +2502,23 @@
       "deleteOwnOnly": "只能删除自己的项目",
       "episodeCanvases": "各集画布",
       "backHome": "回到主页",
-      "saveBeforeDelete": "请先保存画布，再删除项目"
+      "saveBeforeDelete": "请先保存画布，再删除项目",
+      "libtvToggle": "LibTV 导入",
+      "libtvImport": "从 LibTV 粘贴导入",
+      "libtvLocal": "只在本地开发环境出现，线上没有这个入口",
+      "libtvTitle": "从 LibTV 导入",
+      "libtvSteps": "在 LibTV 打开画布，按 F12 打开控制台，粘贴提取代码并回车。回到这里，把剪贴板内容粘贴到下面。",
+      "libtvCopy": "复制提取代码",
+      "libtvCopied": "提取代码已复制，到 LibTV 控制台粘贴",
+      "libtvPlaceholder": "把控制台复制出的内容粘贴到这里",
+      "libtvPreview": "{nodes} 个节点，{edges} 条连线",
+      "libtvSubmit": "导入为新画布",
+      "libtvBusy": "正在导入…",
+      "libtvInvalid": "这段内容不是画布数据",
+      "libtvEmpty": "里面没有节点",
+      "libtvTooBig": "画布超过 2MB，导不进来",
+      "libtvFailed": "导入失败",
+      "libtvCopyFailed": "复制失败，请再点一次"
     },
     "gridSplit": {
       "skipCell": "不切这一格",
@@ -2819,7 +2842,7 @@
       "headline": "今天，想卖点什么？",
       "product": "您的商品",
       "products": "您的商品",
-      "garment": "服装图",
+      "garment": "服装图片",
       "images": "商品图",
       "addImage": "添加商品图",
       "video": "参考视频",
@@ -2827,11 +2850,12 @@
       "videoRemake": "复刻视频",
       "videoRemakeUpload": "上传复刻视频",
       "reference": "复刻图片",
-      "referenceUpload": "上传复刻图片 *",
+      "referenceUpload": "上传复刻图片",
       "fidelity": "复刻程度",
       "fidelityStyle": "参考风格",
       "fidelityStrict": "高度复刻",
       "ratioFollow": "跟随复刻图",
+      "ratioFollowRef": "跟随参考图",
       "ratioFollowVideo": "跟随复刻视频",
       "selling": "商品卖点",
       "productName": "商品名称",
@@ -2885,8 +2909,13 @@
       "platform": "目标平台",
       "ratio": "画面比例",
       "count": "生成数量",
-      "extra": "补充说明",
+      "extra": "补充要求",
       "extraHint": "光线、道具、不要出现的元素，或其他补充要求",
+      "mediaLink": "使用素材链接",
+      "mediaLinkHint": "粘贴视频链接",
+      "seconds": "{n} 秒",
+      "decrease": "减少",
+      "increase": "增加",
       "generate": "一键生成",
       "platforms": {
         "taobao": "淘宝／天猫",
@@ -2899,16 +2928,39 @@
       },
       "languages": {
         "zh": "简体中文",
-        "en": "English",
-        "ja": "日本語",
-        "ko": "한국어"
+        "zhHant": "繁体中文",
+        "en": "英语",
+        "ja": "日语",
+        "ko": "韩语",
+        "es": "西班牙语",
+        "fr": "法语",
+        "de": "德语",
+        "pt": "葡萄牙语",
+        "it": "意大利语",
+        "ru": "俄语",
+        "ar": "阿拉伯语",
+        "hi": "印地语",
+        "th": "泰语",
+        "vi": "越南语",
+        "id": "印度尼西亚语",
+        "ms": "马来语",
+        "tr": "土耳其语"
       },
       "countries": {
         "cn": "中国",
         "us": "美国",
+        "gb": "英国",
         "jp": "日本",
         "kr": "韩国",
-        "sea": "东南亚"
+        "sg": "新加坡",
+        "my": "马来西亚",
+        "th": "泰国",
+        "vn": "越南",
+        "id": "印度尼西亚",
+        "ca": "加拿大",
+        "au": "澳大利亚",
+        "de": "德国",
+        "fr": "法国"
       },
       "ethnicities": {
         "asian": "亚洲人",
@@ -2937,39 +2989,57 @@
           "title": "爆款图复刻",
           "desc": "批量复刻爆款图，快速覆盖全店 SKU",
           "blurb": "爆款图复刻 竞品主图卖爆了你还在约摄影师？上传爆款图+你的商品，一键复刻同款构图氛围，今天就换上高点击主图。",
-          "copyHint": "填写商品的真实特点、目标人群和使用场景"
+          "copyHint": "填写商品的真实特点、目标人群和使用场景",
+          "extraHint": "例如：保留商品外观，参考配色与构图，或合成一张长图"
         },
         "productSet": {
           "title": "商品套图",
           "desc": "只需一张图，让上架素材一步到位",
           "blurb": "商品套图 一张白底图就能拆出主图、场景、细节和尺寸图。上架要的套图一次齐，不用再一张张约拍。",
           "selling": "商品卖点",
-          "copyHint": "写出品类、要突出的材质或使用场景"
+          "productLabel": "商品图片",
+          "languageLabel": "图中文字语言",
+          "countLabel": "每套图片数量",
+          "copyHint": "填写商品的真实特点、目标人群和使用场景",
+          "extraHint": "统一配色与视觉风格，保留真实商品外观"
         },
         "promoHero": {
           "title": "促销主图",
           "desc": "吸睛促销主图，让点击率在大促夜起飞",
           "blurb": "促销主图 大促、秒杀、满减都要一张能停住滑动的主图。商品占画面六成以上，利益点用你的原话。",
           "selling": "促销事实与展示文案",
-          "copyHint": "填写真实优惠、必须露出的文案和不能写错的促销信息"
+          "platformLabel": "适配平台",
+          "languageLabel": "图中文字语言",
+          "extraLabel": "补充要求（选填）",
+          "logo": "品牌 logo（选传）",
+          "copyHint": "填写活动价、优惠条件、时间与适用范围",
+          "extraHint": "商品主体清晰，优惠信息层级明确"
         },
         "socialSell": {
           "title": "社媒图文带货",
           "desc": "批量产出种草图文，让内容自带带货力",
           "blurb": "社媒图文带货 按小红书或信息流构图，批量出种草图和配文，一张商品图就能铺开内容日历。",
-          "copyHint": "写出种草口吻和想强调的一个卖点"
+          "productLabel": "商品图",
+          "ratioLabel": "目标比例",
+          "countLabel": "图片生成数量",
+          "copyHint": "填写商品的真实特点、目标人群和使用场景"
         },
         "shopDrama": {
           "title": "短剧带货",
           "desc": "追剧式种草视频自动产出，把流量变成销量",
           "blurb": "短剧带货 把商品写成可连看的短剧。商品只负责解决冲突，不要每集念参数。",
-          "copyHint": "写出商品卖点，以及希望怎么自然植入剧情"
+          "productLabel": "商品图",
+          "ratioLabel": "目标比例",
+          "copyHint": "填写商品的真实特点、目标人群和使用场景，至少2个"
         },
         "viralVideo": {
           "title": "爆款视频复刻",
           "desc": "看到爆款别只收藏，批量复刻跟上热度",
           "blurb": "爆款视频复刻 拆一条带货爆款的节奏，把商品换成自己的再出片，热点还在就能跟上。",
           "copyHint": "描述原片钩子，以及要换成自己的哪些元素",
+          "languageLabel": "配音语言",
+          "countLabel": "视频生成数量",
+          "extraHint": "保留商品外观，重写适合本商品的脚本",
           "personRef": "指定模特（选填）",
           "personRefUpload": "上传指定模特",
           "bgRef": "指定背景（选填）",
@@ -2980,28 +3050,37 @@
           "desc": "整套详情页直接出，跨境 A+ 也不愁",
           "blurb": "A+ / 详情页 按详情页模块把一张商品图做成可上架的长图方案，规格没有的参数标待填。",
           "selling": "商品卖点与规格",
-          "copyHint": "填写真实功能、材质、尺寸和适用场景"
+          "productLabel": "商品图片",
+          "languageLabel": "详情页语言",
+          "copyHint": "填写真实功能、材质、尺寸和适用场景",
+          "extraHint": "说明品牌风格、模块顺序及必须展示的信息"
         },
         "poster": {
           "title": "营销海报",
           "desc": "无需设计师，秒出品牌级海报",
           "blurb": "营销海报 上新、节日、直播预告都要海报？输入主题即可出主视觉，标题用你的原句。",
           "selling": "营销主题及文案",
-          "copyHint": "活动主题、必须露出的文案或禁用说法"
+          "productLabel": "商品图",
+          "countLabel": "图片生成数量",
+          "copyHint": "新鲜水蜜桃果肉、绵密轻奶油、清爽冰沙口感；填写需要展示的准确文案",
+          "extraHint": "例如：商品展示海报，突出饮品外观"
         },
         "outfitTryon": {
           "title": "服装测款",
           "desc": "批量生成模特上身效果，上新选款更快",
           "blurb": "服装测款 上传衣服，生成同一模特、同一场景下的多姿势上身图，上新选款不用再约棚。",
           "selling": "服装特点",
-          "copyHint": "面料、版型或上身时必须保留的细节"
+          "copyHint": "版型、颜色、面料、搭配人群",
+          "extraHint": "保留服装的版型、颜色、印花与面料细节"
         },
         "talkingSell": {
           "title": "口播带货视频",
           "desc": "口播千条不重样，让种草内容日更不断档",
           "blurb": "口播带货视频 按日更口播结构，把一个卖点讲成可出片的口播脚本，同一张脸可以连更。",
           "selling": "口播文案",
-          "copyHint": "只留一个卖点，写出钩子和行动号召",
+          "languageLabel": "配音语言",
+          "copyHint": "输入人物需要说出的完整文案",
+          "extraHint": "说明人物形象、镜头和商品出镜方式",
           "personRef": "口播人物参考（选填）",
           "personRefUpload": "上传口播人物参考"
         }

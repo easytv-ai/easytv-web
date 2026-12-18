@@ -153,6 +153,7 @@ import { agentTaskQuestion } from '~/utils/canvas-chat-text-run'
 import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
 import { canvasRefSupport, canvasThumbIssue, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
 import { fitAgentConnections, rankShotReferences } from '~/utils/canvas-shot-references'
+import { prepareViralImageGraph } from '~/utils/canvas-viral-image'
 import { canvasFlowPaneRect, canvasFlowToClient, canvasPanelBelowNode } from '~/utils/canvas-panel-layout'
 import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
@@ -3175,6 +3176,17 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
   const regenerate: AssistChange[] = []
   const targets = agentReferenceTargets(changes, refs)
   const incomplete = new Set<string>()
+  const sourceSlots = new Set<string>()
+  const placeImageSlots = (idMap: Map<string, string>) => {
+    for (const slot of refs?.slots || []) {
+      const id = idMap.get(slot.node)
+      const image = slot.index > 0 ? refs?.images[slot.index - 1] : undefined
+      if (!id || !image?.assetId || !image.url)
+        continue
+      updateNodeData(id, { content: image.url, assetId: image.assetId, prompt: '', model: '' })
+      sourceSlots.add(id)
+    }
+  }
   const bindImages = (id: string, key: string) => {
     if (!refs || !targets.has(key))
       return
@@ -3213,16 +3225,17 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           result.skipped++
           continue
         }
-        const placed = applyWorkflowGraph(change.graph, graphOriginPoint(), kind => nextId(kind))
+        const placed = applyWorkflowGraph(prepareViralImageGraph(change.graph), graphOriginPoint(), kind => nextId(kind))
         for (const node of placed.nodes)
           Object.assign(node.data, subjectPatch(node.data.kind, subjects))
         addNodes(placed.nodes as any)
         addEdges(placed.edges.map(edge => ({ ...edge, ...defaultEdgeOptions })) as any)
         for (const [original, id] of placed.idMap)
           bindImages(id, original)
+        placeImageSlots(placed.idMap)
         for (const node of placed.nodes) {
           const kind = String(node.data?.kind || '')
-          if (mediaKind.has(kind))
+          if (mediaKind.has(kind) && !sourceSlots.has(node.id))
             result.placedMediaIds.push(node.id)
         }
         result.applied++

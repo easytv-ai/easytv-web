@@ -1,8 +1,20 @@
 import { Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
-import { getRequestHeader, sendStream } from 'h3'
 import { allowedMediaHosts, isAllowedMediaUrl } from '../utils/media-hosts'
 import { isProxyMediaType, setMediaProxyHeaders } from '../utils/media-proxy'
+
+/** 开发服务同时挂着两套 h3：v1 的头在 node.req.headers，v2 的头才有 Headers.get。 */
+function requestHeader(event: { node?: { req?: { headers?: Record<string, string | string[] | undefined> } }, req?: { headers?: { get?: (name: string) => string | null } } }, name: string) {
+  const nodeValue = event.node?.req?.headers?.[name]
+  if (typeof nodeValue === 'string' && nodeValue)
+    return nodeValue
+  if (Array.isArray(nodeValue) && nodeValue[0])
+    return nodeValue[0]
+  const web = event.req?.headers
+  if (typeof web?.get === 'function')
+    return web.get(name) || undefined
+  return undefined
+}
 
 const MAX_BYTES = 512 * 1024 * 1024
 
@@ -21,11 +33,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: '不支持的视频地址' })
 
   const headers: Record<string, string> = {}
-  const range = getRequestHeader(event, 'range')
+  const range = requestHeader(event, 'range')
   if (range)
     headers.range = range
   if (apiHost && target.hostname === apiHost) {
-    const authorization = getRequestHeader(event, 'authorization')
+    const authorization = requestHeader(event, 'authorization')
     if (authorization)
       headers.authorization = authorization
   }
@@ -52,20 +64,29 @@ export default defineEventHandler(async (event) => {
   if (type && !isProxyMediaType(type))
     throw createError({ statusCode: 400, statusMessage: '不是视频' })
 
+  const nodeRes = event.node?.res
+  if (!nodeRes?.setHeader)
+    throw createError({ statusCode: 500, statusMessage: '视频读取失败' })
   if (res.status === 206)
-    setResponseStatus(event, 206)
+    nodeRes.statusCode = 206
   if (contentRange)
-    setHeader(event, 'content-range', contentRange)
+    nodeRes.setHeader('content-range', contentRange)
   const acceptRanges = res.headers.get('accept-ranges')
   if (acceptRanges)
-    setHeader(event, 'accept-ranges', acceptRanges)
+    nodeRes.setHeader('accept-ranges', acceptRanges)
   else if (res.status === 206 || range)
-    setHeader(event, 'accept-ranges', 'bytes')
+    nodeRes.setHeader('accept-ranges', 'bytes')
   setMediaProxyHeaders(event, type || 'video/mp4')
   if (length > 0)
-    setHeader(event, 'content-length', length)
-  setHeader(event, 'cache-control', 'private, max-age=3600')
-  return sendStream(event, Readable.fromWeb(res.body as WebReadableStream))
+    nodeRes.setHeader('content-length', String(length))
+  nodeRes.setHeader('cache-control', 'private, max-age=3600')
+  const stream = Readable.fromWeb(res.body as WebReadableStream)
+  return new Promise<void>((resolve, reject) => {
+    stream.on('error', reject)
+    nodeRes.on('error', reject)
+    nodeRes.on('close', () => resolve())
+    stream.pipe(nodeRes)
+  })
 })
 
 async function openAllowedMedia(target: URL, hosts: Set<string>, headers: Record<string, string>) {

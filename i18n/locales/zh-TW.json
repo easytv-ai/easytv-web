@@ -4105,6 +4105,13 @@
       "requestVideo": "上傳影片",
       "forgetContext": "不再沿用以上資訊和參考圖",
       "imageLimit": "每次最多可使用 4 張參考圖，請移除多餘圖片後再傳送",
+      "sentShot": {
+        "product": "商品圖",
+        "reference": "復刻圖",
+        "person": "模特",
+        "background": "背景",
+        "video": "復刻影片"
+      },
       "askOtherPlaceholder": "其他，請直接輸入",
       "agentAutoSpend": "創作 Agent 可直接消耗積分",
       "agentAskFirst": "創作 Agent 每次生成前詢問",
@@ -4674,7 +4681,23 @@
       "deleteOwnOnly": "只能刪除自己的專案",
       "episodeCanvases": "各集畫布",
       "backHome": "回到主頁",
-      "saveBeforeDelete": "請先保存畫布，再刪除專案"
+      "saveBeforeDelete": "請先保存畫布，再刪除專案",
+      "libtvToggle": "LibTV 匯入",
+      "libtvImport": "從 LibTV 貼上匯入",
+      "libtvLocal": "只在本機開發環境出現，線上沒有這個入口",
+      "libtvTitle": "從 LibTV 匯入",
+      "libtvSteps": "在 LibTV 打開畫布，按 F12 打開主控台，貼上提取程式並按 Enter。回到這裡，把剪貼簿內容貼到下面。",
+      "libtvCopy": "複製提取程式",
+      "libtvCopied": "提取程式已複製，到 LibTV 主控台貼上",
+      "libtvPlaceholder": "把主控台複製出的內容貼到這裡",
+      "libtvPreview": "{nodes} 個節點，{edges} 條連線",
+      "libtvSubmit": "匯入為新畫布",
+      "libtvBusy": "正在匯入…",
+      "libtvInvalid": "這段內容不是畫布資料",
+      "libtvEmpty": "裡面沒有節點",
+      "libtvTooBig": "畫布超過 2MB，匯不進來",
+      "libtvFailed": "匯入失敗",
+      "libtvCopyFailed": "複製失敗，請再點一次"
     },
     "gridSplit": {
       "skipCell": "不切這一格",

@@ -49,7 +49,7 @@ export type CommerceField =
 
 export type ExtraShotKey = 'logo' | 'modelRef' | 'personRef' | 'bgRef'
 
-export type CommerceNeed = 'products' | 'reference' | 'video' | 'selling'
+export type CommerceNeed = 'products' | 'reference' | 'video' | 'selling' | 'name' | 'country' | 'platform' | 'setItems' | 'pageModules'
 
 export type CommerceTool = {
   id: CommerceToolId
@@ -58,12 +58,17 @@ export type CommerceTool = {
   chips: readonly [string, string]
   tint: string
   imageMax: number
+  /** 商品图标题是否带「0/5」。社媒图文带货不显示张数。 */
+  imageCount?: boolean
   fields: readonly CommerceField[]
   required: readonly CommerceNeed[]
   video?: boolean
+  /** follow 选项的文案：复刻图、参考图，或复刻视频。 */
+  followKind?: 'image' | 'ref' | 'video'
+  copyMax?: number
+  extraMax?: number
   ratios: readonly string[]
   platforms: readonly string[]
-  counts?: readonly string[]
   durations?: readonly string[]
   languages?: readonly string[]
   countries?: readonly string[]
@@ -75,6 +80,8 @@ export type CommerceTool = {
   defaultRatio: string
   defaultPlatform: string
   defaultCount?: string
+  countMin?: number
+  countMax?: number
   defaultFidelity?: 'style' | 'strict'
   defaultRemakeMode?: 'strict' | 'structure'
   defaultDuration?: string
@@ -94,13 +101,16 @@ export type CommerceTool = {
   defaultPageModules?: readonly string[]
 }
 
-export const COMMERCE_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9'] as const
+export const COMMERCE_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9', '9:21', '1:2', '2:1'] as const
 export const COMMERCE_FOLLOW_RATIOS = ['follow', ...COMMERCE_RATIOS] as const
+export const COMMERCE_PROMO_RATIOS = ['follow', '1:1', '2:3', '3:4', '9:16', '9:21', '1:2'] as const
+export const COMMERCE_POSTER_RATIOS = ['2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9', '9:21', '1:2', '2:1'] as const
 export const COMMERCE_PLATFORMS = ['taobao', 'douyin', 'xhs', 'tiktok', 'amazon'] as const
-export const COMMERCE_LANGUAGES = ['zh', 'en', 'ja', 'ko'] as const
-export const COMMERCE_COUNTRIES = ['cn', 'us', 'jp', 'kr', 'sea'] as const
+export const COMMERCE_LANGUAGES = ['zh', 'zhHant', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'ar', 'hi', 'th', 'vi', 'id', 'ms', 'tr'] as const
+export const COMMERCE_COUNTRIES = ['cn', 'us', 'gb', 'jp', 'kr', 'sg', 'my', 'th', 'vn', 'id', 'ca', 'au', 'de', 'fr'] as const
 export const COMMERCE_SET_ITEMS = ['hero', 'detail', 'scene', 'selling', 'specs'] as const
 export const COMMERCE_PAGE_MODULES = ['brand', 'points', 'detail', 'scene', 'specs'] as const
+export const COMMERCE_PAGE_MODULES_DEFAULT = ['brand', 'points', 'detail', 'scene'] as const
 
 export const COMMERCE_TOOLS: readonly CommerceTool[] = [
   {
@@ -110,8 +120,11 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-viral-a.jpg', '/images/commerce/chip-viral-b.jpg'],
     tint: 'linear-gradient(180deg, #d8f3ee 0%, #f3e4c8 100%)',
     imageMax: 5,
+    followKind: 'image',
+    copyMax: 200,
+    extraMax: 200,
     fields: ['products', 'reference', 'fidelity', 'ratio', 'selling', 'extra'],
-    required: ['products', 'reference'],
+    required: ['reference'],
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     defaultRatio: 'follow',
@@ -125,17 +138,21 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-set-a.jpg', '/images/commerce/chip-set-b.jpg'],
     tint: 'linear-gradient(180deg, #f3ebe0 0%, #e7d5c0 100%)',
     imageMax: 5,
+    followKind: 'ref',
+    copyMax: 500,
+    extraMax: 500,
     fields: ['products', 'selling', 'setItems', 'platform', 'ratio', 'language', 'look', 'count', 'extra'],
-    required: ['products'],
+    required: ['products', 'setItems'],
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
     looks: ['clean', 'promo'],
     setItems: COMMERCE_SET_ITEMS,
-    counts: ['5', '8', '12'],
     defaultRatio: '1:1',
     defaultPlatform: 'taobao',
-    defaultCount: '5',
+    defaultCount: '4',
+    countMin: 1,
+    countMax: 10,
     defaultLanguage: 'zh',
     defaultLook: 'clean',
     defaultSetItems: COMMERCE_SET_ITEMS,
@@ -147,16 +164,20 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-promo-a.jpg', '/images/commerce/promo-hero.jpg'],
     tint: 'linear-gradient(180deg, #f7e4cc 0%, #f0c9a8 100%)',
     imageMax: 5,
+    followKind: 'ref',
+    copyMax: 200,
+    extraMax: 200,
     fields: ['products', 'imageType', 'platform', 'promoType', 'language', 'ratio', 'look', 'count', 'selling', 'logo', 'extra'],
-    required: ['products'],
-    ratios: ['follow', '1:1', '2:3', '3:4', '9:16'],
+    required: ['products', 'platform'],
+    ratios: COMMERCE_PROMO_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
     looks: ['promo', 'clean'],
-    counts: ['1', '2', '4'],
     defaultRatio: 'follow',
     defaultPlatform: 'taobao',
-    defaultCount: '1',
+    defaultCount: '5',
+    countMin: 1,
+    countMax: 10,
     defaultLanguage: 'zh',
     defaultLook: 'promo',
     defaultImageType: 'hero',
@@ -168,16 +189,19 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     cover: '/images/commerce/social-sell.jpg',
     chips: ['/images/commerce/chip-social-a.jpg', '/images/commerce/social-sell.jpg'],
     tint: 'linear-gradient(180deg, #fff4e0 0%, #fde7c2 100%)',
-    imageMax: 6,
-    fields: ['products', 'selling', 'ratio', 'sceneText', 'count', 'extra'],
+    imageMax: 5,
+    imageCount: false,
+    copyMax: 200,
+    fields: ['products', 'selling', 'ratio', 'sceneText', 'count'],
     required: ['products'],
     ratios: ['3:4', '4:3', '9:16', '1:1'],
     platforms: ['xhs', 'douyin', 'taobao'],
-    counts: ['1', '3', '6'],
     defaultRatio: '3:4',
     defaultPlatform: 'xhs',
-    defaultCount: '3',
-    defaultSceneText: 'none',
+    defaultCount: '4',
+    countMin: 1,
+    countMax: 10,
+    defaultSceneText: '',
   },
   {
     id: 'shopDrama',
@@ -186,8 +210,9 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-drama-a.jpg', '/images/commerce/shop-drama.jpg'],
     tint: 'linear-gradient(180deg, #f6e6d2 0%, #e8c9a4 100%)',
     imageMax: 5,
-    fields: ['products', 'selling', 'language', 'ratio', 'duration', 'extra'],
-    required: ['products'],
+    copyMax: 200,
+    fields: ['products', 'selling', 'language', 'ratio', 'duration'],
+    required: [],
     ratios: ['9:16', '16:9'],
     platforms: ['douyin', 'xhs', 'taobao'],
     languages: COMMERCE_LANGUAGES,
@@ -204,14 +229,15 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-video-a.jpg', '/images/commerce/viral-shop-video.jpg'],
     tint: 'linear-gradient(180deg, #f6ddd0 0%, #eec3a8 100%)',
     imageMax: 5,
+    followKind: 'video',
+    extraMax: 200,
     fields: ['products', 'video', 'remakeMode', 'platform', 'ratio', 'duration', 'subtitle', 'personRef', 'bgRef', 'ethnicity', 'language', 'count', 'extra'],
-    required: ['products', 'video'],
+    required: ['video'],
     video: true,
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
-    durations: ['follow', '5', '10', '15', '30', '60'],
-    counts: ['1', '3', '5'],
+    durations: ['follow', '5', '10', '15', '30', '60', '120', '300'],
     defaultRatio: 'follow',
     defaultPlatform: 'douyin',
     defaultDuration: 'follow',
@@ -220,6 +246,8 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     defaultSubtitle: 'off',
     defaultEthnicity: 'asian',
     defaultCount: '1',
+    countMin: 1,
+    countMax: 10,
   },
   {
     id: 'detailPage',
@@ -228,20 +256,23 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-detail-a.jpg', '/images/commerce/detail-page.jpg'],
     tint: 'linear-gradient(180deg, #eee8de 0%, #ddd3c4 100%)',
     imageMax: 5,
+    copyMax: 1000,
+    extraMax: 500,
     fields: ['products', 'name', 'logo', 'selling', 'platform', 'country', 'language', 'ratio', 'pageModules', 'screens', 'extra'],
-    required: ['products'],
+    required: ['products', 'name', 'selling', 'country', 'pageModules'],
     ratios: COMMERCE_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
     countries: COMMERCE_COUNTRIES,
     pageModules: COMMERCE_PAGE_MODULES,
-    screens: ['4', '6', '8', '10'],
     defaultRatio: '9:16',
     defaultPlatform: 'taobao',
     defaultLanguage: 'zh',
     defaultCountry: 'cn',
-    defaultScreens: '6',
-    defaultPageModules: COMMERCE_PAGE_MODULES,
+    defaultScreens: '5',
+    countMin: 1,
+    countMax: 10,
+    defaultPageModules: COMMERCE_PAGE_MODULES_DEFAULT,
   },
   {
     id: 'poster',
@@ -250,15 +281,18 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-poster-a.jpg', '/images/commerce/campaign-poster.jpg'],
     tint: 'linear-gradient(180deg, #fbe8d8 0%, #f3cfc0 100%)',
     imageMax: 5,
+    copyMax: 200,
+    extraMax: 200,
     fields: ['products', 'selling', 'platform', 'language', 'ratio', 'count', 'extra'],
     required: ['products'],
-    ratios: ['3:4', '2:3', '3:2', '4:3', '4:5', '9:16', '16:9'],
+    ratios: COMMERCE_POSTER_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
-    counts: ['1', '2', '4'],
     defaultRatio: '3:4',
     defaultPlatform: 'taobao',
-    defaultCount: '1',
+    defaultCount: '4',
+    countMin: 1,
+    countMax: 10,
     defaultLanguage: 'zh',
   },
   {
@@ -268,16 +302,20 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-outfit-a.jpg', '/images/commerce/outfit-tryon.jpg'],
     tint: 'linear-gradient(180deg, #eee4f8 0%, #ddd0ee 100%)',
     imageMax: 5,
+    followKind: 'ref',
+    copyMax: 500,
+    extraMax: 500,
     fields: ['products', 'modelRef', 'display', 'scene', 'ratio', 'platform', 'country', 'selling', 'count', 'extra'],
-    required: ['products'],
+    required: ['products', 'country'],
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     countries: COMMERCE_COUNTRIES,
     scenes: ['studio', 'street', 'lifestyle'],
-    counts: ['1', '3', '6'],
     defaultRatio: '3:4',
     defaultPlatform: 'taobao',
-    defaultCount: '3',
+    defaultCount: '4',
+    countMin: 1,
+    countMax: 10,
     defaultCountry: 'cn',
     defaultDisplay: 'model',
     defaultScene: 'studio',
@@ -289,13 +327,15 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     chips: ['/images/commerce/chip-talk-a.jpg', '/images/commerce/talking-sell.jpg'],
     tint: 'linear-gradient(180deg, #eaf4ee 0%, #d7e8dc 100%)',
     imageMax: 5,
+    followKind: 'ref',
+    copyMax: 2000,
+    extraMax: 500,
     fields: ['products', 'personRef', 'selling', 'platform', 'ratio', 'language', 'tone', 'duration', 'subtitle', 'count', 'extra'],
-    required: ['products'],
+    required: ['products', 'selling'],
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
     durations: ['5', '10', '15', '30', '45'],
-    counts: ['1', '3', '5'],
     defaultRatio: '9:16',
     defaultPlatform: 'douyin',
     defaultDuration: '15',
@@ -303,6 +343,8 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     defaultTone: 'warm',
     defaultSubtitle: 'on',
     defaultCount: '1',
+    countMin: 1,
+    countMax: 10,
   },
 ]
 
@@ -433,6 +475,7 @@ export type CommerceForm = {
   setItems: string[]
   pageModules: string[]
   extra: string
+  mediaLink: string
 }
 
 export function emptyCommerceForm(tool: CommerceTool): CommerceForm {
@@ -449,7 +492,7 @@ export function emptyCommerceForm(tool: CommerceTool): CommerceForm {
     imageType: tool.defaultImageType || 'hero',
     promoType: tool.defaultPromoType || 'discount',
     look: tool.defaultLook || 'clean',
-    sceneText: tool.defaultSceneText || 'none',
+    sceneText: tool.defaultSceneText ?? 'none',
     display: tool.defaultDisplay || 'model',
     scene: tool.defaultScene || '',
     tone: tool.defaultTone || 'warm',
@@ -460,6 +503,7 @@ export function emptyCommerceForm(tool: CommerceTool): CommerceForm {
     setItems: [...(tool.defaultSetItems || [])],
     pageModules: [...(tool.defaultPageModules || [])],
     extra: '',
+    mediaLink: '',
   }
 }
 
@@ -512,6 +556,7 @@ export type CommercePromptLabels = {
   pageModules: string
   ratioFollow: string
   extra: string
+  mediaLink: string
   languages: Record<string, string>
   countries: Record<string, string>
   ethnicities: Record<string, string>
@@ -556,7 +601,7 @@ export function composeCommercePrompt(
     hasCommerceField(tool, 'look') && `${labels.look}：${lookText}`,
     hasCommerceField(tool, 'display') && `${labels.display}：${form.display === 'flat' ? labels.displayFlat : form.display === 'hang' ? labels.displayHang : labels.displayModel}`,
     hasCommerceField(tool, 'scene') && form.scene && `${labels.scene}：${form.scene === 'street' ? labels.sceneStreet : form.scene === 'lifestyle' ? labels.sceneLifestyle : labels.sceneStudio}`,
-    hasCommerceField(tool, 'sceneText') && `${labels.sceneText}：${form.sceneText === 'text' ? labels.sceneTextOn : labels.sceneTextNone}`,
+    hasCommerceField(tool, 'sceneText') && form.sceneText && `${labels.sceneText}：${form.sceneText === 'text' ? labels.sceneTextOn : labels.sceneTextNone}`,
     hasCommerceField(tool, 'tone') && `${labels.tone}：${form.tone === 'energetic' ? labels.toneEnergetic : form.tone === 'pro' ? labels.tonePro : labels.toneWarm}`,
     hasCommerceField(tool, 'subtitle') && `${labels.subtitle}：${form.subtitle === 'on' ? labels.subtitleOn : labels.subtitleOff}`,
     hasCommerceField(tool, 'ethnicity') && form.ethnicity && `${labels.ethnicity}：${named(labels.ethnicities, form.ethnicity)}`,
@@ -565,8 +610,34 @@ export function composeCommercePrompt(
     hasCommerceField(tool, 'count') && form.count.trim() && `${labels.count}：${form.count.trim()}`,
     hasCommerceField(tool, 'screens') && form.screens.trim() && `${labels.screens}：${form.screens.trim()}`,
     hasCommerceField(tool, 'extra') && form.extra.trim() && `${labels.extra}：${form.extra.trim()}`,
+    hasCommerceField(tool, 'video') && form.mediaLink.trim() && `${labels.mediaLink}：${form.mediaLink.trim()}`,
   ]
   return lines.filter(Boolean).join('\n')
+}
+
+/** 告诉 Agent 第几张是商品、哪一张是复刻图。编号和上传顺序一致，从 1 开始。 */
+export function viralImageBrief(productCount: number, hasReference: boolean) {
+  const count = Math.max(0, Math.floor(productCount))
+  const lines = ['图片顺序（从 1 开始，和附带图片一致）：']
+  for (let i = 1; i <= count; i++)
+    lines.push(`${i}. 商品图`)
+  if (hasReference)
+    lines.push(`${count + 1}. 复刻图`)
+  return lines.join('\n')
+}
+
+/** 爆款视频复刻：在用户消息里说明每张图是什么。给模型的约束写在服务端提示词里，不要出现在这里。 */
+export function viralVideoBrief(counts: { products: number, people: number, backgrounds: number }) {
+  const lines = ['素材说明：']
+  let index = 1
+  for (let i = 0; i < Math.max(0, counts.products); i++)
+    lines.push(`${index++}. 商品图：要替换进成片的商品`)
+  for (let i = 0; i < Math.max(0, counts.people); i++)
+    lines.push(`${index++}. 指定模特：出镜的人`)
+  for (let i = 0; i < Math.max(0, counts.backgrounds); i++)
+    lines.push(`${index++}. 指定背景：场景`)
+  lines.push('另外附了复刻视频。高度复刻时，镜头和节奏跟着这条视频，商品换成商品图；有指定模特就换人，有指定背景就换场景。')
+  return lines.join('\n')
 }
 
 export function commerceReady(
@@ -582,6 +653,16 @@ export function commerceReady(
     if (need === 'video' && !counts.hasVideo)
       return false
     if (need === 'selling' && !form.copy.trim())
+      return false
+    if (need === 'name' && !form.name.trim())
+      return false
+    if (need === 'country' && !form.country)
+      return false
+    if (need === 'platform' && !form.platform)
+      return false
+    if (need === 'setItems' && form.setItems.length < 1)
+      return false
+    if (need === 'pageModules' && form.pageModules.length < 1)
       return false
   }
   return true

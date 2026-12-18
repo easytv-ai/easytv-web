@@ -150,10 +150,14 @@ export function normalizeAgentAsk(raw: { question?: string, options?: unknown, k
   return result
 }
 
+export type AgentImageSlot = { node: string, index: number }
+
 export type AgentPlan = AssistPlan & {
   direction?: AgentDirection
   memory?: { goal: string, constraints: string, stage: string }
   reference_nodes?: string[] | null
+  /** 商品图 / 复刻图节点对应本轮第几张上传图。index 从 1 开始，node 是 apply_graph 里的原 id */
+  image_slots?: AgentImageSlot[]
   mode?: string
   round?: number
   max_rounds?: number
@@ -186,9 +190,9 @@ export type CitedNode = {
 }
 
 /** 画布页交给对话栏的桥：读上下文、应用 / 撤销方案 */
-export type AgentImage = { assetId: number, url: string, name: string }
+export type AgentImage = { assetId: number, url: string, name: string, role?: 'product' | 'reference' | 'person' | 'background' }
 export type AgentMediaNode = AgentImage & { id: string, kind: 'image' | 'video', selected: boolean }
-export type AgentReferences = { images: AgentImage[], targets?: string[] | null, deferPlaced?: boolean, selectedIds?: Map<string, Set<number>> }
+export type AgentReferences = { images: AgentImage[], targets?: string[] | null, slots?: AgentImageSlot[], deferPlaced?: boolean, selectedIds?: Map<string, Set<number>> }
 
 export type AssistBridge = {
   production?: ProductionBridge

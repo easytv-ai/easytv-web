@@ -1,5 +1,3 @@
-import { setHeader } from 'h3'
-
 const RASTER_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -38,9 +36,22 @@ export function looksLikeMarkup(bytes: Uint8Array) {
     || head.startsWith('<html')
 }
 
+type HeaderEvent = {
+  node?: { res?: { setHeader?: (name: string, value: string) => void } }
+  res?: { headers?: { set?: (name: string, value: string) => void } }
+}
+
+function writeHeader(event: HeaderEvent, name: string, value: string) {
+  if (typeof event.node?.res?.setHeader === 'function') {
+    event.node.res.setHeader(name, value)
+    return
+  }
+  event.res?.headers?.set?.(name, value)
+}
+
 /** 即使类型被认错，也不让这段响应在本站域名里当页面执行。 */
-export function setMediaProxyHeaders(event: Parameters<typeof setHeader>[0], type: string) {
-  setHeader(event, 'content-type', type)
-  setHeader(event, 'x-content-type-options', 'nosniff')
-  setHeader(event, 'content-security-policy', "default-src 'none'; style-src 'none'; script-src 'none'; sandbox")
+export function setMediaProxyHeaders(event: HeaderEvent, type: string) {
+  writeHeader(event, 'content-type', type)
+  writeHeader(event, 'x-content-type-options', 'nosniff')
+  writeHeader(event, 'content-security-policy', "default-src 'none'; style-src 'none'; script-src 'none'; sandbox")
 }

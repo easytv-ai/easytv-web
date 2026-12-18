@@ -4143,6 +4143,13 @@
       "requestVideo": "Upload video",
       "forgetContext": "Stop using this context and its images",
       "imageLimit": "Use up to 4 reference images per message. Remove extra images to continue.",
+      "sentShot": {
+        "product": "Product",
+        "reference": "Reference",
+        "person": "Talent",
+        "background": "Background",
+        "video": "Reference clip"
+      },
       "askOtherPlaceholder": "Other, type your answer",
       "agentAutoSpend": "The creation Agent can spend credits directly",
       "agentAskFirst": "The creation Agent asks before each generation",
@@ -4712,7 +4719,23 @@
       "deleteOwnOnly": "You can only delete your own projects",
       "episodeCanvases": "Episode canvases",
       "backHome": "Back to home",
-      "saveBeforeDelete": "Save the canvas before deleting the project"
+      "saveBeforeDelete": "Save the canvas before deleting the project",
+      "libtvToggle": "LibTV import",
+      "libtvImport": "Paste from LibTV",
+      "libtvLocal": "Shown only in local development, not in production",
+      "libtvTitle": "Import from LibTV",
+      "libtvSteps": "Open the canvas on LibTV, press F12, paste the extract code into the console, and press Enter. Come back and paste the clipboard contents below.",
+      "libtvCopy": "Copy extract code",
+      "libtvCopied": "Extract code copied. Paste it into the LibTV console",
+      "libtvPlaceholder": "Paste what the console copied",
+      "libtvPreview": "{nodes} nodes, {edges} connections",
+      "libtvSubmit": "Import as a new canvas",
+      "libtvBusy": "Importing…",
+      "libtvInvalid": "This is not canvas data",
+      "libtvEmpty": "There are no nodes",
+      "libtvTooBig": "The canvas is over 2MB and cannot be imported",
+      "libtvFailed": "Import failed",
+      "libtvCopyFailed": "Could not copy. Try again"
     },
     "gridSplit": {
       "skipCell": "Skip this tile",
@@ -5238,12 +5261,13 @@
       "videoRemake": "Reference clip",
       "videoRemakeUpload": "Upload the clip to remake",
       "reference": "Reference image",
-      "referenceUpload": "Upload a reference image *",
+      "referenceUpload": "Upload a reference image",
       "fidelity": "Remake strength",
       "fidelityStyle": "Match the look",
       "fidelityStrict": "Match closely",
-      "ratioFollow": "Follow reference",
-      "ratioFollowVideo": "Follow source video",
+      "ratioFollow": "Follow the remake image",
+      "ratioFollowRef": "Follow the reference",
+      "ratioFollowVideo": "Follow the source video",
       "selling": "Selling points",
       "productName": "Product name",
       "productNameHint": "e.g. white peach soda",
@@ -5296,8 +5320,13 @@
       "platform": "Platform",
       "ratio": "Aspect ratio",
       "count": "How many",
-      "extra": "Notes",
+      "extra": "Additional notes",
       "extraHint": "Lighting, props, things to avoid, or other notes",
+      "mediaLink": "Use a media link",
+      "mediaLinkHint": "Paste a video link",
+      "seconds": "{n}s",
+      "decrease": "Decrease",
+      "increase": "Increase",
       "generate": "Generate",
       "platforms": {
         "taobao": "Taobao / Tmall",
@@ -5310,16 +5339,39 @@
       },
       "languages": {
         "zh": "Simplified Chinese",
+        "zhHant": "Traditional Chinese",
         "en": "English",
         "ja": "Japanese",
-        "ko": "Korean"
+        "ko": "Korean",
+        "es": "Spanish",
+        "fr": "French",
+        "de": "German",
+        "pt": "Portuguese",
+        "it": "Italian",
+        "ru": "Russian",
+        "ar": "Arabic",
+        "hi": "Hindi",
+        "th": "Thai",
+        "vi": "Vietnamese",
+        "id": "Indonesian",
+        "ms": "Malay",
+        "tr": "Turkish"
       },
       "countries": {
         "cn": "China",
         "us": "United States",
+        "gb": "United Kingdom",
         "jp": "Japan",
         "kr": "Korea",
-        "sea": "Southeast Asia"
+        "sg": "Singapore",
+        "my": "Malaysia",
+        "th": "Thailand",
+        "vn": "Vietnam",
+        "id": "Indonesia",
+        "ca": "Canada",
+        "au": "Australia",
+        "de": "Germany",
+        "fr": "France"
       },
       "ethnicities": {
         "asian": "East Asian",
@@ -5348,38 +5400,56 @@
           "title": "Viral image remake",
           "desc": "Copy a hit main image across your SKUs",
           "blurb": "Viral image remake. Upload a hit main image plus your product shots and keep the same crop and light while swapping the SKU.",
-          "copyHint": "Real product traits, audience, and where it is used"
+          "copyHint": "Real product traits, audience, and where it is used",
+          "extraHint": "Keep the product look, and borrow the reference color and crop"
         },
         "productSet": {
           "title": "Product set",
           "desc": "One photo to a full listing pack",
           "blurb": "Product set. Turn one product photo into white-bg, lifestyle, detail and size shots ready to list.",
-          "copyHint": "Name the category, material, or usage scene to highlight"
+          "productLabel": "Product photos",
+          "languageLabel": "Text language",
+          "countLabel": "Images per set",
+          "copyHint": "Real product traits, audience, and where it is used",
+          "extraHint": "Keep one palette and the real product look"
         },
         "promoHero": {
           "title": "Promo hero",
           "desc": "A sale hero that stops the scroll",
           "blurb": "Promo hero. Build a campaign hero for sales and flash deals, with the product filling most of the frame.",
           "selling": "Offer facts and on-image copy",
-          "copyHint": "Real discounts and promo lines that must stay accurate"
+          "platformLabel": "Platform",
+          "languageLabel": "Text language",
+          "extraLabel": "Additional notes (optional)",
+          "logo": "Brand logo (optional)",
+          "copyHint": "Real price, offer terms, dates, and where it applies",
+          "extraHint": "Keep the product clear and the offer easy to read"
         },
         "socialSell": {
           "title": "Social product posts",
           "desc": "Batch lifestyle posts that sell",
           "blurb": "Social posts. Batch Xiaohongshu or feed posts with matching captions from one product photo.",
-          "copyHint": "The voice of the post and the one claim to push"
+          "productLabel": "Product photo",
+          "ratioLabel": "Target ratio",
+          "countLabel": "Images to generate",
+          "copyHint": "Real product traits, audience, and where it is used"
         },
         "shopDrama": {
           "title": "Shop short drama",
           "desc": "Serial shopper dramas that convert",
           "blurb": "Shop short drama. Write a short serial where the product solves a conflict instead of reading a spec sheet.",
-          "copyHint": "A daily conflict and how the product enters the story"
+          "productLabel": "Product photo",
+          "ratioLabel": "Target ratio",
+          "copyHint": "Real product traits, audience, and where it is used. At least two"
         },
         "viralVideo": {
           "title": "Viral video remake",
           "desc": "Remake a shopper hit with your product",
           "blurb": "Viral video remake. Break down a shopper hit, then recast it with your product while the trend is still live.",
           "copyHint": "Describe the original hook and what you want swapped",
+          "languageLabel": "Voice language",
+          "countLabel": "Videos to generate",
+          "extraHint": "Keep the product look and rewrite the script for it",
           "personRef": "Cast (optional)",
           "personRefUpload": "Upload a cast reference",
           "bgRef": "Background (optional)",
@@ -5390,28 +5460,37 @@
           "desc": "A full detail page, including A+",
           "blurb": "A+ / detail page. Turn one product photo into a modular listing long-form page. Mark unknown specs as TBD.",
           "selling": "Claims and specs",
-          "copyHint": "Real features, materials, size, and where it is used"
+          "productLabel": "Product photos",
+          "languageLabel": "Page language",
+          "copyHint": "Real features, materials, size, and where it is used",
+          "extraHint": "Brand style, module order, and facts that must appear"
         },
         "poster": {
           "title": "Campaign poster",
           "desc": "Brand posters without a designer",
           "blurb": "Campaign poster. Launch, holiday or livestream posters from a theme. Headlines stay in your words.",
           "selling": "Theme and copy",
-          "copyHint": "Campaign theme, required lines, or copy to avoid"
+          "productLabel": "Product photo",
+          "countLabel": "Images to generate",
+          "copyHint": "The exact headline and offer lines that must appear",
+          "extraHint": "For example: a product poster that shows the drink clearly"
         },
         "outfitTryon": {
           "title": "Outfit try-on",
           "desc": "Same model, many poses, faster picks",
           "blurb": "Outfit try-on. Upload a garment and generate several poses of the same model in one scene.",
           "selling": "Garment notes",
-          "copyHint": "Fabric, cut, or on-body details that must stay true"
+          "copyHint": "Cut, color, fabric, and who it is for",
+          "extraHint": "Keep the cut, color, print, and fabric"
         },
         "talkingSell": {
           "title": "Talking-head sell",
           "desc": "Daily talking-head scripts that stay fresh",
           "blurb": "Talking-head sell. Turn one claim into a talking-head script you can film today.",
           "selling": "Script",
-          "copyHint": "Keep one claim, plus a hook and a call to action",
+          "languageLabel": "Voice language",
+          "copyHint": "The full script the person should say",
+          "extraHint": "Who is on camera, the shot, and how the product appears",
           "personRef": "Talent reference (optional)",
           "personRefUpload": "Upload a talent reference"
         }
