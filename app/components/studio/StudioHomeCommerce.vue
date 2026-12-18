@@ -14,7 +14,6 @@ import {
   viralVideoBrief,
   emptyCommerceForm,
   extraShotMax,
-  hasCommerceField,
   isExtraShotField,
   togglePick,
   type CommerceForm,

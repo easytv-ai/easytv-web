@@ -36,9 +36,10 @@ export function looksLikeMarkup(bytes: Uint8Array) {
     || head.startsWith('<html')
 }
 
+type NodeResponse = { setHeader?: (name: string, value: string) => void }
 type HeaderEvent = {
-  node?: { res?: { setHeader?: (name: string, value: string) => void } }
-  res?: { headers?: { set?: (name: string, value: string) => void } }
+  node?: { res?: NodeResponse }
+  res?: NodeResponse & { headers?: { set?: (name: string, value: string) => void } }
 }
 
 function writeHeader(event: HeaderEvent, name: string, value: string) {

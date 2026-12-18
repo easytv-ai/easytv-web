@@ -3,8 +3,14 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { allowedMediaHosts, isAllowedMediaUrl } from '../utils/media-hosts'
 import { isProxyMediaType, setMediaProxyHeaders } from '../utils/media-proxy'
 
+type NodeHeaders = Record<string, string | string[] | undefined>
+type RequestEvent = {
+  node?: { req?: { headers?: NodeHeaders } }
+  req?: { headers?: NodeHeaders | Pick<Headers, 'get'> }
+}
+
 /** 开发服务同时挂着两套 h3：v1 的头在 node.req.headers，v2 的头才有 Headers.get。 */
-function requestHeader(event: { node?: { req?: { headers?: Record<string, string | string[] | undefined> } }, req?: { headers?: { get?: (name: string) => string | null } } }, name: string) {
+function requestHeader(event: RequestEvent, name: string) {
   const nodeValue = event.node?.req?.headers?.[name]
   if (typeof nodeValue === 'string' && nodeValue)
     return nodeValue

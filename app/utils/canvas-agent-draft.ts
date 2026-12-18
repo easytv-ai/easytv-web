@@ -192,7 +192,7 @@ export function createDraft(changes: AssistChange[], models: GenerationModel[], 
 }
 
 /** 商品图和复刻图已经是用户上传的原图，不能再当成待生成镜头。 */
-export function draftWithoutSlots(draft: AgentDraft | undefined, slots?: { node: string }[]) {
+export function draftWithoutSlots(draft: AgentDraft | undefined, slots?: AgentReferences['slots']) {
   if (!draft || !slots?.length)
     return draft
   const skip = new Set(slots.map(slot => slot.node))
