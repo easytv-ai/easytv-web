@@ -2,6 +2,7 @@ import http from '~/api/http'
 import type { ApiResponse } from '~/types/creative'
 
 export type TeamMember = {
+  allow_asset_copy?: boolean
   id: number
   team_id: number
   user_id: number
@@ -28,6 +29,8 @@ export type TeamMemberLimit = {
 export type TeamPermission = 'admin' | 'editor' | 'viewer'
 
 export type TeamView = {
+  asset_copy_policy?: 'allow' | 'approved' | 'internal'
+  copy_revision?: number
   id: number
   name: string
   owner_id: number
@@ -68,6 +71,9 @@ export const teamApi = {
   },
   rename(name: string): Promise<ApiResponse<null>> {
     return http.put('/user/team', { name })
+  },
+  assetCopy(team_id: number, revision: number, policy: string, members: number[]): Promise<ApiResponse<null>> {
+    return http.put('/user/team/asset-copy', { team_id, revision, policy, members })
   },
   regenerateInvite(): Promise<ApiResponse<{ code: string, expires_at: number }>> {
     return http.post('/user/team/invite')

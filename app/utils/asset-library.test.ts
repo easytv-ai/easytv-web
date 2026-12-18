@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { assetFilters, assetTab, canGroupSubject, ownsAsset } from './asset-library'
 
 describe('asset library', () => {
-  it('treats missing and obsolete source params as the full library', () => {
-    for (const source of [undefined, 'all', 'old', ['upload'], 'styles'])
+  it('opens the saved library by default and retains an explicit all-records view', () => {
+    expect(assetTab(undefined)).toBe('library')
+    expect(assetFilters('library', '', '').source).toBe('library')
+    expect(assetFilters('all', '', '').source).toBeUndefined()
+    for (const source of ['all', 'old', ['upload'], 'styles'])
       expect(assetTab(source)).toBe('all')
-    for (const source of ['generated', 'upload', 'favorites'])
+    for (const source of ['generated', 'upload', 'favorites', 'library'])
       expect(assetTab(source)).toBe(source)
   })
 

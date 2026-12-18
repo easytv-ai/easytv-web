@@ -95,7 +95,7 @@ async function onAvatarChosen(event: Event) {
   }
   avatarSaving.value = true
   try {
-    const uploaded = await assetApi.upload(file)
+    const uploaded = await assetApi.upload(file, undefined, 'avatar')
     if (!uploaded?.success || !uploaded.data?.url) {
       notify(uploaded?.message || t('上传失败'), 'error')
       return

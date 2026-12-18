@@ -2,6 +2,10 @@ import { fileURLToPath } from 'node:url'
 import { defineNuxtConfig } from 'nuxt/config'
 
 const defaultLocale = 'zh'
+// 本机资产升级演练不依赖 Wrangler 或远程绑定，生产构建仍使用原配置。
+const localAssetLab = process.env.NODE_ENV === 'development' && process.env.EASYTV_LOCAL_ASSET_LAB === '1'
+if (localAssetLab && !/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(process.env.NUXT_PUBLIC_API_BASE_URL || ''))
+  throw new Error('Asset lab requires a loopback API')
 
 export default defineNuxtConfig({
   ignore: ['**/pages/**/components/**'],
@@ -63,7 +67,7 @@ export default defineNuxtConfig({
         || tag === 'primitive',
     },
   },
-  modules: ['@nuxt/ui', '@nuxtjs/i18n', 'nitro-cloudflare-dev', '@nuxt/eslint'],
+  modules: ['@nuxt/ui', '@nuxtjs/i18n', ...localAssetLab ? [] : ['nitro-cloudflare-dev'], '@nuxt/eslint'],
   ui: {
     colorMode: false,
     fonts: false,

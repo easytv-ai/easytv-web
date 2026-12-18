@@ -136,6 +136,8 @@ export type ClonePreview = {
   subject_nodes: number
 }
 
+export type AssetLibraryCategory = 'character' | 'scene' | 'prop' | 'style' | 'video' | 'audio' | 'other'
+
 export type Asset = {
   id: number
   user_id: number
@@ -152,6 +154,8 @@ export type Asset = {
   height: number
   duration: number
   source: 'upload' | 'generated' | 'import' | 'compose' | 'media'
+  purpose?: 'project' | 'auxiliary'
+  library_category?: AssetLibraryCategory | ''
   team_id?: number
   favorited?: boolean
   task_id: number
@@ -435,11 +439,13 @@ export type Work = {
   description: string
   category: string
   cover_url: string
+  cover_asset_id?: number
   video_url: string
   duration: number
   /** 发布时所在画布（制作过程） */
   canvas_id: number
   show_process: boolean
+  snapshot_id?: number
   status: WorkStatus
   remark: string
   view_count: number
@@ -569,6 +575,8 @@ export type Skill = {
   category: string
   cover_url: string
   video_url: string
+  cover_asset_id?: number
+  video_asset_id?: number
   scene: string
   howto: string
   output: string
@@ -591,6 +599,10 @@ export type Skill = {
   graph?: CanvasGraph
   /** 上架审核（API.md 8.3）：0 私有 1 待审 2 已上架 3 驳回；官方技能不带 */
   review_status?: SkillReviewStatus
+  is_published?: boolean
+  has_draft?: boolean
+  pending_version_id?: number
+  published_version_id?: number
   review_remark?: string
   submitted_at?: number
   published_at?: number
@@ -721,6 +733,7 @@ export type CampaignEntryStatus = 0 | 1 | 2
 
 /** 投稿（GET /campaign/:slug/entries 与 my_entry，API.md 8.6） */
 export type CampaignEntry = {
+  invalid?: boolean
   id: number
   campaign_id: number
   work_id: number

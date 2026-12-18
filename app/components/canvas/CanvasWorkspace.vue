@@ -168,6 +168,7 @@ import {
   canvasConnectedRefs,
   canvasMediaKindOfUrl as mediaKindOfUrl,
   canvasNodeImageUrl as nodeImageUrl,
+  canvasNodeLibraryAsset,
   canvasNodeMediaUrl as nodeMediaUrl,
   canvasRefAcceptFor as refAcceptFor,
   canvasSyncRefFields as syncRefFields,
@@ -255,6 +256,7 @@ const CanvasOutpaintModal = lazyOverlay(() => import('~/components/canvas/Canvas
 const CanvasFlipModal = lazyOverlay(() => import('~/components/canvas/CanvasFlipModal.vue'))
 const CanvasTextPickModal = lazyOverlay(() => import('~/components/canvas/CanvasTextPickModal.vue'))
 const CanvasHelpModal = lazyOverlay(() => import('~/components/canvas/CanvasHelpModal.vue'))
+const StudioAssetSaveModal = lazyOverlay(() => import('~/components/studio/StudioAssetSaveModal.vue'))
 const StudioPublishModal = lazyOverlay(() => import('~/components/studio/StudioPublishModal.vue'))
 const CanvasWorkflowPanel = lazyOverlay(() => import('~/components/canvas/CanvasWorkflowPanel.vue'))
 const CanvasMatrixPanel = lazyOverlay(() => import('~/components/canvas/CanvasMatrixPanel.vue'))
@@ -485,6 +487,7 @@ const paneMenu = ref<{
 } | null>(null)
 
 const nodeMenu = ref<{
+  nodeId: string
   x: number
   y: number
   deleteOnly?: boolean
@@ -3815,7 +3818,8 @@ function onNodeContextMenu({ event, node }: NodeMouseEvent) {
   if (practiceBlocked())
     return
   event.preventDefault()
-  if (!isContentNode(node as CanvasFlowNode))
+  const target = node as CanvasFlowNode
+  if (!isContentNode(target))
     return
   menu.value = null
   paneMenu.value = null
@@ -3826,13 +3830,14 @@ function onNodeContextMenu({ event, node }: NodeMouseEvent) {
       item.selected = false
     node.selected = true
   }
-  // 视频节点多出重拍 / 续写 / 超分三行，菜单更高
-  const pos = clampMenu(event.clientX + 4, event.clientY + 4, 220, 300)
-  const target = node as CanvasFlowNode
+  // 视频节点还有重拍、续写、超分和发布，给保存入口留足空间。
+  const height = target.data.kind === 'video' ? 480 : 320
+  const pos = clampMenu(event.clientX + 4, event.clientY + 4, 220, Math.min(height, window.innerHeight - 24))
   nodeMenu.value = {
+    nodeId: target.id,
     x: pos.x,
     y: pos.y,
-    deleteOnly: isContentNode(target) && target.data.kind === 'director',
+    deleteOnly: target.data.kind === 'director',
   }
 }
 
@@ -3845,6 +3850,26 @@ function onNodeMenuDuplicate() {
   duplicateSelected()
   nodeMenu.value = null
 }
+
+// 只保存右键命中的当前产物。旧画布的候选结果可能只换了 URL，弹窗还会核对地址、空间和所属人。
+const nodeMenuAsset = computed(() => {
+  const id = nodeMenu.value?.nodeId
+  if (!id || props.readonly || practiceLocked.value || canvasLocked.value)
+    return null
+  if (selectedGroup.value || selectionLocked.value || canvasNodeUploadingId.value === id)
+    return null
+  return canvasNodeLibraryAsset(selectedNodes.value, id)
+})
+const assetSaveTarget = ref<{ id: number, url: string } | null>(null)
+
+function onNodeMenuSaveAsset() {
+  assetSaveTarget.value = nodeMenuAsset.value
+  nodeMenu.value = null
+}
+
+watch([workspaceTeamId, () => props.canvasId, () => props.readonly, practiceLocked], () => {
+  assetSaveTarget.value = null
+})
 
 /** 视频节点且内容来自资产（上传/生成产物）时可直接发布 */
 const publishTarget = ref<{ id: number, name: string, url: string } | null>(null)
@@ -10052,6 +10077,7 @@ async function stopFollowing() {
       :x="nodeMenu.x"
       :y="nodeMenu.y"
       :is-mac="isMac"
+      :save-destination="nodeMenuAsset ? (workspaceTeamId ? 'team' : 'personal') : undefined"
       :can-publish="canPublishSelected"
       :can-retake="canRetake"
       :retake-reason="retakeReason"
@@ -10067,6 +10093,7 @@ async function stopFollowing() {
       @copy="onNodeMenuCopy"
       @duplicate="onNodeMenuDuplicate"
       @remove="onNodeMenuRemove"
+      @save-asset="onNodeMenuSaveAsset"
       @publish="onNodeMenuPublish"
       @retake="onNodeMenuRetake"
       @extend="onNodeMenuExtend"
@@ -10119,6 +10146,13 @@ async function stopFollowing() {
       :submitting="splitBusy"
       @close="splitStripOpen = false"
       @submit="onSplitStripSubmit"
+    />
+
+    <StudioAssetSaveModal
+      v-if="assetSaveTarget"
+      :asset-id="assetSaveTarget.id"
+      :expected-url="assetSaveTarget.url"
+      @close="assetSaveTarget = null"
     />
 
     <StudioPublishModal

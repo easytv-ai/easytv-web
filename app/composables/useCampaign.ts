@@ -117,9 +117,11 @@ export function useCampaign() {
   }
 
   /** 我的投稿状态：待审 / 已通过 / 第 n 名 */
-  function entryStatusLabel(entry: { status: number, rank: number }) {
+  function entryStatusLabel(entry: { status: number, rank: number, invalid?: boolean }) {
     if (entry.rank > 0)
       return t('第 {n} 名', { n: entry.rank })
+    if (entry.invalid)
+      return t('studio.publish.entryInvalid')
     if (entry.status === 1)
       return t('已通过')
     if (entry.status === 2)

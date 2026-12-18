@@ -117,7 +117,7 @@ async function analyze() {
       if (!valid())
         return
       if (!frame.asset) {
-        const res = await assetApi.upload(frame.file)
+        const res = await assetApi.upload(frame.file, undefined, 'media')
         if (!res?.success || !res.data)
           throw new Error(res?.message || t('上传失败'))
         frame.asset = res.data

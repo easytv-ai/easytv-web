@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { skillVersions } from '~/utils/skill-versions'
 import skillApi, { type MySkillPayload } from '~/api/skill'
 import type { Asset, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
@@ -14,7 +15,7 @@ const props = defineProps<{
   /** 传入表示编辑，否则新建 */
   skill: Skill | null
   /** 新建时的预填（从画布「存为 Skill」、蒸馏、导入） */
-  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, cover_url?: string, video_url?: string } | null
+  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, cover_url?: string, video_url?: string, cover_asset_id?: number, video_asset_id?: number } | null
   /** 新建时把该画布作为模板一起保存 */
   canvasId?: number
   /** 画布节点数，仅展示用 */
@@ -36,18 +37,15 @@ const pickerKind = ref<'image' | 'video'>('image')
 const pickerAuto = ref(false)
 const mediaUploading = ref(false)
 const localPreview = ref('')
-const form = reactive({ title: '', description: '', category: '', cover_url: '', video_url: '', guide: '', shared: false })
+const form = reactive({ title: '', description: '', category: '', cover_url: '', video_url: '', cover_asset_id: undefined as number | undefined, video_asset_id: undefined as number | undefined, guide: '', shared: false })
 const coverBusy = computed(() => mediaUploading.value && pickerKind.value === 'image')
 const videoBusy = computed(() => mediaUploading.value && pickerKind.value === 'video')
 /** 这份技能原先只有提示词模板、没有指令。保存时清掉模板，避免对话里再贴一遍。 */
 const clearLegacyPrompt = ref(false)
 /** 本次弹窗里刚创建出的 id。保存失败后再点「提交到广场」走更新，避免重复建一条。 */
 const createdId = ref(0)
-/** 私有 / 驳回 / 新建才能提交广场；待审和已上架只保存。 */
-const canSubmitPlaza = computed(() => {
-  const status = props.skill?.review_status
-  return !props.skill || status === 0 || status === 3
-})
+const version = computed(() => skillVersions(props.skill))
+const canSubmitPlaza = computed(() => version.value.canEdit && !version.value.pending)
 
 watch(() => props.open, (open) => {
   if (!open)
@@ -65,6 +63,8 @@ watch(() => props.open, (open) => {
     title: src.title ?? '',
     description: src.description ?? '',
     category: src.category ?? '',
+    cover_asset_id: src.cover_asset_id,
+    video_asset_id: src.video_asset_id,
     cover_url: src.cover_url ?? '',
     video_url: props.skill?.video_url ?? props.preset?.video_url ?? '',
     guide: storedGuide || legacyPrompt,
@@ -107,10 +107,14 @@ function openPicker(kind: 'image' | 'video', auto = false) {
 function clearMedia(kind: 'image' | 'video') {
   if (mediaUploading.value)
     return
-  if (kind === 'video')
+  if (kind === 'video') {
     form.video_url = ''
-  else
+    form.video_asset_id = undefined
+  }
+  else {
     form.cover_url = ''
+    form.cover_asset_id = undefined
+  }
 }
 
 function onUploadStart(file: File) {
@@ -135,10 +139,14 @@ function onPicked(assets: Asset[]) {
   pickerOpen.value = false
   mediaUploading.value = false
   dropLocalPreview()
-  if (pickerKind.value === 'video')
+  if (pickerKind.value === 'video') {
     form.video_url = asset.url
-  else
+    form.video_asset_id = asset.id
+  }
+  else {
     form.cover_url = asset.url
+    form.cover_asset_id = asset.id
+  }
   toast.add({
     title: pickerKind.value === 'video' ? t('studio.skillEditor.videoUploaded') : t('studio.skillEditor.coverUploaded'),
     color: 'success',
@@ -151,6 +159,10 @@ function onPicked(assets: Asset[]) {
 async function submit(toPlaza = false) {
   if (submitting.value || mediaUploading.value)
     return
+  if (!version.value.canEdit || (toPlaza && !canSubmitPlaza.value)) {
+    error.value = t('studio.skillEditor.locked')
+    return
+  }
   const title = form.title.trim()
   const description = form.description.trim()
   const guide = form.guide.trim()
@@ -180,11 +192,16 @@ async function submit(toPlaza = false) {
   error.value = ''
   try {
     const payload: MySkillPayload = {
+      ...(version.value.saveAsDraft ? { save_as_draft: true } : {}),
       title,
       description,
       category: form.category,
-      cover_url: cover,
-      video_url: form.video_url.trim(),
+      ...(form.cover_url !== props.skill?.cover_url || form.cover_asset_id !== props.skill?.cover_asset_id
+        ? { cover_url: cover, cover_asset_id: form.cover_asset_id }
+        : {}),
+      ...(form.video_url !== props.skill?.video_url || form.video_asset_id !== props.skill?.video_asset_id
+        ? { video_url: form.video_url.trim(), video_asset_id: form.video_asset_id }
+        : {}),
       guide,
       shared: form.shared,
       ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
@@ -232,7 +249,8 @@ async function submit(toPlaza = false) {
             <h2 id="skill-editor-title">{{ skill ? t('studio.skillEditor.editTitle') : t('studio.skillEditor.createTitle') }}</h2>
             <p v-if="withTemplate">{{ t('studio.skillEditor.canvasSaveHint', { n: canvasNodes ?? 0 }) }}</p>
             <p v-else>{{ t('studio.skillEditor.instructionIntro') }}</p>
-            <p v-if="canSubmitPlaza" class="skill-editor__plaza-hint">{{ t('studio.skillEditor.plazaHint') }}</p>
+            <p v-if="version.saveAsDraft" class="skill-editor__plaza-hint">{{ version.pending ? t('studio.skillEditor.pendingDraft') : t('studio.skillEditor.liveDraft') }}</p>
+            <p v-else-if="canSubmitPlaza" class="skill-editor__plaza-hint">{{ t('studio.skillEditor.plazaHint') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting || mediaUploading" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -352,7 +370,7 @@ async function submit(toPlaza = false) {
             :disabled="submitting || mediaUploading"
             @click="submit(false)"
           >
-            {{ submitting && !submittingPlaza ? t('保存中…') : t('保存') }}
+            {{ submitting && !submittingPlaza ? t('保存中…') : version.saveAsDraft ? t('studio.skillEditor.saveDraft') : t('保存') }}
           </button>
           <button
             v-if="canSubmitPlaza"

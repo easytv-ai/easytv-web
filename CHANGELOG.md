@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The library previews protected items and storage use before moving assets to the trash. Project transfers recheck dependencies and permissions.
+- Skill editors can save a separate draft during review. Work publishing shows what viewers can see and reuse, with an explicit snapshot refresh.
+
 - The work process supports wheel panning, pointer-centered zoom, synchronized selection, asset filters and storyboard detail history.
 - Single-clicking a media node in the work process now shows its references, scrollable prompt and saved generation settings on the canvas.
 - The read-only work process view now includes a searchable node directory, a media storyboard, canvas navigation controls and a remix action for eligible works.

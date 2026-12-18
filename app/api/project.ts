@@ -1,6 +1,27 @@
 import http from '~/api/http'
 import type { ApiResponse, CanvasSummary, PageQuery, Paged, Project, ProjectComment } from '~/types/creative'
 
+export type ProjectMoveBlocker = {
+  kind: 'canvas' | 'version' | 'timeline' | 'cover' | 'project'
+  canvas_id?: number
+  version?: number
+  in_trash?: boolean
+  reason: 'asset' | 'subject' | 'format' | 'task' | 'owner'
+}
+
+export type ProjectMovePreview = {
+  movable_count: number
+  retained_count: number
+  replacement_count: number
+  additional_bytes: number
+  can_move: boolean
+  revision: string
+  blockers?: ProjectMoveBlocker[]
+  blockers_truncated?: boolean
+  can_copy_current?: boolean
+  copy_blocked_reason?: 'current' | 'empty' | 'team' | 'unsupported' | 'locked' | 'limit'
+}
+
 /** 项目：API.md 2.1 */
 export const projectApi = {
   /** 按当前空间列项目（EasyTV-Team 头，API.md 20.4） */
@@ -8,9 +29,17 @@ export const projectApi = {
     return http.get('/user/project', query)
   },
 
+  movePreview(id: number, teamId: number): Promise<ApiResponse<ProjectMovePreview>> {
+    return http.post(`/user/project/${id}/move-preview`, { team_id: teamId })
+  },
+
   /** 在个人空间与团队空间之间移动（仅作者）：team_id=0 移回个人空间 */
-  move(id: number, teamId: number): Promise<ApiResponse<Project>> {
-    return http.post(`/user/project/${id}/move`, { team_id: teamId })
+  move(id: number, teamId: number, revision: string): Promise<ApiResponse<Project & { reason?: string }>> {
+    return http.post(`/user/project/${id}/move`, { team_id: teamId, revision })
+  },
+
+  copyCurrent(id: number, teamId: number, revision: string): Promise<ApiResponse<Project & { reason?: string }>> {
+    return http.post(`/user/project/${id}/move`, { team_id: teamId, revision, copy_current: true })
   },
 
   trash(query: PageQuery = {}): Promise<ApiResponse<Paged<Project>>> {
@@ -33,8 +62,12 @@ export const projectApi = {
     return http.delete(`/user/project/${id}`)
   },
 
-  restore(id: number): Promise<ApiResponse<null>> {
-    return http.post(`/user/project/${id}/restore`)
+  restore(id: number, canvasIds?: number[]): Promise<ApiResponse<{
+    reason?: string
+    restored?: number
+    canvases?: { id: number, name: string, deleted_at: string }[]
+  }>> {
+    return http.post(`/user/project/${id}/restore`, canvasIds ? { canvas_ids: canvasIds } : {})
   },
 
   /** 彻底删除回收站中的项目，不可恢复 */

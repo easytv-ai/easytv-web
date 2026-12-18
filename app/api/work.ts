@@ -24,11 +24,11 @@ export const workApi = {
   },
 
   /** 从视频资产发布 */
-  publish(data: { title: string, description?: string, category?: string, asset_id: number, project_id?: number, canvas_id?: number, cover_url?: string, show_process?: boolean, source_canvas_id?: number, source_skill_id?: number, open_source?: 0 | 1, lang?: string }): Promise<ApiResponse<Work>> {
+  publish(data: { title: string, description?: string, category?: string, asset_id: number, project_id?: number, canvas_id?: number, cover_url?: string, cover_asset_id?: number, show_process?: boolean, source_canvas_id?: number, source_skill_id?: number, open_source?: 0 | 1, lang?: string }): Promise<ApiResponse<Work>> {
     return http.post('/user/work', data)
   },
 
-  update(id: number, data: { title?: string, description?: string, cover_url?: string, category?: string, status?: 1 | 2, show_process?: boolean, source_canvas_id?: number, source_skill_id?: number, open_source?: 0 | 1, lang?: string }): Promise<ApiResponse<null>> {
+  update(id: number, data: { refresh_snapshot?: boolean, title?: string, description?: string, cover_url?: string, cover_asset_id?: number, category?: string, status?: 1 | 2, show_process?: boolean, source_canvas_id?: number, source_skill_id?: number, open_source?: 0 | 1, lang?: string }): Promise<ApiResponse<null>> {
     return http.put(`/user/work/${id}`, data)
   },
 

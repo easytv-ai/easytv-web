@@ -2,6 +2,7 @@
 import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
 import type { ChatGesture, ChatWindowMode } from '~/utils/canvas-chat-window'
+import { skillVersions } from '~/utils/skill-versions'
 import skillApi from '~/api/skill'
 import rawTaskApi from '~/api/task'
 import rawCanvasApi from '~/api/canvas'
@@ -367,8 +368,9 @@ function toAgentSkill(item: Skill): AgentSkill {
     prompt: item.prompt,
     videoUrl: item.video_url || '',
     favorited: item.favorited,
-    mine: item.user_id > 0,
-    reviewStatus: item.review_status ?? 0,
+    mine: item.user_id > 0 && item.user_id === user.value?.id,
+    reviewStatus: skillVersions(item).status,
+    versions: item,
     reviewRemark: item.review_remark || '',
     teamShared: item.team_shared === true,
     sharedAuthor: item.author_nickname || '',
@@ -416,8 +418,16 @@ function closeSkillDetail() {
   skillDetail.value = null
 }
 
+function onSkillReviewed(id: number) {
+  if (skillDetailRaw.value?.id === id)
+    closeSkillDetail()
+  skillPanelCache.clear()
+}
+
 function onSkillDetailEdit() {
-  if (!skillDetailRaw.value || skillDetailRaw.value.team_shared)
+  if (!skillDetailRaw.value || !skillDetail.value?.mine || skillDetailRaw.value.team_shared)
+    return
+  if (!skillVersions(skillDetailRaw.value).canEdit)
     return
   skillDetail.value = null
   skillDetailEditor.value = true
@@ -7587,7 +7597,7 @@ function promoOf(item: GenerationModel) {
     @close="closeSkillDetail"
     @favorite="dropSkillPanelCache(FAV_NAV)"
     @edit="onSkillDetailEdit"
-    @review="dropSkillPanelCache(MINE_NAV)"
+    @review="onSkillReviewed"
   />
   <StudioSkillEditor
     :open="skillDetailEditor"

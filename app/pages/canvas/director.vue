@@ -179,21 +179,15 @@ function canvasPath() {
  * 上传失败就保留旧封面，不把 base64 写进 graph（会撑大画布数据）。
  */
 async function snapshotCardPreview() {
-  if (readonly.value)
-    return
-  const objectCount = (scene.value?.objects ?? []).length
-  // 人加过之后即使这次只是进来看一眼，旧封面也还是最初那两个人，要重截
-  if (!sceneChanged && directorNode.value?.data.previewUrl && objectCount <= 2)
-    return
   const node = directorNode.value
-  if (!node)
+  if (readonly.value || !node || (!sceneChanged && node.data.previewUrl))
     return
   const dataUrl = await stageRef.value?.captureCardPreview()
   if (!dataUrl)
     return
   try {
     const file = new File([dataUrlToBlob(dataUrl)], 'director-preview.jpg', { type: 'image/jpeg' })
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, undefined, 'auxiliary')
     if (!res?.success || !res.data?.url)
       return
     node.data.previewUrl = res.data.url
@@ -690,6 +684,8 @@ async function saveOnce(): Promise<SaveOutcome> {
   })
   if (res?.success && res.data) {
     version.value = res.data.version
+    if (res.data.frozen_works)
+      notify(t('studio.publish.autoFrozen', { n: res.data.frozen_works }))
     return 'ok'
   }
   if (isCanvasVersionConflictMessage(res?.message))

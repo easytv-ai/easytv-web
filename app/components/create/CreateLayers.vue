@@ -532,6 +532,8 @@ async function persist() {
     }
     if (res?.success && res.data) {
       version.value = res.data.version
+      if (res.data.frozen_works)
+        notify(t('studio.publish.autoFrozen', { n: res.data.frozen_works }))
       resultBase = snapshotTaskResults(sent)
       persistFailNotified = false
     }

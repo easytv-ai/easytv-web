@@ -8,16 +8,27 @@ export const PLACEHOLDER_VIDEO_URL = 'https://tv-oss.easyapi.com/easytv/2026/10/
  * - 其它相对路径（如 `/videos/showcase/x.mp4`）：前端 public 目录静态资源，原样
  */
 export function resolveMediaUrl(url: string | null | undefined): string {
+  return mediaUrlAtBase(url)
+}
+
+function mediaUrlAtBase(url: string | null | undefined, apiBaseUrl?: string): string {
   const value = String(url ?? '').trim()
-  if (!value)
-    return ''
-  if (/^(https?:|data:|blob:)/i.test(value))
+  if (!value.startsWith('/upload/'))
     return value
-  if (value.startsWith('/upload/')) {
-    const base = String(useRuntimeConfig().public.apiBaseUrl || '').replace(/\/$/, '')
-    return `${base}${value}`
+  const base = apiBaseUrl ?? String(useRuntimeConfig().public.apiBaseUrl || '')
+  return `${base.replace(/\/$/, '')}${value}`
+}
+
+/** SSR 的分享图可能在 setup 结束后才求值，必须按当前请求提前捕获地址。 */
+export function createPageMediaUrls(config: { siteUrl?: string, apiBaseUrl?: string }) {
+  const siteUrl = String(config.siteUrl || '').replace(/\/$/, '')
+  const apiBaseUrl = String(config.apiBaseUrl || '')
+  const resolveMediaUrl = (url: string | null | undefined) => mediaUrlAtBase(url, apiBaseUrl)
+  function absolute(url: string) {
+    const resolved = resolveMediaUrl(url)
+    return /^https?:/i.test(resolved) ? resolved : `${siteUrl}${resolved}`
   }
-  return value
+  return { siteUrl, resolveMediaUrl, absolute }
 }
 
 /** 是否是可直接播放/展示的媒体地址（生成结果或上传资产） */

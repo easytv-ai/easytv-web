@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import { useAssetTrashPreview } from '~/composables/useAssetTrashPreview'
 import { assetFilters, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
 import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
-import type { Asset, AssetRef, AssetType } from '~/types/creative'
+import type { Asset, AssetType } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
-const { confirm, state: confirmState } = useConfirm()
+const { state: confirmState } = useConfirm()
+const { confirmTrash, previewing } = useAssetTrashPreview()
 
 /**
  * 资产选择器：生成历史和上传分开列，和资产页同一套分法。
@@ -47,6 +49,7 @@ const { user } = useAuth()
 const { teamId } = useWorkspace()
 const sourceFilter = ref<AssetSourceTab>('all')
 const sourceTabs = [
+  { key: 'library', label: 'assets.library.personal' },
   { key: 'all', label: 'assets.library.all' },
   { key: 'generated', label: 'common.shared.generationHistory' },
   { key: 'upload', label: 'assets.library.uploads' },
@@ -286,42 +289,14 @@ async function onFilesChosen(event: Event) {
   }
 }
 
-function refLabel(ref: AssetRef) {
-  switch (ref.type) {
-    case 'canvas': return t('画布「{name}」的 {n} 个节点', { name: ref.name || `#${ref.id}`, n: ref.node_ids?.length ?? 1 })
-    case 'subject': return t('主体「{name}」', { name: ref.name || `#${ref.id}` })
-    case 'work': return t('作品「{name}」', { name: ref.name || `#${ref.id}` })
-    default: return t('画布 #{id} 的成片时间线', { id: ref.id })
-  }
-}
-
 async function removeAsset(item: Asset) {
   if (!ownsAsset(item, Number(user.value?.id), teamId.value)) return
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message: t('将「{name}」移到回收站？30 天内可恢复。', { name: item.name }),
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  if (!(await confirmTrash([item])).length)
     return
-  let res = await assetApi.remove(item.id)
-  const inUse = !res?.success && res?.data && typeof res.data === 'object' && res.data.reason === 'in_use'
-  if (inUse) {
-    const refs = res?.data?.refs ?? []
-    const lines = refs.slice(0, 6).map(ref => refLabel(ref))
-    if (refs.length > 6)
-      lines.push(t('等 {n} 处', { n: refs.length }))
-    if (!(await confirm({
-      title: t('素材正在使用'),
-      message: `${res?.message || ''}\n${lines.join('\n')}`,
-      confirmText: t('仍然删除'),
-      danger: true,
-    })))
-      return
-    res = await assetApi.remove(item.id, true)
-  }
+  const res = await assetApi.remove(item.id)
   if (!res?.success) {
-    notify(res?.message || t('删除失败'), 'error')
+    const reason = res?.data?.reason
+    notify(reason === 'asset_protected' || reason === 'in_use' ? t('account.asset.protectedCount', { n: 1 }) : (res?.message || t('删除失败')), 'error')
     return
   }
   selected.value = selected.value.filter(row => row.id !== item.id)
@@ -419,7 +394,7 @@ onUnmounted(() => {
                 :class="{ 'is-on': sourceFilter === tab.key }"
                 @click="sourceFilter = tab.key"
               >
-                {{ t(tab.label) }}
+                {{ t(tab.key === 'library' && teamId ? 'assets.library.team' : tab.label) }}
               </button>
             </div>
             <div v-if="tabs.length" class="picker-types show-tags show-tags--filters show-tags--scroll">
@@ -440,7 +415,7 @@ onUnmounted(() => {
             <UIcon name="i-lucide-search" class="size-4" />
             <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')" :aria-label="t('搜索资产')">
           </label>
-          <NuxtLink :to="sourceFilter === 'all' ? localePath('/assets') : localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage" :aria-label="t('管理资产')" :title="t('管理资产')">
+          <NuxtLink :to="localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage" :aria-label="t('管理资产')" :title="t('管理资产')">
             <UIcon :name="canvas ? 'i-lucide-external-link' : 'i-lucide-library'" class="size-4" />
             <span>{{ t('管理资产') }}</span>
           </NuxtLink>
@@ -500,7 +475,7 @@ onUnmounted(() => {
                   <UIcon v-else-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
                 </span>
                 <span class="asset-picker__actions">
-                  <button v-if="ownsAsset(item, Number(user?.id), teamId)" type="button" :aria-label="t('删除')" @click.stop="removeAsset(item)">
+                  <button v-if="ownsAsset(item, Number(user?.id), teamId)" type="button" :disabled="previewing" :aria-label="t('删除')" @click.stop="removeAsset(item)">
                     <UIcon name="i-lucide-trash-2" class="size-3.5" />
                   </button>
                   <button type="button" :aria-label="t('放大')" @click.stop="preview = item">

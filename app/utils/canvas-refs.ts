@@ -1,4 +1,5 @@
 import { isContentNode, type CanvasFlowNode } from '~/utils/canvas-group'
+import { canPickNodeCandidate } from '~/utils/canvas-node-history'
 import type { CanvasNodeKind } from '~/utils/canvas-node-kinds'
 import { isMediaUrl } from '~/utils/media'
 
@@ -38,6 +39,21 @@ export function canvasNodeMediaUrl(node: CanvasFlowNode) {
     return canvasNodeImageUrl(node)
   const url = String(node.data.content || '').trim()
   return url && isMediaUrl(url) ? url : ''
+}
+
+/** 保存到资产库只取当前单选节点的产物，不能回退到参考素材、任务或本地预览。 */
+export function canvasNodeLibraryAsset(selection: readonly CanvasFlowNode[], nodeId: string) {
+  const node = selection[0]
+  if (selection.length !== 1 || !isContentNode(node) || node.id !== nodeId)
+    return null
+  if (!canvasAssetNodeKind({ type: node.data.kind }) || !canPickNodeCandidate(node.data))
+    return null
+  const raw: unknown = node.data.assetId
+  const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
+    return null
+  const url = canvasNodeMediaUrl(node)
+  return url && !/^(blob|data):/i.test(url) ? { id, url } : null
 }
 
 /** 参考素材可选类型：视频节点（全能参考）收图片 / 视频 / 音频，音频节点收音频，其余只收图片 */

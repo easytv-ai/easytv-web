@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { CanvasFlowNode } from './canvas-group'
 import {
   canvasAssetNodeKind,
   canvasAttachThumbKind,
   canvasConnectedRefs,
   canvasAssetIsImage,
   canvasMediaKindOfUrl,
+  canvasNodeLibraryAsset,
   canvasRefAcceptFor,
   canvasFrameThumbs,
   canvasSyncRefFields,
@@ -12,6 +14,43 @@ import {
   nodeHasUploadedImage,
   taskFirstFrameAssetId,
 } from './canvas-refs'
+
+describe('canvasNodeLibraryAsset', () => {
+  function node(data: Record<string, unknown> = {}): CanvasFlowNode {
+    return {
+      id: 'result',
+      position: { x: 0, y: 0 },
+      data: {
+        kind: 'image', label: '', prompt: '', mode: 'idle', content: '/upload/result.png',
+        taskId: 40, refAssetId: 41, lastAssetId: 42, assetId: 43, ...data,
+      },
+    }
+  }
+
+  it.each(['image', 'video', 'audio'])('只取当前 %s 产物的 ID 和地址，兼容老画布数字字符串', (kind) => {
+    const url = 'https://example.test/current?version=2'
+    const selected = node({ kind, assetId: '84', content: url, taskStatus: 'succeeded' })
+    expect(canvasNodeLibraryAsset([selected], 'result')).toEqual({ id: 84, url })
+    expect(canvasNodeLibraryAsset([node()], 'result')).toEqual({ id: 43, url: '/upload/result.png' })
+  })
+
+  it('拒绝多选、选择已变化和非媒体节点', () => {
+    expect(canvasNodeLibraryAsset([], 'result')).toBeNull()
+    expect(canvasNodeLibraryAsset([node(), node()], 'result')).toBeNull()
+    expect(canvasNodeLibraryAsset([node()], 'another')).toBeNull()
+    for (const kind of ['group', 'text', 'director', 'panorama', 'character', 'edit'])
+      expect(canvasNodeLibraryAsset([node({ kind })], 'result')).toBeNull()
+  })
+
+  it('不使用参考素材、临时预览、未完成任务或不可靠的资产 ID', () => {
+    for (const assetId of [undefined, 0, -2, 3.5, '4e3', true, Number.MAX_SAFE_INTEGER + 1])
+      expect(canvasNodeLibraryAsset([node({ assetId })], 'result')).toBeNull()
+    for (const content of ['', '文字', 'blob:preview', 'data:image/png;base64,AA=='])
+      expect(canvasNodeLibraryAsset([node({ content })], 'result')).toBeNull()
+    for (const taskStatus of ['pending', 'running'])
+      expect(canvasNodeLibraryAsset([node({ taskStatus })], 'result')).toBeNull()
+  })
+})
 
 describe('canvasRefAcceptFor', () => {
   it('按节点类型收参考', () => {

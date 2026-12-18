@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { skillVersions, type SkillVersions } from '~/utils/skill-versions'
 import skillApi from '~/api/skill'
 import type { SkillReviewStatus } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
@@ -24,6 +25,7 @@ export type AgentSkill = {
   mine?: boolean
   /** 上架审核状态（API.md 8.3），仅 mine 有意义 */
   reviewStatus?: SkillReviewStatus
+  versions?: SkillVersions
   reviewRemark?: string
   /** 同团队成员共享过来的（API.md 10.10）：只能使用，改 / 删 / 上架后端都会拒绝 */
   teamShared?: boolean
@@ -62,8 +64,7 @@ const reviewStatus = computed<SkillReviewStatus>(() => props.skill?.reviewStatus
 /** 自己的技能才给编辑 / 上架入口；别人共享过来的只读（API.md 10.10） */
 const canManage = computed(() => Boolean(props.skill?.mine && props.skill?.id && !props.skill?.teamShared))
 const reviewBadge = computed(() => REVIEW_LABEL[reviewStatus.value] ?? REVIEW_LABEL[0])
-const canSubmitReview = computed(() => reviewStatus.value === 0 || reviewStatus.value === 3)
-const canWithdrawReview = computed(() => reviewStatus.value === 1 || reviewStatus.value === 2)
+const version = computed(() => skillVersions(props.skill?.versions ?? { review_status: reviewStatus.value }))
 const sharePct = computed(() => Math.round((growth.value?.skill_author_share ?? 0) * 100))
 const saved = ref(false)
 const starsCount = ref(0)
@@ -178,8 +179,9 @@ async function onSave() {
 
 /** 提交上架（API.md 8.3）：私有 / 驳回可提交，审核通过后进入公开市场并按比例分成 */
 async function onSubmitReview() {
-  if (!props.skill?.id || reviewing.value || !requireLogin())
+  if (!props.skill?.id || !canManage.value || !version.value.canSubmit || reviewing.value || !requireLogin())
     return
+  const id = props.skill.id
   if (!coverSrc.value) {
     notify(t('studio.skillEditor.uploadBeforeListing'), 'error')
     emit('edit', props.skill.id)
@@ -193,41 +195,42 @@ async function onSubmitReview() {
     return
   reviewing.value = true
   try {
-    const res = await skillApi.submit(props.skill.id)
+    const res = await skillApi.submit(id)
     if (!res?.success) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
     notify(t('已提交审核，通过后自动上架'), 'success')
-    emit('review', props.skill.id, 1)
+    emit('review', id, 1)
   }
   finally {
     reviewing.value = false
   }
 }
 
-/** 撤回：已上架 / 待审 → 私有 */
-async function onWithdrawReview() {
-  if (!props.skill?.id || reviewing.value || !requireLogin())
+async function onWithdrawReview(unpublish: boolean) {
+  if (!props.skill?.id || !canManage.value || reviewing.value || !requireLogin())
     return
+  const id = props.skill.id
+  const live = version.value.published
+  const pendingId = props.skill.versions?.pending_version_id
+  const versionId = unpublish ? props.skill.versions?.published_version_id : pendingId
   if (!(await confirm({
-    title: t('撤回'),
-    message: reviewStatus.value === 2
-      ? t('撤回后 Skill 将从市场下架，不再产生分成，可随时重新提交。')
-      : t('撤回后取消本次审核，可随时重新提交。'),
-    confirmText: t('撤回'),
+    title: unpublish ? t('studio.skillEditor.removeFromPlaza') : t('studio.skillEditor.withdrawReview'),
+    message: unpublish ? t('studio.skillEditor.unpublishHint') : live ? t('studio.skillEditor.keepLive') : t('撤回后取消本次审核，可随时重新提交。'),
+    confirmText: unpublish ? t('studio.skillEditor.removeFromPlaza') : t('studio.skillEditor.withdrawReview'),
     danger: true,
   })))
     return
   reviewing.value = true
   try {
-    const res = await skillApi.withdraw(props.skill.id)
+    const res = await skillApi.withdraw(id, unpublish ? 'published' : 'pending', versionId, pendingId)
     if (!res?.success) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
     notify(t('已撤回'), 'success')
-    emit('review', props.skill.id, 0)
+    emit('review', id, live && !unpublish ? 2 : 0)
   }
   finally {
     reviewing.value = false
@@ -289,7 +292,7 @@ function onAdd() {
                 </div>
               </div>
               <div class="skill-modal__actions">
-                <button v-if="canManage && skill.id" type="button" class="studio-icon-btn" :aria-label="t('编辑')" @click="emit('edit', skill.id)">
+                <button v-if="canManage && version.canEdit && skill.id" type="button" class="studio-icon-btn" :disabled="reviewing" :aria-label="t('编辑')" @click="emit('edit', skill.id)">
                   <UIcon name="i-lucide-pencil" class="size-4" />
                   <span class="canvas-tip canvas-tip--down">{{ t('编辑') }}</span>
                 </button>
@@ -309,7 +312,7 @@ function onAdd() {
                   <span class="canvas-tip canvas-tip--down">{{ saved ? t('skill.library.leave') : t('skill.library.add') }}</span>
                 </button>
                 <button
-                  v-if="canManage && canSubmitReview"
+                  v-if="canManage && version.canSubmit"
                   type="button"
                   class="skill-modal__add skill-modal__add--plaza"
                   :disabled="reviewing"
@@ -318,13 +321,13 @@ function onAdd() {
                   {{ reviewing ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.publishToPlaza') }}
                 </button>
                 <button
-                  v-else-if="canManage && canWithdrawReview"
+                  v-else-if="canManage && (version.pending || version.published)"
                   type="button"
                   class="skill-modal__add skill-modal__add--plaza"
                   :disabled="reviewing"
-                  @click="onWithdrawReview"
+                  @click="onWithdrawReview(!version.pending)"
                 >
-                  {{ reviewing ? t('studio.skillEditor.processing') : (reviewStatus === 2 ? t('studio.skillEditor.removeFromPlaza') : t('studio.skillEditor.withdrawReview')) }}
+                  {{ reviewing ? t('studio.skillEditor.processing') : (version.pending ? t('studio.skillEditor.withdrawReview') : t('studio.skillEditor.removeFromPlaza')) }}
                 </button>
                 <button type="button" class="skill-modal__add" @click="onAdd">
                   {{ t('加入创作台') }}
@@ -360,6 +363,13 @@ function onAdd() {
             </div>
 
             <div class="skill-modal__intro" :class="{ 'is-bare': !mediaSlide }">
+              <section v-if="canManage && (version.published || version.pending || version.hasDraft)" class="skill-modal__block">
+                <h3 v-if="version.published">{{ skill.versions?.published_version_id ? t('studio.skillEditor.liveVersion', { id: skill.versions.published_version_id }) : t('已上架') }}</h3>
+                <p v-if="skill.versions?.pending_version_id">{{ t('studio.skillEditor.pendingVersion', { id: skill.versions.pending_version_id }) }}</p>
+                <p v-if="version.hasDraft">{{ t('studio.skillEditor.hasDraft') }}</p>
+                <p v-if="!version.canEdit">{{ t('studio.skillEditor.locked') }}</p>
+                <button v-if="version.published && (version.pending || version.canSubmit)" type="button" class="text-xs underline" :disabled="reviewing" @click="onWithdrawReview(true)">{{ t('studio.skillEditor.removeFromPlaza') }}</button>
+              </section>
               <section class="skill-modal__block">
                 <h3>{{ t('studio.shared.skillDesc') }}</h3>
                 <p>{{ skill.desc || t('暂无介绍') }}</p>

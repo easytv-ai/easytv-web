@@ -3,7 +3,7 @@ import campaignApi, { type CampaignEntrySort } from '~/api/campaign'
 import type { CampaignEntry } from '~/types/creative'
 import { CAMPAIGN_ACTIVE, CAMPAIGN_SETTLED, useCampaign } from '~/composables/useCampaign'
 import { useTrack } from '~/composables/useTrack'
-import { resolveMediaUrl } from '~/utils/media'
+import { createPageMediaUrls } from '~/utils/media'
 
 const { t } = useI18n()
 
@@ -14,6 +14,7 @@ definePageMeta({
 
 const route = useRoute()
 const localePath = useLocalePath()
+const { siteUrl, resolveMediaUrl, absolute } = createPageMediaUrls(useRuntimeConfig().public)
 const toast = useToast()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { track } = useTrack()
@@ -73,13 +74,6 @@ const {
     return res.data
   },
 })
-
-const config = useRuntimeConfig()
-const siteUrl = String(config.public.siteUrl || '').replace(/\/$/, '')
-function absolute(url: string) {
-  const resolved = resolveMediaUrl(url)
-  return /^https?:/i.test(resolved) ? resolved : `${siteUrl}${resolved}`
-}
 
 useHead({
   title: computed(() => detail.value?.title || t('活动中心')),

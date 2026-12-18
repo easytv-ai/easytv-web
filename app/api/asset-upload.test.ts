@@ -55,6 +55,7 @@ describe('素材上传', () => {
     await assetApi.upload(file, undefined, 'media')
     expect(fetchMock.mock.calls.map(([, options]) => options.timeout)).toEqual([120000, 120000, 600000])
     expect(fetchMock.mock.calls[2]![1].body.get('source')).toBe('media')
+    expect(fetchMock.mock.calls[2]![1].headers['Idempotency-Key']).toEqual(expect.any(String))
     expect(requests).toHaveLength(0)
     expect(activeAssetUploads.size).toBe(0)
   })
@@ -93,11 +94,27 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
+  it('同一文件的独立上传使用不同键，显式重试保留原键', async () => {
+    const first = assetApi.upload(file)
+    const second = assetApi.upload(file)
+    const key = (index: number) => requests[index]!.setRequestHeader.mock.calls.find(([name]) => name === 'Idempotency-Key')?.[1]
+    expect(key(0)).toBeTruthy()
+    expect(key(1)).not.toBe(key(0))
+    requests[0]!.onerror()
+    requests[1]!.onload()
+    await Promise.all([first, second])
+    const retry = assetApi.upload(file, undefined, undefined, key(0))
+    expect(key(2)).toBe(key(0))
+    requests[2]!.onload()
+    await retry
+  })
+
   it('技能包导入复用上传进度与 600 秒限制', async () => {
     const result = skillApi.importPackage(new File(['zip'], 'skill.zip'))
     const xhr = requests[0]!
     expect(xhr.timeout).toBe(600000)
     expect(xhr.open).toHaveBeenCalledWith('POST', 'https://example.test/user/skill/import')
+    expect(xhr.setRequestHeader).not.toHaveBeenCalledWith('Idempotency-Key', expect.any(String))
     vi.advanceTimersByTime(500)
     expect(activeAssetUploads.size).toBe(1)
     xhr.onload()

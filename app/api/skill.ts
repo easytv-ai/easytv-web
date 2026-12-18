@@ -4,10 +4,13 @@ import { submitAI } from '~/api/ai-operation'
 import type { ApiResponse, PageQuery, Paged, Skill } from '~/types/creative'
 
 export type MySkillPayload = {
+  save_as_draft?: boolean
   title?: string
   description?: string
   category?: string
   cover_url?: string
+  cover_asset_id?: number
+  video_asset_id?: number
   /** 旧提示词模板，可空。新技能把正文写在 guide */
   prompt?: string
   /** 技能指令（Markdown）。文本任务会拼在用户需求前面 */
@@ -31,6 +34,8 @@ export type SkillDraft = {
   category?: string
   guide: string
   cover_url?: string
+  cover_asset_id?: number
+  video_asset_id?: number
   video_url?: string
 }
 
@@ -93,9 +98,14 @@ export const skillApi = {
     return http.post(`/user/skill/${id}/submit`)
   },
 
-  /** 撤回：已上架 / 待审 → 私有 */
-  withdraw(id: number): Promise<ApiResponse<null>> {
-    return http.post(`/user/skill/${id}/withdraw`)
+  /** 明确指定版本，避免撤审请求在通过后误下架线上版本。 */
+  withdraw(id: number, target: 'pending' | 'published', versionId = 0, pendingVersionId = 0): Promise<ApiResponse<null>> {
+    const query = new URLSearchParams({ target })
+    // 旧记录的 0 也要传。下架会同时撤审，必须确认审核批次也没有变化。
+    query.set(target + '_version_id', String(versionId))
+    if (target === 'published')
+      query.set('pending_version_id', String(pendingVersionId))
+    return http.post(`/user/skill/${id}/withdraw?${query}`)
   },
 }
 

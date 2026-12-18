@@ -21,7 +21,7 @@ export const canvasApi = {
   save(
     id: number,
     data: { version: number, name?: string, graph?: CanvasGraph, thumbnail_url?: string, snapshot?: boolean, note?: string },
-  ): Promise<ApiResponse<{ id: number, version: number, updated_at: number }>> {
+  ): Promise<ApiResponse<{ id: number, version: number, updated_at: number, frozen_works?: number }>> {
     return http.put(`/user/canvas/${id}`, data)
   },
 

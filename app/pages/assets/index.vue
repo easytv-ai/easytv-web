@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { useAssetTrashPreview } from '~/composables/useAssetTrashPreview'
 import assetApi, { type AssetSort } from '~/api/asset'
 import projectApi from '~/api/project'
 import CanvasStyleEditModal, { type StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
-import { assetFilters, assetTab, canGroupSubject, ownsAsset } from '~/utils/asset-library'
+import { assetCategories, assetFilters, assetTab, canGroupSubject, ownsAsset } from '~/utils/asset-library'
+import StudioAssetSaveModal from '~/components/studio/StudioAssetSaveModal.vue'
 import { downloadAssets } from '~/utils/asset-download'
 import subjectApi from '~/api/subject'
 import StudioPublishModal from '~/components/studio/StudioPublishModal.vue'
 import { resolveMediaUrl } from '~/utils/media'
-import type { Asset, AssetType, SubjectKind, AssetRef } from '~/types/creative'
+import type { Asset, AssetType, SubjectKind, AssetRef, AssetLibraryCategory } from '~/types/creative'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -22,7 +24,7 @@ definePageMeta({
 })
 
 const toast = useToast()
-const { confirm } = useConfirm()
+const { confirmTrash, previewing } = useAssetTrashPreview()
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -33,6 +35,9 @@ const typeFilter = ref<AssetType | ''>('')
 const { user } = useAuth()
 const { teamId } = useWorkspace()
 const sourceFilter = computed(() => assetTab(route.query.source))
+const libraryOpen = computed(() => sourceFilter.value === 'library')
+const saveTarget = ref<Asset | null>(null)
+const category = ref<AssetLibraryCategory | ''>('')
 const trashOpen = computed(() => route.query.trash === '1')
 const stylesOpen = computed(() => !trashOpen.value && route.query.source === 'styles')
 const showMedia = computed(() => !trashOpen.value && !stylesOpen.value)
@@ -88,7 +93,7 @@ const filterMenu = {
   leadingIcon: 'size-4 text-current',
   trailingIcon: 'size-3.5 text-current transition-transform group-data-[state=open]:rotate-180',
 }
-const filtered = computed(() => !!(typeFilter.value || keyword.value.trim() || project.value !== undefined))
+const filtered = computed(() => !!(typeFilter.value || keyword.value.trim() || project.value !== undefined || (libraryOpen.value && category.value)))
 
 async function loadProjects() {
   if (loadingProjects.value) return
@@ -120,6 +125,7 @@ function mine(item: Asset) {
 const title = computed(() => {
   if (trashOpen.value) return t('回收站')
   if (stylesOpen.value) return t('canvas.styleLibrary.myStyles')
+  if (libraryOpen.value) return teamId.value ? t('assets.library.team') : t('assets.library.personal')
   if (sourceFilter.value === 'upload') return t('assets.library.uploads')
   if (sourceFilter.value === 'generated') return t('common.shared.generationHistory')
   if (sourceFilter.value === 'favorites') return t('assets.library.favorites')
@@ -164,6 +170,7 @@ const {
       page,
       page_size: pageSize,
       ...assetFilters(sourceFilter.value, typeFilter.value, keyword.value, project.value, sort.value),
+      category: libraryOpen.value && category.value ? category.value : undefined,
     })
     if (!res?.success || !res.data) {
       notify(res?.message || t('资产列表加载失败'), 'error')
@@ -198,20 +205,7 @@ const {
 // ---- 回收站 ----
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
-const purging = ref(false)
-const trashPending = computed(() => restoring.value || purging.value)
 const allTrashSelected = computed(() => trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length)
-
-function daysLeft(deletedAt: string) {
-  const t = new Date(deletedAt).getTime()
-  if (!Number.isFinite(t))
-    return 30
-  return Math.max(0, 30 - Math.floor((Date.now() - t) / 86400000))
-}
-
-function daysLeftText(deletedAt: string) {
-  return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
-}
 
 function toggleTrashItem(id: number) {
   selectedTrash.value = selectedTrash.value.includes(id)
@@ -223,44 +217,15 @@ function toggleAllTrash() {
   selectedTrash.value = allTrashSelected.value ? [] : trashItems.value.map(i => i.id)
 }
 
-async function purgeTrash() {
-  const ids = selectedTrash.value.slice()
-  if (!ids.length || trashPending.value)
-    return
-  const picked = trashItems.value.filter(item => ids.includes(item.id))
-  const only = picked.length === 1 ? picked[0] : undefined
-  const message = only
-    ? t('common.shared.purgeConfirm', { name: only.name })
-    : t('assets.page.purgeConfirm', { n: ids.length })
-  if (!(await confirm({
-    title: t('common.shared.purge'),
-    message,
-    confirmText: t('common.shared.purge'),
-    danger: true,
-  })))
-    return
-  purging.value = true
-  try {
-    const results = await Promise.all(ids.map(id => assetApi.purge(id)))
-    const failed = results.filter(r => !r?.success).length
-    notify(failed ? t('assets.page.deleteFailCount', { n: failed }) : t('common.shared.purged'), failed ? 'error' : 'neutral')
-    selectedTrash.value = []
-    usageVersion.value++
-    await reloadTrash()
-  }
-  finally {
-    purging.value = false
-  }
-}
-
 async function restoreTrash() {
-  if (!selectedTrash.value.length || trashPending.value)
+  if (!selectedTrash.value.length || restoring.value)
     return
   restoring.value = true
   try {
     const results = await Promise.all(selectedTrash.value.map(id => assetApi.restore(id)))
     const failed = results.filter(r => !r?.success).length
-    notify(failed ? t('{n} 个恢复失败', { n: failed }) : t('已恢复'), failed ? 'error' : 'neutral')
+    const detail = results.find(r => !r?.success)?.message
+    notify(failed ? [t('{n} 个恢复失败', { n: failed }), detail].filter(Boolean).join(' · ') : t('已恢复'), failed ? 'error' : 'neutral')
     selectedTrash.value = []
     usageVersion.value++
     await reloadTrash()
@@ -377,13 +342,13 @@ function dropPicked(id: number) {
 }
 
 /** 按接口上限分批提交。返回还在使用的条目；请求失败时带上错误文案。 */
-async function postTrash(ids: number[], force: boolean) {
-  const blocked: { id: number, name: string }[] = []
+async function postTrash(ids: number[]) {
+  const blocked = new Set<number>()
   let moved = 0
   let failed = 0
   let error = ''
   for (let index = 0; index < ids.length; index += 100) {
-    const res = await assetApi.trashMany(ids.slice(index, index + 100), force)
+    const res = await assetApi.trashMany(ids.slice(index, index + 100))
     if (!res?.success || !res.data) {
       error = res?.message || t('删除失败')
       break
@@ -396,59 +361,34 @@ async function postTrash(ids: number[], force: boolean) {
       picked.value = picked.value.filter(item => item !== id)
       failed += 1
     }
-    if (force)
-      failed += res.data.in_use?.length ?? 0
-    else
-      blocked.push(...(res.data.in_use ?? []))
+    for (const id of res.data.protected ?? [])
+      blocked.add(id)
+    for (const hit of res.data.in_use ?? [])
+      blocked.add(hit.id)
   }
-  return { blocked, moved, failed, error }
+  return { blocked: blocked.size, moved, failed, error }
 }
 
 async function removePicked() {
   const items = assets.value.filter(item => picked.value.includes(item.id))
   if (!items.length || removing.value || !items.every(mine))
     return
-  const message = items.length === 1
-    ? t('将「{name}」移到回收站？30 天内可恢复。', { name: items[0]!.name })
-    : t('account.asset.bulkTrash', { n: items.length })
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message,
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  const ids = await confirmTrash(items)
+  if (!ids.length)
     return
   removing.value = true
   try {
-    let ids = items.map(item => item.id)
-    let force = false
-    let moved = 0
-    let failed = 0
-    while (ids.length) {
-      const batch = await postTrash(ids, force)
-      moved += batch.moved
-      failed += batch.failed
-      if (batch.error) {
-        notify(batch.error, 'error')
-        return
-      }
-      if (!batch.blocked.length || force)
-        break
-      const names = batch.blocked.slice(0, 4).map(row => row.name).filter(Boolean).join('、')
-      if (!(await confirm({
-        title: t('素材正在使用'),
-        message: `${t('account.asset.bulkInUse', { n: batch.blocked.length })} ${names}`,
-        confirmText: t('仍然删除'),
-        danger: true,
-      })))
-        break
-      ids = batch.blocked.map(row => row.id)
-      force = true
-    }
+    const { blocked, moved, failed, error } = await postTrash(ids)
+    if (error)
+      notify(error, 'error')
+    if (blocked)
+      notify(t('account.asset.protectedCount', { n: blocked }), 'neutral')
     if (failed)
       notify(t('account.asset.bulkFailed', { n: failed }), 'error')
-    else if (moved)
+    if (moved) {
+      usageVersion.value++
       notify(t('已移到回收站'))
+    }
   }
   finally {
     removing.value = false
@@ -463,6 +403,7 @@ const TYPE_TABS = computed(() => [
 ] as const)
 
 function resetFilters() {
+  category.value = ''
   keyword.value = ''
   typeFilter.value = ''
   project.value = undefined
@@ -495,9 +436,11 @@ function scheduleLoad(delay = 0) {
 }
 
 watch(keyword, () => scheduleLoad(300))
-watch([typeFilter, project, sort], () => scheduleLoad())
+watch([typeFilter, project, sort, category], () => scheduleLoad())
 watch([sourceFilter, stylesOpen, trashOpen], () => {
   if (!active || !route.path.endsWith('/assets')) return
+  category.value = ''
+  saveTarget.value = null
   window.clearTimeout(keywordTimer)
   clearPicked()
   selectedTrash.value = []
@@ -557,7 +500,7 @@ async function uploadFiles(files: File[], projectId?: number) {
       typeFilter.value = ''
       sort.value = 'newest'
       project.value = projectId
-      if (sourceFilter.value !== 'all' && sourceFilter.value !== 'upload')
+      if (sourceFilter.value !== 'upload')
         await router.replace({ query: { source: 'upload' } })
       scheduleLoad()
       document.querySelector('.studio-content')?.scrollTo({ top: 0 })
@@ -682,35 +625,16 @@ function refLabel(ref: AssetRef) {
 
 async function removeAsset(item: Asset) {
   if (!mine(item)) return
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message: t('将「{name}」移到回收站？30 天内可恢复。', { name: item.name }),
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  if (!(await confirmTrash([item])).length)
     return
-  let res = await assetApi.remove(item.id)
-  // 还在被使用：列出影响范围，确认后强制删除
-  const inUse = !res?.success && res?.data && typeof res.data === 'object' && res.data.reason === 'in_use'
-  if (inUse) {
-    const refs = (res?.data as { refs?: AssetRef[] }).refs ?? []
-    const lines = refs.slice(0, 6).map(ref => refLabel(ref))
-    if (refs.length > 6)
-      lines.push(t('等 {n} 处', { n: refs.length }))
-    if (!(await confirm({
-      title: t('素材正在使用'),
-      message: `${res?.message || ''}\n${lines.join('\n')}`,
-      confirmText: t('仍然删除'),
-      danger: true,
-    })))
-      return
-    res = await assetApi.remove(item.id, true)
-  }
+  const res = await assetApi.remove(item.id)
   if (!res?.success) {
-    notify(res?.message || t('删除失败'), 'error')
+    const reason = res?.data?.reason
+    notify(reason === 'asset_protected' || reason === 'in_use' ? t('account.asset.protectedCount', { n: 1 }) : (res?.message || t('删除失败')), 'error')
     return
   }
   dropPicked(item.id)
+  usageVersion.value++
   notify(t('已移到回收站'))
 }
 
@@ -772,7 +696,7 @@ function onModalKeydown(event: KeyboardEvent) {
   else if (subjectAsset.value) closeSubject()
   else if (renaming.value && !renameBusy.value) renaming.value = null
   else if (trashOpen.value) {
-    if (!trashPending.value) selectedTrash.value = []
+    if (!restoring.value) selectedTrash.value = []
   }
   else if (!preview.value && !publishAsset.value && !stylePreset.value) clearPicked()
 }
@@ -791,6 +715,7 @@ function activate() {
 
 function deactivate() {
   active = false
+  saveTarget.value = null
   window.removeEventListener('keydown', onModalKeydown)
   window.clearTimeout(keywordTimer)
   dragDepth.value = 0
@@ -831,12 +756,18 @@ onBeforeUnmount(deactivate)
         </StudioLibraryHeader>
         <input ref="fileInput" type="file" multiple accept="image/*,video/*,audio/*" hidden @change="onFilesChosen">
         <div v-if="trashOpen" class="projects-toolbar projects-toolbar--filters projects-trash__head">
-          <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的素材') }}</p>
-          <button type="button" class="projects-trash__all" :disabled="!trashItems.length || trashPending" @click="toggleAllTrash">
+          <p class="projects-trash__note">{{ t('common.shared.purgePaused') }}</p>
+          <button type="button" class="projects-trash__all" :disabled="!trashItems.length || restoring" @click="toggleAllTrash">
             {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
           </button>
         </div>
         <div v-else-if="showMedia" class="media-tools">
+          <div v-if="libraryOpen" class="library-categories" role="group" :aria-label="t('assets.library.categories')">
+            <button type="button" :aria-pressed="!category" @click="category = ''">{{ t('assets.library.categories') }}</button>
+            <button v-for="option in assetCategories" :key="option.value" type="button" :aria-pressed="category === option.value" @click="category = option.value">
+              <UIcon :name="option.icon" class="size-4" />{{ t(option.label) }}
+            </button>
+          </div>
           <div class="show-tags media-kinds" role="group" :aria-label="t('类型')">
             <button
               v-for="tab in TYPE_TABS" :key="tab.value" type="button"
@@ -932,10 +863,15 @@ onBeforeUnmount(deactivate)
                 <h2>{{ t('assets.library.noResults') }}</h2>
                 <button type="button" @click="resetFilters">{{ t('assets.library.clear') }}</button>
               </template>
+              <template v-else-if="libraryOpen">
+                <h2>{{ t('assets.library.emptySaved') }}</h2>
+                <p>{{ t('assets.library.emptyHint') }}</p>
+                <NuxtLink :to="localePath({ path: '/assets', query: { source: 'all' } })">{{ t('assets.library.browseRecords') }}</NuxtLink>
+              </template>
               <template v-else-if="sourceFilter === 'favorites'">
                 <h2>{{ t('assets.library.noFavorites') }}</h2>
                 <p>{{ t('assets.library.starHint') }}</p>
-                <NuxtLink :to="localePath('/assets')">{{ t('assets.library.all') }}</NuxtLink>
+                <NuxtLink :to="localePath({ path: '/assets', query: { source: 'all' } })">{{ t('assets.library.all') }}</NuxtLink>
               </template>
               <template v-else-if="sourceFilter === 'generated'">
                 <h2>{{ t('assets.library.noGenerated') }}</h2>
@@ -955,6 +891,7 @@ onBeforeUnmount(deactivate)
               :project="projectName(item.project_id)" :date="formatDate(item.created_at)"
               :selected="picked.includes(item.id)" :selecting="!!picked.length" :saving="savingStars.has(item.id)"
               @preview="preview = item" @select="togglePicked(item.id)" @favorite="favorite(item)"
+              @library="saveTarget = item"
               @use="useAsset(item)" @download="download([item])" @rename="rename(item)"
               @subject="openSubject([item])" @style="makeStyle(item)" @publish="openPublish(item)"
               @refs="openRefs(item)" @remove="removeAsset(item)"
@@ -962,6 +899,10 @@ onBeforeUnmount(deactivate)
           </div>
         </StudioPaging>
 
+        <StudioAssetSaveModal
+          v-if="saveTarget" :asset-id="saveTarget.id" :expected-url="saveTarget.url"
+          @close="saveTarget = null" @changed="usageVersion++; scheduleLoad()"
+        />
         <StudioSelectionBar
           :count="picked.length" :all-selected="allPicked" :select-all-title="t('assets.library.selectAll')"
           @toggle-all="toggleAllPicked" @clear="clearPicked"
@@ -975,7 +916,7 @@ onBeforeUnmount(deactivate)
           <button v-if="allMine && canGroupSubject(selected)" type="button" :aria-label="t('存为主体')" :title="t('存为主体')" @click="openSubject(selected)">
             <UIcon name="i-lucide-scan-face" class="size-4" /><span class="selection-text">{{ t('存为主体') }}</span>
           </button>
-          <button v-if="allMine" type="button" class="remove" :disabled="removing" :aria-label="t('移到回收站')" :title="t('移到回收站')" @click="removePicked">
+          <button v-if="allMine" type="button" class="remove" :disabled="removing || previewing" :aria-label="t('移到回收站')" :title="t('移到回收站')" @click="removePicked">
             <UIcon name="i-lucide-trash" class="size-4" />
           </button>
         </StudioSelectionBar>
@@ -996,7 +937,7 @@ onBeforeUnmount(deactivate)
           :has-more="trashHasMore"
           :count="trashItems.length"
           :empty-title="t('回收站是空的')"
-          :empty-description="t('最近 30 天删除的素材会出现在这里。')"
+          :empty-description="t('common.shared.trashEmpty')"
           :load-more="loadMoreTrash"
         >
           <template #skeleton>
@@ -1022,7 +963,7 @@ onBeforeUnmount(deactivate)
                 class="projects-card__thumb"
                 :aria-label="item.name"
                 :aria-pressed="selectedTrash.includes(item.id)"
-                :disabled="trashPending"
+                :disabled="restoring"
                 @click="toggleTrashItem(item.id)"
               >
                 <img v-if="item.type === 'image'" :src="assetUrl(item)" :alt="item.name" loading="lazy" decoding="async">
@@ -1034,7 +975,7 @@ onBeforeUnmount(deactivate)
               <div class="projects-card__meta">
                 <div class="projects-card__text">
                   <h2 class="projects-card__title" :title="item.name">{{ item.name }}</h2>
-                  <p class="projects-card__sub">{{ daysLeftText(item.deleted_at) }}</p>
+                  <p v-if="item.deleted_at" class="projects-card__sub">{{ t('common.shared.trashedAt', { date: formatDate(Date.parse(item.deleted_at) / 1000) }) }}</p>
                 </div>
               </div>
             </article>
@@ -1042,8 +983,8 @@ onBeforeUnmount(deactivate)
         </StudioPaging>
         <StudioTrashSelectionBar
           :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('assets.library.selectAll')"
-          :restoring="restoring" :purging="purging"
-          @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
+          :restoring="restoring"
+          @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash"
         />
       </div>
 
@@ -1166,6 +1107,13 @@ onBeforeUnmount(deactivate)
   display: flex; align-items: center; min-width: 0;
 }
 .media-tools { justify-content: space-between; flex-wrap: wrap; margin-top: 12px; gap: 12px; }
+.library-categories { display: flex; gap: 6px; flex-basis: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.library-categories button {
+  display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 13px;
+  padding: 7px 12px; border-radius: 9px; color: var(--st-text-soft); cursor: pointer;
+}
+.library-categories button:hover { background: var(--ui-bg-elevated); }
+.library-categories button[aria-pressed="true"] { color: var(--ui-text-inverted); background: var(--ui-bg-inverted); }
 .media-kinds { flex-wrap: nowrap; align-items: center; }
 .media-kinds button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .media-display { gap: 6px; }
@@ -1228,6 +1176,8 @@ onBeforeUnmount(deactivate)
   .media-grid:not(.in-list) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; }
 }
 @media (max-width: 1060px) {
+  .library-categories { gap: 3px; }
+  .library-categories button { gap: 4px; padding-inline: 8px; font-size: 12px; }
   .media-display { gap: 0; }
   .media-tools { gap: 8px; }
   .media-total { display: none; }

@@ -2,6 +2,7 @@
 import type { Asset } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 import { formatAssetDuration, formatAssetSize } from '~/utils/asset-format'
+import { assetCategories } from '~/utils/asset-library'
 
 const props = defineProps<{
   item: Asset
@@ -17,6 +18,7 @@ const emit = defineEmits<{
   preview: []
   select: []
   favorite: []
+  library: []
   use: []
   download: []
   rename: []
@@ -27,6 +29,7 @@ const emit = defineEmits<{
   remove: []
 }>()
 const { t } = useI18n()
+const { teamId, canGenerate } = useWorkspace()
 const opened = ref(false)
 const menuReady = ref(false)
 const broken = ref(false)
@@ -49,6 +52,9 @@ const kind = computed(() => ({
   image: t('图片'), video: t('视频'), audio: t('音频'), text: t('文本'), other: t('文件'),
 }[props.item.type]))
 const source = computed(() => {
+  const category = assetCategories.find(item => item.value === props.item.library_category)
+  if (category) return t(category.label)
+  if (props.item.source === 'media' || props.item.purpose === 'project') return t('assets.library.processing')
   if (props.item.source === 'compose') return t('assets.detail.exported')
   if (props.item.source === 'import') return t('assets.detail.imported')
   if (props.item.source === 'upload') return t('assets.library.uploads')
@@ -65,6 +71,11 @@ const actions = computed(() => {
   ]
   if (!props.mine) return [common]
   const manage = [
+    ...(canGenerate.value ? [{
+      label: props.item.library_category ? t('assets.library.manageSaved') : teamId.value ? t('assets.library.saveTeam') : t('assets.library.savePersonal'),
+      icon: props.item.library_category ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark-plus',
+      onSelect: () => emit('library'),
+    }] : []),
     { label: t('重命名'), icon: 'i-lucide-pencil', onSelect: () => emit('rename') },
     { label: t('account.asset.refsTitle'), icon: 'i-lucide-link', onSelect: () => emit('refs') },
   ]

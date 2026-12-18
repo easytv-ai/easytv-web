@@ -4,7 +4,7 @@ import { useStudioNavigation } from '~/composables/useStudioNavigation'
  * 探索和资产页面的一级标签。
  * 各页面仍是独立路由，方便分享与刷新；同一页用 source 区分的标签走查询参数。
  */
-interface SectionTab { to: string, label: string, auth?: boolean, source?: 'all' | 'generated' | 'upload' | 'favorites' | 'styles' | 'mine' }
+interface SectionTab { to: string, label: string, auth?: boolean, source?: 'all' | 'library' | 'generated' | 'upload' | 'favorites' | 'styles' | 'mine' }
 
 defineProps<{
   items: readonly SectionTab[]
@@ -45,6 +45,10 @@ function isOn(item: SectionTab) {
   if (!pathOn)
     return false
   const current = String(route.query.source ?? '')
+  if (item.to === '/assets' && item.source === 'library')
+    return route.query.source === undefined || current === 'library'
+  if (item.to === '/assets' && item.source === 'all')
+    return route.query.source !== undefined && !['library', 'generated', 'upload', 'favorites', 'styles'].includes(current)
   if (item.source === 'all')
     return !['generated', 'upload', 'favorites', 'styles', 'mine'].includes(current)
   if (item.source)
@@ -53,7 +57,7 @@ function isOn(item: SectionTab) {
 }
 
 function tabTo(item: SectionTab) {
-  if (item.source && item.source !== 'all')
+  if (item.source && item.source !== (item.to === '/assets' ? 'library' : 'all'))
     return localePath({ path: item.to, query: { source: item.source } })
   return localePath(item.to)
 }

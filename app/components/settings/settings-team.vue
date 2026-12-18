@@ -36,6 +36,26 @@ const teamLoading = ref(false)
 const joinCode = ref('')
 const teamBusy = ref(false)
 const teamName = ref('')
+const assetPolicy = ref('allow')
+const allowedMembers = ref<number[]>([])
+const savingPolicy = ref(false)
+
+async function saveAssetPolicy() {
+  if (!team.value || savingPolicy.value)
+    return
+  savingPolicy.value = true
+  try {
+    const res = await teamApi.assetCopy(team.value.id, team.value.copy_revision ?? 0, assetPolicy.value, assetPolicy.value === 'approved' ? allowedMembers.value : [])
+    if (res?.success)
+      notify(t('settings.team.assetCopySaved'), 'success')
+    else
+      notify(res?.message || t('保存失败'), 'error')
+    await loadTeam()
+  }
+  finally {
+    savingPolicy.value = false
+  }
+}
 
 async function loadTeam() {
   teamLoading.value = true
@@ -43,6 +63,8 @@ async function loadTeam() {
     const res = await teamApi.mine()
     team.value = res?.success ? (res.data ?? null) : null
     teamName.value = team.value?.name ?? ''
+    assetPolicy.value = team.value?.asset_copy_policy || 'allow'
+    allowedMembers.value = (team.value?.members || []).filter(m => m.allow_asset_copy && m.role !== 'owner').map(m => m.id)
   }
   finally {
     teamLoading.value = false
@@ -523,6 +545,24 @@ watch(pricingOpen, (open, wasOpen) => {
       </div>
     </section>
 
+    <form v-if="team.role === 'owner'" class="team-panel" @submit.prevent="saveAssetPolicy">
+      <h2>{{ t('settings.team.assetCopyTitle') }}</h2>
+      <p class="team-panel__lead">{{ t('settings.team.assetCopyHint') }}</p>
+      <div class="team-field__row">
+        <select v-model="assetPolicy" class="settings-input" :aria-label="t('settings.team.assetCopyPermission')">
+          <option value="allow">{{ t('settings.team.assetCopyAll') }}</option>
+          <option value="approved">{{ t('settings.team.assetCopyApproved') }}</option>
+          <option value="internal">{{ t('settings.team.assetCopyInternal') }}</option>
+        </select>
+        <button type="submit" class="plan-btn plan-btn--ghost" :disabled="savingPolicy">{{ t('保存') }}</button>
+      </div>
+      <div v-if="assetPolicy === 'approved'" class="flex flex-wrap gap-4 mt-3">
+        <label v-for="member in team.members.filter(m => m.role !== 'owner')" :key="member.id" class="flex items-center gap-2">
+          <input v-model="allowedMembers" type="checkbox" :value="member.id">
+          {{ member.nickname || `#${member.user_id}` }}
+        </label>
+      </div>
+    </form>
     <div v-if="canManageTeam || team.role === 'owner'" class="team-work">
       <section v-if="canManageTeam" class="team-panel">
         <h2>{{ t('settings.team.invite') }}</h2>

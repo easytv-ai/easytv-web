@@ -21,9 +21,9 @@ export const campaignApi = {
     return http.get(`/campaign/${encodeURIComponent(slug)}/entries`, query)
   },
 
-  /** 用已发布的作品投稿，一个作品对一个活动只能投一次 */
-  enter(workId: number, campaignId: number): Promise<ApiResponse<CampaignEntry>> {
-    return http.post(`/user/work/${workId}/enter`, { campaign_id: campaignId })
+  /** 原参赛作品版本失效时，须先确认重投才会替换旧投稿 */
+  enter(workId: number, campaignId: number, resubmitToken?: string): Promise<ApiResponse<CampaignEntry | { resubmit_token: string }>> {
+    return http.post(`/user/work/${workId}/enter`, { campaign_id: campaignId, resubmit_token: resubmitToken })
   },
 }
 

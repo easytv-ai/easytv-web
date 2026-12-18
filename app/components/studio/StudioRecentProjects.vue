@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProjectMove } from '~/composables/useProjectMove'
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
 import { AUTH_SESSION_COOKIE, hasAuthSessionMarker } from '~/utils/auth-session-cookie'
@@ -63,7 +64,7 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 }
 
 const menuFor = ref<number | null>(null)
-const movingId = ref(0)
+const { movingId, moveWithPreview } = useProjectMove()
 const commentOpen = ref(false)
 const commentTarget = ref<Project | null>(null)
 const renameOpen = ref(false)
@@ -167,42 +168,16 @@ async function submitRename() {
 
 async function moveProject(item: Project) {
   menuFor.value = null
-  if (movingId.value)
+  if (!(await moveWithPreview(item)))
     return
-  const toTeam = !isTeam.value
-  const target = toTeam ? teams.value[0] : null
-  if (toTeam && !target) {
-    notify(t('你还不在团队里，先在头像菜单里创建或加入团队'), 'error')
-    return
-  }
-  if (!(await confirm({
-    title: toTeam ? t('移到团队') : t('移回个人空间'),
-    message: toTeam
-      ? t('把「{name}」移到团队「{team}」？队友将能按权限查看和编辑，之后在团队空间生成花团队积分。', { name: item.name, team: target!.name })
-      : t('把「{name}」移回个人空间？队友将不再能看到它，之后生成花你自己的积分。', { name: item.name }),
-    confirmText: toTeam ? t('移到团队') : t('移回个人空间'),
-  })))
-    return
-  movingId.value = item.id
-  try {
-    const res = await projectApi.move(item.id, toTeam ? target!.id : 0)
-    if (!res?.success) {
-      notify(res?.message || t('移动失败'), 'error')
-      return
-    }
-    await load()
-    notify(toTeam ? t('已移到团队「{team}」，切到团队空间可以看到', { team: target!.name }) : t('已移回个人空间'))
-  }
-  finally {
-    movingId.value = 0
-  }
+  await load()
 }
 
 async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await confirm({
     title: t('移到回收站'),
-    message: t('将「{name}」移到回收站？30 天内可恢复。', { name: item.name }),
+    message: t('common.shared.trashConfirm', { name: item.name }),
     confirmText: t('移到回收站'),
     danger: true,
   })))

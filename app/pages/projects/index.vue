@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProjectMove } from '~/composables/useProjectMove'
 import projectApi from '~/api/project'
 import type { Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
@@ -43,6 +44,8 @@ let keywordTimer: number | undefined
 const {
   items: projects,
   total: projectTotal,
+  page: projectsPage,
+  loading: projectsLoading,
   busy,
   failed,
   loaded: projectsLoaded,
@@ -131,8 +134,6 @@ const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
 const tab = ref<'list' | 'trash'>('list')
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
-const purging = ref(false)
-const trashPending = computed(() => restoring.value || purging.value)
 /** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
 const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)
@@ -169,41 +170,15 @@ function canRenameProject(item: Project) {
 function canRemove(item: Project) {
   return item.can_delete ?? !item.team_shared
 }
-const movingId = ref(0)
+const { movingId, moveWithPreview } = useProjectMove()
 
 /** 个人空间：移到团队；团队空间：移回个人空间（仅作者，API.md 20.4） */
 async function moveProject(item: Project) {
   menuFor.value = null
-  if (movingId.value)
+  if (!(await moveWithPreview(item)))
     return
-  const toTeam = !isTeam.value
-  const target = toTeam ? teams.value[0] : null
-  if (toTeam && !target) {
-    notify(t('你还不在团队里，先在头像菜单里创建或加入团队'), 'error')
-    return
-  }
-  if (!(await confirm({
-    title: toTeam ? t('移到团队') : t('移回个人空间'),
-    message: toTeam
-      ? t('把「{name}」移到团队「{team}」？队友将能按权限查看和编辑，之后在团队空间生成花团队积分。', { name: item.name, team: target!.name })
-      : t('把「{name}」移回个人空间？队友将不再能看到它，之后生成花你自己的积分。', { name: item.name }),
-    confirmText: toTeam ? t('移到团队') : t('移回个人空间'),
-  })))
-    return
-  movingId.value = item.id
-  try {
-    const res = await projectApi.move(item.id, toTeam ? target!.id : 0)
-    if (!res?.success) {
-      notify(res?.message || t('移动失败'), 'error')
-      return
-    }
-    patchSide(item.id, null)
-    await reload()
-    notify(toTeam ? t('已移到团队「{team}」，切到团队空间可以看到', { team: target!.name }) : t('已移回个人空间'))
-  }
-  finally {
-    movingId.value = 0
-  }
+  patchSide(item.id, null)
+  await reload()
 }
 
 function formatDate(ts: number) {
@@ -212,20 +187,6 @@ function formatDate(ts: number) {
   const d = new Date(ts * 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function daysLeft(deletedAt: string | null) {
-  if (!deletedAt)
-    return 30
-  const deleted = new Date(deletedAt).getTime()
-  if (!Number.isFinite(deleted))
-    return 30
-  const left = 30 - Math.floor((Date.now() - deleted) / 86400000)
-  return Math.max(0, left)
-}
-
-function daysLeftText(deletedAt: string | null) {
-  return t('剩余 {n} 天', { n: daysLeft(deletedAt) })
 }
 
 function toggleMenu(id: number) {
@@ -281,7 +242,7 @@ async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await confirm({
     title: t('移到回收站'),
-    message: t('将「{name}」移到回收站？30 天内可恢复。', { name: item.name }),
+    message: t('common.shared.trashConfirm', { name: item.name }),
     confirmText: t('移到回收站'),
     danger: true,
   })))
@@ -313,55 +274,50 @@ function toggleAllTrash() {
   selectedTrash.value = allTrashSelected.value ? [] : trashItems.value.map(item => item.id)
 }
 
+const recovery = ref<{ name: string, choices: { id: number, name: string, deleted_at: string }[] }>()
+const selectedCanvases = ref<number[]>([])
+let resolveRecovery: ((ids?: number[]) => void) | undefined
+function finishRecovery(ids?: number[]) {
+  recovery.value = undefined
+  resolveRecovery?.(ids)
+  resolveRecovery = undefined
+}
+onDeactivated(() => finishRecovery())
+onBeforeUnmount(() => finishRecovery())
+
 async function restoreTrash() {
-  if (!selectedTrash.value.length || trashPending.value)
+  if (!selectedTrash.value.length || restoring.value)
     return
   restoring.value = true
   try {
-    const results = await Promise.all(selectedTrash.value.map(id => projectApi.restore(id)))
-    const failed = results.filter(r => !r?.success).length
-    if (failed)
-      notify(t('{n} 个项目恢复失败', { n: failed }), 'error')
-    else
-      notify(t('已恢复'))
-    selectedTrash.value = []
+    let restored = 0
+    let count = 0
+    for (const id of [...selectedTrash.value]) {
+      let res = await projectApi.restore(id)
+      if (!res?.success && res?.data?.reason === 'choose_canvases' && res.data.canvases?.length) {
+        selectedCanvases.value = []
+        recovery.value = { name: trashItems.value.find(p => p.id === id)?.name || '', choices: res.data.canvases }
+        const ids = await new Promise<number[] | undefined>((resolve) => { resolveRecovery = resolve })
+        if (!ids?.length)
+          break
+        res = await projectApi.restore(id, ids)
+      }
+      if (!res?.success) {
+        notify(res?.message || t('恢复失败'), 'error')
+        continue
+      }
+      count++
+      restored += res.data?.restored ?? 0
+      selectedTrash.value = selectedTrash.value.filter(v => v !== id)
+    }
+    if (!count)
+      return
+    notify(t('projects.page.restoredCounts', { projects: count, canvases: restored }))
     await reloadTrash()
     projectsRev.value += 1
   }
   finally {
     restoring.value = false
-  }
-}
-
-async function purgeTrash() {
-  const ids = selectedTrash.value.slice()
-  if (!ids.length || trashPending.value)
-    return
-  const picked = trashItems.value.filter(item => ids.includes(item.id))
-  const only = picked.length === 1 ? picked[0] : undefined
-  const message = only
-    ? t('common.shared.purgeConfirm', { name: only.name })
-    : t('projects.page.purgeConfirm', { n: ids.length })
-  if (!(await confirm({
-    title: t('common.shared.purge'),
-    message,
-    confirmText: t('common.shared.purge'),
-    danger: true,
-  })))
-    return
-  purging.value = true
-  try {
-    const results = await Promise.all(ids.map(id => projectApi.purge(id)))
-    const failed = results.filter(r => !r?.success).length
-    if (failed)
-      notify(t('projects.page.deleteFailCount', { n: failed }), 'error')
-    else
-      notify(t('common.shared.purged'))
-    selectedTrash.value = []
-    await reloadTrash()
-  }
-  finally {
-    purging.value = false
   }
 }
 
@@ -383,13 +339,6 @@ function onRenameKeydown(event: KeyboardEvent) {
 const seenProjectsRev = ref(projectsRev.value)
 
 watch(projectsRev, () => {
-  seenProjectsRev.value = projectsRev.value
-  void reload()
-})
-
-onActivated(() => {
-  if (projectsRev.value === seenProjectsRev.value)
-    return
   seenProjectsRev.value = projectsRev.value
   void reload()
 })
@@ -451,7 +400,8 @@ const { data: projectPage, status: projectStatus, execute: executeProjects } = u
   immediate: false,
   timeout: 120000,
   getCachedData() {
-    if (!projectsLoaded.value)
+    // 团队首屏重挂时，快照只负责先展示，仍要向服务端确认队友的变更。
+    if (!projectsLoaded.value || (isTeam.value && projectsPage.value === 1))
       return
     return {
       success: true,
@@ -478,6 +428,18 @@ watch(projectStatus, (value) => {
 if (import.meta.client)
   void executeProjects()
 
+let firstActivation = true
+onActivated(() => {
+  // 队友的变更不会触发本地 projectsRev。仅刷新团队首屏，保留已翻页的列表与滚动位置。
+  const refreshTeam = !firstActivation && isTeam.value && tab.value === 'list' && projectsPage.value === 1
+    && !projectsLoading.value && !loadingMore.value && projectStatus.value !== 'pending' && keywordTimer === undefined
+  firstActivation = false
+  if (!refreshTeam && projectsRev.value === seenProjectsRev.value)
+    return
+  seenProjectsRev.value = projectsRev.value
+  void reload()
+})
+
 onMounted(() => {
   void loadTeams()
   document.addEventListener('click', onDocumentClick)
@@ -500,6 +462,7 @@ onBeforeUnmount(() => {
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
+    keywordTimer = undefined
     void reload()
   }, 320)
 })
@@ -550,6 +513,7 @@ watch(keyword, () => {
           >
         </label>
       </div>
+      <StudioCanvasTrash v-if="tab === 'trash'" @restored="projectsRev++; reloadTrash()" />
     </header>
       </div>
 
@@ -753,15 +717,15 @@ watch(keyword, () => {
 
     <div
       v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }"
-      @keydown.esc="!trashPending && (selectedTrash = [])"
+      @keydown.esc="!restoring && (selectedTrash = [])"
     >
       <div class="projects-trash__head">
-        <p class="projects-trash__note">{{ t('仅显示最近 30 天内删除的内容') }}</p>
+        <p class="projects-trash__note">{{ t('common.shared.purgePaused') }}</p>
         <button
           v-if="trashItems.length"
           type="button"
           class="projects-trash__all"
-          :disabled="trashPending"
+          :disabled="restoring"
           @click="toggleAllTrash"
         >
           {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
@@ -776,7 +740,7 @@ watch(keyword, () => {
         :has-more="trashHasMore"
         :count="trashItems.length"
         :empty-title="t('回收站是空的')"
-        :empty-description="t('最近 30 天删除的内容会出现在这里。')"
+        :empty-description="t('common.shared.trashEmpty')"
         :load-more="loadMoreTrash"
       >
         <template #skeleton>
@@ -802,7 +766,7 @@ watch(keyword, () => {
               class="projects-card__thumb"
               :aria-label="item.name"
               :aria-pressed="selectedTrash.includes(item.id)"
-              :disabled="trashPending"
+              :disabled="restoring"
               @click="toggleTrashItem(item.id)"
             >
               <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
@@ -812,7 +776,7 @@ watch(keyword, () => {
             <div class="projects-card__meta">
               <div class="projects-card__text">
                 <h2 class="projects-card__title">{{ item.name }}</h2>
-                <p class="projects-card__sub">{{ daysLeftText(item.deleted_at) }}</p>
+                <p v-if="item.deleted_at" class="projects-card__sub">{{ t('common.shared.trashedAt', { date: formatDate(Date.parse(item.deleted_at) / 1000) }) }}</p>
               </div>
             </div>
           </article>
@@ -820,11 +784,28 @@ watch(keyword, () => {
       </StudioPaging>
       <StudioTrashSelectionBar
         :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('common.shared.selectAll')"
-        :restoring="restoring" :purging="purging"
-        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
+        :restoring="restoring"
+        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash"
       />
     </div>
     </div>
+    <UModal :open="!!recovery" :title="t('projects.page.chooseCanvases')" :description="recovery?.name" @update:open="!$event && finishRecovery()">
+      <template #body>
+        <p class="mb-3 text-sm text-muted">{{ t('projects.page.legacyRestoreHint') }}</p>
+        <button type="button" class="text-sm text-primary" @click="selectedCanvases = recovery?.choices.map(c => c.id) ?? []">{{ t('common.shared.selectAll') }}</button>
+        <div class="max-h-[45vh] overflow-auto">
+          <label v-for="cv in recovery?.choices" :key="cv.id" class="flex items-center gap-3 py-2 cursor-pointer">
+            <input v-model="selectedCanvases" type="checkbox" :value="cv.id">
+            <span class="min-w-0 truncate">{{ cv.name }}</span>
+            <small class="ml-auto shrink-0 text-muted">{{ new Date(cv.deleted_at).toLocaleString() }}</small>
+          </label>
+        </div>
+      </template>
+      <template #footer>
+        <UButton color="neutral" variant="ghost" @click="finishRecovery()">{{ t('取消') }}</UButton>
+        <UButton :disabled="!selectedCanvases.length" @click="finishRecovery(selectedCanvases)">{{ t('projects.page.restoreSelectedCanvases') }} ({{ selectedCanvases.length }})</UButton>
+      </template>
+    </UModal>
   </section>
 </template>
 <style>

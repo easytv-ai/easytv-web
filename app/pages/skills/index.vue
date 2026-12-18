@@ -5,6 +5,7 @@ export const skillCoverRatioMemory = new Map<number, number>()
 
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
+import { skillVersions } from '~/utils/skill-versions'
 import skillApi, { type SkillDraft } from '~/api/skill'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { Asset, Skill, SkillReviewStatus, Style } from '~/types/creative'
@@ -29,6 +30,7 @@ const { confirm } = useConfirm()
 const route = useRoute()
 const router = useRouter()
 const { isLoggedIn, requireLogin } = useRequireLogin()
+const { user } = useAuth()
 const { skillTabs } = useStudioNav()
 const { growth, load: loadAppConfig } = useStudioAppConfig()
 const sharePct = computed(() => Math.round((growth.value?.skill_author_share ?? 0) * 100))
@@ -76,8 +78,9 @@ function toCard(item: Skill): SkillCard {
     prompt: item.prompt,
     videoUrl: item.video_url || '',
     favorited: item.favorited,
-    mine: item.user_id > 0,
-    reviewStatus: item.review_status ?? 0,
+    mine: item.user_id > 0 && item.user_id === user.value?.id,
+    reviewStatus: skillVersions(item).status,
+    versions: item,
     reviewRemark: item.review_remark || '',
     // 同团队成员共享过来的（API.md 10.10）：改 / 删 / 上架后端都会拒绝，只留使用入口
     teamShared: item.team_shared === true,
@@ -97,8 +100,16 @@ function reviewBadge(item: SkillCard) {
   return REVIEW_BADGE[item.reviewStatus ?? 0] ?? REVIEW_BADGE[0]
 }
 
+function ownCard(item: SkillCard) {
+  return activeTab.value === 'mine' && item.mine && !item.teamShared
+}
+
 function canPublish(item: SkillCard) {
-  return activeTab.value === 'mine' && item.mine && !item.teamShared && (item.reviewStatus === 0 || item.reviewStatus === 3)
+  return ownCard(item) && skillVersions(item.raw).canSubmit
+}
+
+function canRemove(item: SkillCard) {
+  return ownCard(item) && skillVersions(item.raw).canRemove
 }
 
 type SkillList = {
@@ -121,6 +132,7 @@ const lists = reactive<Record<Tab, SkillList>>({
   mine: emptyList(),
 })
 const fetchSeq: Record<Tab, number> = { plaza: 0, fav: 0, mine: 0 }
+let pageActive = false
 
 const currentState = computed(() => lists[activeTab.value])
 const currentItems = computed(() => currentState.value.items)
@@ -195,7 +207,9 @@ function selectTag(tag: string) {
 function failList(state: SkillList, reset: boolean, previousPage: number, message?: string) {
   state.page = reset ? previousPage : Math.max(1, state.page - 1)
   state.failed = state.items.length === 0
-  notify(message || t('Skill 加载失败'), 'error')
+  // 缓存页面或旧实例的迟到错误不能盖在当前列表上。
+  if (pageActive && state === currentState.value)
+    notify(message || t('Skill 加载失败'), 'error')
 }
 
 async function loadList(tab: Tab, reset: boolean) {
@@ -359,7 +373,13 @@ const distillOpen = ref(false)
 const importOpen = ref(false)
 const createWrap = ref<HTMLElement | null>(null)
 
-function openSkill(item: SkillCard) {
+async function openSkill(item: SkillCard) {
+  // 广场只有线上内容。作者先取草稿，避免把线上版本覆盖回最新草稿。
+  if (item.mine && activeTab.value !== 'mine' && !item.teamShared) {
+    const mine = await skillApi.mineDetail(item.id).catch(() => null)
+    selectedSkill.value = mine?.success && mine.data ? toCard(mine.data) : { ...item, mine: false }
+    return
+  }
   selectedSkill.value = item
 }
 
@@ -704,10 +724,14 @@ function onAssetPicked(assets: Asset[]) {
 }
 
 function openEdit(id: number) {
-  const item = lists.mine.items.find(s => s.id === id) ?? (selectedSkill.value?.id === id ? selectedSkill.value : null)
+  const item = selectedSkill.value?.id === id ? selectedSkill.value : lists.mine.items.find(s => s.id === id)
   // 共享来的技能只读，入口已隐藏，这里兜一层防止 URL / 弹窗路径漏进来
-  if (!item || item.teamShared)
+  if (!item || !item.mine || item.teamShared)
     return
+  if (!skillVersions(item.raw).canEdit) {
+    notify(t('studio.skillEditor.locked'), 'error')
+    return
+  }
   editing.value = item.raw
   selectedSkill.value = null
   editorOpen.value = true
@@ -742,7 +766,7 @@ async function publishMine(item: SkillCard) {
       return
     }
     notify(t('已提交审核，通过后自动上架'), 'success')
-    await onReviewed(item.id, 1)
+    await onReviewed(item.id)
   }
   catch {
     notify(t('操作失败'), 'error')
@@ -752,27 +776,17 @@ async function publishMine(item: SkillCard) {
   }
 }
 
-async function onReviewed(id: number, status: SkillReviewStatus) {
-  for (const list of [lists.mine.items, lists.fav.items, lists.plaza.items]) {
-    const item = list.find(s => s.id === id)
-    if (item) {
-      item.reviewStatus = status
-      item.reviewRemark = ''
-      item.raw.review_status = status
-      item.raw.review_remark = ''
-    }
-  }
-  if (selectedSkill.value?.id === id) {
-    selectedSkill.value.reviewStatus = status
-    selectedSkill.value.reviewRemark = ''
-  }
-  lists.mine.loaded = false
+async function onReviewed(id: number) {
+  if (selectedSkill.value?.id === id)
+    selectedSkill.value = null
+  // 送审、撤回只改变某个版本，广场不可用草稿替换。重新按各列表的读取权限取数。
+  lists.plaza.loaded = lists.fav.loaded = lists.mine.loaded = false
   if (isLoggedIn.value)
-    await loadList('mine', true)
+    await loadList(activeTab.value, true)
 }
 
 async function removeMine(item: SkillCard) {
-  if (item.teamShared || deleting.value)
+  if (!canRemove(item) || deleting.value)
     return
   const ok = await confirm({
     title: t('删除'),
@@ -780,7 +794,7 @@ async function removeMine(item: SkillCard) {
     confirmText: t('删除'),
     danger: true,
   })
-  if (!ok || deleting.value)
+  if (!ok || deleting.value || !canRemove(item))
     return
   deleting.value = item.id
   try {
@@ -818,9 +832,12 @@ async function openSkillFromQuery() {
     return
   }
   try {
-    const res = await skillApi.get(sid)
+    const mine = isLoggedIn.value ? await skillApi.mineDetail(sid).catch(() => null) : null
+    const res = mine?.success && mine.data ? mine : await skillApi.get(sid)
     if (res?.success && res.data)
-      openSkill(toCard(res.data))
+      selectedSkill.value = toCard(res.data)
+    else
+      notify(t('Skill 加载失败'), 'error')
   }
   catch {
     notify(t('Skill 加载失败'), 'error')
@@ -829,9 +846,11 @@ async function openSkillFromQuery() {
 
 void loadCategories()
 void loadAppConfig()
-void loadList(activeTab.value, true)
 
 onMounted(() => {
+  pageActive = true
+  // 列表是实例内状态，SSR 的请求结果不会复用，错误提示却会随 Nuxt 状态传到客户端。
+  void loadList(activeTab.value, true)
   if (needsAuth(activeTab.value) && !isLoggedIn.value)
     requireLogin(route.fullPath)
   void openSkillFromQuery()
@@ -843,17 +862,22 @@ onMounted(() => {
 })
 
 onActivated(() => {
+  pageActive = true
   bindDockScroll()
   syncSkillCols()
 })
 
-onDeactivated(unbindDockScroll)
+onDeactivated(() => {
+  pageActive = false
+  unbindDockScroll()
+})
 
 watch(() => route.query.skill, () => {
   void openSkillFromQuery()
 })
 
 onBeforeUnmount(() => {
+  pageActive = false
   window.clearTimeout(keywordTimer)
   masonryObserver?.disconnect()
   unbindDockScroll()
@@ -1008,16 +1032,16 @@ onBeforeUnmount(() => {
                   :class="reviewBadge(item).cls"
                   :title="item.reviewStatus === 3 && item.reviewRemark ? item.reviewRemark : undefined"
                 >{{ reviewBadge(item).label }}</em>
-                <div v-if="activeTab === 'mine' && item.mine && !item.teamShared" class="skill-lib-card__tools">
+                <div v-if="ownCard(item) && skillVersions(item.raw).canEdit" class="skill-lib-card__tools">
                   <button type="button" class="skill-lib-card__star" :aria-label="t('编辑')" @click.stop="openEdit(item.id)">
                     <UIcon name="i-lucide-pencil" class="size-4" />
                   </button>
-                  <button type="button" class="skill-lib-card__star is-danger" :disabled="deleting === item.id" :aria-label="deleting === item.id ? t('删除中…') : t('删除')" @click.stop="removeMine(item)">
+                  <button v-if="canRemove(item)" type="button" class="skill-lib-card__star is-danger" :disabled="deleting === item.id" :aria-label="deleting === item.id ? t('删除中…') : t('删除')" @click.stop="removeMine(item)">
                     <UIcon :name="deleting === item.id ? 'i-lucide-loader-circle' : 'i-lucide-trash-2'" class="size-4" :class="{ 'animate-spin': deleting === item.id }" />
                   </button>
                 </div>
                 <button
-                  v-else
+                  v-else-if="activeTab !== 'mine' || !item.mine || item.teamShared"
                   type="button"
                   class="skill-lib-card__star"
                   :class="{ 'is-on': item.favorited }"

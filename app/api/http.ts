@@ -126,8 +126,8 @@ export default new class Http {
     return fetch(url, { method: 'POST', body, params: { operation_id: operationId }, timeout })
   }
 
-  upload(url: string, body: FormData, onUploadProgress?: UploadProgress) {
-    return fetch(url, { method: 'POST', body, timeout: UPLOAD_TIMEOUT, onUploadProgress })
+  upload(url: string, body: FormData, onUploadProgress?: UploadProgress, headers?: Record<string, string>) {
+    return fetch(url, { method: 'POST', body, timeout: UPLOAD_TIMEOUT, onUploadProgress }, headers)
   }
 
   put(url: string, data?: unknown, headers?: Record<string, string>) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import workApi from '~/api/work'
 import type { Work, WorkProcess } from '~/types/creative'
-import { formatCount, resolveMediaUrl } from '~/utils/media'
+import { createPageMediaUrls, formatCount } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
 import { workFeedLang } from '~/utils/work-lang'
 import { classifyPublicWorkResponse } from '~/utils/watch-load'
@@ -19,6 +19,7 @@ definePageMeta({
 })
 
 const localePath = useLocalePath()
+const { siteUrl, resolveMediaUrl, absolute } = createPageMediaUrls(useRuntimeConfig().public)
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -56,13 +57,6 @@ const watchError = computed(() => {
 
 
 const rail = useState<Work[]>('watch-rail', () => [])
-
-const config = useRuntimeConfig()
-const siteUrl = String(config.public.siteUrl || '').replace(/\/$/, '')
-function absolute(url: string) {
-  const resolved = resolveMediaUrl(url)
-  return /^https?:/i.test(resolved) ? resolved : `${siteUrl}${resolved}`
-}
 
 useHead({
   title: computed(() => current.value?.title || t('成片')),

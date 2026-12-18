@@ -5,6 +5,7 @@ const props = withDefaults(defineProps<{
   x: number
   y: number
   isMac?: boolean
+  saveDestination?: 'personal' | 'team'
   /** 选中的是带视频资产的节点时可发布为作品 */
   canPublish?: boolean
   /** 已完成的视频节点可重拍 / 续写 / 超分（API.md 10.3） */
@@ -38,6 +39,7 @@ const emit = defineEmits<{
   copy: []
   duplicate: []
   remove: []
+  'save-asset': []
   publish: []
   retake: []
   extend: []
@@ -69,7 +71,7 @@ const cmd = computed(() => props.isMac ? '⌘' : 'Ctrl+')
 
 <template>
   <div
-    class="canvas-ctx nodrag nopan"
+    class="canvas-ctx nodrag nopan max-h-[calc(100dvh-24px)] overflow-y-auto"
     :style="{ left: `${x}px`, top: `${y}px` }"
     @pointerdown.stop
     @dblclick.stop
@@ -155,6 +157,12 @@ const cmd = computed(() => props.isMac ? '⌘' : 'Ctrl+')
       </span>
     </button>
     <i v-if="hasVideoOps" class="canvas-ctx__line" />
+    <button v-if="saveDestination" type="button" @click="emit('save-asset')">
+      <span>
+        <UIcon name="i-lucide-folder-plus" class="size-4" />
+        {{ saveDestination === 'team' ? t('assets.library.saveTeam') : t('assets.library.savePersonal') }}
+      </span>
+    </button>
     <button v-if="canPublish" type="button" @click="emit('publish')">
       <span>
         <UIcon name="i-lucide-send" class="size-4" />

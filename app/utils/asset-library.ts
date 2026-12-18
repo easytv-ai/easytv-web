@@ -1,16 +1,27 @@
-import type { Asset, AssetType } from '~/types/creative'
+import type { Asset, AssetType, AssetLibraryCategory } from '~/types/creative'
 import type { AssetSort } from '~/api/asset'
 
-export type AssetSourceTab = 'all' | 'upload' | 'generated' | 'favorites'
+export type AssetSourceTab = 'all' | 'upload' | 'generated' | 'favorites' | 'library'
+
+export const assetCategories = [
+  { value: 'character', label: 'assets.library.character', icon: 'i-lucide-user-round' },
+  { value: 'scene', label: 'assets.library.scene', icon: 'i-lucide-mountain' },
+  { value: 'prop', label: 'assets.library.prop', icon: 'i-lucide-box' },
+  { value: 'style', label: 'assets.library.style', icon: 'i-lucide-palette' },
+  { value: 'video', label: 'assets.library.video', icon: 'i-lucide-film' },
+  { value: 'audio', label: 'assets.library.audio', icon: 'i-lucide-audio-lines' },
+  { value: 'other', label: 'assets.library.other', icon: 'i-lucide-shapes' },
+] as const satisfies readonly { value: AssetLibraryCategory, label: string, icon: string }[]
 
 export function assetTab(source: unknown): AssetSourceTab {
+  if (source === undefined || source === 'library') return 'library'
   return source === 'upload' || source === 'generated' || source === 'favorites' ? source : 'all'
 }
 
 /** 不传 project_id 是不限定项目，0 仅查未归属的文件。收藏是当前用户的筛选条件。 */
 export function assetFilters(source: AssetSourceTab, type: AssetType | '' | undefined, keyword: string, project?: number, sort?: AssetSort) {
   return {
-    source: source === 'upload' || source === 'generated' ? source : undefined,
+    source: source === 'upload' || source === 'generated' || source === 'library' ? source : undefined,
     favorite: source === 'favorites' ? 1 as const : undefined,
     type: type || undefined,
     keyword: keyword.trim() || undefined,

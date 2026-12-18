@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import campaignApi from '~/api/campaign'
+import StudioWorkVisibility from '~/components/studio/StudioWorkVisibility.vue'
 import workApi from '~/api/work'
 import type { Asset, Work } from '~/types/creative'
 import { useCampaign } from '~/composables/useCampaign'
 import { resolveMediaUrl } from '~/utils/media'
+import { workVisibilityFields, type WorkVisibility } from '~/utils/work-visibility'
 import { WORK_REGIONS, workFeedLang, workRegionCode } from '~/utils/work-lang'
 
 const { t, locale } = useI18n()
-const { growth } = useStudioAppConfig()
-const openSourceHint = computed(() => {
-  const n = Number(growth.value?.work_clone_points) || 0
-  if (n > 0)
-    return t('开源作品可被做同款，每次被做同款作者得 {n} 积分', { n })
-  return t('开源作品可被做同款，获得推荐加权与积分')
-})
 
 /**
  * 从视频资产发布作品（POST /user/work）。入口：资产页「发布为作品」、画布视频节点右键「发布为作品」。
@@ -22,7 +17,7 @@ const props = defineProps<{
   open: boolean
   asset: { id: number, name: string, url: string, cover_url?: string } | null
   projectId?: number
-  /** 从画布发布时传入：作品关联画布，播放页可查看制作过程 */
+  /** 从画布发布时传入。仅明确公开过程或开放做同款时，观众才可查看画布。 */
   canvasId?: number
 }>()
 
@@ -37,7 +32,7 @@ const { openSettings } = useSettingsModal()
 const submitting = ref(false)
 const pickerOpen = ref(false)
 const { names: categories, load: loadCategories } = useContentCategories('work')
-const form = reactive({ title: '', description: '', category: categories.value[0] ?? '', cover: '', showProcess: true, openSource: true, region: workFeedLang(locale.value) })
+const form = reactive({ title: '', description: '', category: '', cover: '', coverId: undefined as number | undefined, visibility: 'video' as WorkVisibility, region: workFeedLang(locale.value) })
 const error = ref('')
 const coverFrame = ref<{ width: number, height: number } | null>(null)
 const { running: runningCampaign, loadList: loadCampaigns } = useCampaign()
@@ -56,22 +51,27 @@ function onCoverLoad(event: Event) {
     : { width: Math.max(96, Math.round(max * ratio)), height: max }
 }
 
-watch(() => props.open, (open) => {
+watch(() => props.open, async (open, _previous, onCleanup) => {
   if (!open)
     return
+  let closed = false
+  onCleanup(() => { closed = true })
   const base = (props.asset?.name || '').replace(/\.[a-z0-9]+$/i, '')
   form.title = base && !/^GT\d+/.test(base) ? base : ''
   form.description = ''
-  form.category = categories.value[0] ?? ''
-  void loadCategories()
+  form.category = ''
   form.cover = ''
   coverFrame.value = null
-  form.showProcess = true
-  form.openSource = true
+  form.coverId = undefined
+  form.visibility = 'video'
   form.region = workFeedLang(locale.value)
   error.value = ''
   // 发布成功后要给「投稿到活动」入口，提前把活动列表拉好（无活动就不出现）
   void loadCampaigns()
+  // 先等后台启用的分类替换内置兜底，避免提交界面上没有的默认分类。
+  await loadCategories()
+  if (!closed)
+    form.category = categories.value[0] ?? ''
 }, { immediate: true })
 
 /** 一键把刚发布的作品投进进行中的活动（POST /user/work/:id/enter，API.md 8.6） */
@@ -102,10 +102,11 @@ function onCoverPicked(assets: Asset[]) {
   pickerOpen.value = false
   coverFrame.value = null
   form.cover = asset.url
+  form.coverId = asset.id
 }
 
 async function submit() {
-  if (submitting.value || !props.asset)
+  if (submitting.value || !props.asset || !form.category)
     return
   const title = form.title.trim()
   if (!title) {
@@ -123,10 +124,8 @@ async function submit() {
       project_id: props.projectId || undefined,
       canvas_id: props.canvasId || undefined,
       cover_url: form.cover.trim() || undefined,
-      show_process: props.canvasId ? form.showProcess : undefined,
-      // 开源创作过程（API.md 7.1）：观众可「做同款」，来源画布即发布时所在画布
-      source_canvas_id: props.canvasId && form.openSource ? props.canvasId : undefined,
-      open_source: props.canvasId ? (form.openSource ? 1 : 0) : undefined,
+      cover_asset_id: form.coverId,
+      ...workVisibilityFields(form.visibility, props.canvasId),
       // 投放地区：默认当前界面，作者可在弹窗里改
       lang: workRegionCode(form.region),
     })
@@ -196,34 +195,39 @@ async function submit() {
               <span>{{ t('标题') }} <i>*</i></span>
               <input v-model="form.title" maxlength="60" :placeholder="t('给作品起个名字')" @keydown.enter.prevent="submit">
             </label>
-            <label class="publish-field">
+            <div class="publish-field">
               <span>{{ t('分类') }}</span>
-              <div class="publish-tags">
+              <span v-if="!form.category" role="status">{{ t('加载中…') }}</span>
+              <div v-else class="publish-tags" role="group" :aria-label="t('分类')">
                 <button
                   v-for="c in categories"
                   :key="c"
                   type="button"
+                  :aria-label="t(c)"
+                  :aria-pressed="form.category === c"
                   :class="{ 'is-on': form.category === c }"
                   @click="form.category = c"
                 >
                   {{ t(c) }}
                 </button>
               </div>
-            </label>
-            <label class="publish-field">
+            </div>
+            <div class="publish-field">
               <span>{{ t('studio.publish.region') }}</span>
               <div class="publish-tags" role="group" :aria-label="t('studio.publish.region')">
                 <button
                   v-for="item in WORK_REGIONS"
                   :key="item.code"
                   type="button"
+                  :aria-label="item.name"
+                  :aria-pressed="form.region === item.code"
                   :class="{ 'is-on': form.region === item.code }"
                   @click="form.region = item.code"
                 >
                   {{ item.name }}
                 </button>
               </div>
-            </label>
+            </div>
             <label class="publish-field">
               <span>{{ t('简介') }}</span>
               <textarea v-model="form.description" rows="3" maxlength="300" :placeholder="t('一句话介绍这部作品（选填）')" />
@@ -251,30 +255,20 @@ async function submit() {
                   class="publish-cover__x"
                   :aria-label="t('清除')"
                   :disabled="submitting"
-                  @click="form.cover = ''; coverFrame = null"
+                  @click="form.cover = ''; form.coverId = undefined; coverFrame = null"
                 >
                   <UIcon name="i-lucide-x" class="size-3.5" />
                 </button>
               </div>
             </label>
-            <label v-if="canvasId" class="publish-check">
-              <input v-model="form.showProcess" type="checkbox">
-              <span>{{ t('公开制作过程（观众可查看画布里的节点与提示词）') }}</span>
-            </label>
-            <label v-if="canvasId" class="publish-switch">
-              <span class="pref-switch"><input v-model="form.openSource" type="checkbox"><i /></span>
-              <span class="publish-switch__text">
-                <strong>{{ t('开源创作过程') }}</strong>
-                <small>{{ openSourceHint }}</small>
-              </span>
-            </label>
+            <StudioWorkVisibility v-model="form.visibility" :canvas-id="canvasId" />
             <p v-if="error" class="publish-error">{{ error }}</p>
           </div>
         </div>
 
         <footer class="publish-modal__foot">
           <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting" @click="emit('close')">{{ t('取消') }}</button>
-          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting" @click="submit">
+          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting || !form.category" @click="submit">
             {{ submitting ? t('发布中…') : t('发布') }}
           </button>
         </footer>

@@ -1,12 +1,12 @@
 import http from '~/api/http'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
-import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef } from '~/types/creative'
+import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLibraryCategory } from '~/types/creative'
 
 export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
 
 /** 资产：API.md 2.1 */
 export const assetApi = {
-  list(query: PageQuery & { type?: AssetType, project_id?: number, source?: string, keyword?: string, favorite?: 1, sort?: AssetSort } = {}): Promise<ApiResponse<Paged<Asset>>> {
+  list(query: PageQuery & { type?: AssetType, project_id?: number, source?: string, category?: AssetLibraryCategory, keyword?: string, favorite?: 1, sort?: AssetSort } = {}): Promise<ApiResponse<Paged<Asset>>> {
     return http.get('/user/asset', query)
   },
 
@@ -22,29 +22,43 @@ export const assetApi = {
     return http.post(`/user/asset/${id}/favorite`)
   },
 
-  /** multipart 上传，字段 file；可选 project_id。source=media 是裁切、抽帧、蒙版，不进资产列表 */
-  upload(file: File, projectId?: number, source?: 'media'): Promise<ApiResponse<Asset>> {
+  setLibrary(id: number, category: AssetLibraryCategory | '', previous: AssetLibraryCategory | ''): Promise<ApiResponse<{ library_category?: AssetLibraryCategory | '', reason?: string }>> {
+    return http.put(`/user/asset/${id}/library`, { category, previous_category: previous })
+  },
+
+  /** 加工素材仅主动收录时展示。头像和内部预览不进入素材列表。 */
+  upload(file: File, projectId?: number, source?: 'media' | 'avatar' | 'auxiliary', retryKey?: string): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)
     if (projectId)
       form.append('project_id', String(projectId))
     if (source)
       form.append('source', source)
-    const send = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress)
+    // 同一逻辑请求可以复用键，重新选择同一文件或并发上传均分配新键。
+    const key = retryKey || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+    const send = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
     // 裁切、抽帧等后台任务有自己的进度提示。
-    return source === 'media' || typeof XMLHttpRequest === 'undefined'
+    return source || typeof XMLHttpRequest === 'undefined'
       ? send()
       : trackAssetUpload(file.name, send)
   },
 
-  /** 仍被画布 / 主体 / 作品 / 时间线引用时不删，返回 success=false 且 data={ reason:'in_use', refs }；确认后 force=true 再删（API.md 14.1） */
-  remove(id: number, force = false): Promise<ApiResponse<null | { reason?: string, refs?: AssetRef[] }>> {
-    return http.delete(`/user/asset/${id}${force ? '?force=1' : ''}`)
+  deletePreview(ids: number[]): Promise<ApiResponse<AssetDeletePreview>> {
+    return http.post('/user/asset/delete-preview', { ids })
   },
 
-  /** 多选进回收站。一次最多 100 条；未引用的在 trashed，正在使用的在 in_use，不是本人的在 missing */
-  trashMany(ids: number[], force = false): Promise<ApiResponse<AssetTrashBatch>> {
-    return http.post('/user/asset/delete', { ids, force })
+  storageSummary(): Promise<ApiResponse<AssetStorageSummary>> {
+    return http.get('/user/asset/storage-summary')
+  },
+
+  /** 受保护的素材暂不可移除。兼容旧接口的 in_use 提示。 */
+  remove(id: number): Promise<ApiResponse<null | { reason?: string, refs?: AssetRef[] }>> {
+    return http.delete(`/user/asset/${id}`)
+  },
+
+  /** 每批最多 100 条，不重试强制删除。 */
+  trashMany(ids: number[]): Promise<ApiResponse<AssetTrashBatch>> {
+    return http.post('/user/asset/delete', { ids })
   },
 
   refs(id: number): Promise<ApiResponse<{ refs: AssetRef[] }>> {
@@ -70,8 +84,25 @@ export const assetApi = {
   },
 }
 
+export type AssetStorageSummary = {
+  project_bytes?: number
+  auxiliary_bytes?: number
+  legacy_bytes: number
+  tracked_bytes: number
+  trash_bytes: number
+  unresolved_count: number
+  protected_count: number
+}
+
+export type AssetDeletePreview = AssetTrashBatch & {
+  legacy_bytes: number
+  retained_bytes: number
+  unresolved_count: number
+  releasable_bytes: number
+}
+
 export type AssetTrashHit = { id: number, name: string, refs?: AssetRef[] }
-export type AssetTrashBatch = { trashed: number[], in_use: AssetTrashHit[], missing: number[] }
+export type AssetTrashBatch = { trashed: number[], in_use: AssetTrashHit[], protected?: number[], missing: number[] }
 
 export type AssetImportItem = { from: number, to: number, status: 'same' | 'copied' | 'missing' }
 export type AssetImportResult = { items: AssetImportItem[], copied: number, missing: number }

@@ -8,6 +8,7 @@
  */
 import workApi from '~/api/work'
 import { resolveMediaUrl } from '~/utils/media'
+import { needsLegacyPublishConfirmation } from '~/utils/work-visibility'
 import type { Work, WorkStatus } from '~/types/creative'
 
 const { t } = useI18n()
@@ -110,6 +111,17 @@ async function toggleWork(w: Work) {
   if (workBusy.value)
     return
   const next = w.status === 1 ? 2 : 1
+  const refresh = next === 1 && needsLegacyPublishConfirmation(w)
+  if (refresh) {
+    const ok = await confirm({
+      title: t('studio.publish.republish'),
+      message: t('studio.publish.republishHint', { name: w.title }),
+      confirmText: t('studio.publish.republish'),
+      danger: true,
+    })
+    if (!ok || workBusy.value)
+      return
+  }
   if (next === 2) {
     const ok = await confirm({
       title: t('account.work.unpublishTitle'),
@@ -122,7 +134,7 @@ async function toggleWork(w: Work) {
   }
   workBusy.value = w.id
   try {
-    const res = await workApi.update(w.id, { status: next })
+    const res = await workApi.update(w.id, { status: next, refresh_snapshot: refresh || undefined })
     if (!res?.success) {
       notify(res?.message || t('操作失败'), 'error')
       return
@@ -130,6 +142,8 @@ async function toggleWork(w: Work) {
     w.status = next
     if (statusFilter.value !== '' && statusFilter.value !== next)
       removeWorkById(w.id)
+    else if (refresh)
+      void reloadWorks()
     notify(next === 1 ? t('作品已重新上架') : t('作品已下架'), 'success')
   }
   finally {
@@ -138,7 +152,10 @@ async function toggleWork(w: Work) {
 }
 
 function onWorkSaved(updated: Work) {
+  const previous = works.value.find(item => item.id === updated.id)
   works.value = works.value.map(item => item.id === updated.id ? { ...item, ...updated } : item)
+  if (previous?.show_process || previous?.open_source || updated.show_process || updated.open_source)
+    void reloadWorks()
 }
 
 async function removeWork(w: Work) {
@@ -146,7 +163,7 @@ async function removeWork(w: Work) {
     return
   if (!(await confirm({
     title: t('删除作品'),
-    message: t('删除作品「{name}」？此操作不可恢复。', { name: w.title }),
+    message: t('studio.publish.removeWork', { name: w.title }),
     confirmText: t('删除'),
     danger: true,
   })))

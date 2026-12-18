@@ -20,6 +20,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const toast = useToast()
+const { confirm } = useConfirm()
 const localePath = useLocalePath()
 
 const keyword = ref('')
@@ -59,8 +60,20 @@ async function pick(work: Work) {
     return
   submittingId.value = work.id
   try {
-    const res = await campaignApi.enter(work.id, props.campaignId)
-    if (!res?.success || !res.data) {
+    const campaignId = props.campaignId
+    let res = await campaignApi.enter(work.id, campaignId)
+    if (!res?.success && res?.data && 'resubmit_token' in res.data) {
+      const token = res.data.resubmit_token
+      const ok = await confirm({
+        title: t('studio.publish.resubmit'),
+        message: t('studio.publish.resubmitHint', { title: work.title }),
+        confirmText: t('studio.publish.resubmit'),
+      })
+      if (!ok || !props.open || props.campaignId !== campaignId)
+        return
+      res = await campaignApi.enter(work.id, campaignId, token)
+    }
+    if (!res?.success || !res.data || 'resubmit_token' in res.data) {
       toast.add({ title: res?.message || t('投稿失败，请稍后重试'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
       return
     }

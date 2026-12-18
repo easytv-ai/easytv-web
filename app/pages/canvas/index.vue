@@ -173,11 +173,7 @@ let attachProjectId = projectIdHint
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
 /** 首页画布卡片和项目页也听这一下 */
 const projectsRev = useState('studio-projects-rev', () => 0)
-/** 本页新建出来的项目名。之后在画布里改名，再通知一次侧栏 */
-let sidebarProjectName = ''
-
-function noteSidebarProjects(name: string) {
-  sidebarProjectName = name
+function noteSidebarProjects() {
   sidebarProjectsRev.value += 1
   projectsRev.value += 1
 }
@@ -386,18 +382,6 @@ async function fetchProjectName(projectId: number) {
   return pickName(res.data.project?.name, (res.data as { name?: string }).name)
 }
 
-async function syncProjectName(name: string) {
-  const pid = boundProjectId.value
-  if (!pid || isPlaceholderName(name))
-    return
-  try {
-    await projectApi.update(pid, { name })
-  }
-  catch {
-    // 画布已保存，项目名同步失败不阻断
-  }
-}
-
 async function dropTransientQuery() {
   if (route.query.name == null && route.query.project_id == null)
     return
@@ -463,7 +447,7 @@ async function load() {
   if (pageLeft)
     return
   draftName.value = nextName
-  savedName.value = canvasName && !isPlaceholderName(canvasName) ? canvasName : nextName
+  savedName.value = canvasName
   void considerSpine(boundProjectId.value)
   void refreshCommentMarks()
   await dropTransientQuery()
@@ -626,6 +610,10 @@ function scheduleAutosave() {
 const saver = createSerialRunner(runSave)
 
 function save(manual = false, keepHistoryPin = false): Promise<void> {
+  if (manual && booting.value) {
+    notify(t('加载中…'))
+    return Promise.resolve()
+  }
   const gate = gateCanvasSave({
     loading: loading.value,
     readonly: readonly.value,
@@ -753,6 +741,8 @@ async function runSave(manual: boolean) {
   const keepHistoryPin = keepHistoryPinOnce
   keepHistoryPinOnce = false
   const name = draftName.value.trim() || t('未命名草稿')
+  // 只提交实际发生的改名。项目名是否随画布联动，由服务端按作者和项目状态判断。
+  const renamed = !!canvasId.value && name !== savedName.value
   let outcome: SaveOutcome = 'ok'
   let createdNewProject = false
   try {
@@ -776,7 +766,7 @@ async function runSave(manual: boolean) {
       await router.replace({ query: { ...route.query, id: String(res.data.id), project_id: undefined, name: undefined } })
     }
     else {
-      const res = await canvasApi.save(canvasId.value, { name, graph, version: version.value, ...(snapshot ? { snapshot: true } : {}) })
+      const res = await canvasApi.save(canvasId.value, { ...(renamed ? { name } : {}), graph, version: version.value, ...(snapshot ? { snapshot: true } : {}) })
       if (!res?.success || !res.data) {
         if (!await detectVersionConflict(res?.message))
           throw new Error(res?.message || t('保存失败'))
@@ -784,6 +774,8 @@ async function runSave(manual: boolean) {
       }
       else {
         version.value = res.data.version
+        if (res.data.frozen_works)
+          notify(t('studio.publish.autoFrozen', { n: res.data.frozen_works }))
         if (!keepHistoryPin)
           historyVersionId.value = 0
         savedAt.value = res.data.updated_at
@@ -802,10 +794,8 @@ async function runSave(manual: boolean) {
     conflictOpen.value = true
     return
   }
-  if (outcome === 'ok')
-    await syncProjectName(name)
-  if ((createdNewProject && canvasId.value) || (outcome === 'ok' && sidebarProjectName && name !== sidebarProjectName))
-    noteSidebarProjects(name)
+  if (outcome === 'ok' && (createdNewProject || (renamed && !teamShared.value)))
+    noteSidebarProjects()
   // 保存途中又有改动、而对应的定时器已经在途中触发过（被合并掉了）时，补排一次
   if (needsFollowUp(saveMachine.value) && !autosaveTimer)
     scheduleAutosave()
@@ -944,7 +934,7 @@ function fillGraphPrompt(graph: CanvasGraph, prompt: string): CanvasGraph {
 const moreOpen = ref(false)
 const importInput = ref<HTMLInputElement | null>(null)
 const skillEditorOpen = ref(false)
-const skillPreset = ref<{ title: string, prompt: string, cover_url: string, description: string } | null>(null)
+const skillPreset = ref<{ title: string, prompt: string, cover_url: string, cover_asset_id?: number, description: string } | null>(null)
 const skillNodeCount = ref(0)
 
 function onDocumentClick(event: MouseEvent) {
@@ -1049,7 +1039,7 @@ async function saveAsSkill() {
   if (!canvasId.value)
     return
   const graph = workspace.value?.getGraph()
-  const nodes = (graph?.nodes ?? []) as Array<{ data?: { kind?: string, content?: string, prompt?: string, label?: string } }>
+  const nodes = (graph?.nodes ?? []) as Array<{ data?: { kind?: string, assetId?: number, content?: string, prompt?: string, label?: string } }>
   const lines = nodes
     .filter(n => n.data && n.data.kind !== 'group')
     .map(n => (n.data!.kind === 'text' ? n.data!.content : n.data!.prompt) || '')
@@ -1059,6 +1049,7 @@ async function saveAsSkill() {
     title: draftName.value,
     prompt: lines.length ? `${lines.join('\n')}\n{{prompt}}` : '{{prompt}}',
     cover_url: firstImage?.data?.content || '',
+    cover_asset_id: firstImage?.data?.assetId || undefined,
     description: t('由画布「{name}」生成的模板', { name: draftName.value }),
   }
   skillNodeCount.value = nodes.filter(n => n.data && n.data.kind !== 'group').length
@@ -1109,7 +1100,6 @@ function onRestored(detail: CanvasDetail, from?: { id: number }) {
 function resetToNewProject() {
   clearAutosave()
   attachProjectId = 0
-  sidebarProjectName = ''
   canvasId.value = 0
   boundProjectId.value = 0
   version.value = 1
@@ -1191,7 +1181,7 @@ async function deleteCurrentProject() {
   const name = project.name || draftName.value.trim() || t('未命名草稿')
   if (!(await confirm({
     title: t('移到回收站'),
-    message: t('将「{name}」移到回收站？30 天内可恢复。', { name }),
+    message: t('common.shared.trashConfirm', { name }),
     confirmText: t('移到回收站'),
     danger: true,
   })))
@@ -1548,7 +1538,7 @@ function onResizeStart(event: PointerEvent) {
           <button
             type="button"
             class="canvas-editor__save-btn"
-            :disabled="saveState === 'saving' || loading"
+            :disabled="saveState === 'saving' || loading || booting"
             :aria-label="t('保存（Ctrl+S）')"
             @click="save(true)"
           >
