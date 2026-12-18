@@ -4910,11 +4910,22 @@
       "refsLead": "Các canvas, nhân vật hoặc tác phẩm sau vẫn dùng tài nguyên này.",
       "refsEmpty": "Chưa được dùng ở đâu",
       "select": "Chọn tài nguyên này",
+      "bulkTrash": "Chuyển {n} mục đã chọn vào thùng rác? Bạn có thể khôi phục từ đó.",
+      "referenceCheckIncomplete": "Chưa kiểm tra xong các tham chiếu đến tư liệu. Vui lòng thử lại sau.",
+      "trashHint": "Tư liệu đang dùng hoặc được bảo vệ sẽ được giữ nguyên.",
+      "impactCount": "Có thể chuyển {n} mục. Được bảo vệ: {blocked}. Không khả dụng: {missing}.",
+      "impactSize": "Đã chọn {total}, gồm {kept} được bảo vệ. Giải phóng ngay: {released}.",
       "unresolved": "Chờ xác minh: {n}.",
+      "noPreview": "Không thể ước tính. Hệ thống sẽ kiểm tra lại khi bạn xác nhận.",
       "legacy": "Cách tính hiện tại",
       "tracked": "Tệp chính đã ghi nhận",
+      "trashed": "Chỉ có trong thùng rác",
       "protected": "Mục được bảo vệ đã ghi nhận",
-      "noSummary": "Chưa có dữ liệu so sánh dung lượng."
+      "capacityHint": "Hạn mức vẫn dùng cách tính hiện tại. Mỗi tệp chính đã ghi nhận chỉ được tính một lần. Tệp chỉ có trong thùng rác được liệt kê riêng. Chuyển vào thùng rác không giải phóng dung lượng ngay.",
+      "noSummary": "Chưa có dữ liệu so sánh dung lượng.",
+      "protectedCount": "Có {n} mục đang dùng hoặc được bảo vệ nên không chuyển vào thùng rác.",
+      "bulkInUse": "{n} mục đang được dùng. Xóa sẽ làm những chỗ đó mất hiệu lực.",
+      "bulkFailed": "Không chuyển được {n} mục vào thùng rác"
     },
     "task": {
       "copyNo": "Sao chép mã nhiệm vụ",
@@ -5796,7 +5807,7 @@
       "other": "Khác",
       "processing": "Tệp đã chỉnh sửa",
       "billable": "Tư liệu tính vào hạn mức của không gian",
-      "capacityHint": "Tệp tải lên, nội dung tạo, video xuất và bản chỉnh sửa đã lưu tính vào hạn mức. Tệp xử lý và tệp đính kèm có giới hạn riêng. Xóa bản ghi có thể không giải phóng dung lượng ngay lập tức.",
+      "capacityHint": "Tệp tải lên, nội dung tạo, video xuất và bản chỉnh sửa đã lưu tính vào hạn mức. Tệp xử lý và tệp đính kèm có giới hạn riêng. Chuyển vào thùng rác sẽ trả lại hạn mức và giữ tệp gốc.",
       "attachmentHint": "Tệp tải lên ở đây chỉ dùng làm tệp đính kèm. Tư liệu có sẵn vẫn ở vị trí ban đầu.",
       "processingBytes": "Tư liệu xử lý chưa lưu (không tính)",
       "auxiliaryBytes": "Ảnh bìa và tệp đính kèm (không tính)",
@@ -5881,6 +5892,18 @@
       "recordHint": "Không thể khôi phục các bản ghi đã xóa. Bảng vẽ hiện có và tài nguyên đã lưu không bị ảnh hưởng. Tài nguyên chưa lưu cũng sẽ bị xóa khỏi mục yêu thích.",
       "deleted": "Đã xóa {n} bản ghi",
       "partial": "Đã xác nhận xóa {done} trong số {total} mục. Hãy kiểm tra danh sách."
+    },
+    "page": {
+      "deleteFailCount": "{n} mục xóa thất bại",
+      "goCanvasGenerate": "Tạo trên canvas",
+      "emptyTrash": "Dọn sạch thùng rác",
+      "retention": "Các mục mới chuyển vào thùng rác có thể được dọn tự động sau 30 ngày. Các mục được bảo vệ hoặc chờ xác minh sẽ được giữ lại.",
+      "emptyConfirm": "Xóa vĩnh viễn toàn bộ {n} mục của bạn trong thùng rác của không gian này, kể cả mục chưa tải? Không thể hoàn tác.",
+      "purgeHint": "Các mục được bảo vệ hoặc chờ xác minh sẽ được giữ lại. Dung lượng chỉ được giải phóng khi đã xóa xong các tệp không còn sử dụng.",
+      "purgeStorage": "{queued} mục đang chờ dọn dẹp. Tệp của {retained} mục vẫn đang được sử dụng nên sẽ được giữ lại.",
+      "purgeSkipped": "{blocked} mục được bảo vệ, {unresolved} mục chờ xác minh, {missing} mục không khả dụng.",
+      "purgeUnknown": "Chưa rõ kết quả của {n} mục. Hãy tải lại để kiểm tra.",
+      "purgeConfirm": "Xóa vĩnh viễn {n} mục đã chọn? Không thể khôi phục sau khi xóa."
     }
   },
   "projects": {

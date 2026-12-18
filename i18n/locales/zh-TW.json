@@ -4912,11 +4912,22 @@
       "refsLead": "這些畫布、主體或作品正在使用這條素材。",
       "refsEmpty": "目前沒有引用",
       "select": "選擇這條素材",
+      "bulkTrash": "將選取的 {n} 項移至回收筒？可從回收筒還原。",
+      "referenceCheckIncomplete": "素材引用查核尚未完成，請稍後再試",
+      "trashHint": "正在使用或受保護的素材會保留在原處。",
+      "impactCount": "可移入 {n} 項，保留 {blocked} 項，無法操作 {missing} 項。",
+      "impactSize": "所選記錄共 {total}，其中受保護 {kept}。本次可釋放 {released}。",
       "unresolved": "待核實 {n} 項。",
+      "noPreview": "暫時無法預估影響，實際結果以提交時的檢查為準。",
       "legacy": "現行用量",
       "tracked": "已登記主檔案",
+      "trashed": "回收筒獨佔",
       "protected": "已登記保護項目",
-      "noSummary": "暫時無法取得容量對照。"
+      "capacityHint": "配額仍按現行方式計算。登記數據只涵蓋已追蹤的主檔案，同一檔案只計一次。回收筒獨佔部分另列，移入回收筒不會立即釋放空間。",
+      "noSummary": "暫時無法取得容量對照。",
+      "protectedCount": "有 {n} 項正在使用或受保護，未移至回收筒。",
+      "bulkInUse": "有 {n} 項正在被使用，刪除後這些地方會失效。",
+      "bulkFailed": "{n} 項未能移到回收桶"
     },
     "task": {
       "copyNo": "複製單號",
@@ -5798,7 +5809,7 @@
       "other": "其他",
       "processing": "加工素材",
       "billable": "此空間計入額度的素材",
-      "capacityHint": "上傳內容、生成結果、成片及已收錄的加工素材計入額度。加工檔案與附件另有限制。刪除紀錄未必會立即釋出空間。",
+      "capacityHint": "上傳、生成、成片和已收錄的加工素材計入額度。加工檔案與附件另有限制。移至回收站會釋出相應額度，原始檔仍保留。",
       "attachmentHint": "本機上傳僅用作附件，不會加入上傳記錄。選擇現有素材不會改變其歸屬。",
       "processingBytes": "未收錄加工素材（不計額度）",
       "auxiliaryBytes": "封面等附件（不計額度）",
@@ -5883,6 +5894,18 @@
       "recordHint": "紀錄刪除後無法復原，現有畫布及已收錄的素材不受影響。未收錄的素材也會從收藏中移除。",
       "deleted": "已刪除 {n} 筆紀錄",
       "partial": "已確認移除 {done} 項，共 {total} 項。請核對清單。"
+    },
+    "page": {
+      "deleteFailCount": "{n} 個刪除失敗",
+      "goCanvasGenerate": "去畫布生成",
+      "emptyTrash": "清空資源回收筒",
+      "retention": "新移入的素材滿 30 天後可自動清理。受保護或待核對的素材會保留。",
+      "emptyConfirm": "永久刪除你在目前空間資源回收筒中的全部 {n} 項素材？包含尚未載入的素材。刪除後無法復原。",
+      "purgeHint": "受保護或待核對的素材會保留。檔案無人使用且清理完成後，才會釋放儲存空間。",
+      "purgeStorage": "{queued} 項已排入清理佇列，{retained} 項仍有人使用，將保留檔案。",
+      "purgeSkipped": "受保護 {blocked} 項，待核對 {unresolved} 項，無法使用 {missing} 項。",
+      "purgeUnknown": "有 {n} 項結果未確認，請重新整理後核對。",
+      "purgeConfirm": "徹底刪除選取的 {n} 項？刪除後無法復原。"
     }
   },
   "projects": {

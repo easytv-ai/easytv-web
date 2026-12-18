@@ -4910,11 +4910,22 @@
       "refsLead": "Ces toiles, sujets ou œuvres utilisent encore cet élément.",
       "refsEmpty": "Pas encore utilisé",
       "select": "Sélectionner cet élément",
+      "bulkTrash": "Déplacer les {n} éléments sélectionnés dans la corbeille ? Vous pourrez les restaurer.",
+      "referenceCheckIncomplete": "La vérification des références aux ressources est incomplète. Réessayez plus tard.",
+      "trashHint": "Les ressources utilisées ou protégées resteront en place.",
+      "impactCount": "Déplacement possible pour {n} éléments. Protégés : {blocked}. Indisponibles : {missing}.",
+      "impactSize": "Total sélectionné : {total}, dont {kept} protégés. Espace libéré maintenant : {released}.",
       "unresolved": "À vérifier : {n}.",
+      "noPreview": "Estimation indisponible. Les éléments seront vérifiés à la confirmation.",
       "legacy": "Usage actuel",
       "tracked": "Fichiers principaux suivis",
+      "trashed": "Corbeille uniquement",
       "protected": "Éléments protégés suivis",
-      "noSummary": "Comparaison indisponible."
+      "capacityHint": "Le calcul du quota reste inchangé. Chaque fichier principal enregistré est compté une seule fois. Les fichiers présents uniquement dans la corbeille sont comptés à part. Déplacer dans la corbeille ne libère pas immédiatement d’espace.",
+      "noSummary": "Comparaison indisponible.",
+      "protectedCount": "Éléments utilisés ou protégés conservés : {n}.",
+      "bulkInUse": "{n} éléments sont encore utilisés. Les supprimer rendra ces endroits inutilisables.",
+      "bulkFailed": "{n} éléments n'ont pas pu être déplacés vers la corbeille"
     },
     "task": {
       "copyNo": "Copier le n° de tâche",
@@ -5796,7 +5807,7 @@
       "other": "Autres",
       "processing": "Médias modifiés",
       "billable": "Médias comptabilisés dans cet espace",
-      "capacityHint": "Les imports, générations, exports et montages enregistrés comptent dans le quota. Les fichiers de travail et pièces jointes ont une limite distincte. La suppression peut ne pas libérer d’espace immédiatement.",
+      "capacityHint": "Les imports, générations, exports et montages enregistrés comptent dans le quota. Les fichiers de travail et pièces jointes ont une limite distincte. La corbeille libère le quota et conserve les originaux.",
       "attachmentHint": "Les fichiers locaux sont joints ici uniquement. Les médias existants restent à leur emplacement initial.",
       "processingBytes": "Fichiers de travail hors quota",
       "auxiliaryBytes": "Couvertures et pièces jointes hors quota",
@@ -5881,6 +5892,18 @@
       "recordHint": "Ces entrées ne pourront pas être restaurées. Les canevas existants et les éléments enregistrés resteront intacts. Les éléments non enregistrés seront aussi retirés des favoris.",
       "deleted": "Entrées supprimées : {n}",
       "partial": "{done} suppressions confirmées sur {total}. Vérifiez la liste."
+    },
+    "page": {
+      "deleteFailCount": "{n} suppression(s) en échec",
+      "goCanvasGenerate": "Générer sur le canvas",
+      "emptyTrash": "Vider la corbeille",
+      "retention": "Les nouveaux éléments de la corbeille peuvent être supprimés automatiquement après 30 jours. Les éléments protégés ou à vérifier sont conservés.",
+      "emptyConfirm": "Supprimer définitivement vos {n} éléments de la corbeille de cet espace, y compris ceux qui ne sont pas encore chargés ? Cette action est irréversible.",
+      "purgeHint": "Les éléments protégés ou à vérifier sont conservés. L’espace est libéré une fois les fichiers inutilisés supprimés.",
+      "purgeStorage": "{queued} éléments en attente de nettoyage. Les fichiers de {retained} éléments sont conservés car ils sont encore utilisés.",
+      "purgeSkipped": "{blocked} protégés, {unresolved} à vérifier, {missing} indisponibles.",
+      "purgeUnknown": "Résultat inconnu pour {n} éléments. Actualisez la liste pour vérifier.",
+      "purgeConfirm": "Supprimer définitivement les {n} éléments sélectionnés ? Cette action est irréversible."
     }
   },
   "projects": {

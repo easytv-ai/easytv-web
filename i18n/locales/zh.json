@@ -2733,11 +2733,22 @@
       "refsLead": "这些画布、主体或作品正在使用这条素材。",
       "refsEmpty": "目前没有引用",
       "select": "选择这条素材",
+      "bulkTrash": "将选中的 {n} 项移到回收站？可从回收站恢复。",
+      "referenceCheckIncomplete": "素材引用核验未完成，请稍后重试",
+      "trashHint": "正在使用或受保护的素材将保留在原处。",
+      "impactCount": "可移入 {n} 项，保留 {blocked} 项，无法操作 {missing} 项。",
+      "impactSize": "所选记录共 {total}，其中受保护 {kept}。本次可释放 {released}。",
       "unresolved": "待核实 {n} 项。",
+      "noPreview": "暂时无法预估影响，实际结果以提交时的检查为准。",
       "legacy": "现有口径用量",
       "tracked": "已登记主文件",
+      "trashed": "回收站独占",
       "protected": "已登记保护项",
-      "noSummary": "暂时无法获取容量对照。"
+      "capacityHint": "配额仍按现有口径计算。登记数据仅覆盖已跟踪的主文件，按文件去重。回收站独占部分另列，移入回收站不会立即释放存储。",
+      "noSummary": "暂时无法获取容量对照。",
+      "protectedCount": "有 {n} 项正在使用或受保护，未移入回收站。",
+      "bulkInUse": "有 {n} 项正在被使用，删除后这些地方会失效。",
+      "bulkFailed": "{n} 项未能移到回收站"
     },
     "task": {
       "copyNo": "复制单号",
@@ -3554,7 +3565,7 @@
       "other": "其他",
       "processing": "加工素材",
       "billable": "本空间计入额度的素材",
-      "capacityHint": "上传、生成、成片和已收录的加工素材计入额度。加工文件和附件另有限制。删除记录不一定会立即释放空间。",
+      "capacityHint": "上传、生成、成片和已收录的加工素材计入额度。加工文件和附件另有限制。移入回收站会释放对应额度，原文件仍保留。",
       "attachmentHint": "本地上传仅用作附件，不会加入上传记录。选择已有素材不改变其归属。",
       "processingBytes": "未收录加工素材（不计额度）",
       "auxiliaryBytes": "封面等业务附件（不计额度）",
@@ -3639,6 +3650,18 @@
       "recordHint": "记录删除后无法恢复，已有画布和已收录素材不受影响。未收录的素材也会从收藏中移除。",
       "deleted": "已删除 {n} 条记录",
       "partial": "已确认移除 {done} 项，共 {total} 项。请核对列表。"
+    },
+    "page": {
+      "deleteFailCount": "{n} 个删除失败",
+      "goCanvasGenerate": "去画布生成",
+      "emptyTrash": "清空回收站",
+      "retention": "新移入的素材满 30 天后可自动清理。受保护或待核验的素材会保留。",
+      "emptyConfirm": "彻底删除当前空间回收站中你的全部 {n} 项素材？包括尚未加载的素材。删除后无法恢复。",
+      "purgeHint": "受保护或待核验的素材会保留。只有文件不再被引用且清理完成后，才会释放存储空间。",
+      "purgeStorage": "{queued} 项已排队清理，{retained} 项仍有引用，文件会保留。",
+      "purgeSkipped": "受保护 {blocked} 项，待核验 {unresolved} 项，已不可用 {missing} 项。",
+      "purgeUnknown": "有 {n} 项结果未确认，请刷新后核对。",
+      "purgeConfirm": "彻底删除选中的 {n} 项？删除后无法恢复。"
     }
   },
   "projects": {
