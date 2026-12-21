@@ -5477,7 +5477,30 @@
       "canvas": "Canevas",
       "canvasHint": "Relier scénario, acteurs et plans",
       "edit": "Montage IA",
-      "editHint": "Ajuster la durée et la musique"
+      "editHint": "Ajuster la durée et la musique",
+      "swapProduct": "Mettre mon produit",
+      "scene": {
+        "film": {
+          "headline": "Que filmez-vous aujourd’hui ?",
+          "placeholder": "Décrivez une idée, ajoutez une image, ou choisissez une compétence"
+        },
+        "drama": {
+          "headline": "Quel épisode tournez-vous ?",
+          "placeholder": "Les personnages, le conflit, ou ce qui se passe dans cet épisode"
+        },
+        "game": {
+          "headline": "Quel plan allez-vous créer ?",
+          "placeholder": "Un personnage, un décor, ou un plan d’action"
+        },
+        "mv": {
+          "headline": "Quel clip allez-vous créer ?",
+          "placeholder": "L’ambiance du titre, le style visuel, ou un extrait de paroles"
+        },
+        "commerce": {
+          "headline": "Que vendre aujourd’hui ?",
+          "placeholder": "Donnez la photo du produit, je m’occupe du reste"
+        }
+      }
     },
     "commerce": {
       "headline": "Que vendre aujourd’hui ?",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import StudioHomeHero from '~/components/studio/StudioHomeHero.vue'
-import type { Asset, Style } from '~/types/creative'
+import type { Asset, Style, Work } from '~/types/creative'
 
 const { t } = useI18n()
 
@@ -40,6 +40,7 @@ function openAssets() {
 
 const hero = useTemplateRef('hero')
 const entryChat = computed(() => hero.value?.chat)
+provide('homeCommerceRemix', (work: Work) => hero.value?.remixWork(work))
 const styleOpen = ref(false)
 const styleEditOpen = ref(false)
 const styleEditTarget = ref<Style | null>(null)

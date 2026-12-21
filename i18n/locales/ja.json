@@ -5478,7 +5478,30 @@
       "canvas": "監督キャンバス",
       "canvasHint": "脚本・人物・カットをつなぐ",
       "edit": "スマート編集",
-      "editHint": "長さを調整して音楽を試聴"
+      "editHint": "長さを調整して音楽を試聴",
+      "swapProduct": "自分の商品に差し替え",
+      "scene": {
+        "film": {
+          "headline": "今日は何を撮りますか？",
+          "placeholder": "アイデア、参考画像、またはスキルを選んでください"
+        },
+        "drama": {
+          "headline": "今日は何話を撮りますか？",
+          "placeholder": "人物、対立、この話で起きること"
+        },
+        "game": {
+          "headline": "今日はどのカットを作りますか？",
+          "placeholder": "キャラ、背景、またはアクションショット"
+        },
+        "mv": {
+          "headline": "今日はどんな MV を作りますか？",
+          "placeholder": "曲の雰囲気、映像のトーン、または歌詞"
+        },
+        "commerce": {
+          "headline": "今日は何を売りますか？",
+          "placeholder": "商品写真をください。あとは任せて"
+        }
+      }
     },
     "commerce": {
       "headline": "今日は何を売りますか？",

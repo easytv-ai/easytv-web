@@ -2857,7 +2857,30 @@
       "canvas": "导演画布",
       "canvasHint": "连接剧本、角色和分镜",
       "edit": "智能剪辑",
-      "editHint": "调节时长，配乐预演"
+      "editHint": "调节时长，配乐预演",
+      "swapProduct": "换成我的商品",
+      "scene": {
+        "film": {
+          "headline": "今天，想拍点什么？",
+          "placeholder": "描述想法、上传参考图，或点选技能"
+        },
+        "drama": {
+          "headline": "今天，想拍哪一集？",
+          "placeholder": "写下人物、冲突，或这一集要发生什么"
+        },
+        "game": {
+          "headline": "今天，想做什么镜头？",
+          "placeholder": "描述角色、场景，或一段动作镜头"
+        },
+        "mv": {
+          "headline": "今天，想做什么 MV？",
+          "placeholder": "写下歌曲氛围、画面风格，或一段歌词"
+        },
+        "commerce": {
+          "headline": "今天，想卖点什么？",
+          "placeholder": "给我商品图，剩下的我来"
+        }
+      }
     },
     "commerce": {
       "headline": "今天，想卖点什么？",

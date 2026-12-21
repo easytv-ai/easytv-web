@@ -5479,7 +5479,30 @@
       "canvas": "導演畫布",
       "canvasHint": "連接劇本、角色和分鏡",
       "edit": "智能剪輯",
-      "editHint": "調整時長，配樂預演"
+      "editHint": "調整時長，配樂預演",
+      "swapProduct": "換成我的商品",
+      "scene": {
+        "film": {
+          "headline": "今天，想拍點什麼？",
+          "placeholder": "描述想法、上傳參考圖，或點選技能"
+        },
+        "drama": {
+          "headline": "今天，想拍哪一集？",
+          "placeholder": "寫下人物、衝突，或這一集要發生什麼"
+        },
+        "game": {
+          "headline": "今天，想做什麼鏡頭？",
+          "placeholder": "描述角色、場景，或一段動作鏡頭"
+        },
+        "mv": {
+          "headline": "今天，想做什麼 MV？",
+          "placeholder": "寫下歌曲氛圍、畫面風格，或一段歌詞"
+        },
+        "commerce": {
+          "headline": "今天，想賣點什麼？",
+          "placeholder": "給我商品圖，剩下的我來"
+        }
+      }
     },
     "commerce": {
       "headline": "今天，想賣點什麼？",

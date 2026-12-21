@@ -5268,7 +5268,30 @@
       "canvas": "Director canvas",
       "canvasHint": "Connect scripts, cast and shots",
       "edit": "Smart editor",
-      "editHint": "Adjust timing and preview music"
+      "editHint": "Adjust timing and preview music",
+      "swapProduct": "Use my product",
+      "scene": {
+        "film": {
+          "headline": "What will you film today?",
+          "placeholder": "Describe an idea, add a reference, or pick a skill"
+        },
+        "drama": {
+          "headline": "Which episode will you shoot?",
+          "placeholder": "Name the characters, the conflict, or what happens in this episode"
+        },
+        "game": {
+          "headline": "What shot will you make?",
+          "placeholder": "Describe a character, a scene, or an action shot"
+        },
+        "mv": {
+          "headline": "What MV will you make?",
+          "placeholder": "Describe the song’s mood, the look, or a lyric"
+        },
+        "commerce": {
+          "headline": "What will you sell today?",
+          "placeholder": "Give me the product photo — I’ll handle the rest"
+        }
+      }
     },
     "commerce": {
       "headline": "What will you sell today?",

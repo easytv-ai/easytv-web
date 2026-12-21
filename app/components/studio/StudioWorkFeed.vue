@@ -5,6 +5,7 @@ import workApi from '~/api/work'
 import rankApi from '~/api/rank'
 import type { PagedSnap } from '~/composables/useStudioPaged'
 import type { RankWorkItem, Work } from '~/types/creative'
+import { isCommerceHome } from './home-commerce'
 import { resolveMediaUrl } from '~/utils/media'
 import { workFeedLang } from '~/utils/work-lang'
 
@@ -328,7 +329,7 @@ onBeforeUnmount(() => {
         </article>
       </template>
       <div class="show-grid">
-        <StudioWorkCard v-for="item in items" :key="item.id" :work="item" :featured="featured" />
+        <StudioWorkCard v-for="item in items" :key="item.id" :work="item" :featured="featured" :commerce="featured && isCommerceHome(activeTag)" />
       </div>
     </StudioPaging>
   </div>

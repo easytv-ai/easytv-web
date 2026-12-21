@@ -5477,7 +5477,30 @@
       "canvas": "Bảng đạo diễn",
       "canvasHint": "Nối kịch bản, vai diễn và cảnh",
       "edit": "Dựng phim",
-      "editHint": "Chỉnh thời lượng, nghe thử nhạc"
+      "editHint": "Chỉnh thời lượng, nghe thử nhạc",
+      "swapProduct": "Đổi sang sản phẩm của tôi",
+      "scene": {
+        "film": {
+          "headline": "Hôm nay muốn quay gì?",
+          "placeholder": "Mô tả ý tưởng, thêm ảnh tham chiếu, hoặc chọn kỹ năng"
+        },
+        "drama": {
+          "headline": "Hôm nay quay tập nào?",
+          "placeholder": "Nhân vật, xung đột, hoặc chuyện xảy ra trong tập này"
+        },
+        "game": {
+          "headline": "Hôm nay làm cảnh nào?",
+          "placeholder": "Nhân vật, bối cảnh, hoặc một shot hành động"
+        },
+        "mv": {
+          "headline": "Hôm nay làm MV gì?",
+          "placeholder": "Tâm trạng bài hát, phong cách hình, hoặc một đoạn lời"
+        },
+        "commerce": {
+          "headline": "Hôm nay bán gì?",
+          "placeholder": "Cho tôi ảnh sản phẩm, phần còn lại để tôi lo"
+        }
+      }
     },
     "commerce": {
       "headline": "Hôm nay bán gì?",

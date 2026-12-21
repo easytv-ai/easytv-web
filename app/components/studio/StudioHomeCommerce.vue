@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
-import type { Asset, Skill } from '~/types/creative'
+import type { Asset, Skill, Work } from '~/types/creative'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { resolveMediaUrl } from '~/utils/media'
 import {
@@ -193,6 +193,20 @@ function open(tool: CommerceTool) {
   form.value = emptyCommerceForm(tool)
   linkOpen.value = false
   error.value = ''
+}
+
+function remixWork(work: Work) {
+  if (!requireLogin())
+    return
+  const tool = COMMERCE_TOOLS.find(item => work.video_url ? item.id === 'viralVideo' : item.id === 'viralImage')
+  if (!tool)
+    return
+  open(tool)
+  const url = resolveMediaUrl(work.video_url || work.cover_url)
+  if (tool.id === 'viralVideo' && url) {
+    form.value.mediaLink = url
+    linkOpen.value = true
+  }
 }
 
 function close() {
@@ -594,6 +608,7 @@ onMounted(() => {
   resizeObserver.observe(el)
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
+defineExpose({ remixWork })
 </script>
 
 <template>

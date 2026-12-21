@@ -140,6 +140,8 @@ const props = withDefaults(defineProps<{
   /** Agent 页只放这一块输入：外观与发送前的选择和画布相同，点发送后把草稿交给画布再发 */
   entry?: boolean
   workCategory?: string
+  /** 首页按分类换输入提示。有技能示例时仍用技能例句。 */
+  entryPlaceholder?: string
   briefQuote?: (groups?: string[], models?: BriefMediaModels) => { count: number, points: number }
   /** 新手跟练进行中：对话栏照常可见，但不能发送、不建任务、不存会话（跟练不扣点、不写真实数据） */
   practice?: boolean
@@ -150,6 +152,7 @@ const props = withDefaults(defineProps<{
   windowMode: 'floating',
   selection: () => [],
   entry: false,
+  entryPlaceholder: '',
   briefQuote: undefined,
   practice: false,
   skillDock: false,
@@ -6287,7 +6290,7 @@ const inputPlaceholder = computed(() => {
   if (props.skillDock)
     return t('skill.entry.prompt')
   if (props.entry)
-    return t('canvas.chat.emptyHintStart')
+    return props.entryPlaceholder || t('canvas.chat.emptyHintStart')
   if (props.assist) {
     const key = 'canvas.chat.emptyHintMention'
     const hint = t(key)

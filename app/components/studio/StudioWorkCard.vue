@@ -1,16 +1,25 @@
 <script setup lang="ts">
+import WatchClonePreview from '~/components/watch/WatchClonePreview.vue'
 import type { Work } from '~/types/creative'
 import { formatAssetDuration } from '~/utils/asset-format'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
 
-const props = defineProps<{ work: Work, shelf?: boolean, featured?: boolean }>()
+const props = defineProps<{ work: Work, shelf?: boolean, featured?: boolean, commerce?: boolean }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
+const remixWork = inject<(work: Work) => void>('homeCommerceRemix', () => {})
 const watchPath = computed(() => localePath(`/watch/${props.work.id}`))
 const author = computed(() => props.work.author?.nickname || t('创作者'))
 const authorPath = computed(() => props.work.user_id ? localePath(`/author/${props.work.user_id}`) : '')
 const duration = computed(() => formatAssetDuration(props.work.duration))
 const hasProcess = computed(() => (props.work.show_process && props.work.canvas_id) || props.work.open_source === 1)
+const canClone = computed(() => props.work.open_source === 1 && Boolean(props.work.source?.canvas_id || props.work.source_canvas_id || props.work.canvas_id))
+const showSwap = computed(() => props.commerce && Boolean(props.work.video_url || props.work.cover_url))
+const { cloning, clonePreviewOpen, clonePreviewLoading, clonePreview, onClone, confirmClone } = useWorkClone(() => props.work)
+
+function onSwap() {
+  remixWork(props.work)
+}
 </script>
 
 <template>
@@ -27,8 +36,17 @@ const hasProcess = computed(() => (props.work.show_process && props.work.canvas_
           {{ t('开源') }}<template v-if="work.clone_count"> · {{ work.clone_count }}</template>
         </span>
       </NuxtLink>
+      <div v-if="showSwap || canClone" class="show-card__acts">
+        <button v-if="showSwap" type="button" class="show-card__act" @click.stop="onSwap">
+          {{ t('home.hero.swapProduct') }}
+        </button>
+        <button v-if="canClone" type="button" class="show-card__act" :class="{ 'is-ghost': showSwap }" :disabled="cloning" @click.stop="onClone">
+          {{ cloning ? t('复制中…') : t('做同款') }}
+        </button>
+      </div>
       <StudioWorkLike :work="work" />
     </div>
+    <WatchClonePreview :open="clonePreviewOpen" :preview="clonePreview" :loading="clonePreviewLoading" :cloning="cloning" @close="clonePreviewOpen = false" @confirm="confirmClone" />
     <div class="show-card__meta">
       <NuxtLink v-if="!shelf && authorPath" :to="authorPath" class="show-card__avatar" :aria-label="t('查看作者主页')" :title="author">
         <img v-if="work.author?.avatar" :src="resolveMediaUrl(work.author.avatar)" alt="" class="show-card__avatar-img" loading="lazy">
@@ -81,4 +99,41 @@ const hasProcess = computed(() => (props.work.show_process && props.work.canvas_
 .show-card__text a:hover { text-decoration: underline; }
 .show-card__process .canvas-tip { left: auto; right: 0; transform: none; }
 .show-card__process .canvas-tip::after { left: auto; right: 10px; transform: none; }
+.show-card__acts {
+  position: absolute;
+  z-index: 3;
+  inset: auto 10px 10px;
+  display: flex;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s;
+}
+.show-card:hover .show-card__acts,
+.show-card:focus-within .show-card__acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+.show-card__act {
+  flex: 1;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--st-on);
+  color: var(--st-on-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.show-card__act.is-ghost {
+  background: color-mix(in srgb, var(--st-card) 88%, transparent);
+  color: var(--st-text);
+  backdrop-filter: blur(8px);
+}
+.show-card__act:disabled { opacity: .6; cursor: default; }
+@media (hover: none) {
+  .show-card__acts { opacity: 1; pointer-events: auto; }
+}
 </style>
