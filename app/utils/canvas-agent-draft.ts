@@ -164,7 +164,7 @@ export function createDraft(changes: AssistChange[], models: GenerationModel[], 
         choices[index]!.priority = rank
       })
     }
-    // 爆款图复刻的商品图和复刻图不能被张数上限挤掉，否则成片会沿用海报上的原商品。
+    // 爆款图复刻和商品套图的商品图不能被张数上限挤掉，否则成片会丢掉用户上传的商品。
     if (kind === 'image' && change.graph) {
       for (const input of inputs) {
         const name = String(change.graph.nodes.find(n => n.id === input.parent)?.data.label || '')

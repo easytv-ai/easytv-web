@@ -5249,7 +5249,7 @@ async function presentAgentPlan(reply: ChatMsg, taskId: number, guard?: number, 
 
 function fitAgentQuestion(text: string) {
   const chars = Array.from(text)
-  const limit = chatCategory.value === '短剧' ? 6000 : 1000
+  const limit = chatCategory.value === '短剧' || chatCategory.value === '商业广告' ? 6000 : 1000
   if (chars.length <= limit)
     return text
   notify(t('canvas.chat.attach.questionTrimmed', { n: limit }))

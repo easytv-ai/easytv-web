@@ -141,8 +141,8 @@ export const COMMERCE_TOOLS: readonly CommerceTool[] = [
     followKind: 'ref',
     copyMax: 500,
     extraMax: 500,
-    fields: ['products', 'selling', 'setItems', 'platform', 'ratio', 'language', 'look', 'count', 'extra'],
-    required: ['products', 'setItems'],
+    fields: ['products', 'name', 'selling', 'setItems', 'platform', 'ratio', 'language', 'look', 'count', 'extra'],
+    required: ['products', 'name', 'setItems'],
     ratios: COMMERCE_FOLLOW_RATIOS,
     platforms: COMMERCE_PLATFORMS,
     languages: COMMERCE_LANGUAGES,
@@ -613,6 +613,15 @@ export function composeCommercePrompt(
     hasCommerceField(tool, 'video') && form.mediaLink.trim() && `${labels.mediaLink}：${form.mediaLink.trim()}`,
   ]
   return lines.filter(Boolean).join('\n')
+}
+
+/** 告诉 Agent 商品套图附带的都是商品图。编号和上传顺序一致，从 1 开始。 */
+export function productSetBrief(productCount: number) {
+  const count = Math.max(0, Math.floor(productCount))
+  const lines = ['图片顺序（从 1 开始，和附带图片一致）：']
+  for (let i = 1; i <= count; i++)
+    lines.push(`${i}. 商品图`)
+  return lines.join('\n')
 }
 
 /** 告诉 Agent 第几张是商品、哪一张是复刻图。编号和上传顺序一致，从 1 开始。 */

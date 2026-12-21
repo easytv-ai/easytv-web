@@ -228,7 +228,7 @@ function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): 
       const keep = modelKeepInfo(item)
       return {
         id: item.model,
-        name: prettyModelSlug(item.model) || item.model,
+        name: shortModelName(item),
         desc: modelOptionDesc(item, detail),
         icon: modelIconName(item, detail),
         detail,

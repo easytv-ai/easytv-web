@@ -6,7 +6,29 @@ import type { ViralPlan, ViralEntity } from './canvas-viral'
 export function matchesRemakeSource(data: CanvasNodeData, source: Pick<ViralPlan, 'sourceKey' | 'sourceAssetId'>) {
   return source.sourceAssetId > 0
     ? source.sourceAssetId === Number(data.assetId)
-    : !!source.sourceKey && source.sourceKey === data.remakeLocal?.key && !data.assetId && !data.content
+    : !!source.sourceKey && source.sourceKey === data.remakeLocal?.key
+}
+
+/** 拉片期间原片已落到资产库：本地身份换成资产 ID，只给当前这条原片用。 */
+export function remakeSourceUploaded(data: CanvasNodeData, source: Pick<ViralPlan, 'sourceKey' | 'sourceAssetId'>) {
+  return !!source.sourceKey && !source.sourceAssetId && Number(data.assetId) > 0 && !data.remakeLocal && !!data.content
+}
+
+/** 原片传到线上后写回节点：预览改成资产地址。拉片身份仍靠 remakeLocal.key，分析完成后再摘掉。 */
+export function remakeAssetPatch(data: CanvasNodeData, asset: { id: number, url: string }): Partial<CanvasNodeData> {
+  const job = data.viralAnalysisJob
+  return {
+    content: asset.url,
+    assetId: asset.id,
+    remakeLocal: data.viralPlan?.shots?.length ? undefined : data.remakeLocal,
+    ...updateRemakePlans(data, item => ({ ...item, sourceAssetId: asset.id })),
+    ...(job ? {
+      viralAnalysisJob: {
+        ...job,
+        analysis: { ...job.analysis, sourceAssetId: asset.id },
+      },
+    } : {}),
+  }
 }
 
 /** 重连时校验首、中、尾三段，避免整条视频进内存。 */

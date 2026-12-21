@@ -10,6 +10,7 @@ import {
   composeCommerceRemixPrompt,
   viralImageBrief,
   viralVideoBrief,
+  productSetBrief,
   emptyCommerceForm,
   filterCommerceTemplates,
   isCommerceHome,
@@ -114,6 +115,7 @@ describe('首页电商工具卡', () => {
     expect(COMMERCE_TOOLS.every(item => item.fields.includes('ratio'))).toBe(true)
     expect(COMMERCE_TOOLS.filter(item => !item.fields.includes('extra')).map(item => item.id)).toEqual(['socialSell', 'shopDrama'])
     expect(COMMERCE_TOOLS.find(item => item.id === 'detailPage')?.fields).toEqual(expect.arrayContaining(['name', 'logo', 'country', 'language', 'pageModules', 'screens']))
+    expect(COMMERCE_TOOLS.find(item => item.id === 'productSet')?.fields).toEqual(['products', 'name', 'selling', 'setItems', 'platform', 'ratio', 'language', 'look', 'count', 'extra'])
     expect(COMMERCE_TOOLS.find(item => item.id === 'viralVideo')?.fields).toEqual(expect.arrayContaining(['remakeMode', 'subtitle', 'personRef', 'ethnicity']))
     expect(COMMERCE_TOOLS.find(item => item.id === 'talkingSell')?.fields).toContain('tone')
   })
@@ -164,6 +166,7 @@ describe('首页电商工具卡', () => {
     expect(strict).toContain('复刻程度：高度复刻')
     expect(strict).not.toContain('按复刻图直接出图')
     expect(viralImageBrief(1, true)).toBe('图片顺序（从 1 开始，和附带图片一致）：\n1. 商品图\n2. 复刻图')
+    expect(productSetBrief(2)).toBe('图片顺序（从 1 开始，和附带图片一致）：\n1. 商品图\n2. 商品图')
     const videoBrief = viralVideoBrief({ products: 1, people: 1, backgrounds: 1 })
     expect(videoBrief).toContain('1. 商品图：要替换进成片的商品')
     expect(videoBrief).toContain('2. 指定模特：出镜的人')
@@ -176,6 +179,10 @@ describe('首页电商工具卡', () => {
     expect(emptyCommerceForm(detail).screens).toBe('5')
     expect(emptyCommerceForm(detail).pageModules).not.toContain('specs')
     expect(emptyCommerceForm(commerceToolById('productSet')!).count).toBe('4')
+    const set = commerceToolById('productSet')!
+    expect(commerceReady(set, emptyCommerceForm(set), { products: 1, hasReference: false, hasVideo: false })).toBe(false)
+    expect(commerceReady(set, { ...emptyCommerceForm(set), name: '白桃气泡水' }, { products: 1, hasReference: false, hasVideo: false })).toBe(true)
+    expect(composeCommercePrompt('商品套图', set, { ...emptyCommerceForm(set), name: '白桃气泡水' }, labels, '淘宝／天猫')).toContain('商品名称：白桃气泡水')
     expect(commerceToolById('viralVideo')?.durations).toEqual(expect.arrayContaining(['120', '300']))
   })
 

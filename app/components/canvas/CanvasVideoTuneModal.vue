@@ -4,7 +4,7 @@ import { waitCanvasText } from '~/utils/canvas-text-wait'
 import type { GenerationModel } from '~/types/creative'
 import { buildCanvasTuningMessages, canvasTuningMode, flattenTuningMessages, introducedReferenceTokens, isWanVideoModel, type CanvasTuningDomain, type CanvasTuningMode } from '~/utils/canvas-video-tune'
 import { canvasRefSupport } from '~/utils/canvas-reference-support'
-import { prettyModelSlug } from '~/utils/model-name'
+import { shortModelName } from '~/utils/model-name'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
 import { loadKnowledge, parseTuningResult } from '~/utils/wan-tuner/wan-tuner-core.js'
 
@@ -68,7 +68,7 @@ const modelOptions = computed(() => {
     return [{ value: '', label: t('canvas.videoTune.noTextModel'), disabled: true }]
   return textModels.value.map(item => ({
     value: item.model,
-    label: prettyModelSlug(item.model) || item.model,
+    label: shortModelName(item),
   }))
 })
 const readyMedia = computed(() => (props.media || []).filter(item => item.url))

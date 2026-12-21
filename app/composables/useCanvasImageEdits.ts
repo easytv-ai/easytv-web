@@ -10,7 +10,7 @@ import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { matchesRemakeSource, updateRemakePlans } from '~/utils/remake-source'
+import { matchesRemakeSource, remakeAssetPatch, remakeSourceUploaded, updateRemakePlans } from '~/utils/remake-source'
 import type { useCanvasRemakeUpload } from './useCanvasRemakeUpload'
 import { analysisPlan, useCanvasViralAnalysis } from './useCanvasViralAnalysis'
 import { viralAccentTimes, viralAssignDialogue, viralAudioAccents, viralCuesFromSrt } from '~/utils/canvas-viral-audio'
@@ -1730,17 +1730,20 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
     return
   const identity = { sourceAssetId: Number(from.data.assetId) || 0, sourceKey: from.data.remakeLocal?.key }
   const group = from.data.remakeGroup
+  const sameSource = (node: CanvasFlowNode) => matchesRemakeSource(node.data, identity)
+    || (node.id === from.id && remakeSourceUploaded(node.data, identity))
   // 首页分析跟随原片，用户可以在上传期间切换选区、移动或新增其他节点。
   const current = () => {
     const node = findNode(from.id)
     return !viralDisposed && !opts.blocked?.() && isContentNode(node) && !nodeFrozen(node)
       && (quote !== undefined || currentViralNode()?.id === from.id)
-      && matchesRemakeSource(node.data, identity) && node.data.remakeGroup === group
+      && sameSource(node) && node.data.remakeGroup === group
       && !node.data.viralPlan?.shots?.length && !node.data.viralAnalysisJob
   }
   analyzingSource.value = from.id
   viralBusy.value = true
   viralStep.value = t('home.hero.remakeAnalyzing')
+  void persistRemakeVideo(from)
   try {
     const local = from.data.remakeLocal
     const src = local && viralVideoUrl(from)
@@ -1759,7 +1762,7 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
     if (!job || viralDisposed)
       return
     for (const node of nodes.value) {
-      if (!isContentNode(node) || node.data.kind !== 'video' || !matchesRemakeSource(node.data, identity))
+      if (!isContentNode(node) || node.data.kind !== 'video' || !sameSource(node))
         continue
       if (node.id !== from.id && (!group || node.data.remakeGroup !== group))
         continue
@@ -1784,6 +1787,9 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
         stopAnalysis = () => { stop(); resolve() }
       })
     }
+    const done = findNode(from.id)
+    if (isContentNode(done) && done.data.remakeLocal)
+      void persistRemakeVideo(done)
   }
   catch {
     if (!viralDisposed)
@@ -1862,7 +1868,7 @@ async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData
       return budget
   }
   const extra = direction.trim().slice(0, 300)
-  if (sourceAssetId > 0 && workerAvailable('viral_analysis')) {
+  if (sourceAssetId > 0 && !capture && workerAvailable('viral_analysis')) {
     if (!metadata)
       await viralDurationWait
     const duration = metadata?.duration || viralSourceSeconds.value
@@ -2180,7 +2186,7 @@ function mergedViralClip(from: CanvasFlowNode) {
 /** 预放和实际提交复用同一个片段，避免不同版本的同一原片互相覆盖。 */
 function ensureMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, plan: ViralPlan, place = true, item = viralPreview.value[0]) {
   const model = viralActiveModel()
-  if (!item || !model || !matchesRemakeSource(from.data, plan) || (viralUseSource(plan) && !plan.sourceAssetId))
+  if (!item || !model || !(matchesRemakeSource(from.data, plan) || remakeSourceUploaded(from.data, plan)) || (viralUseSource(plan) && !plan.sourceAssetId && !from.data.assetId))
     return null
   const existing = mergedViralClip(from)
   const data = {
@@ -2203,7 +2209,38 @@ function ensureMergedViralClip(from: CanvasFlowNode & { data: CanvasNodeData }, 
   return sibling
 }
 
-/** 仅在用户明确提交原片参考时上传。已上传的资产由所有版本共享。 */
+function applyRemakeAsset(node: CanvasFlowNode & { data: CanvasNodeData }, asset: { id: number, url: string }) {
+  updateNodeData(node.id, remakeAssetPatch(node.data, asset))
+  pushHistory()
+}
+
+/** 进画布后后台传原片，不阻塞拉片。已上传的资产由所有版本共享。 */
+async function persistRemakeVideo(from: CanvasFlowNode & { data: CanvasNodeData }) {
+  const key = from.data.remakeLocal?.key
+  if (!key || !opts.remakeUpload)
+    return
+  const existingId = Number(from.data.assetId) || 0
+  const existingUrl = String(from.data.content || '').trim()
+  if (existingId > 0 && existingUrl) {
+    if (from.data.viralPlan?.shots?.length && from.data.remakeLocal)
+      applyRemakeAsset(from, { id: existingId, url: existingUrl })
+    return currentViralNode() || from
+  }
+  try {
+    const asset = await opts.remakeUpload.ensureVideo(key)
+    const node = findNode(from.id)
+    if (!asset || viralDisposed || !isContentNode(node) || nodeFrozen(node) || node.data.remakeLocal?.key !== key)
+      return
+    applyRemakeAsset(node, asset)
+    void opts.saveCanvas?.()
+    return currentViralNode() || node
+  }
+  catch {
+    // 预览还在，刷新后走重新关联。
+  }
+}
+
+/** 出片前确保原片已在资产库。没有本地文件时提示重新关联。 */
 async function uploadViralSource(from: CanvasFlowNode & { data: CanvasNodeData }, plan: ViralPlan) {
   const key = from.data.remakeLocal?.key
   if (!key || !opts.remakeUpload?.preview(key)) {
@@ -2215,13 +2252,9 @@ async function uploadViralSource(from: CanvasFlowNode & { data: CanvasNodeData }
     const asset = await opts.remakeUpload.ensureVideo(key)
     const node = currentViralNode()
     if (!asset || viralDisposed || !node || node.id !== from.id || nodeFrozen(node)
-      || !matchesRemakeSource(node.data, plan) || node.data.viralPlan !== plan)
+      || (!matchesRemakeSource(node.data, plan) && !remakeSourceUploaded(node.data, plan) && node.data.remakeLocal?.key !== key))
       return
-    updateNodeData(node.id, {
-      content: asset.url, assetId: asset.id, remakeLocal: undefined,
-      ...updateRemakePlans(node.data, item => ({ ...item, sourceAssetId: asset.id, sourceKey: undefined })),
-    })
-    pushHistory()
+    applyRemakeAsset(node, asset)
     return currentViralNode()
   }
   catch (error) {
@@ -2231,7 +2264,7 @@ async function uploadViralSource(from: CanvasFlowNode & { data: CanvasNodeData }
 
 async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
   let plan = from.data.viralPlan
-  if (!plan?.shots.length || !matchesRemakeSource(from.data, plan) || viralPicturesPending.value)
+  if (!plan?.shots.length || !(matchesRemakeSource(from.data, plan) || remakeSourceUploaded(from.data, plan)) || viralPicturesPending.value)
     return
   ensureViralModel()
   await Promise.all([loadViralDetail(), viralDurationWait])
@@ -2243,14 +2276,17 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     return
   }
   rememberViralModel(model.model)
-  if (currentViralNode()?.data.viralPlan !== plan)
+  const latest = currentViralNode()
+  if (!latest || latest.id !== from.id || !latest.data.viralPlan?.shots.length)
     return
+  from = latest
+  plan = latest.data.viralPlan
   const detail = viralDetail.value
   const size = nodeSize(from)
   viralBusy.value = true
   viralStep.value = t('canvas.remix.checking')
   try {
-    if (!plan.sourceAssetId && viralUseSource(plan)) {
+    if (from.data.remakeLocal && !from.data.assetId) {
       const uploaded = await uploadViralSource(from, plan)
       if (!uploaded?.data.viralPlan)
         return

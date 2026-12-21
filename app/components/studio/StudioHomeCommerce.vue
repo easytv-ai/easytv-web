@@ -12,6 +12,7 @@ import {
   composeCommercePrompt,
   viralImageBrief,
   viralVideoBrief,
+  productSetBrief,
   emptyCommerceForm,
   extraShotMax,
   isExtraShotField,
@@ -471,7 +472,9 @@ async function generate() {
     const skill = matched.value.get(tool.slug)
     const labels = promptLabels()
     const shotRole = (field: 'product' | 'reference' | ExtraShotKey) => {
-      if (tool.id === 'viralImage' && (field === 'product' || field === 'reference'))
+      if ((tool.id === 'viralImage' || tool.id === 'productSet') && field === 'product')
+        return 'product' as const
+      if (tool.id === 'viralImage' && field === 'reference')
         return field
       if (tool.id !== 'viralVideo')
         return undefined
@@ -503,6 +506,7 @@ async function generate() {
           t(`home.commerce.platforms.${form.value.platform}`),
         ),
         tool.id === 'viralImage' ? viralImageBrief(uploaded.length, Boolean(refShot)) : '',
+        tool.id === 'productSet' ? productSetBrief(uploaded.length) : '',
         tool.id === 'viralVideo'
           ? viralVideoBrief({
               products: uploaded.length,
@@ -773,8 +777,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                     :key="item"
                     type="button"
                     :class="{ 'is-on': form.setItems.includes(item) }"
+                    :aria-pressed="form.setItems.includes(item)"
                     @click="form.setItems = togglePick(form.setItems, item)"
                   >
+                    <i class="home-commerce-dialog__tick" aria-hidden="true" />
                     {{ t(`home.commerce.setItem.${item}`) }}
                   </button>
                 </div>
@@ -787,8 +793,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
                     :key="item"
                     type="button"
                     :class="{ 'is-on': form.pageModules.includes(item) }"
+                    :aria-pressed="form.pageModules.includes(item)"
                     @click="form.pageModules = togglePick(form.pageModules, item)"
                   >
+                    <i class="home-commerce-dialog__tick" aria-hidden="true" />
                     {{ t(`home.commerce.pageModule.${item}`) }}
                   </button>
                 </div>

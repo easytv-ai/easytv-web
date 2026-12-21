@@ -155,6 +155,7 @@ import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
 import { canvasRefSupport, canvasThumbIssue, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
 import { fitAgentConnections, rankShotReferences } from '~/utils/canvas-shot-references'
 import { prepareViralImageGraph } from '~/utils/canvas-viral-image'
+import { prepareProductSetGraph } from '~/utils/canvas-product-set'
 import { canvasFlowPaneRect, canvasFlowToClient, canvasPanelBelowNode } from '~/utils/canvas-panel-layout'
 import { canvasLivePositionUpdates } from '~/utils/canvas-live-collab'
 import { canvasBarMode } from '~/utils/canvas-bar-mode'
@@ -680,7 +681,7 @@ const CanvasFlowEdge = defineComponent({
 const edgeTypes = { easytv: markRaw(CanvasFlowEdge) } as any
 const remakeUpload = useCanvasRemakeUpload(t)
 const remakeUploading = remakeUpload.uploading
-const selectingUpload = computed(() => selectedNodes.value.some(node => isContentNode(node) && !!node.data.remakeLocal))
+const selectingUpload = computed(() => selectedNodes.value.some(node => isContentNode(node) && !!node.data.remakeLocal && !node.data.content))
 const showInspector = computed(() => {
   const node = selected.value
   if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director')
@@ -3231,7 +3232,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
           result.skipped++
           continue
         }
-        const placed = applyWorkflowGraph(prepareViralImageGraph(change.graph), graphOriginPoint(), kind => nextId(kind))
+        const placed = applyWorkflowGraph(prepareViralImageGraph(prepareProductSetGraph(change.graph)), graphOriginPoint(), kind => nextId(kind))
         for (const node of placed.nodes)
           Object.assign(node.data, subjectPatch(node.data.kind, subjects))
         addNodes(placed.nodes as any)

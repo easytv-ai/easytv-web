@@ -129,8 +129,8 @@ describe('爆款复刻分镜弹窗', () => {
     data.remakeVersions = { index: 0, count: 3, saved: {} }
   }
 
-  it('即使 Worker 在线，本地三版本只交一份图像分析，刷新后无原片也能创意生成', async () => {
-    const { edits, video, scope, ensureVideo, nodes, preview, submitDerivedTask } = setup(true, true, true)
+  it('即使 Worker 在线，本地三版本只交一份图像分析，原片后台上传后创意生成仍不带参考视频', async () => {
+    const { edits, video, scope, ensureVideo, nodes, submitDerivedTask } = setup(true, true, true)
     localSource(video.value)
     video.value.remakeOptions!.pendingPictures = ['role']
     edits.openViralBar()
@@ -138,6 +138,8 @@ describe('爆款复刻分镜弹窗', () => {
     expect(jobs.createCuts).not.toHaveBeenCalled()
     expect(jobs.upload.mock.calls.map(([f]) => f.type)).toEqual(['image/jpeg', 'image/jpeg'])
     expect(jobs.createText).toHaveBeenCalledOnce()
+    expect(ensureVideo).toHaveBeenCalled()
+    expect(video.value).toMatchObject({ assetId: 91, content: '/videos/uploaded.mp4' })
     expect(nodes.value).toHaveLength(1)
     expect(JSON.stringify(video.value)).not.toContain('blob:')
     expect(edits.viralPlan.value?.useSourceVideo).toBe(false)
@@ -150,22 +152,23 @@ describe('爆款复刻分镜弹窗', () => {
     await edits.onViralSubmit()
     expect(jobs.batch).not.toHaveBeenCalled()
     video.value.remakeOptions!.pendingPictures = []
-    preview.mockReturnValue('')
     await edits.onViralSubmit()
-    expect(ensureVideo).not.toHaveBeenCalled()
     expect(submitDerivedTask).not.toHaveBeenCalled()
     expect(jobs.batch).toHaveBeenCalledOnce()
     expect(JSON.stringify(jobs.batch.mock.calls)).not.toContain('reference_video')
     scope.stop()
   })
 
-  it('高相似模式提交才上传一次，切换版本复用资产，失败不误提交', async () => {
+  it('高相似模式拉片就开始传原片，失败不误提交，成功后各版本复用资产', async () => {
     const { edits, video, scope, ensureVideo, submitDerivedTask } = setup(true)
     localSource(video.value)
     edits.openViralBar()
+    ensureVideo.mockRejectedValueOnce(new Error('network'))
+    ensureVideo.mockRejectedValueOnce(new Error('network'))
     await edits.startRemakeAnalysis('video-1', 1)
     edits.onViralUseSource(true)
-    expect(ensureVideo).not.toHaveBeenCalled()
+    expect(video.value.remakeLocal?.key).toBe('local-1')
+    expect(video.value.assetId).toBeUndefined()
     ensureVideo.mockRejectedValueOnce(new Error('network'))
     await edits.onViralSubmit()
     expect(submitDerivedTask).not.toHaveBeenCalled()
@@ -173,10 +176,10 @@ describe('爆款复刻分镜弹窗', () => {
     await edits.onViralSubmit()
     expect(submitDerivedTask).toHaveBeenCalledOnce()
     expect(JSON.stringify(submitDerivedTask.mock.calls)).toContain('"asset_id":91')
-    expect(video.value.remakeLocal).toBeUndefined()
+    expect(video.value).toMatchObject({ assetId: 91, content: '/videos/uploaded.mp4' })
     edits.switchViralVersion(2)
     expect(edits.viralPlan.value).toMatchObject({ sourceAssetId: 91, useSourceVideo: false })
-    expect(ensureVideo).toHaveBeenCalledTimes(2)
+    expect(ensureVideo).toHaveBeenCalledTimes(4)
     scope.stop()
   })
 

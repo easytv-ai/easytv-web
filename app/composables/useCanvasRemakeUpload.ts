@@ -13,7 +13,7 @@ type Source = {
 
 type Pictures = RemakeOptions['pictures']
 
-/** File 和预览 URL 只在当前工作区持有。原片与参考图各自上传，均不控制拉片的启动。 */
+/** File 和预览 URL 只在当前工作区持有。原片与参考图各自后台上传，均不控制拉片的启动。 */
 export function useCanvasRemakeUpload(t: (key: string) => string) {
   const sources = shallowReactive(new Map<string, Source>())
   const transfers = ref(0)

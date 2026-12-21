@@ -1159,7 +1159,7 @@ onMounted(() => {
               {{ t('打开导演台') }}
             </button>
             <button
-              v-else-if="data.remakeLocal && !practiceLocked"
+              v-else-if="data.remakeLocal && !data.content && !practiceLocked"
               type="button" class="cnode__upload nodrag nopan nowheel" :disabled="writeFrozen"
               @pointerdown.stop @dblclick.stop @click.stop="remake?.relink(id)"
             >

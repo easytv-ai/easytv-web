@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyRemakePictures, fetchRemakeVideo, isRemakeFile, remakeAssetId } from './remake-source'
+import { applyRemakePictures, fetchRemakeVideo, isRemakeFile, matchesRemakeSource, remakeAssetId, remakeAssetPatch } from './remake-source'
 import type { RemakeOptions } from './remake-source'
+import type { CanvasNodeData } from './canvas-node-kinds'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -9,6 +10,26 @@ describe('首页视频复刻', () => {
     expect(remakeAssetId('7')).toBe(7)
     for (const value of [['7', '3'], ['7'], '7,3', '0', '-1', '1.2', '9007199254740992', null])
       expect(remakeAssetId(value)).toBe(0)
+  })
+
+  it('原片传到线上后仍能对上这次导入，分析完成后再摘掉本地文件', () => {
+    const local = {
+      kind: 'video', label: '原片', mode: 'idle', prompt: '', content: '',
+      remakeLocal: { key: 'local-1', name: 'a.mp4', size: 4, duration: 5 },
+    } as CanvasNodeData
+    const identity = { sourceKey: 'local-1', sourceAssetId: 0 }
+    expect(matchesRemakeSource(local, identity)).toBe(true)
+    const uploading = { ...local, ...remakeAssetPatch(local, { id: 9, url: '/videos/a.mp4' }) }
+    expect(uploading).toMatchObject({
+      content: '/videos/a.mp4', assetId: 9,
+      remakeLocal: { key: 'local-1', name: 'a.mp4', size: 4, duration: 5 },
+    })
+    expect(matchesRemakeSource(uploading, identity)).toBe(true)
+    const analyzed = {
+      ...uploading,
+      viralPlan: { sourceKey: 'local-1', sourceAssetId: 9, duration: 5, width: 720, height: 1280, extra: '', shots: [{ start: 0, end: 5, text: '跑' }], entities: [] },
+    } as CanvasNodeData
+    expect(remakeAssetPatch(analyzed, { id: 9, url: '/videos/a.mp4' }).remakeLocal).toBeUndefined()
   })
 
   it('选定的角色图只替换首个人物，未识别到场景也保留场景参考', () => {
