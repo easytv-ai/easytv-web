@@ -5,7 +5,6 @@ import type { ApiResponse } from '~/types/creative'
 export type UsageView = {
   plan: { name: string, edition: 'free' | 'creator' | 'team', seats: number, is_member: boolean, scope: 'self' | 'team' }
   concurrent: { used: number, limit: number }
-  storage: { used_bytes: number, limit_bytes: number }
 }
 
 export type TeamUsageMember = {
@@ -14,15 +13,13 @@ export type TeamUsageMember = {
   role: 'owner' | 'member' | ''
   tasks_30d: number
   points_30d: number
-  storage_bytes: number
   active_tasks: number
 }
 
 export type TeamUsageView = {
   members: TeamUsageMember[]
-  totals: { tasks_30d: number, points_30d: number, storage_bytes: number, active_tasks: number }
+  totals: { tasks_30d: number, points_30d: number, active_tasks: number }
   concurrent: { used: number, limit: number }
-  storage: { used_bytes: number, limit_bytes: number }
   pool_balance: number
 }
 

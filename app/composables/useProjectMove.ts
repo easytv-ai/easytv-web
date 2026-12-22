@@ -1,7 +1,6 @@
 import projectApi from '~/api/project'
 import type { ProjectMovePreview } from '~/api/project'
 import type { Project } from '~/types/creative'
-import { formatAssetSize } from '~/utils/asset-format'
 
 /** 四个项目入口共用同一套权限检查与确认流程。预览过期后重新征求确认。 */
 export function useProjectMove() {
@@ -35,6 +34,7 @@ export function useProjectMove() {
       format: t('common.shared.moveFormatIssue'),
       task: t('common.shared.moveTaskIssue'),
       owner: t('common.shared.moveOwnerIssue'),
+      shared: t('assets.lifecycle.moveShared'),
     }
     const lines = (data.blockers ?? []).slice(0, 8).map((b) => {
       const canvas = Number(b.canvas_id) > 0 ? `#${Number(b.canvas_id)}` : ''
@@ -79,18 +79,17 @@ export function useProjectMove() {
         if (!stillHere())
           return false
         const data = check?.data
-        if (!check?.success || !data || ![data.movable_count, data.retained_count, data.replacement_count, data.additional_bytes].every(n => Number.isFinite(n) && n >= 0))
+        if (!check?.success || !data || ![data.movable_count, data.retained_count, data.replacement_count].every(n => Number.isFinite(n) && n >= 0))
           return warn(t('common.shared.moveUnavailable'), check?.message)
         const impact = t('common.shared.moveImpact', {
           move: data.movable_count,
           kept: data.retained_count,
           replace: data.replacement_count,
-          bytes: formatAssetSize(data.additional_bytes) || '0 B',
         })
         const blocked = data.can_move !== true || data.replacement_count > 0
         const copy = data.can_move === false && data.replacement_count > 0 && data.can_copy_current === true
           && !data.copy_blocked_reason && !!data.blockers?.length
-          && data.blockers.every(b => b.reason !== 'task' && (b.kind === 'version' || b.in_trash))
+          && data.blockers.every(b => b.reason !== 'task' && (b.reason === 'shared' || b.kind === 'version' || b.in_trash))
         if (blocked && !copy) {
           if (!data.blockers?.length)
             return warn(t('common.shared.moveBlocked'), impact)

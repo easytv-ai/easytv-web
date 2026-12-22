@@ -16,6 +16,7 @@ import { resolveMediaUrl } from '~/utils/media'
  * 不走合成接口，也不烧字幕、配音或配乐。
  */
 export function useCanvasVideoMerge(opts: {
+  canvasId?: () => number
   nodes: Ref<CanvasFlowNode[]>
   findNode: (id: string) => CanvasFlowNode | undefined
   spawnMediaNode: (
@@ -137,7 +138,7 @@ export function useCanvasVideoMerge(opts: {
   async function saveMergedAsset(nodeId: string, blob: Blob, count: number) {
     try {
       const file = new File([blob], `merged-${count}.mp4`, { type: 'video/mp4' })
-      const asset = await uploadAssetOnce(file)
+      const asset = await uploadAssetOnce(file, opts.canvasId?.())
       opts.updateNodeData(nodeId, { content: asset.url, assetId: asset.id })
       opts.pushHistory()
     }
@@ -150,8 +151,8 @@ export function useCanvasVideoMerge(opts: {
   return { running, mergeClips }
 }
 
-async function uploadAssetOnce(file: File) {
-  const uploaded = await assetApi.upload(file, undefined, 'compose')
+async function uploadAssetOnce(file: File, canvasId?: number) {
+  const uploaded = await assetApi.upload(file, { canvasId }, 'compose')
   if (uploaded?.success && uploaded.data?.url)
     return uploaded.data
   throw new Error(uploaded?.message || '')

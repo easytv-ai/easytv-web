@@ -5,22 +5,32 @@ describe('asset library', () => {
   it('uses the saved library for default, retired and invalid sources', () => {
     expect(assetTab(undefined)).toBe('library')
     expect(assetFilters('library', '', '').source).toBe('library')
-    expect(assetSourceTabs.map(tab => tab.source)).toEqual(['library', 'generated', 'upload', 'favorites'])
-    for (const source of ['all', 'old', ['upload'], 'styles'])
+    expect(assetSourceTabs.map(tab => tab.source)).toEqual(['generated', 'library', 'upload'])
+    for (const source of ['all', 'favorites', 'old', ['upload'], 'styles'])
       expect(assetTab(source)).toBe('library')
-    for (const source of ['generated', 'upload', 'favorites', 'library'])
+    for (const source of ['generated', 'upload', 'library'])
       expect(assetTab(source)).toBe(source)
   })
 
-  it('keeps favorites independent from file source and distinguishes unassigned projects', () => {
-    expect(assetFilters('favorites', 'image', '  cat  ', 0, 'largest')).toEqual({
-      favorite: 1, type: 'image', keyword: 'cat', project_id: 0, source: undefined, sort: 'largest',
+  it('keeps the selected source and distinguishes unassigned projects', () => {
+    expect(assetFilters('generated', 'image', '  cat  ', 0, 'largest')).toEqual({
+      type: 'image', keyword: 'cat', project_id: 0, source: 'generated', sort: 'largest',
     })
     expect(assetFilters('upload', '', '   ', 8)).toMatchObject({
-      favorite: undefined, type: undefined, source: 'upload', keyword: undefined, project_id: 8,
+      type: undefined, source: 'upload', keyword: undefined, project_id: 8,
     })
     expect(assetFilters('library', '', '').project_id).toBeUndefined()
     expect(assetFilters('generated', '', '').source).toBe('generated')
+  })
+
+  it('distinguishes deleted and trashed origins without leaking source-only filters to the library', () => {
+    expect(assetFilters('generated', '', '', 'deleted', 'newest', 'expiring')).toMatchObject({
+      project_id: undefined, project_state: 'deleted', retention: 'expiring',
+    })
+    expect(assetFilters('upload', '', '', 'trashed').project_state).toBe('trashed')
+    expect(assetFilters('library', '', '', 0, undefined, 'expired')).toMatchObject({
+      project_id: 0, project_state: undefined, retention: undefined,
+    })
   })
 
   it('shows edit actions only for the owner in the current workspace', () => {

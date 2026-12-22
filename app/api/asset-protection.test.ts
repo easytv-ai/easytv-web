@@ -18,17 +18,31 @@ describe('素材列表移除和项目保护', () => {
     ])
   })
 
+  it('分别查询生成和上传即将到期的数量', async () => {
+    const get = vi.mocked(http.get).mockReset()
+    await assetApi.expiring('generated')
+    await assetApi.expiring('upload')
+    expect(get.mock.calls).toEqual([
+      ['/user/asset/expiring', { source: 'generated', page: 1, page_size: 1 }],
+      ['/user/asset/expiring', { source: 'upload', page: 1, page_size: 1 }],
+    ])
+  })
+
   it('项目彻底删除保留不可删除原因，不连带调用资产删除', async () => {
     const blocked = { success: false, message: 'blocked', data: { reason: 'project_purge_blocked' } }
     const request = vi.mocked(http.delete).mockReset().mockResolvedValueOnce(blocked)
-    expect(await projectApi.purge(11)).toEqual(blocked)
-    expect(request.mock.calls).toEqual([['/user/project/11/purge']])
+    expect(await projectApi.purge(11, 'a+b')).toEqual(blocked)
+    expect(request.mock.calls).toEqual([['/user/project/11/purge?revision=a%2Bb&remove_unused=false']])
   })
 
-  it('容量查询继续调用只读接口', async () => {
-    const summary = vi.mocked(http.get).mockReset()
-    await assetApi.storageSummary()
-    expect(summary.mock.calls).toEqual([['/user/asset/storage-summary']])
+  it('项目预览只读，同步清理需显式提交版本及同意', async () => {
+    const preview = vi.mocked(http.get).mockReset()
+    const purge = vi.mocked(http.delete).mockReset()
+    await projectApi.purgePreview(11)
+    expect(preview.mock.calls).toEqual([['/user/project/11/purge-preview']])
+    expect(purge).not.toHaveBeenCalled()
+    await projectApi.purge(11, 'v2', true)
+    expect(purge.mock.calls).toEqual([['/user/project/11/purge?revision=v2&remove_unused=true']])
   })
 
   it('区分撤回送审和下架，回传打开弹窗时看到的版本', async () => {

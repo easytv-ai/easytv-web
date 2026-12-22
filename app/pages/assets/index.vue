@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
 import { useAssetRemoval } from '~/composables/useAssetRemoval'
-import assetApi, { type AssetSort } from '~/api/asset'
+import assetApi, { type AssetRetention, type AssetSort } from '~/api/asset'
 import projectApi from '~/api/project'
 import CanvasStyleEditModal, { type StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
-import { assetCategories, assetFilters, assetTab, canGroupSubject, ownsAsset } from '~/utils/asset-library'
+import { assetCategories, assetFilters, assetTab, canGroupSubject, defaultLibraryCategory, ownsAsset, type AssetProjectFilter } from '~/utils/asset-library'
 import StudioAssetSaveModal from '~/components/studio/StudioAssetSaveModal.vue'
 import { downloadAssets } from '~/utils/asset-download'
 import subjectApi from '~/api/subject'
@@ -48,19 +49,40 @@ const search = computed({
   },
 })
 const isList = ref(false)
-const project = ref<number>()
+const project = ref<AssetProjectFilter>()
+const retention = ref<AssetRetention | 'all'>('all')
+const statusOptions = computed(() => [
+  { value: 'all', label: t('assets.lifecycle.all') },
+  { value: 'library', label: t('assets.lifecycle.library') },
+  { value: 'in_use', label: t('assets.lifecycle.in_use') },
+  { value: 'unused', label: t('assets.lifecycle.unused') },
+  { value: 'expiring', label: t('assets.lifecycle.expiring') },
+  { value: 'expired', label: t('assets.lifecycle.expired') },
+] satisfies { value: AssetRetention | 'all', label: string }[])
 const sort = ref<AssetSort>('newest')
 const projectOptions = ref<{ id: number, name: string }[]>([])
-const loadingProjects = ref(false)
+let projectRequest = 0
 const projectFailed = ref(false)
 const projectsById = computed(() => new Map(projectOptions.value.map(item => [item.id, item.name])))
-function projectName(id: number) {
-  return id ? projectsById.value.get(id) || '#' + id : t('assets.library.unassigned')
+function projectName(item: Asset) {
+  const id = item.origin_project_id || item.project_id
+  const name = item.origin_project_name || projectsById.value.get(id)
+  if (item.project_state === 'deleted' || item.project_state === 'trashed')
+    return [name, item.project_state === 'deleted' ? t('assets.lifecycle.deleted') : t('assets.lifecycle.trashed')].filter(Boolean).join(' · ')
+  return name || (id ? '#' + id : t('assets.library.unassigned'))
 }
-// “全部项目”不传 project_id，0 保留给未关联项目。
+function statusLabel(item: Asset, detailed = false) {
+  if (item.retention_status === 'expired') return t('assets.lifecycle.expired')
+  if (item.library_category || item.retention_status === 'library')
+    return libraryOpen.value && !detailed ? '' : t('assets.lifecycle.library')
+  if (item.retention_status === 'in_use' || item.protected) return t('assets.lifecycle.in_use')
+  if (item.source_expires_at && (detailed || item.retention_status === 'expiring'))
+    return t('assets.lifecycle.expiresOn', { date: formatDate(item.source_expires_at) })
+  return ''
+}
 const projectChoice = computed({
   get: () => project.value ?? -1,
-  set: (id: number) => { project.value = id === -1 ? undefined : id },
+  set: (id: AssetProjectFilter) => { project.value = id === -1 ? undefined : id },
 })
 const projectItems = computed(() => {
   const counts = new Map<string, number>()
@@ -69,6 +91,8 @@ const projectItems = computed(() => {
   return [
     { value: -1, label: t('assets.library.projects') },
     { value: 0, label: t('assets.library.unassigned') },
+    { value: 'trashed' as const, label: t('assets.lifecycle.trashed') },
+    { value: 'deleted' as const, label: t('assets.lifecycle.deleted') },
     ...projectOptions.value.map(({ id, name }) => ({
       value: id,
       label: (counts.get(name) ?? 0) > 1 ? `${name} · #${id}` : name,
@@ -91,16 +115,16 @@ const filterMenu = {
   leadingIcon: 'size-4 text-current',
   trailingIcon: 'size-3.5 text-current transition-transform group-data-[state=open]:rotate-180',
 }
-const filtered = computed(() => !!(typeFilter.value || keyword.value.trim() || project.value !== undefined || (libraryOpen.value && category.value)))
+const filtered = computed(() => !!(typeFilter.value || keyword.value.trim() || retention.value !== 'all' || project.value !== undefined || (libraryOpen.value && category.value)))
 
 async function loadProjects() {
-  if (loadingProjects.value) return
-  loadingProjects.value = true
+  const token = ++projectRequest
   projectFailed.value = false
   try {
     const rows: { id: number, name: string }[] = []
     for (let page = 1; ; page++) {
       const res = await projectApi.list({ page, page_size: 100 })
+      if (token !== projectRequest) return
       if (!res?.success || !res.data) {
         projectFailed.value = true
         break
@@ -110,9 +134,11 @@ async function loadProjects() {
       if (!batch.length || rows.length >= res.data.total) break
     }
     projectOptions.value = rows
+    if (typeof project.value === 'number' && project.value > 0 && !rows.some(row => row.id === project.value))
+      project.value = undefined
   }
-  finally {
-    loadingProjects.value = false
+  catch {
+    if (token === projectRequest) projectFailed.value = true
   }
 }
 
@@ -124,15 +150,15 @@ const title = computed(() => {
   if (stylesOpen.value) return t('canvas.styleLibrary.myStyles')
   if (sourceFilter.value === 'upload') return t('assets.library.uploads')
   if (sourceFilter.value === 'generated') return t('common.shared.generationHistory')
-  if (sourceFilter.value === 'favorites') return t('assets.library.favorites')
   return teamId.value ? t('assets.library.team') : t('assets.library.personal')
 })
 useHead({ title })
-const usageVersion = ref(0)
 const stylePreset = ref<StylePreset | null>(null)
 const dragDepth = ref(0)
 const failedUploads = shallowRef<File[]>([])
-const retryProject = ref<number>()
+const retryCategory = ref<AssetLibraryCategory | '' | 'auto'>()
+const captureUpload = useStudioRemovalScope(() => showMedia.value)
+const captureBatch = useStudioRemovalScope(() => showMedia.value ? sourceFilter.value : null)
 
 const styles = ref<{ openEditor: () => void } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -164,7 +190,7 @@ const {
     const res = await assetApi.list({
       page,
       page_size: pageSize,
-      ...assetFilters(sourceFilter.value, typeFilter.value, keyword.value, project.value, sort.value),
+      ...assetFilters(sourceFilter.value, typeFilter.value, keyword.value, project.value, sort.value, retention.value === 'all' ? undefined : retention.value),
       category: libraryOpen.value && category.value ? category.value : undefined,
     })
     if (!res?.success || !res.data) {
@@ -284,7 +310,7 @@ async function removeAssets(items: Asset[]) {
   const result = await remove(items)
   if (!result) return
   for (const id of result.removed) dropPicked(id)
-  usageVersion.value++
+  void refreshNotices()
   if (!result.complete || loading.value || loadingMore.value || (!assets.value.length && hasMore.value))
     await reload()
 }
@@ -297,6 +323,7 @@ const TYPE_TABS = computed(() => [
 ] as const)
 
 function resetFilters() {
+  retention.value = 'all'
   category.value = ''
   keyword.value = ''
   typeFilter.value = ''
@@ -316,6 +343,27 @@ function assetUrl(item: Asset) {
   return resolveMediaUrl(item.url)
 }
 
+const expirySources = ['generated', 'upload'] as const
+const expiring = reactive({ generated: 0, upload: 0 })
+let noticeRevision = 0
+async function refreshNotices() {
+  const token = ++noticeRevision
+  if (!active || !showMedia.value) return
+  await Promise.all(expirySources.map(async (source) => {
+    const response = await assetApi.expiring(source).catch(() => null)
+    if (token === noticeRevision && active)
+      expiring[source] = response?.success ? Number(response.data?.total) || 0 : 0
+  }))
+}
+
+async function viewExpiring(source: typeof expirySources[number]) {
+  if (sourceFilter.value !== source)
+    await router.replace({ query: { source } })
+  if (!active || sourceFilter.value !== source) return
+  resetFilters()
+  retention.value = 'expiring'
+}
+
 let active = false
 function scheduleLoad(delay = 0) {
   if (!active || !showMedia.value) return
@@ -330,10 +378,11 @@ function scheduleLoad(delay = 0) {
 }
 
 watch(keyword, () => scheduleLoad(300))
-watch([typeFilter, project, sort, category], () => scheduleLoad())
+watch([typeFilter, project, sort, category, retention], () => scheduleLoad())
 watch([sourceFilter, stylesOpen, teamId, () => user.value?.id], () => {
   if (!active || !route.path.endsWith('/assets')) return
   category.value = ''
+  retention.value = 'all'
   saveTarget.value = null
   window.clearTimeout(keywordTimer)
   clearPicked()
@@ -341,6 +390,17 @@ watch([sourceFilter, stylesOpen, teamId, () => user.value?.id], () => {
   dragDepth.value = 0
   adopt([], 0)
   if (showMedia.value) scheduleLoad()
+})
+
+watch([teamId, () => user.value?.id], () => {
+  failedUploads.value = []
+  expiring.generated = expiring.upload = 0
+  projectRequest++
+  void refreshNotices()
+  closeRefs()
+  projectOptions.value = []
+  project.value = undefined
+  if (active) void loadProjects()
 })
 
 function pickFiles() {
@@ -351,7 +411,7 @@ function onFilesChosen(event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
-  void uploadFiles(files, project.value)
+  void uploadFiles(files)
 }
 
 function onDragEnter(event: DragEvent) {
@@ -362,22 +422,26 @@ function onDragEnter(event: DragEvent) {
 function onDrop(event: DragEvent) {
   dragDepth.value = 0
   if (showMedia.value && !uploading.value)
-    void uploadFiles(Array.from(event.dataTransfer?.files ?? []), project.value)
+    void uploadFiles(Array.from(event.dataTransfer?.files ?? []))
 }
 
-async function uploadFiles(files: File[], projectId?: number) {
-  if (!files.length || uploading.value) return
+async function uploadFiles(files: File[], saveAs: AssetLibraryCategory | '' | 'auto' = libraryOpen.value ? category.value || 'auto' : '') {
+  const { valid } = captureUpload()
+  if (!files.length || uploading.value || !valid()) return
   const accepted = files.filter(f => /^(image|video|audio)\//.test(f.type))
   if (accepted.length !== files.length) notify(t('assets.library.fileTypes'), 'error')
   if (!accepted.length) return
   const failed: File[] = []
   uploading.value = true
   failedUploads.value = []
-  retryProject.value = projectId
+  retryCategory.value = saveAs
   uploadProgress.value = { done: 0, total: accepted.length }
   try {
     for (const file of accepted) {
-      const res = await assetApi.upload(file, projectId).catch(() => null)
+      if (!valid()) return
+      const libraryCategory = saveAs === 'auto' ? defaultLibraryCategory(file.type.split('/')[0] || '') : saveAs || undefined
+      const res = await assetApi.upload(file, { libraryCategory }).catch(() => null)
+      if (!valid()) return
       if (!res?.success) {
         failed.push(file)
         if (failed.length === 1) notify(res?.message || t('上传失败'), 'error')
@@ -387,40 +451,21 @@ async function uploadFiles(files: File[], projectId?: number) {
     const n = accepted.length - failed.length
     if (n) {
       notify(t('已上传 {n} 个文件', { n }))
-      usageVersion.value++
       if (!active || !showMedia.value) return
-      keyword.value = ''
-      typeFilter.value = ''
+      resetFilters()
       sort.value = 'newest'
-      project.value = projectId
-      if (sourceFilter.value !== 'upload')
-        await router.replace({ query: { source: 'upload' } })
+      const target = saveAs ? 'library' : 'upload'
+      if (sourceFilter.value !== target)
+        await router.replace({ query: { source: target } })
+      if (saveAs && saveAs !== 'auto') category.value = saveAs
       scheduleLoad()
       document.querySelector('.studio-content')?.scrollTo({ top: 0 })
     }
   }
   finally {
-    failedUploads.value = failed
+    failedUploads.value = valid() ? failed : []
     uploading.value = false
   }
-}
-
-const savingStars = reactive(new Set<number>())
-async function favorite(item: Asset) {
-  if (savingStars.has(item.id)) return
-  savingStars.add(item.id)
-  try {
-    const res = await assetApi.favorite(item.id)
-    if (!res?.success || !res.data) {
-      notify(res?.message || t('canvas.styleLibrary.favoriteFail'), 'error')
-      return
-    }
-    const hit = assets.value.find(row => row.id === item.id)
-    if (hit) hit.favorited = res.data.favorited
-    if (sourceFilter.value === 'favorites' && !res.data.favorited)
-      dropPicked(item.id)
-  }
-  finally { savingStars.delete(item.id) }
 }
 
 const selected = computed(() => {
@@ -428,18 +473,26 @@ const selected = computed(() => {
   return picked.value.map(id => byId.get(id)).filter((item): item is Asset => !!item)
 })
 const allMine = computed(() => selected.value.every(mine))
-const allStarred = computed(() => selected.value.every(item => item.favorited))
-const starLabel = computed(() => allStarred.value ? t('assets.library.unstar') : t('assets.library.star'))
-const batchSaving = ref(false)
-async function starSelection() {
-  if (batchSaving.value) return
-  const desired = !allStarred.value
-  const items = selected.value.filter(item => !!item.favorited !== desired)
-  batchSaving.value = true
+const savingBatch = ref(false)
+const unsaved = computed(() => selected.value.filter(item => !item.library_category && item.retention_status !== 'expired'))
+async function saveBatch() {
+  const items = unsaved.value
+  const { valid, owns } = captureBatch()
+  if (!items.length || savingBatch.value || removing.value || !valid() || !items.every(owns)) return
+  savingBatch.value = true
+  let saved = 0
   try {
-    for (const item of items) await favorite(item)
+    for (const item of items) {
+      if (!valid()) return
+      const res = await assetApi.setLibrary(item.id, defaultLibraryCategory(item.type), '').catch(() => null)
+      if (res?.success) saved++
+    }
+    if (!valid()) return
+    void refreshNotices()
+    notify(t('assets.lifecycle.batchSaved', { n: saved, total: items.length }), saved === items.length ? 'neutral' : 'error')
+    scheduleLoad()
   }
-  finally { batchSaving.value = false }
+  finally { savingBatch.value = false }
 }
 
 const downloading = ref(false)
@@ -510,7 +563,9 @@ function refLabel(ref: AssetRef) {
     case 'canvas': return t('画布「{name}」的 {n} 个节点', { name: ref.name || `#${ref.id}`, n: ref.node_ids?.length ?? 1 })
     case 'subject': return t('主体「{name}」', { name: ref.name || `#${ref.id}` })
     case 'work': return t('作品「{name}」', { name: ref.name || `#${ref.id}` })
-    default: return t('画布 #{id} 的成片时间线', { id: ref.id })
+    case 'timeline': return t('画布 #{id} 的成片时间线', { id: ref.id })
+    case 'version': return t('assets.lifecycle.version')
+    default: return t('assets.lifecycle.other')
   }
 }
 
@@ -579,6 +634,7 @@ function activate() {
   active = true
   window.addEventListener('keydown', onModalKeydown)
   if (showMedia.value) {
+    void refreshNotices()
     adopt([], 0)
     void reload()
   }
@@ -614,15 +670,15 @@ onBeforeUnmount(deactivate)
     <div class="show-page__inner">
       <div class="projects-stick">
         <StudioLibraryHeader
-          v-model="search" :refresh="usageVersion"
+          v-model="search"
           :placeholder="stylesOpen ? t('assets.library.searchStyles') : t('assets.library.search')"
         >
           <button v-if="stylesOpen" type="button" class="library-primary" @click="styles?.openEditor()">
             <UIcon name="i-lucide-plus" class="size-4" />{{ t('新建风格') }}
           </button>
-          <button v-else type="button" class="library-primary" :disabled="uploading" @click="pickFiles">
+          <button v-else type="button" class="library-primary" :disabled="uploading || !canGenerate" @click="pickFiles">
             <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-upload'" class="size-4" :class="{ 'animate-spin': uploading }" />
-            {{ uploading ? t('上传中') + ' ' + uploadProgress.done + '/' + uploadProgress.total : t('上传素材') }}
+            {{ uploading ? t('上传中') + ' ' + uploadProgress.done + '/' + uploadProgress.total : t(libraryOpen ? 'assets.lifecycle.uploadSave' : '上传素材') }}
           </button>
         </StudioLibraryHeader>
         <input ref="fileInput" type="file" multiple accept="image/*,video/*,audio/*" hidden @change="onFilesChosen">
@@ -664,6 +720,12 @@ onBeforeUnmount(deactivate)
               <template #empty>{{ t('common.shared.noMatch') }}</template>
             </USelectMenu>
             <USelectMenu
+              v-if="!libraryOpen" v-model="retention" :items="statusOptions" value-key="value"
+              :aria-label="t('assets.lifecycle.status')" :search-input="false" icon="i-lucide-shield-check"
+              trailing-icon="i-lucide-chevron-down" variant="none" size="sm" :class="{ filtered: retention !== 'all' }"
+              :content="{ align: 'start', sideOffset: 6, collisionPadding: 12 }" :ui="filterMenu"
+            />
+            <USelectMenu
               v-model="sort"
               :items="sortOptions"
               value-key="value"
@@ -690,10 +752,19 @@ onBeforeUnmount(deactivate)
 
       <StudioMyStyles v-if="stylesOpen" ref="styles" v-model:keyword="stylesKeyword" hide-create />
       <div v-else class="media-body">
+        <div v-if="(expiring.generated || expiring.upload) && retention !== 'expiring'" role="status" class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <UIcon name="i-lucide-clock-alert" class="size-4 text-warning" />
+          {{ t('assets.lifecycle.expiring') }}
+          <template v-for="source in expirySources" :key="source">
+            <button v-if="expiring[source]" type="button" class="cursor-pointer underline underline-offset-4" @click="viewExpiring(source)">
+              {{ t(source === 'generated' ? 'common.shared.generationHistory' : 'assets.library.uploads') }} ({{ expiring[source] }})
+            </button>
+          </template>
+        </div>
         <div v-if="failedUploads.length && !uploading" class="upload-retry" role="alert">
           <UIcon name="i-lucide-circle-alert" class="size-4" />
           <span class="truncate">{{ failedUploads.map(file => file.name).join(' · ') }}</span>
-          <button type="button" @click="uploadFiles(failedUploads, retryProject)">{{ t('assets.library.retryUploads', { n: failedUploads.length }) }}</button>
+          <button type="button" @click="uploadFiles(failedUploads, retryCategory)">{{ t('assets.library.retryUploads', { n: failedUploads.length }) }}</button>
           <button type="button" :aria-label="t('关闭')" @click="failedUploads = []"><UIcon name="i-lucide-x" /></button>
         </div>
 
@@ -722,7 +793,7 @@ onBeforeUnmount(deactivate)
             <div class="media-empty">
               <div class="empty-illustration" aria-hidden="true">
                 <span><UIcon name="i-lucide-video" /></span><span><UIcon name="i-lucide-audio-lines" /></span>
-                <span><UIcon :name="filtered ? 'i-lucide-search' : sourceFilter === 'favorites' ? 'i-lucide-star' : 'i-lucide-image'" /></span>
+                <span><UIcon :name="filtered ? 'i-lucide-search' : 'i-lucide-image'" /></span>
               </div>
               <template v-if="filtered">
                 <h2>{{ t('assets.library.noResults') }}</h2>
@@ -735,11 +806,6 @@ onBeforeUnmount(deactivate)
                   <NuxtLink :to="localePath({ path: '/assets', query: { source: 'generated' } })">{{ t('common.shared.generationHistory') }}</NuxtLink>
                   <NuxtLink :to="localePath({ path: '/assets', query: { source: 'upload' } })">{{ t('assets.library.uploads') }}</NuxtLink>
                 </div>
-              </template>
-              <template v-else-if="sourceFilter === 'favorites'">
-                <h2>{{ t('assets.library.noFavorites') }}</h2>
-                <p>{{ t('assets.library.starHint') }}</p>
-                <NuxtLink :to="localePath('/assets')">{{ t(teamId ? 'assets.library.team' : 'assets.library.personal') }}</NuxtLink>
               </template>
               <template v-else-if="sourceFilter === 'generated'">
                 <h2>{{ t('assets.library.noGenerated') }}</h2>
@@ -755,10 +821,10 @@ onBeforeUnmount(deactivate)
           <div class="media-grid" :class="{ 'in-list': isList }">
             <StudioAssetCard
               v-for="item in assets" :key="item.id"
-              :item="item" :mine="mine(item)" :list="isList" :remove-label="canGenerate ? removeLabel : ''" :removing="removing"
-              :project="projectName(item.project_id)" :date="formatDate(item.created_at)"
-              :selected="picked.includes(item.id)" :selecting="!!picked.length" :saving="savingStars.has(item.id)"
-              @preview="preview = item" @select="togglePicked(item.id)" @favorite="favorite(item)"
+              :item="item" :mine="mine(item)" :list="isList" :remove-label="canGenerate ? removeLabel : ''" :removing="removing || savingBatch"
+              :project="projectName(item)" :status="statusLabel(item)" :date="formatDate(item.created_at)"
+              :selected="picked.includes(item.id)" :selecting="!!picked.length"
+              @preview="preview = item" @select="togglePicked(item.id)"
               @library="saveTarget = item"
               @use="useAsset(item)" @download="download([item])" @rename="rename(item)"
               @subject="openSubject([item])" @style="makeStyle(item)" @publish="openPublish(item)"
@@ -769,14 +835,18 @@ onBeforeUnmount(deactivate)
 
         <StudioAssetSaveModal
           v-if="saveTarget" :asset-id="saveTarget.id" :expected-url="saveTarget.url"
-          @close="saveTarget = null" @changed="usageVersion++; scheduleLoad()"
+          @close="saveTarget = null" @changed="scheduleLoad(); refreshNotices()"
         />
         <StudioSelectionBar
           :count="picked.length" :all-selected="allPicked" :select-all-title="t('assets.library.selectAll')"
           @toggle-all="toggleAllPicked" @clear="clearPicked"
         >
-          <button type="button" :disabled="batchSaving" :aria-label="starLabel" :title="starLabel" @click="starSelection">
-            <UIcon name="i-lucide-star" class="size-4" /><span class="selection-text">{{ starLabel }}</span>
+          <button
+            v-if="!libraryOpen && canGenerate && allMine && unsaved.length" type="button" :disabled="savingBatch || removing"
+            :aria-label="t('assets.lifecycle.batch')" :title="t('assets.lifecycle.batch')" @click="saveBatch"
+          >
+            <UIcon :name="savingBatch ? 'i-lucide-loader-circle' : 'i-lucide-bookmark-plus'" :class="{ 'animate-spin': savingBatch }" class="size-4" />
+            <span class="selection-text">{{ t('assets.lifecycle.batch') }}</span>
           </button>
           <button type="button" :disabled="downloading" :aria-label="t('下载')" :title="t('下载')" @click="download(selected)">
             <UIcon name="i-lucide-download" class="size-4" /><span :class="{ 'selection-text': !downloading }">{{ downloading ? progress : t('下载') }}</span>
@@ -786,7 +856,7 @@ onBeforeUnmount(deactivate)
           </button>
           <button
             v-if="allMine && canGenerate && removeLabel" type="button" class="remove"
-            :disabled="removing" :aria-label="removeLabel" :title="removeLabel" @click="removeAssets(selected)"
+            :disabled="removing || savingBatch" :aria-label="removeLabel" :title="removeLabel" @click="removeAssets(selected)"
           >
             <UIcon :name="libraryOpen ? 'i-lucide-bookmark-minus' : 'i-lucide-trash'" class="size-4" />
             <span class="selection-text">{{ removeLabel }}</span>
@@ -796,7 +866,7 @@ onBeforeUnmount(deactivate)
       <div v-if="dragDepth" class="drop-overlay">
         <UIcon name="i-lucide-cloud-upload" class="size-10" />
         <strong>{{ t('assets.library.drop') }}</strong>
-        <span>{{ projectName(project || 0) }}</span>
+        <span>{{ t(libraryOpen ? 'assets.lifecycle.uploadSave' : 'assets.library.unassigned') }}</span>
       </div>
 
       <div v-if="subjectAsset" class="studio-modal-mask" @click.self="closeSubject">
@@ -849,7 +919,8 @@ onBeforeUnmount(deactivate)
           <p v-else-if="!refs.length" class="asset-refs__empty">{{ t('account.asset.refsEmpty') }}</p>
           <ul v-else class="asset-refs">
             <li v-for="(ref, index) in refs" :key="`${ref.type}-${ref.id}-${index}`">
-              <NuxtLink :to="refHref(ref)" @click="closeRefs">{{ refLabel(ref) }}</NuxtLink>
+              <NuxtLink v-if="ref.id && ['canvas', 'timeline', 'work', 'subject'].includes(ref.type)" :to="refHref(ref)" @click="closeRefs">{{ refLabel(ref) }}</NuxtLink>
+              <span v-else>{{ refLabel(ref) }}</span>
             </li>
           </ul>
           <div class="subject-modal__actions">
@@ -873,7 +944,7 @@ onBeforeUnmount(deactivate)
       </div>
 
       <StudioAssetDetail
-        v-if="preview" :asset="preview" :mine="mine(preview)" :project-name="projectName(preview.project_id)"
+        v-if="preview" :asset="preview" :mine="mine(preview)" :project-name="projectName(preview)" :status="statusLabel(preview, true)"
         :prev="previewIndex > 0" :next="previewIndex + 1 < assets.length"
         @previous="movePreview(-1)" @next="movePreview(1)" @close="preview = null"
         @use="useAsset(preview)" @download="download([preview])" @rename="rename(preview)"
@@ -927,7 +998,7 @@ onBeforeUnmount(deactivate)
 .library-categories button[aria-pressed="true"] { color: var(--ui-text-inverted); background: var(--ui-bg-inverted); }
 .media-kinds { flex-wrap: nowrap; align-items: center; }
 .media-kinds button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.media-display { gap: 6px; }
+.media-display { gap: 6px; flex-wrap: wrap; }
 .media-views button, .media-control, .media-empty :is(button,a), .upload-retry button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px;
   border-radius: 9px; padding: 0 12px; font-size: 13px; font-weight: 500; white-space: nowrap;

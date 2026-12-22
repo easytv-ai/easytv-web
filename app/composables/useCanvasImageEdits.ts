@@ -10,7 +10,7 @@ import canvasApi from '~/api/canvas'
 import taskApi from '~/api/task'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { matchesRemakeSource, remakeAssetPatch, remakeSourceUploaded, updateRemakePlans } from '~/utils/remake-source'
+import { matchesRemakeSource, remakeAssetPatch, remakeSourceUploaded } from '~/utils/remake-source'
 import type { useCanvasRemakeUpload } from './useCanvasRemakeUpload'
 import { analysisPlan, useCanvasViralAnalysis } from './useCanvasViralAnalysis'
 import { viralAccentTimes, viralAssignDialogue, viralAudioAccents, viralCuesFromSrt } from '~/utils/canvas-viral-audio'
@@ -1730,7 +1730,7 @@ async function analyzeViral(from: CanvasFlowNode & { data: CanvasNodeData }, dir
     return
   const identity = { sourceAssetId: Number(from.data.assetId) || 0, sourceKey: from.data.remakeLocal?.key }
   const group = from.data.remakeGroup
-  const sameSource = (node: CanvasFlowNode) => matchesRemakeSource(node.data, identity)
+  const sameSource = (node: CanvasFlowNode & { data: CanvasNodeData }) => matchesRemakeSource(node.data, identity)
     || (node.id === from.id && remakeSourceUploaded(node.data, identity))
   // 首页分析跟随原片，用户可以在上传期间切换选区、移动或新增其他节点。
   const current = () => {

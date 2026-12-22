@@ -1,11 +1,10 @@
 import type { Asset, AssetType, AssetLibraryCategory } from '~/types/creative'
-import type { AssetSort } from '~/api/asset'
+import type { AssetRetention, AssetSort } from '~/api/asset'
 
 export const assetSourceTabs = [
-  { source: 'library', label: 'assets.library.personal' },
   { source: 'generated', label: 'common.shared.generationHistory' },
+  { source: 'library', label: 'assets.library.personal' },
   { source: 'upload', label: 'assets.library.uploads' },
-  { source: 'favorites', label: 'assets.library.favorites' },
 ] as const
 
 export type AssetSourceTab = typeof assetSourceTabs[number]['source']
@@ -24,14 +23,20 @@ export function assetTab(source: unknown): AssetSourceTab {
   return assetSourceTabs.find(tab => tab.source === source)?.source ?? 'library'
 }
 
-/** 不传 project_id 是不限定项目，0 仅查未归属的文件。收藏是当前用户的筛选条件。 */
-export function assetFilters(source: AssetSourceTab, type: AssetType | '' | undefined, keyword: string, project?: number, sort?: AssetSort) {
+export type AssetProjectFilter = number | 'trashed' | 'deleted'
+export function defaultLibraryCategory(type: string): AssetLibraryCategory {
+  return type === 'video' || type === 'audio' ? type : 'other'
+}
+
+/** 已删除项目和从未关联项目必须区分，两者的当前 project_id 都可能为 0。 */
+export function assetFilters(source: AssetSourceTab, type: AssetType | '' | undefined, keyword: string, project?: AssetProjectFilter, sort?: AssetSort, retention?: AssetRetention) {
   return {
-    source: source === 'favorites' ? undefined : source,
-    favorite: source === 'favorites' ? 1 as const : undefined,
+    source,
     type: type || undefined,
     keyword: keyword.trim() || undefined,
-    project_id: project,
+    project_id: typeof project === 'number' ? project : undefined,
+    project_state: typeof project === 'string' ? project : undefined,
+    retention: source === 'library' ? undefined : retention,
     sort,
   }
 }

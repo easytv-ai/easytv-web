@@ -43,6 +43,7 @@ export type Project = {
   created_at: number
   updated_at: number
   deleted_at: string | null
+  trash_expires_at?: number
 }
 
 /**
@@ -120,7 +121,7 @@ export type CanvasDetail = CanvasSummary & {
 export type AssetType = 'image' | 'video' | 'audio' | 'text' | 'other'
 
 /** 素材被引用的地方（API.md 14.1） */
-export type AssetRef = { type: 'canvas' | 'subject' | 'work' | 'timeline', id: number, name: string, node_ids?: string[] }
+export type AssetRef = { type: 'canvas' | 'subject' | 'work' | 'timeline' | 'protected' | 'version' | 'other', id: number, name: string, node_ids?: string[] }
 
 /** 做同款预览（GET /work/:id/clone-preview，API.md 14.3） */
 export type ClonePreview = {
@@ -156,8 +157,14 @@ export type Asset = {
   source: 'upload' | 'generated' | 'import' | 'compose' | 'media'
   purpose?: 'project' | 'auxiliary'
   library_category?: AssetLibraryCategory | ''
+  origin_project_id?: number
+  origin_project_name?: string
+  project_state?: 'active' | 'trashed' | 'deleted' | 'unassigned'
+  retention_status?: 'library' | 'in_use' | 'available' | 'expiring' | 'expired' | 'unknown'
+  source_expires_at?: number
+  source_removed_at?: number
+  protected?: boolean
   team_id?: number
-  favorited?: boolean
   task_id: number
   created_at: number
 }
@@ -412,6 +419,7 @@ export type GenerationTask = {
   progress: number
   result_asset_id: number
   result_url: string
+  result_expired?: boolean
   /** 文本任务的结果 */
   result_text: string
   error_msg: string
@@ -894,7 +902,6 @@ export type MembershipPlanApi = {
   add_on_points: number
   add_on_price: number
   concurrent: number
-  storage_gb: number
   sort_order: number
   status: 1 | 2
 }

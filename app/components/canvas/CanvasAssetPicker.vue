@@ -8,6 +8,7 @@ import type { Asset, AssetType } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
+const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
 const localePath = useLocalePath()
 const { state: confirmState } = useConfirm()
 
@@ -247,7 +248,9 @@ async function onFilesChosen(event: Event) {
   if (props.autoUpload)
     emit('upload-start', file)
   try {
-    const res = await assetApi.upload(file, undefined, props.uploadSource)
+    const res = props.uploadSource
+      ? await assetApi.upload(file, undefined, props.uploadSource)
+      : await assetApi.upload(file, { canvasId: uploadCanvasId() })
     if (!res?.success || !res.data) {
       notify(res?.message || t('上传失败'), 'error')
       if (props.autoUpload) {
@@ -447,10 +450,6 @@ onUnmounted(() => {
             <template v-else-if="sourceFilter === 'library'">
               <strong>{{ t('assets.library.emptySaved') }}</strong>
               <p>{{ t('assets.library.emptyHint') }}</p>
-            </template>
-            <template v-else-if="sourceFilter === 'favorites'">
-              <strong>{{ t('assets.library.noFavorites') }}</strong>
-              <p>{{ t('assets.library.starHint') }}</p>
             </template>
             <strong v-else-if="sourceFilter === 'generated'">{{ t('assets.library.noGenerated') }}</strong>
             <strong v-else>{{ t('assets.library.empty') }}</strong>

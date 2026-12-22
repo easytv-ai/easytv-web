@@ -92,7 +92,6 @@ export function useBillingCatalog() {
             addOnPoints: p.add_on_points,
             addOnPrice: p.add_on_price,
             concurrent: p.concurrent,
-            storage: `${p.storage_gb} GB`,
           }))
         }
         if (data.packs?.length) {

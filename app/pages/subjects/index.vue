@@ -78,7 +78,6 @@ watch(subjects, (rows) => {
 })
 
 let filterRequest = 0
-const rev = ref(0)
 async function refreshFilters() {
   const id = ++filterRequest
   const res = await subjectApi.filters()
@@ -91,7 +90,6 @@ async function refreshFilters() {
     tag.value = ''
 }
 function refresh() {
-  rev.value++
   void refreshFilters()
   void reload()
 }
@@ -213,7 +211,7 @@ onBeforeUnmount(deactivate)
   <section class="projects-page">
     <div class="show-page__inner">
       <div class="projects-stick">
-        <StudioLibraryHeader v-model="keyword" :refresh="rev" :placeholder="t('搜索主体')">
+        <StudioLibraryHeader v-model="keyword" :placeholder="t('搜索主体')">
           <UDropdownMenu v-if="canGenerate" :items="imports">
             <button class="extract-link" type="button">
               <UIcon name="i-lucide-scan-line" class="size-4" />{{ t('assets.subject.extract') }}

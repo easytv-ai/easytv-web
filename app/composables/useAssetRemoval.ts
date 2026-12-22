@@ -3,7 +3,7 @@ import type { Asset } from '~/types/creative'
 import type { AssetSourceTab } from '~/utils/asset-library'
 import { useStudioRemovalScope } from './useStudioRemovalScope'
 
-/** 只操作确认时所在的列表。收藏使用独立的取消收藏操作。 */
+/** 只操作确认时所在的列表。 */
 export function useAssetRemoval(source: () => AssetSourceTab | null) {
   const { t } = useI18n()
   const { confirm } = useConfirm()
@@ -19,9 +19,9 @@ export function useAssetRemoval(source: () => AssetSourceTab | null) {
     }
   })
 
-  async function remove(items: Pick<Asset, 'id' | 'name' | 'user_id' | 'team_id'>[]) {
+  async function remove(items: Array<Pick<Asset, 'id' | 'name' | 'user_id' | 'team_id'> & Partial<Pick<Asset, 'source_removed_at' | 'source' | 'purpose'>>>) {
     const scope = source()
-    if (!scope || scope === 'favorites' || removing.value || !items.length) return
+    if (!scope || removing.value || !items.length) return
     const { valid, owns } = capture()
     if (!valid() || !items.every(owns)) {
       toast.add({ title: t('assets.library.notAllowed'), color: 'error' })
@@ -31,9 +31,10 @@ export function useAssetRemoval(source: () => AssetSourceTab | null) {
     const title = removeLabel.value
     const selection = ids.length === 1 ? items[0]!.name : t('已选择 {n} 项', { n: ids.length })
     const hint = scope === 'library' ? t('assets.library.unsaveHint') : t('assets.removal.recordHint')
+    const lastEntry = scope === 'library' && items.some(item => item.source_removed_at || item.source === 'media' || item.purpose === 'project')
     removing.value = true
     try {
-      const ok = await confirm({ title, message: [selection, hint].join('\n'), confirmText: title, danger: true })
+      const ok = await confirm({ title, message: [selection, hint, lastEntry && t('assets.lifecycle.lastEntry')].filter(Boolean).join('\n'), confirmText: title, danger: true })
       if (!ok || !valid()) return
 
       // 不重试或猜测断网、缺项等未确认结果，保留前面批次的成功项。

@@ -14,7 +14,7 @@ type Source = {
 type Pictures = RemakeOptions['pictures']
 
 /** File 和预览 URL 只在当前工作区持有。原片与参考图各自后台上传，均不控制拉片的启动。 */
-export function useCanvasRemakeUpload(t: (key: string) => string) {
+export function useCanvasRemakeUpload(t: (key: string) => string, canvasId?: () => number) {
   const sources = shallowReactive(new Map<string, Source>())
   const transfers = ref(0)
   const pictureError = ref('')
@@ -40,7 +40,7 @@ export function useCanvasRemakeUpload(t: (key: string) => string) {
   onScopeDispose(clear)
 
   async function upload(file: File, kind: 'video' | 'image') {
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, { canvasId: canvasId?.() })
     if (!res?.success || !res.data?.id || res.data.type !== kind || !isMediaUrl(res.data.url))
       throw new Error(res?.message || t('上传失败，请稍后重试'))
     return res.data

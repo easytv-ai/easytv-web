@@ -25,6 +25,7 @@ import DirectorRangeField from './DirectorRangeField.vue'
 import DirectorSection from './DirectorSection.vue'
 
 const { t } = useI18n()
+const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
 const store = useDirectorStore()
 
 const activeTab = ref('properties')
@@ -167,7 +168,7 @@ async function onLookFile(event: Event) {
     store.bindCharacterLook(current.role.id, input)
 
   try {
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
     const uploaded = res?.success ? String(res.data?.url || '').trim() : ''
     const assetId = store.project.value.objects.find(item => item.id === current.role.id)?.lookAssetId
     if (uploaded && assetId) {

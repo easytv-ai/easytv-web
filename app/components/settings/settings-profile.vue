@@ -4,7 +4,7 @@
  *
  * - 头像 / 昵称（上传走 assetApi，setting.avatar 写回 userManagement.update）
  * - 口令红包：已领取展示权益，未领取展示输入框 + 实时校验回显
- * - 额度：并发生成 + 云存储，按套餐限制
+ * - 额度：并发生成，按套餐限制
  * - 手机号绑定 / 换绑（60s 倒计时验证码）
  * - 协议政策、注销账号入口（退出登录在右上角账号菜单）
  */
@@ -339,19 +339,6 @@ onUnmounted(() => {
 })
 
 // ===== 额度格式化 =====
-function formatBytes(n: number) {
-  if (!n)
-    return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
-}
-
 function pct(used: number, limit: number) {
   if (!limit)
     return 0
@@ -493,16 +480,9 @@ function pct(used: number, limit: number) {
         </div>
         <div class="quota__bar" :class="{ 'is-full': usage.concurrent.used >= usage.concurrent.limit }"><i :style="{ width: `${pct(usage.concurrent.used, usage.concurrent.limit)}%` }" /></div>
       </div>
-      <div class="quota__row">
-        <div class="quota__head">
-          <span>{{ t('云存储') }}</span>
-          <strong>{{ formatBytes(usage.storage.used_bytes) }} / {{ formatBytes(usage.storage.limit_bytes) }}</strong>
-        </div>
-        <div class="quota__bar" :class="{ 'is-full': pct(usage.storage.used_bytes, usage.storage.limit_bytes) >= 90 }"><i :style="{ width: `${pct(usage.storage.used_bytes, usage.storage.limit_bytes)}%` }" /></div>
-      </div>
     </div>
     <p class="settings-hint">
-      {{ t('并发和存储按套餐限制，超出后无法新建任务或上传。') }}
+      {{ t('assets.lifecycle.concurrency') }}
       <button v-if="!usage.plan.is_member" type="button" class="profile-text-btn" @click="gotoPricing('membership')">{{ t('升级套餐') }}</button>
     </p>
   </section>

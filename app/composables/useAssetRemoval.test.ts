@@ -60,9 +60,15 @@ describe('资产列表删除', () => {
     expect(submit.mock.calls).toEqual([[tab, [12]]])
   })
 
-  it('收藏、查看者、他人素材和其他空间不显示或发起删除', async () => {
+  it('已移除来源后再取消收录提醒可能失去最后入口', async () => {
+    source.value = 'library'
+    await create().remove([{ ...item, source_removed_at: 100 }])
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('assets.lifecycle.lastEntry') }))
+  })
+
+  it('未打开列表、查看者、他人素材和其他空间不显示或发起删除', async () => {
     const { remove, removeLabel } = create()
-    source.value = 'favorites'
+    source.value = null
     expect(removeLabel.value).toBe('')
     await remove([item])
     source.value = 'upload'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
 import type { Asset, AssetLibraryCategory } from '~/types/creative'
-import { assetCategories, ownsAsset } from '~/utils/asset-library'
+import { assetCategories, defaultLibraryCategory, ownsAsset } from '~/utils/asset-library'
 import { resolveMediaUrl } from '~/utils/media'
 
 const props = defineProps<{ assetId: number, expectedUrl?: string }>()
@@ -25,18 +25,18 @@ onMounted(async () => {
   const res = await assetApi.get(props.assetId).catch(() => null)
   const row = res?.data
   if (!res?.success || !row || row.id !== props.assetId || !canGenerate.value
-    || !ownsAsset(row, Number(user.value?.id), teamId.value) || row.purpose === 'auxiliary'
+    || !ownsAsset(row, Number(user.value?.id), teamId.value) || row.purpose === 'auxiliary' || row.retention_status === 'expired'
     || (props.expectedUrl && resolveMediaUrl(props.expectedUrl) !== resolveMediaUrl(row.url))) {
     error.value = t('assets.library.notAllowed')
     return
   }
-  category.value = row.library_category || (row.type === 'video' || row.type === 'audio' ? row.type : 'other')
+  category.value = row.library_category || defaultLibraryCategory(row.type)
   item.value = row
 })
 
 async function submit() {
   const asset = item.value
-  if (!asset || saving.value || error.value) return
+  if (!asset || saving.value || error.value || !canGenerate.value || !ownsAsset(asset, Number(user.value?.id), teamId.value)) return
   saving.value = true
   try {
     const res = await assetApi.setLibrary(asset.id, removing.value ? '' : category.value, asset.library_category || '').catch(() => null)
@@ -72,6 +72,7 @@ async function submit() {
           <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-audio-lines' : 'i-lucide-file'" class="size-7 shrink-0" />
           <p class="truncate font-medium" :title="item.name">{{ item.name }}</p>
         </div>
+        <p v-if="removing && (item.source_removed_at || item.source === 'media' || item.purpose === 'project')" class="mt-4 text-sm text-warning" role="alert">{{ t('assets.lifecycle.lastEntry') }}</p>
         <div v-if="!removing" class="mt-5 grid grid-cols-3 gap-2" role="group" :aria-label="t('assets.library.categories')">
           <button
             v-for="option in assetCategories" :key="option.value" type="button"

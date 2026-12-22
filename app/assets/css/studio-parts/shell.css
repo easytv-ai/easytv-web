@@ -215,41 +215,6 @@
   font-size: 12px;
 }
 
-.user-menu__storage {
-  margin: 0;
-}
-
-.user-menu__storage b {
-  font-size: 15px;
-}
-
-.user-menu__storage small {
-  color: var(--st-muted);
-}
-
-.user-menu__storage-wait {
-  display: block;
-  width: 88px;
-  height: 14px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--st-text) 14%, transparent);
-}
-
-.user-menu__bar {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--st-text) 10%, transparent);
-}
-
-.user-menu__bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--st-plan);
-}
-
 .user-menu__list {
   display: grid;
   gap: 1px;

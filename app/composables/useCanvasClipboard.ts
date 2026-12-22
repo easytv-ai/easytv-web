@@ -78,7 +78,6 @@ export function useCanvasClipboard(opts: {
   paneMenu: Ref<{ flowX: number, flowY: number } | null>
   canvasId?: () => number
   teamId?: () => number
-  updateNodeData?: (id: string, patch: Record<string, unknown>) => void
   notify?: (title: string, color?: 'neutral' | 'error') => void
   t?: (key: string, params?: Record<string, unknown>) => string
 }) {
@@ -243,55 +242,30 @@ export function useCanvasClipboard(opts: {
     }
   }
 
-  /** 贴到别的画布 / 空间：把节点引用的素材引入当前空间并改写 id（API.md 36.1） */
-  async function importPastedAssets(pack: CanvasClipEnvelope, created: CanvasFlowNode[]) {
-    if (!opts.updateNodeData)
-      return
-    const ids = collectClipAssetIds(created.map(node => ({ data: node.data })))
-    if (!ids.length)
-      return
-    let result: Awaited<ReturnType<typeof assetApi.importAssets>> | null = null
-    try {
-      result = await assetApi.importAssets(ids)
-    }
-    catch {
-      result = null
-    }
-    if (!result?.success || !result.data) {
-      opts.notify?.(result?.message || tr('素材引入失败，粘贴的节点可能无法生成'), 'error')
-      return
-    }
-    const map = new Map<number, number>()
-    const missing = new Set<number>()
-    for (const item of result.data.items || []) {
-      if (item.status === 'missing' || !item.to)
-        missing.add(item.from)
-      else if (item.to !== item.from)
-        map.set(item.from, item.to)
-    }
-    if (map.size || missing.size) {
-      for (const node of created) {
-        const live = opts.nodes.value.find(entry => entry.id === node.id)
-        if (!live)
-          continue
-        const before = live.data as Record<string, unknown>
-        const after = remapClipAssetIds(before, map, missing) as Record<string, unknown>
-        // Vue Flow 的 updateNodeData 是浅合并：被删掉的 id 键要显式置 undefined 才会消失
-        const patch: Record<string, unknown> = { ...after }
-        for (const key of Object.keys(before)) {
-          if (!(key in after))
-            patch[key] = undefined
-        }
-        opts.updateNodeData(node.id, patch)
+  /** 引入成功后才将节点加入当前画布，避免在历史版本中留下未授权的素材地址。 */
+  async function importPastedAssets(created: Array<CanvasFlowNode & { data: CanvasNodeData }>) {
+    const ids = collectClipAssetIds(created)
+    if (!ids.length) return true
+    const canvas = currentCanvasId()
+    const team = currentTeamId()
+    const result = await assetApi.importAssets(ids).catch(() => null)
+    if (currentCanvasId() !== canvas || currentTeamId() !== team) return false
+    const mapping = new Map<number, number>()
+    if (result?.success) {
+      for (const item of result.data?.items ?? []) {
+        if ((item.status === 'same' || item.status === 'copied') && item.to > 0)
+          mapping.set(item.from, item.to)
       }
-      opts.pushHistory()
     }
-    const copied = Number(result.data.copied) || 0
-    const lost = Number(result.data.missing) || 0
-    if (copied > 0)
-      opts.notify?.(tr('已把 {n} 个素材引入当前空间', { n: copied }))
-    if (lost > 0)
-      opts.notify?.(tr('{n} 个素材没有权限，已改为仅保留地址', { n: lost }), 'error')
+    if (!ids.every(id => mapping.has(id))) {
+      opts.notify?.(result?.message || tr('assets.lifecycle.pasteFailed'), 'error')
+      return false
+    }
+    for (const node of created)
+      node.data = remapClipAssetIds(node.data, mapping, new Set())
+    if (result?.data?.copied)
+      opts.notify?.(tr('已把 {n} 个素材引入当前空间', { n: result.data.copied }))
+    return true
   }
 
   /**
@@ -316,7 +290,7 @@ export function useCanvasClipboard(opts: {
     const dx = origin.x - minX
     const dy = origin.y - minY
     const idMap = new Map<string, string>()
-    const created: CanvasFlowNode[] = []
+    const created: Array<CanvasFlowNode & { data: CanvasNodeData }> = []
     for (const item of pack.items) {
       opts.counts[item.kind] += 1
       const id = canvasNodeId(item.kind, opts.counts[item.kind])
@@ -342,6 +316,8 @@ export function useCanvasClipboard(opts: {
         data: cloneContentNodeData(item.data, { label: duplicateNodeLabel(item.data.label), locked: false }),
       })
     }
+    if ((!sameCanvas || !sameTeam) && !await importPastedAssets(created))
+      return false
     for (const node of opts.nodes.value)
       node.selected = false
     opts.addNodes(created)
@@ -349,8 +325,6 @@ export function useCanvasClipboard(opts: {
     relinkCopiedNodes(idMap, new Set(pack.items.map(item => item.id)), pack.edges, sameCanvas ? pack.incoming : [])
     opts.paneMenu.value = null
     opts.pushHistory()
-    if (!sameCanvas || !sameTeam)
-      await importPastedAssets(pack, created)
     return true
   }
 

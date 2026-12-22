@@ -292,7 +292,7 @@ export function useCanvasCompose(opts: {
       opts.notify(opts.t('canvas.compose.ok'))
       settleSubmit({ ok: true, nodeId: sibling.id })
       const file = new File([blob], `compose-${ordered.length}.mp4`, { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file, undefined, 'compose')
+      const uploaded = await assetApi.upload(file, { canvasId: opts.canvasId() }, 'compose')
       if (uploaded?.success && uploaded.data?.url) {
         URL.revokeObjectURL(localUrl)
         opts.updateNodeData(sibling.id, { content: uploaded.data.url, assetId: uploaded.data.id })

@@ -1,12 +1,23 @@
 import http from '~/api/http'
 import type { ApiResponse, CanvasSummary, PageQuery, Paged, Project, ProjectComment } from '~/types/creative'
 
+export type ProjectPurgePreview = {
+  total: number
+  library: number
+  in_use: number
+  unused: number
+  canvases: number
+  revision: string
+  blocked: boolean
+  reason?: string
+}
+
 export type ProjectMoveBlocker = {
   kind: 'canvas' | 'version' | 'timeline' | 'cover' | 'project'
   canvas_id?: number
   version?: number
   in_trash?: boolean
-  reason: 'asset' | 'subject' | 'format' | 'task' | 'owner'
+  reason: 'asset' | 'subject' | 'format' | 'task' | 'owner' | 'shared'
 }
 
 export type ProjectMovePreview = {
@@ -70,9 +81,14 @@ export const projectApi = {
     return http.post(`/user/project/${id}/restore`, canvasIds ? { canvas_ids: canvasIds } : {})
   },
 
-  /** 彻底删除回收站中的项目，不可恢复 */
-  purge(id: number): Promise<ApiResponse<null>> {
-    return http.delete(`/user/project/${id}/purge`)
+  purgePreview(id: number): Promise<ApiResponse<ProjectPurgePreview>> {
+    return http.get(`/user/project/${id}/purge-preview`)
+  },
+
+  /** 只提交已确认的预览版本，来源移除默认关闭。 */
+  purge(id: number, revision: string, removeUnused = false): Promise<ApiResponse<{ reason?: string }>> {
+    const query = new URLSearchParams({ revision, remove_unused: String(removeUnused) })
+    return http.delete(`/user/project/${id}/purge?${query}`)
   },
 
   /**

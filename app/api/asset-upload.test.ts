@@ -66,6 +66,22 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
+  it('画布来源和直接收录与筛选项目分开传递', async () => {
+    const canvas = assetApi.upload(file, { canvasId: 56 })
+    const library = assetApi.upload(file, { libraryCategory: 'scene' })
+    const first = requests[0]!.send.mock.calls[0]![0]
+    const second = requests[1]!.send.mock.calls[0]![0]
+    expect(first.get('canvas_id')).toBe('56')
+    expect(first.get('project_id')).toBeNull()
+    expect(first.get('library_category')).toBeNull()
+    expect(second.get('library_category')).toBe('scene')
+    expect(second.get('project_id')).toBeNull()
+    expect(second.get('canvas_id')).toBeNull()
+    requests[0]!.onload()
+    requests[1]!.onload()
+    await Promise.all([canvas, library])
+  })
+
   it('保留表单和请求头，按字节汇报进度，发完后等服务器确认才结束', async () => {
     const result = assetApi.upload(file, 13)
     const xhr = requests[0]!

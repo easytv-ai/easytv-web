@@ -60,7 +60,6 @@ export type MembershipTier = {
   addOnPoints: number
   addOnPrice: number
   concurrent: number
-  storage: string
 }
 
 export const MEMBERSHIP_TIERS: MembershipTier[] = [
@@ -73,7 +72,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     addOnPoints: 400,
     addOnPrice: 36,
     concurrent: 6,
-    storage: '50 GB',
   },
   {
     id: 'creator',
@@ -85,7 +83,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     addOnPoints: 800,
     addOnPrice: 69,
     concurrent: 10,
-    storage: '130 GB',
   },
   {
     id: 'pro',
@@ -96,7 +93,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     addOnPoints: 2400,
     addOnPrice: 199,
     concurrent: 16,
-    storage: '200 GB',
   },
   {
     id: 'flagship',
@@ -107,7 +103,6 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     addOnPoints: 6000,
     addOnPrice: 459,
     concurrent: 20,
-    storage: '500 GB',
   },
 ]
 
@@ -269,7 +264,7 @@ export function membershipFeatureGroups(
       video,
       {
         title: tr('协作效率'),
-        items: [tr('{n} 路并发生成', { n: tier.concurrent }), tr('多人协作画布'), tr('{size} 共享云存储', { size: tier.storage })],
+        items: [tr('{n} 路并发生成', { n: tier.concurrent }), tr('多人协作画布')],
       },
       {
         title: tr('管理'),
@@ -281,7 +276,7 @@ export function membershipFeatureGroups(
     video,
     {
       title: tr('创作效率'),
-      items: [tr('{n} 路并发生成', { n: tier.concurrent }), tr('{size} 云存储', { size: tier.storage }), tr('支持 CLI 工具')],
+      items: [tr('{n} 路并发生成', { n: tier.concurrent }), tr('支持 CLI 工具')],
     },
   ]
 }

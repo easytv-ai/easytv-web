@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * 右上角头像菜单：账号与工作空间、会员、积分、存储空间，以及各项设置入口。
+ * 右上角头像菜单：账号与工作空间、会员、积分，以及各项设置入口。
  * 语言、主题也收在这里，顶栏只留高频操作。
  */
-import usageApi, { type UsageView } from '~/api/usage'
 import type { SettingsTab } from '~/composables/useSettingsModal'
 
 const { t, locale } = useI18n()
@@ -47,27 +46,9 @@ function onSwitch(id: number) {
 }
 
 const open = ref(false)
-const usage = ref<UsageView | null>(null)
-const usageLoading = ref(false)
-
-async function loadUsage() {
-  usageLoading.value = true
-  try {
-    const res = await usageApi.mine()
-    if (res?.success && res.data?.storage)
-      usage.value = res.data
-  }
-  catch {}
-  finally {
-    usageLoading.value = false
-  }
-}
-
 const mounted = ref(false)
 onMounted(() => {
   mounted.value = true
-  if (isLoggedIn.value)
-    void loadUsage()
 })
 
 const userId = computed(() => Number(user.value?.id ?? 0))
@@ -79,7 +60,6 @@ watch(open, (on) => {
   if (!on || !isLoggedIn.value)
     return
   void loadTeams(true)
-  void loadUsage()
 })
 
 const memberLine = computed(() => {
@@ -95,22 +75,6 @@ function fmtDate(ts?: number) {
   const d = new Date(ts * 1000)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-
-function fmtBytes(n?: number) {
-  const v = Number(n || 0)
-  if (v >= 1024 ** 3)
-    return `${(v / 1024 ** 3).toFixed(1)}G`
-  if (v >= 1024 ** 2)
-    return `${Math.round(v / 1024 ** 2)}M`
-  return `${Math.round(v / 1024)}K`
-}
-
-const storagePct = computed(() => {
-  const s = usage.value?.storage
-  if (!s?.limit_bytes)
-    return 0
-  return Math.min(100, Math.round((s.used_bytes / s.limit_bytes) * 100))
-})
 
 async function copyId() {
   try {
@@ -334,21 +298,6 @@ const menuItems = computed(() => {
             <template v-if="wallet?.frozen"> · {{ t('占用 {n} 积分', { n: wallet.frozen }) }}</template>
             <UIcon name="i-lucide-chevron-right" class="size-3.5" />
           </button>
-        </section>
-
-        <section v-if="isLoggedIn" class="user-menu__card" :aria-busy="usageLoading && !usage?.storage">
-          <div class="user-menu__row">
-            <span>{{ t('存储空间') }}</span>
-            <button type="button" class="user-menu__link" @click="go('/assets')">{{ t('管理资产') }}</button>
-          </div>
-          <p class="user-menu__storage">
-            <template v-if="usage?.storage">
-              <b>{{ fmtBytes(usage.storage.used_bytes) }}</b>
-              <small>/ {{ fmtBytes(usage.storage.limit_bytes) }}</small>
-            </template>
-            <i v-else class="user-menu__storage-wait" />
-          </p>
-          <span class="user-menu__bar"><i :style="{ width: `${storagePct}%` }" /></span>
         </section>
 
         <nav class="user-menu__list">

@@ -82,6 +82,7 @@ definePageMeta({
 useHead({ title: t('3D 导演台') })
 
 const canvasId = computed(() => Number(route.query.id) || 0)
+provide('assetUploadCanvasId', () => canvasId.value)
 const nodeId = computed(() => String(route.query.node || '').trim())
 
 const loading = ref(true)

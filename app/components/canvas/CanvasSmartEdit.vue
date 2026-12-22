@@ -13,6 +13,7 @@ import { resolveMediaUrl } from '~/utils/media'
 export type SmartEditRef = { assetId: number, url: string, label?: string }
 
 const { t, locale } = useI18n()
+const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
 const { isMember } = useWallet()
 
 const props = withDefaults(defineProps<{
@@ -945,7 +946,7 @@ async function onFilesChosen(event: Event) {
   const next = props.refs.slice()
   try {
     for (const file of files) {
-      const res = await assetApi.upload(file)
+      const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
       if (!res?.success || !res.data)
         continue
       if (next.some(item => item.assetId === res.data!.id))

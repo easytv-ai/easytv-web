@@ -679,7 +679,7 @@ const CanvasFlowEdge = defineComponent({
   },
 })
 const edgeTypes = { easytv: markRaw(CanvasFlowEdge) } as any
-const remakeUpload = useCanvasRemakeUpload(t)
+const remakeUpload = useCanvasRemakeUpload(t, () => props.canvasId)
 const remakeUploading = remakeUpload.uploading
 const selectingUpload = computed(() => selectedNodes.value.some(node => isContentNode(node) && !!node.data.remakeLocal && !node.data.content))
 const showInspector = computed(() => {
@@ -2017,6 +2017,7 @@ const {
   emitChange: () => emit('change'),
 })
 
+provide('assetUploadCanvasId', () => props.canvasId)
 provide(CANVAS_CHANGE_KEY, { change: notifyChange, commit: pushHistory })
 const renameTargetId = ref('')
 provide(CANVAS_RENAME_KEY, renameTargetId)
@@ -2040,7 +2041,6 @@ const {
   paneMenu,
   canvasId: () => props.canvasId,
   teamId: () => workspaceTeamId.value,
-  updateNodeData,
   notify,
   t: tx,
 })
@@ -2108,7 +2108,7 @@ async function placeDroppedFiles(files: File[], at?: { x: number, y: number }) {
   let placed = 0
   try {
     for (const [index, file] of files.entries()) {
-      const res = await assetApi.upload(file)
+      const res = await assetApi.upload(file, { canvasId: props.canvasId })
       if (!res?.success || !res.data) {
         notify(res?.message || t('上传失败'), 'error')
         continue
@@ -6780,6 +6780,7 @@ const imageHdCost = computed(() => {
 })
 
 const { running: mergeRunning, mergeClips: mergeSelectedVideos } = useCanvasVideoMerge({
+  canvasId: () => props.canvasId,
   nodes,
   findNode: id => findNode(id) as CanvasFlowNode | undefined,
   spawnMediaNode,

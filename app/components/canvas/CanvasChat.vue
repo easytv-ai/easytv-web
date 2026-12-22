@@ -1046,7 +1046,7 @@ async function onAttachFile(event: Event, kind: AttachMenuKind) {
       return
     }
   }
-  const res = await assetApi.upload(file).catch(() => null)
+  const res = await assetApi.upload(file, { canvasId: props.canvasId }).catch(() => null)
   if (!attachments.value.includes(item))
     return
   item.pending = false

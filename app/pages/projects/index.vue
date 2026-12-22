@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useProjectMove } from '~/composables/useProjectMove'
 import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
-import projectApi from '~/api/project'
+import projectApi, { type ProjectPurgePreview } from '~/api/project'
 import type { Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
 import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
@@ -326,6 +326,21 @@ async function restoreTrash() {
   }
 }
 
+type PurgeRow = { id: number, name: string, info: ProjectPurgePreview }
+const purgeRows = shallowRef<PurgeRow[]>([])
+const removeUnused = ref(false)
+const canPurgeRows = computed(() => purgeRows.value.length > 0
+  && purgeRows.value.every(row => !row.info.blocked && !!row.info.revision))
+let resolvePurge: ((accepted: boolean) => void) | undefined
+function finishPurge(accepted = false) {
+  resolvePurge?.(accepted && canPurgeRows.value)
+  resolvePurge = undefined
+  purgeRows.value = []
+}
+onDeactivated(() => finishPurge())
+onBeforeUnmount(() => finishPurge())
+watch([tab, canGenerate, currentTeam], () => finishPurge())
+
 async function purgeTrash() {
   if (trashPending.value || !selectedTrash.value.length || !canGenerate.value) return
   const { valid, owns } = capturePurgeScope()
@@ -337,22 +352,28 @@ async function purgeTrash() {
   }
   purging.value = true
   try {
-    const question = picked.length === 1
-      ? t('common.shared.purgeConfirm', { name: picked[0]!.name })
-      : t('projects.page.purgeConfirm', { n: picked.length })
-    if (!(await confirm({
-      title: t('common.shared.purge'),
-      message: [question, t('projects.page.purgeHint')].join('\n'),
-      confirmText: t('common.shared.purge'),
-      danger: true,
-    }))) return
+    const rows: PurgeRow[] = []
+    for (const item of picked) {
+      if (!valid()) return
+      const preview = await projectApi.purgePreview(item.id).catch(() => null)
+      if (!valid()) return
+      if (!preview?.success || !preview.data) {
+        notify(preview?.message || t('common.shared.purgeReload'), 'error')
+        return
+      }
+      rows.push({ id: item.id, name: item.name, info: preview.data })
+    }
+    removeUnused.value = false
+    purgeRows.value = rows
+    if (!await new Promise<boolean>(resolve => { resolvePurge = resolve })) return
+    const clean = removeUnused.value
     let deleted = 0
     let error = ''
-    for (const item of picked) {
+    for (const item of rows) {
       if (!valid()) break
-      const res = await projectApi.purge(item.id).catch(() => null)
+      const res = await projectApi.purge(item.id, item.info.revision, clean && item.info.unused > 0).catch(() => null)
       if (!res?.success) {
-        error ||= res?.message || t('删除失败')
+        error ||= res?.data?.reason === 'project_purge_changed' ? t('common.shared.purgeReload') : res?.message || t('删除失败')
         if (!res) break
         continue
       }
@@ -828,7 +849,8 @@ watch(keyword, () => {
             <div class="projects-card__meta">
               <div class="projects-card__text">
                 <h2 class="projects-card__title">{{ item.name }}</h2>
-                <p v-if="item.deleted_at" class="projects-card__sub">{{ t('common.shared.trashedAt', { date: formatDate(Date.parse(item.deleted_at) / 1000) }) }}</p>
+                <p v-if="item.trash_expires_at" class="projects-card__sub">{{ t('assets.lifecycle.trashUntil', { date: formatDate(item.trash_expires_at) }) }}</p>
+                <p v-else-if="item.deleted_at" class="projects-card__sub">{{ t('common.shared.trashedAt', { date: formatDate(Date.parse(item.deleted_at) / 1000) }) }}</p>
               </div>
             </div>
           </article>
@@ -841,6 +863,31 @@ watch(keyword, () => {
       />
     </div>
     </div>
+    <UModal
+      :open="purgeRows.length > 0" :title="t('common.shared.purge')"
+      :description="t('projects.page.purgeHint')" @update:open="!$event && finishPurge()"
+    >
+      <template #body>
+        <ul class="max-h-[45vh] space-y-4 overflow-y-auto text-sm">
+          <li v-for="row in purgeRows" :key="row.id">
+            <strong class="break-words">{{ row.name }}</strong>
+            <p v-if="row.info.blocked || !row.info.revision" class="mt-1 text-error">{{ t('assets.lifecycle.blocked') }}</p>
+            <p v-else class="mt-1 text-muted">{{ t('assets.lifecycle.preview', { ...row.info }) }}</p>
+          </li>
+        </ul>
+        <label v-if="canPurgeRows && purgeRows.some(row => row.info.unused > 0)" class="mt-5 flex cursor-pointer items-start gap-2 text-sm">
+          <input v-model="removeUnused" type="checkbox" class="mt-1 shrink-0">
+          {{ t('assets.lifecycle.cleanUnused') }}
+        </label>
+        <p v-if="canPurgeRows" class="mt-4 text-sm text-error">{{ t('projects.page.purgeConfirm', { n: purgeRows.length }) }}</p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="outline" @click="finishPurge()">{{ t('取消') }}</UButton>
+          <UButton color="error" :disabled="!canPurgeRows" @click="finishPurge(true)">{{ t('common.shared.purge') }}</UButton>
+        </div>
+      </template>
+    </UModal>
     <UModal :open="!!recovery" :title="t('projects.page.chooseCanvases')" :description="recovery?.name" @update:open="!$event && finishRecovery()">
       <template #body>
         <p class="mb-3 text-sm text-muted">{{ t('projects.page.legacyRestoreHint') }}</p>

@@ -440,6 +440,8 @@ async function load() {
   savedAt.value = res.data.updated_at
   saveMachine.value = createSaveMachine({ persisted: true })
   pendingGraph = res.data.graph || { nodes: [], edges: [] }
+  if (pendingGraph.nodes?.some(node => node?.data?.requiresMediaSelection))
+    notify(t('assets.lifecycle.reselect'), 'error')
   rememberNodeCount(res.data.graph)
   flushPendingGraph()
   loading.value = false

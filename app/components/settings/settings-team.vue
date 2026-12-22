@@ -2,7 +2,7 @@
 /**
  * 设置 · 团队
  *
- * - 已加入：额度条（积分池 / 席位 / 并发生成 / 云存储）、邀请码、充值、近 30 天、成员
+ * - 已加入：额度条（积分池 / 席位 / 并发生成）、邀请码、充值、近 30 天、成员
  * - 未加入：输入邀请码加入 / 开通团队版会员创建
  *
  * 加入 / 退出 / 团队充值成功会通知父页刷新钱包（团队积分池变化）。
@@ -361,19 +361,6 @@ function formatCount(n: number) {
   return Math.round(Number(n) || 0).toLocaleString()
 }
 
-function formatBytes(n: number) {
-  if (!n)
-    return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
-}
-
 function pct(used: number, limit: number) {
   if (!limit)
     return 0
@@ -436,10 +423,10 @@ const usageSum = computed(() => {
   return rows.reduce((sum, row) => {
     sum.tasks_30d += Math.round(Number(row.tasks_30d) || 0)
     sum.points_30d += Math.round(Number(row.points_30d) || 0)
-    sum.storage_bytes += Number(row.storage_bytes) || 0
+
     sum.active_tasks += Math.round(Number(row.active_tasks) || 0)
     return sum
-  }, { tasks_30d: 0, points_30d: 0, storage_bytes: 0, active_tasks: 0 })
+  }, { tasks_30d: 0, points_30d: 0, active_tasks: 0 })
 })
 
 async function refreshTeamView() {
@@ -474,7 +461,7 @@ watch(pricingOpen, (open, wasOpen) => {
     <div class="team-skel team-skel--title" />
     <div class="team-skel team-skel--line" />
     <div class="team-meter" aria-hidden="true">
-      <div v-for="n in 4" :key="n" class="team-meter__cell">
+      <div v-for="n in 3" :key="n" class="team-meter__cell">
         <div class="team-skel team-skel--label" />
         <div class="team-skel team-skel--value" />
       </div>
@@ -521,24 +508,6 @@ watch(pricingOpen, (open, wasOpen) => {
           </div>
           <div v-else class="team-track" :class="{ 'is-hot': meterHot(teamUsage.concurrent.used, teamUsage.concurrent.limit) }">
             <i :style="{ width: teamUsage.concurrent.limit ? `${pct(teamUsage.concurrent.used, teamUsage.concurrent.limit)}%` : '0%' }" />
-          </div>
-        </template>
-        <strong v-else class="team-miss">—</strong>
-      </div>
-      <div class="team-meter__cell">
-        <span class="team-meter__label">{{ t('云存储') }}</span>
-        <template v-if="teamUsage">
-          <strong class="team-num">{{ formatBytes(teamUsage.storage.used_bytes) }}<small>/ {{ formatBytes(teamUsage.storage.limit_bytes) }}</small></strong>
-          <div
-            class="team-track"
-            role="meter"
-            :aria-valuenow="teamUsage.storage.used_bytes"
-            :aria-valuemin="0"
-            :aria-valuemax="teamUsage.storage.limit_bytes"
-            :aria-label="t('云存储')"
-            :class="{ 'is-hot': meterHot(teamUsage.storage.used_bytes, teamUsage.storage.limit_bytes) }"
-          >
-            <i :style="{ width: `${pct(teamUsage.storage.used_bytes, teamUsage.storage.limit_bytes)}%` }" />
           </div>
         </template>
         <strong v-else class="team-miss">—</strong>
@@ -604,7 +573,6 @@ watch(pricingOpen, (open, wasOpen) => {
               <th>{{ t('成员') }}</th>
               <th class="team-num">{{ t('任务数') }}</th>
               <th class="team-num">{{ t('消耗积分') }}</th>
-              <th class="team-num">{{ t('存储') }}</th>
               <th class="team-num">{{ t('进行中') }}</th>
             </tr>
           </thead>
@@ -616,7 +584,6 @@ watch(pricingOpen, (open, wasOpen) => {
               </td>
               <td class="team-num" :data-label="t('任务数')">{{ formatCount(m.tasks_30d) }}</td>
               <td class="team-num team-usage__key">{{ formatCount(m.points_30d) }}</td>
-              <td class="team-num" :data-label="t('存储')">{{ formatBytes(m.storage_bytes) }}</td>
               <td class="team-num" :data-label="t('进行中')">{{ formatCount(m.active_tasks) }}</td>
             </tr>
           </tbody>
@@ -625,7 +592,6 @@ watch(pricingOpen, (open, wasOpen) => {
               <td>{{ t('合计') }}</td>
               <td class="team-num" :data-label="t('任务数')">{{ formatCount(usageSum.tasks_30d) }}</td>
               <td class="team-num team-usage__key">{{ formatCount(usageSum.points_30d) }}</td>
-              <td class="team-num" :data-label="t('存储')">{{ formatBytes(usageSum.storage_bytes) }}</td>
               <td class="team-num" :data-label="t('进行中')">{{ formatCount(usageSum.active_tasks) }}</td>
             </tr>
           </tfoot>

@@ -26,7 +26,7 @@ export function useStudioNav() {
     { to: '/prompts', label: '提示词库' },
   ] as const
 
-  /** 素材来源、收藏和风格共用资产页，主体库保留独立路由。 */
+  /** 素材来源、收录和风格共用资产页，主体库保留独立路由。 */
   const libraryTabs = [
     ...assetSourceTabs.map(tab => ({ to: '/assets', ...tab })),
     { to: '/subjects', label: '主体库' },

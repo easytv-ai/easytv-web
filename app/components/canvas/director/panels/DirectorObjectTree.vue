@@ -24,6 +24,7 @@ import {
 } from '~/utils/director/object-tree'
 
 const { t } = useI18n()
+const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
 const toast = useToast()
 const store = useDirectorStore()
 
@@ -156,7 +157,7 @@ async function onImportedFile(event: Event) {
   })
 
   try {
-    const res = await assetApi.upload(file)
+    const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
     const uploaded = res?.success ? String(res.data?.url || '').trim() : ''
     if (uploaded) {
       store.updateImportedAsset(assetId, { url: uploaded, assetSource: 'library' })

@@ -10,6 +10,7 @@ const props = defineProps<{
   next: boolean
   mine: boolean
   projectName: string
+  status?: string
 }>()
 
 const emit = defineEmits<{
@@ -60,6 +61,7 @@ const fileInfo = computed(() => {
   })
   return [
     [t('assets.detail.project'), props.projectName],
+    [t('assets.lifecycle.status'), props.status],
     [t('assets.detail.source'), sources[a.source]],
     [t('assets.detail.created'), created],
     [t('assets.detail.format'), a.mime?.split('/')[1]?.split(';')[0]?.toUpperCase()],

@@ -36,6 +36,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
 const toast = useToast()
 const categoryOptions = computed(() => [
   { value: '', label: t('canvas.styleEdit.notSet') },
@@ -136,7 +137,7 @@ async function onRefFiles(event: Event) {
         break
       if (!file.type.startsWith('image/'))
         continue
-      const res = await assetApi.upload(file)
+      const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
       const url = res?.data?.url?.trim()
       if (!res?.success || !url) {
         error.value = res?.message || t('canvas.styleEdit.refUploadFail')
