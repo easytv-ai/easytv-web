@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import taskApi from '~/api/task'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
 import type { GenerationModel } from '~/types/creative'
 import { buildCanvasTuningMessages, canvasTuningMode, flattenTuningMessages, introducedReferenceTokens, isWanVideoModel, type CanvasTuningDomain, type CanvasTuningMode } from '~/utils/canvas-video-tune'
@@ -24,6 +24,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const canvasSource = useCanvasAssetSource()
 const generationModels = useState<GenerationModel[]>('generation-models', () => [])
 const { displayName: modelDisplayName } = useModelDisplayName()
 const { resolveVisionTextModel } = useCanvasCatalog()
@@ -151,7 +152,7 @@ async function run() {
     const inputs = analyze.value
       ? readyMedia.value.filter(item => item.kind === 'image' && item.assetId).map(item => ({ asset_id: item.assetId!, role: 'image' as const }))
       : []
-    const res = await taskApi.create({
+    const res = await canvasSource.task({
       type: 'text',
       model,
       prompt: instruction,

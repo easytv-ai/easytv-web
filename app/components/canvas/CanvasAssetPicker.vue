@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
+import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
 import { useAssetRemoval } from '~/composables/useAssetRemoval'
-import { assetFilters, assetSourceTabs, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
+import { useAssetWorkspace } from '~/composables/useAssetWorkspace'
+import { useAssetPickerSelection } from '~/composables/useAssetPickerSelection'
+import { assetFilters, assetInProjectTrash, assetSourceTabs, defaultAssetSource, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
 import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
@@ -8,12 +12,14 @@ import type { Asset, AssetType } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 
 const { t } = useI18n()
-const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
+const canvasSource = useCanvasAssetSource()
+const picking = ref(false)
+let fileRequest: ReturnType<typeof capture> | undefined
 const localePath = useLocalePath()
 const { state: confirmState } = useConfirm()
 
 /**
- * 资产选择器默认展示已收录素材，来源标签与资产页共用。
+ * 画布资产入口与资产页共用首个标签，其他附件选择器默认展示已收录素材。
  * - accept 限定可选类型
  * - 点卡片多选，确定后提交；删除需二次确认；放大看原图/视频/音频
  */
@@ -44,13 +50,22 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const { check: workspaceCurrent, changed: workspaceChanged } = useAssetWorkspace({
+  onVisible() {
+    if (!props.open || props.autoUpload) return
+    if (!canvasSource.hasSession) selection.markStale()
+    void load()
+  },
+})
+const capture = useStudioRemovalScope(() => props.open && !workspaceChanged.value)
 const uploading = ref(false)
 watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
 const { user } = useAuth()
 const { teamId, canGenerate } = useWorkspace()
-const sourceFilter = ref<AssetSourceTab>('library')
-const { remove, removeLabel, removing } = useAssetRemoval(() => props.open ? sourceFilter.value : null)
+const initialSource = computed(() => props.canvas ? defaultAssetSource : 'library')
+const sourceFilter = ref<AssetSourceTab>(initialSource.value)
+const { remove, removeLabel, removing } = useAssetRemoval(() => props.open && !workspaceChanged.value ? sourceFilter.value : null)
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const body = ref<HTMLElement | null>(null)
@@ -61,8 +76,8 @@ const total = ref(0)
 const assets = ref<Asset[]>([])
 const loading = ref(false)
 const jumpPage = ref('1')
-const selected = ref<Asset[]>([])
-const preview = ref<Asset | null>(null)
+const selection = useAssetPickerSelection(() => props.single)
+const { selected, preview, selectionOrder, isPicked, togglePick } = selection
 let keywordTimer: number | undefined
 let seq = 0
 
@@ -111,13 +126,13 @@ const pageTokens = computed(() => {
 const busy = computed(() => loading.value && assets.value.length === 0)
 const failed = ref(false)
 let loadedPage = 1
-const selectionOrder = computed(() => new Map(selected.value.map((item, index) => [item.id, index + 1])))
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 
 async function load() {
+  if (!workspaceCurrent()) return
   const current = ++seq
   const requested = page.value
   loading.value = true
@@ -130,7 +145,7 @@ async function load() {
       page_size: pageSize.value,
       ...assetFilters(sourceFilter.value, type, q),
     })
-    if (current !== seq)
+    if (current !== seq || !workspaceCurrent())
       return
     if (!res?.success || !res.data) {
       page.value = loadedPage
@@ -141,6 +156,7 @@ async function load() {
     }
     const rows = res.data.items ?? []
     assets.value = type ? rows : rows.filter(item => props.accept.includes(item.type))
+    if (preview.value) preview.value = assets.value.find(item => item.id === preview.value?.id) ?? null
     if (props.canvas && body.value)
       body.value.scrollTop = 0
     total.value = res.data.total
@@ -156,7 +172,7 @@ async function load() {
     jumpPage.value = String(page.value)
   }
   catch {
-    if (current !== seq)
+    if (current !== seq || !workspaceCurrent())
       return
     page.value = loadedPage
     jumpPage.value = String(loadedPage)
@@ -196,30 +212,45 @@ function onJumpKey(event: KeyboardEvent) {
   gotoPage(Number(jumpPage.value))
 }
 
-function isPicked(id: number) {
-  return selectionOrder.value.has(id)
-}
-
-function togglePick(item: Asset) {
-  if (isPicked(item.id))
-    selected.value = selected.value.filter(row => row.id !== item.id)
-  else
-    selected.value = props.single ? [item] : [...selected.value, item]
-}
-
-function confirmPick() {
+async function confirmPick() {
+  if (picking.value || removing.value || uploading.value) return
   if (!selected.value.length) {
     emit('close')
     return
   }
-  emit('pick', [...selected.value])
+  const { valid } = capture()
+  const items = [...selected.value]
+  if (!valid()) return
+  picking.value = true
+  try {
+    if (!canvasSource.hasSession && !await selection.validate(items, valid)) {
+      if (valid()) {
+        notify(t('assets.lifecycle.reselect'), 'error')
+        await load()
+      }
+      return
+    }
+    const usable = await canvasSource.hold(items.map(item => item.id))
+    if (!valid()) return
+    if (!usable) {
+      selected.value = []
+      await load()
+      return
+    }
+    if (items.length === selected.value.length && items.every((item, i) => selected.value[i]?.id === item.id))
+      emit('pick', items)
+  }
+  finally {
+    if (valid()) picking.value = false
+  }
 }
 
 function pickFiles() {
   const input = fileInput.value
   if (!input)
     return
-  input.click()
+  fileRequest = capture()
+  if (fileRequest.valid()) input.click()
   if (!props.autoUpload)
     return
   // 取消才关。不能靠窗口重新聚焦来判断：文件窗一打开窗口就会失焦再聚焦，
@@ -239,6 +270,9 @@ async function onFilesChosen(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
+  const request = fileRequest
+  fileRequest = undefined
+  if (!request?.valid()) return
   if (!file) {
     if (props.autoUpload)
       emit('close')
@@ -250,7 +284,8 @@ async function onFilesChosen(event: Event) {
   try {
     const res = props.uploadSource
       ? await assetApi.upload(file, undefined, props.uploadSource)
-      : await assetApi.upload(file, { canvasId: uploadCanvasId() })
+      : await canvasSource.upload(file)
+    if (!request.valid()) return
     if (!res?.success || !res.data) {
       notify(res?.message || t('上传失败'), 'error')
       if (props.autoUpload) {
@@ -284,19 +319,16 @@ async function onFilesChosen(event: Event) {
       await load()
   }
   finally {
-    uploading.value = false
+    if (request.valid()) uploading.value = false
   }
 }
 
 async function removeAsset(item: Asset) {
   const result = await remove([item])
   if (!result) return
-  if (result.complete) {
-    selected.value = selected.value.filter(row => row.id !== item.id)
-    assets.value = assets.value.filter(row => row.id !== item.id)
-    if (preview.value?.id === item.id)
-      preview.value = null
-  }
+  // 并发删除返回 missing 时该行也不能继续被选中；结果不明时由刷新确认列表。
+  selection.discard(item.id)
+  if (result.complete) assets.value = assets.value.filter(row => row.id !== item.id)
   await load()
 }
 
@@ -314,34 +346,55 @@ function onKeydown(event: KeyboardEvent) {
   emit('close')
 }
 
+function closeStalePicker() {
+  if (!props.open) return
+  seq++
+  clearTimeout(keywordTimer)
+  if (props.autoUpload && uploading.value) emit('upload-fail')
+  uploading.value = picking.value = loading.value = false
+  fileRequest = undefined
+  assets.value = []
+  selection.reset()
+  notify(t('assets.lifecycle.workspaceChanged'), 'error')
+  emit('close')
+}
+watch(workspaceChanged, (stale) => {
+  if (stale) closeStalePicker()
+}, { flush: 'sync' })
+
+watch([() => props.open, teamId, () => user.value?.id, canGenerate], () => {
+  uploading.value = picking.value = false
+  fileRequest = undefined
+}, { flush: 'sync' })
+
 watch(() => props.open, (open) => {
   if (!open) {
     seq++
     clearTimeout(keywordTimer)
     return
   }
+  if (workspaceChanged.value) {
+    closeStalePicker()
+    return
+  }
   if (props.autoUpload) {
-    nextTick(() => pickFiles())
+    nextTick(() => { if (props.open && workspaceCurrent()) pickFiles() })
     return
   }
   keyword.value = ''
-  sourceFilter.value = 'library'
+  sourceFilter.value = initialSource.value
   typeFilter.value = ''
   pageSize.value = 15
-  selected.value = []
-  preview.value = null
+  selection.reset()
 }, { immediate: true })
 
 watch([() => props.open, typeFilter, sourceFilter, keyword, teamId, () => user.value?.id], ([open, type, source, , team, account], [wasOpen, oldType, oldSource, , oldTeam, oldAccount]) => {
   clearTimeout(keywordTimer)
-  if (!open || props.autoUpload) return
+  if (!open || props.autoUpload || workspaceChanged.value) return
   page.value = 1
   jumpPage.value = '1'
   const changedSpace = team !== oldTeam || account !== oldAccount
-  if (changedSpace) {
-    selected.value = []
-    preview.value = null
-  }
+  if (changedSpace) selection.reset()
   if (!wasOpen || changedSpace || type !== oldType || source !== oldSource) {
     // 切换来源时立即清空旧结果，避免加载中或请求失败后显示其他来源的素材。
     assets.value = []
@@ -429,7 +482,7 @@ onUnmounted(() => {
           <div v-if="busy" class="asset-picker__grid" role="status" aria-busy="true">
             <div v-for="n in pageSize" :key="n" class="asset-picker__item asset-picker__item--skeleton" aria-hidden="true">
               <USkeleton class="asset-picker__thumb" />
-              <USkeleton class="mt-2 h-3 w-3/5" />
+              <USkeleton class="h-4 w-3/5" />
             </div>
           </div>
           <div v-else-if="failed && !assets.length" class="asset-picker__empty">
@@ -482,9 +535,11 @@ onUnmounted(() => {
                 <span class="asset-picker__actions">
                   <button
                     v-if="canGenerate && removeLabel && ownsAsset(item, Number(user?.id), teamId)" type="button"
-                    :disabled="removing" :aria-label="removeLabel" :title="removeLabel" @click.stop="removeAsset(item)"
+                    :disabled="removing || picking || assetInProjectTrash(item)"
+                    :aria-label="assetInProjectTrash(item) ? t('assets.removal.recovering') : removeLabel"
+                    :title="assetInProjectTrash(item) ? t('assets.removal.recovering') : removeLabel" @click.stop="removeAsset(item)"
                   >
-                    <UIcon :name="sourceFilter === 'library' ? 'i-lucide-bookmark-minus' : 'i-lucide-trash-2'" class="size-3.5" />
+                    <UIcon :name="assetInProjectTrash(item) ? 'i-lucide-lock' : sourceFilter === 'library' ? 'i-lucide-bookmark-minus' : 'i-lucide-trash-2'" class="size-3.5" />
                   </button>
                   <button type="button" :aria-label="t('放大')" @click.stop="preview = item">
                     <UIcon name="i-lucide-maximize-2" class="size-3.5" />
@@ -548,7 +603,7 @@ onUnmounted(() => {
               <span v-if="canvas" class="picker-position">/ {{ pageCount }}</span>
             </label>
           </div>
-          <button type="button" class="asset-picker__ok" @click="confirmPick">
+          <button type="button" class="asset-picker__ok" :disabled="picking || removing || uploading" @click="confirmPick">
             {{ t('确定') }}
           </button>
         </footer>

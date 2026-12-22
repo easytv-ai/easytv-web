@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { assetFilters, assetSourceTabs, assetTab, canGroupSubject, ownsAsset } from './asset-library'
 
 describe('asset library', () => {
-  it('uses the saved library for default, retired and invalid sources', () => {
-    expect(assetTab(undefined)).toBe('library')
+  it('opens the first tab, generation history, by default and honors explicit sources', () => {
+    expect(assetTab(undefined)).toBe(assetSourceTabs[0].source)
     expect(assetFilters('library', '', '').source).toBe('library')
     expect(assetSourceTabs.map(tab => tab.source)).toEqual(['generated', 'library', 'upload'])
     for (const source of ['all', 'favorites', 'old', ['upload'], 'styles'])
-      expect(assetTab(source)).toBe('library')
+      expect(assetTab(source)).toBe('generated')
     for (const source of ['generated', 'upload', 'library'])
       expect(assetTab(source)).toBe(source)
   })
@@ -23,9 +23,9 @@ describe('asset library', () => {
     expect(assetFilters('generated', '', '').source).toBe('generated')
   })
 
-  it('distinguishes deleted and trashed origins without leaking source-only filters to the library', () => {
-    expect(assetFilters('generated', '', '', 'deleted', 'newest', 'expiring')).toMatchObject({
-      project_id: undefined, project_state: 'deleted', retention: 'expiring',
+  it('combines archived and unassigned sources while keeping trash and retention separate', () => {
+    expect(assetFilters('generated', '', '', 0, 'newest', 'expiring')).toMatchObject({
+      project_id: 0, project_state: undefined, retention: 'expiring',
     })
     expect(assetFilters('upload', '', '', 'trashed').project_state).toBe('trashed')
     expect(assetFilters('library', '', '', 0, undefined, 'expired')).toMatchObject({

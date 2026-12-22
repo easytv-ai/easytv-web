@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { useProjectMove } from '~/composables/useProjectMove'
+import { useProjectPurge } from '~/composables/useProjectPurge'
+import projectApi from '~/api/project'
+import { useProjectTrash } from '~/composables/useProjectTrash'
 import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
-import projectApi, { type ProjectPurgePreview } from '~/api/project'
 import type { Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
 import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
+import { startHiddenAwarePoll } from '~/utils/hidden-poll'
+import { canManageTrash, projectTrashDays } from '~/utils/project-trash'
 import { handleTeamForbidden } from '~/utils/workspace'
 
 const { t } = useI18n()
@@ -27,9 +31,9 @@ function openBible(item: Project) {
   menuFor.value = null
   void navigateTo(localePath(`/bible?project=${item.id}`))
 }
-const { confirm } = useConfirm()
+const { canRemove, trashProject } = useProjectTrash()
 const route = useRoute()
-const { isTeam, teams, currentTeam, canGenerate, loadTeams } = useWorkspace()
+const { isTeam, teams, currentTeam, teamId, isTeamAdmin, canGenerate, loadTeams } = useWorkspace()
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -117,7 +121,7 @@ const {
 } = useStudioPaged<Project>({
   pageSize: TRASH_PAGE_SIZE,
   async fetch(page, pageSize) {
-    const res = await projectApi.trash({ page, page_size: pageSize })
+    const res = await projectApi.trash({ page, page_size: pageSize, include_managed: isTeamAdmin.value || undefined })
     if (!res?.success || !res.data) {
       notify(res?.message || t('回收站加载失败'), 'error')
       return null
@@ -136,9 +140,41 @@ const canRename = computed(() => !!renameName.value.trim() && !renaming.value)
 const tab = ref<'list' | 'trash'>('list')
 const selectedTrash = ref<number[]>([])
 const restoring = ref(false)
-const purging = ref(false)
+const pageActive = ref(true)
+const captureRestore = useStudioRemovalScope(() => pageActive.value && tab.value === 'trash')
+const trashNow = ref(Date.now())
+const {
+  clearingAll, progress: purgeProgress, filesPaused,
+  pending: purging, rows: purgeRows, ready: purgeReady, skipped: purgeSkipped, unused: purgeUnused,
+  allowPartial, removeUnused, saving: deleting, canConfirm: canPurge, reset: closePurge, check: previewPurge, submit: confirmPurge,
+} = useProjectPurge({
+  active: () => pageActive.value && tab.value === 'trash' && !restoring.value,
+  selected: selectedTrash,
+  items: trashItems,
+  remove: removeTrashItem,
+  reload: reloadTrash,
+})
 const trashPending = computed(() => restoring.value || purging.value)
-const capturePurgeScope = useStudioRemovalScope(() => tab.value === 'trash')
+
+watch(() => pageActive.value && tab.value === 'trash', (visible, _, onCleanup) => {
+  if (!visible)
+    return
+  const tick = () => { trashNow.value = Date.now() }
+  tick()
+  onCleanup(startHiddenAwarePoll(tick, 60_000))
+})
+
+function trashStatus(item: Project) {
+  const days = projectTrashDays(item.trash_expires_at, trashNow.value)
+  if (days === null)
+    return t('projects.page.trashUnscheduled')
+  if (!days)
+    return t('projects.page.trashExpired')
+  if (days === 1)
+    return t('projects.page.trashLastDay')
+  return t('剩余 {n} 天', { n: days })
+}
+
 /** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
 const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
 const projectsRev = useState('studio-projects-rev', () => 0)
@@ -158,9 +194,8 @@ function patchSide(id: number, next: Project | null) {
   projectsRev.value += 1
 }
 
-const allTrashSelected = computed(() =>
-  trashItems.value.length > 0 && selectedTrash.value.length === trashItems.value.length,
-)
+const ownTrash = computed(() => trashItems.value.filter(item => !item.team_shared && item.can_delete !== false))
+const allTrashSelected = computed(() => !!ownTrash.value.length && ownTrash.value.every(item => selectedTrash.value.includes(item.id)))
 
 /** 团队空间里查看者不能新建；个人空间都能建 */
 const canCreate = computed(() => canGenerate.value)
@@ -171,9 +206,6 @@ function hasMenu(item: Project) {
 /** 改名只给作者（后端 PUT /user/project/:id 按作者校验） */
 function canRenameProject(item: Project) {
   return !item.permission || item.permission === 'owner'
-}
-function canRemove(item: Project) {
-  return item.can_delete ?? !item.team_shared
 }
 const { movingId, moveWithPreview } = useProjectMove()
 
@@ -245,18 +277,8 @@ async function submitRename() {
 
 async function removeProject(item: Project) {
   menuFor.value = null
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message: t('common.shared.trashConfirm', { name: item.name }),
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  if (!(await trashProject(item)))
     return
-  const res = await projectApi.remove(item.id)
-  if (!res?.success) {
-    notify(res?.message || t('删除失败'), 'error')
-    return
-  }
   patchSide(item.id, null)
   await reload()
   notify(t('已移到回收站'))
@@ -276,10 +298,13 @@ function toggleTrashItem(id: number) {
 }
 
 function toggleAllTrash() {
-  selectedTrash.value = allTrashSelected.value ? [] : trashItems.value.map(item => item.id)
+  const mine = new Set(ownTrash.value.map(item => item.id))
+  selectedTrash.value = allTrashSelected.value
+    ? selectedTrash.value.filter(id => !mine.has(id))
+    : [...new Set([...selectedTrash.value, ...mine])]
 }
 
-const recovery = ref<{ name: string, choices: { id: number, name: string, deleted_at: string }[] }>()
+const recovery = ref<{ name: string, independent: boolean, choices: { id: number, name: string, deleted_at: string }[] }>()
 const selectedCanvases = ref<number[]>([])
 let resolveRecovery: ((ids?: number[]) => void) | undefined
 function finishRecovery(ids?: number[]) {
@@ -287,25 +312,45 @@ function finishRecovery(ids?: number[]) {
   resolveRecovery?.(ids)
   resolveRecovery = undefined
 }
-onDeactivated(() => finishRecovery())
+onDeactivated(() => {
+  pageActive.value = false
+  finishRecovery()
+})
 onBeforeUnmount(() => finishRecovery())
+watch([teamId, isTeamAdmin, canGenerate], () => {
+  finishRecovery()
+  selectedTrash.value = []
+  if (pageActive.value && tab.value === 'trash') void reloadTrash()
+}, { flush: 'sync' })
 
 async function restoreTrash() {
   if (!selectedTrash.value.length || trashPending.value)
     return
+  const { valid, owns } = captureRestore()
+  const selected = new Set(selectedTrash.value)
+  const targets = trashItems.value.filter(item => selected.has(item.id))
+  if (!valid() || targets.length !== selected.size || !targets.every(item => canManageTrash(item, teamId.value, isTeamAdmin.value, owns, true))) {
+    notify(t('common.shared.purgeReload'), 'error')
+    return
+  }
   restoring.value = true
   try {
     let restored = 0
     let count = 0
-    for (const id of [...selectedTrash.value]) {
-      let res = await projectApi.restore(id)
+    for (const { id, name } of targets) {
+      let res = await projectApi.restore(id, undefined, true)
+      if (!valid())
+        return
       if (!res?.success && res?.data?.reason === 'choose_canvases' && res.data.canvases?.length) {
         selectedCanvases.value = []
-        recovery.value = { name: trashItems.value.find(p => p.id === id)?.name || '', choices: res.data.canvases }
+        const independent = res.data.independent === true
+        recovery.value = { name, independent, choices: res.data.canvases }
         const ids = await new Promise<number[] | undefined>((resolve) => { resolveRecovery = resolve })
-        if (!ids?.length)
+        if (!ids || (!independent && !ids.length) || !valid())
           break
-        res = await projectApi.restore(id, ids)
+        res = await projectApi.restore(id, ids, true)
+        if (!valid())
+          return
       }
       if (!res?.success) {
         notify(res?.message || t('恢复失败'), 'error')
@@ -323,74 +368,6 @@ async function restoreTrash() {
   }
   finally {
     restoring.value = false
-  }
-}
-
-type PurgeRow = { id: number, name: string, info: ProjectPurgePreview }
-const purgeRows = shallowRef<PurgeRow[]>([])
-const removeUnused = ref(false)
-const canPurgeRows = computed(() => purgeRows.value.length > 0
-  && purgeRows.value.every(row => !row.info.blocked && !!row.info.revision))
-let resolvePurge: ((accepted: boolean) => void) | undefined
-function finishPurge(accepted = false) {
-  resolvePurge?.(accepted && canPurgeRows.value)
-  resolvePurge = undefined
-  purgeRows.value = []
-}
-onDeactivated(() => finishPurge())
-onBeforeUnmount(() => finishPurge())
-watch([tab, canGenerate, currentTeam], () => finishPurge())
-
-async function purgeTrash() {
-  if (trashPending.value || !selectedTrash.value.length || !canGenerate.value) return
-  const { valid, owns } = capturePurgeScope()
-  const selected = new Set(selectedTrash.value)
-  const picked = trashItems.value.filter(item => selected.has(item.id))
-  if (!valid() || picked.length !== selected.size || !picked.every(owns)) {
-    notify(t('common.shared.purgeReload'), 'error')
-    return
-  }
-  purging.value = true
-  try {
-    const rows: PurgeRow[] = []
-    for (const item of picked) {
-      if (!valid()) return
-      const preview = await projectApi.purgePreview(item.id).catch(() => null)
-      if (!valid()) return
-      if (!preview?.success || !preview.data) {
-        notify(preview?.message || t('common.shared.purgeReload'), 'error')
-        return
-      }
-      rows.push({ id: item.id, name: item.name, info: preview.data })
-    }
-    removeUnused.value = false
-    purgeRows.value = rows
-    if (!await new Promise<boolean>(resolve => { resolvePurge = resolve })) return
-    const clean = removeUnused.value
-    let deleted = 0
-    let error = ''
-    for (const item of rows) {
-      if (!valid()) break
-      const res = await projectApi.purge(item.id, item.info.revision, clean && item.info.unused > 0).catch(() => null)
-      if (!res?.success) {
-        error ||= res?.data?.reason === 'project_purge_changed' ? t('common.shared.purgeReload') : res?.message || t('删除失败')
-        if (!res) break
-        continue
-      }
-      deleted++
-      removeTrashItem(item.id)
-    }
-    if (!valid()) return
-    toast.add({
-      title: t('common.shared.purgeDone', { n: deleted, total: picked.length }),
-      description: error,
-      color: deleted === picked.length ? 'success' : 'error',
-    })
-    selectedTrash.value = []
-    await reloadTrash()
-  }
-  finally {
-    purging.value = false
   }
 }
 
@@ -503,6 +480,9 @@ if (import.meta.client)
 
 let firstActivation = true
 onActivated(() => {
+  pageActive.value = true
+  if (!firstActivation && tab.value === 'trash')
+    void showTrash()
   // 队友的变更不会触发本地 projectsRev。仅刷新团队首屏，保留已翻页的列表与滚动位置。
   const refreshTeam = !firstActivation && isTeam.value && tab.value === 'list' && projectsPage.value === 1
     && !projectsLoading.value && !loadingMore.value && projectStatus.value !== 'pending' && keywordTimer === undefined
@@ -586,7 +566,7 @@ watch(keyword, () => {
           >
         </label>
       </div>
-      <StudioCanvasTrash v-if="tab === 'trash'" @restored="projectsRev++; reloadTrash()" />
+      <StudioCanvasTrash v-if="tab === 'trash'" @restored="projectsRev++; showTrash()" />
     </header>
       </div>
 
@@ -792,16 +772,23 @@ watch(keyword, () => {
       v-if="tab === 'trash'" class="projects-trash" :class="{ 'has-bar': selectedTrash.length }"
       @keydown.esc="!trashPending && (selectedTrash = [])"
     >
-      <div class="projects-trash__head">
-        <p class="projects-trash__note">{{ t('projects.page.purgeHint') }}</p>
+      <div class="projects-trash__head flex-wrap">
+        <p class="projects-trash__note flex-1 basis-64">{{ t('projects.page.trashHint') }}</p>
         <button
-          v-if="trashItems.length"
+          v-if="ownTrash.length && canGenerate"
           type="button"
           class="projects-trash__all shrink-0"
           :disabled="trashPending"
           @click="toggleAllTrash"
         >
-          {{ allTrashSelected ? t('common.shared.deselectAll') : t('common.shared.selectAll') }}
+          {{ allTrashSelected ? t('common.shared.deselectAll') : t(isTeamAdmin ? 'projects.trash.selectMine' : 'common.shared.selectAll') }}
+        </button>
+        <button
+          v-if="trashItems.length && canGenerate && !selectedTrash.length"
+          type="button" class="projects-trash__all shrink-0"
+          :disabled="trashPending" @click="previewPurge(true)"
+        >
+          {{ t(isTeamAdmin ? 'projects.trash.clearMine' : 'projects.trash.clear') }}
         </button>
       </div>
       <StudioPaging
@@ -838,59 +825,87 @@ watch(keyword, () => {
               type="button"
               class="projects-card__thumb"
               :aria-label="item.name"
+              :aria-describedby="`trash-status-${item.id}`"
               :aria-pressed="selectedTrash.includes(item.id)"
-              :disabled="trashPending"
+              :disabled="trashPending || !canGenerate || item.can_delete === false"
               @click="toggleTrashItem(item.id)"
             >
               <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
               <UIcon v-else name="i-lucide-workflow" class="projects-card__ph" />
-              <span class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
+              <span v-if="canGenerate && item.can_delete !== false" class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
             </button>
             <div class="projects-card__meta">
               <div class="projects-card__text">
                 <h2 class="projects-card__title">{{ item.name }}</h2>
-                <p v-if="item.trash_expires_at" class="projects-card__sub">{{ t('assets.lifecycle.trashUntil', { date: formatDate(item.trash_expires_at) }) }}</p>
-                <p v-else-if="item.deleted_at" class="projects-card__sub">{{ t('common.shared.trashedAt', { date: formatDate(Date.parse(item.deleted_at) / 1000) }) }}</p>
+                <p
+                  :id="`trash-status-${item.id}`" class="projects-card__sub"
+                  :title="item.trash_expires_at ? t('projects.page.trashDeadline', { date: formatDate(item.trash_expires_at) }) : undefined"
+                >
+                  <template v-if="item.deleted_at">{{ formatDate(Date.parse(item.deleted_at) / 1000).slice(0, 10) }} · </template>
+                  <template v-if="item.team_shared">{{ item.owner_nickname || '#' + item.user_id }} · </template>
+                  {{ trashStatus(item) }}
+                  <template v-if="item.trash_assets"> · {{ t('projects.trash.included') }}</template>
+                </p>
               </div>
             </div>
           </article>
         </div>
       </StudioPaging>
       <StudioTrashSelectionBar
-        :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t('common.shared.selectAll')"
-        :restoring="restoring" :purging="purging" :can-purge="canGenerate"
-        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="purgeTrash"
+        v-if="canGenerate"
+        :count="selectedTrash.length" :all-selected="allTrashSelected" :select-all-title="t(isTeamAdmin ? 'projects.trash.selectMine' : 'common.shared.selectAll')"
+        :restoring="restoring" :purging="purging"
+        @toggle-all="toggleAllTrash" @clear="selectedTrash = []" @restore="restoreTrash" @purge="previewPurge"
       />
     </div>
     </div>
     <UModal
-      :open="purgeRows.length > 0" :title="t('common.shared.purge')"
-      :description="t('projects.page.purgeHint')" @update:open="!$event && finishPurge()"
+      :open="purging" :title="clearingAll ? t(isTeamAdmin ? 'projects.trash.clearMine' : 'projects.trash.clear') : t('common.shared.purge')" :description="t('projects.page.purgeHint')"
+      :dismissible="!deleting" :close="!deleting" @update:open="!$event && !deleting && closePurge()"
     >
       <template #body>
-        <ul class="max-h-[45vh] space-y-4 overflow-y-auto text-sm">
+        <p v-if="!purgeRows.length" role="status" class="text-sm text-muted">{{ t('common.shared.loading') }} {{ purgeProgress }}</p>
+        <ul v-else class="max-h-[38vh] space-y-4 overflow-y-auto text-sm">
           <li v-for="row in purgeRows" :key="row.id">
             <strong class="break-words">{{ row.name }}</strong>
-            <p v-if="row.info.blocked || !row.info.revision" class="mt-1 text-error">{{ t('assets.lifecycle.blocked') }}</p>
-            <p v-else class="mt-1 text-muted">{{ t('assets.lifecycle.preview', { ...row.info }) }}</p>
+            <template v-if="row.info">
+              <p class="mt-1 text-muted">{{ t('assets.lifecycle.preview', { ...row.info }) }}</p>
+              <p v-if="row.info.screenplays" class="mt-1">{{ t('projects.purge.screenplays', { n: row.info.screenplays }) }}</p>
+            </template>
+            <p v-else class="mt-1 text-error">{{ row.error }}</p>
           </li>
         </ul>
-        <label v-if="canPurgeRows && purgeRows.some(row => row.info.unused > 0)" class="mt-5 flex cursor-pointer items-start gap-2 text-sm">
-          <input v-model="removeUnused" type="checkbox" class="mt-1 shrink-0">
-          {{ t('assets.lifecycle.cleanUnused') }}
-        </label>
-        <p v-if="canPurgeRows" class="mt-4 text-sm text-error">{{ t('projects.page.purgeConfirm', { n: purgeRows.length }) }}</p>
+        <div v-if="purgeReady.length" class="mt-5 space-y-3 text-sm">
+          <label v-if="purgeSkipped" class="flex items-start gap-2">
+            <input v-model="allowPartial" type="checkbox" class="mt-1 shrink-0" :disabled="deleting">
+            {{ t('projects.purge.partial', { n: purgeReady.length, skipped: purgeSkipped }) }}
+          </label>
+          <label v-if="purgeUnused" class="flex items-start gap-2">
+            <input v-model="removeUnused" type="checkbox" class="mt-1 shrink-0" :disabled="deleting" aria-describedby="project-purge-assets">
+            {{ t('assets.lifecycle.cleanUnused', { n: purgeUnused }) }}
+          </label>
+          <p id="project-purge-assets" role="status" class="text-muted">
+            {{ removeUnused ? t('assets.lifecycle.verifyCleanup') : t('projects.trash.afterPurge') }}
+            <span v-if="removeUnused && filesPaused" class="mt-1 block font-medium text-default">{{ t('assets.lifecycle.filesPaused') }}</span>
+          </p>
+          <p class="text-error">{{ t('projects.page.purgeConfirm', { n: purgeReady.length }) }}</p>
+        </div>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="outline" @click="finishPurge()">{{ t('取消') }}</UButton>
-          <UButton color="error" :disabled="!canPurgeRows" @click="finishPurge(true)">{{ t('common.shared.purge') }}</UButton>
+        <div class="flex w-full flex-wrap items-center justify-end gap-2">
+          <UButton v-if="purgeRows.length" class="mr-auto" color="neutral" variant="ghost" :disabled="deleting" @click="previewPurge()">
+            {{ t('projects.purge.recheck') }}
+          </UButton>
+          <UButton color="neutral" variant="outline" :disabled="deleting" @click="closePurge">{{ t('取消') }}</UButton>
+          <UButton v-if="purgeReady.length" color="error" :disabled="!canPurge" :loading="deleting" @click="confirmPurge">
+            {{ t('common.shared.purge') }}
+          </UButton>
         </div>
       </template>
     </UModal>
     <UModal :open="!!recovery" :title="t('projects.page.chooseCanvases')" :description="recovery?.name" @update:open="!$event && finishRecovery()">
       <template #body>
-        <p class="mb-3 text-sm text-muted">{{ t('projects.page.legacyRestoreHint') }}</p>
+        <p class="mb-3 text-sm text-muted">{{ t(recovery?.independent ? 'projects.page.independentHint' : 'projects.page.legacyRestoreHint') }}</p>
         <button type="button" class="text-sm text-primary" @click="selectedCanvases = recovery?.choices.map(c => c.id) ?? []">{{ t('common.shared.selectAll') }}</button>
         <div class="max-h-[45vh] overflow-auto">
           <label v-for="cv in recovery?.choices" :key="cv.id" class="flex items-center gap-3 py-2 cursor-pointer">
@@ -902,7 +917,10 @@ watch(keyword, () => {
       </template>
       <template #footer>
         <UButton color="neutral" variant="ghost" @click="finishRecovery()">{{ t('取消') }}</UButton>
-        <UButton :disabled="!selectedCanvases.length" @click="finishRecovery(selectedCanvases)">{{ t('projects.page.restoreSelectedCanvases') }} ({{ selectedCanvases.length }})</UButton>
+        <UButton :disabled="!recovery?.independent && !selectedCanvases.length" @click="finishRecovery(selectedCanvases)">
+          <template v-if="recovery?.independent">{{ selectedCanvases.length ? t('projects.page.restoreExtra', { n: selectedCanvases.length }) : t('projects.page.restoreBatch') }}</template>
+          <template v-else>{{ t('projects.page.restoreSelectedCanvases') }} ({{ selectedCanvases.length }})</template>
+        </UButton>
       </template>
     </UModal>
   </section>

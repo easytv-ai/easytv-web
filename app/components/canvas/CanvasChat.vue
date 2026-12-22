@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
 import type { ChatGesture, ChatWindowMode } from '~/utils/canvas-chat-window'
@@ -160,7 +161,8 @@ const props = withDefaults(defineProps<{
 
 // 对话栏建任务的路径很多（提问 / 剧本流水线 / 结合画布），跟练期间统一在接口这层拦住；查询与取消照常
 const practiceBlockedText = () => t('canvas.practice.chatSendBlocked')
-const taskApi = guardPracticeWrites(rawTaskApi, ['create'], () => props.practice, practiceBlockedText)
+const canvasSource = useCanvasAssetSource(() => props.canvasId)
+const taskApi = guardPracticeWrites({ ...rawTaskApi, create: canvasSource.task }, ['create'], () => props.practice, practiceBlockedText)
 const assetApi = guardPracticeWrites(rawAssetApi, ['upload'], () => props.practice, practiceBlockedText)
 const canvasApi = guardPracticeWrites(rawCanvasApi, ['agent', 'agentRetry', 'chat.create', 'chat.update', 'chat.delete', 'chat.clear'], () => props.practice, practiceBlockedText)
 
@@ -1046,7 +1048,7 @@ async function onAttachFile(event: Event, kind: AttachMenuKind) {
       return
     }
   }
-  const res = await assetApi.upload(file, { canvasId: props.canvasId }).catch(() => null)
+  const res = await canvasSource.run(canvasId => assetApi.upload(file, { canvasId })).catch(() => null)
   if (!attachments.value.includes(item))
     return
   item.pending = false
@@ -5916,7 +5918,8 @@ async function openAgentTask(task: GenerationTask) {
   bodyRef.value?.querySelector('[data-chat-task="' + task.id + '"]')?.scrollIntoView({ block: 'nearest' })
 }
 
-defineExpose({ openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName, agentQueue })
+const draftAssetIds = () => attachments.value.flatMap(row => row.assetId ? [row.assetId] : [])
+defineExpose({ draftAssetIds, openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName, agentQueue })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -6202,7 +6205,7 @@ async function loadCompose(trigger: ComposerTrigger) {
   composeIndex.value = 0
 }
 
-function applyCompose(item: ComposeHit) {
+async function applyCompose(item: ComposeHit) {
   const trigger = composeTrigger.value
   if (!trigger)
     return
@@ -6227,6 +6230,7 @@ function applyCompose(item: ComposeHit) {
     prompt.value = replaceComposerToken(prompt.value, trigger, '')
   }
   else {
+    if (item.asset && (!await canvasSource.hold([item.asset.id]) || composeTrigger.value !== trigger)) return
     prompt.value = replaceComposerToken(prompt.value, trigger, item.insert)
     if (item.asset)
       addAssetAttachments([item.asset])

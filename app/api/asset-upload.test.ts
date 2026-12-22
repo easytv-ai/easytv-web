@@ -66,6 +66,20 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
+  it('明确选择项目时上传与收录可同时传递，画布来源优先', async () => {
+    const upload = assetApi.upload(file, { projectId: 5, libraryCategory: 'scene' })
+    const canvas = assetApi.upload(file, { projectId: 5, canvasId: 7 })
+    const first = requests[0]!.send.mock.calls[0]![0]
+    expect(first.get('project_id')).toBe('5')
+    expect(first.get('library_category')).toBe('scene')
+    const second = requests[1]!.send.mock.calls[0]![0]
+    expect(second.get('canvas_id')).toBe('7')
+    expect(second.get('project_id')).toBeNull()
+    requests[0]!.onload()
+    requests[1]!.onload()
+    await Promise.all([upload, canvas])
+  })
+
   it('画布来源和直接收录与筛选项目分开传递', async () => {
     const canvas = assetApi.upload(file, { canvasId: 56 })
     const library = assetApi.upload(file, { libraryCategory: 'scene' })

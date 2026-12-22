@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { defineComponent, h } from 'vue'
 import { canvasNodeNumber } from '~/utils/canvas-node-id'
 import { subjectPatch, type SubjectUse } from '~/utils/subject-canvas'
@@ -393,7 +394,9 @@ const props = withDefaults(defineProps<{
   chatStyleName: '',
 })
 // watch 注册时会同步执行 getter。必须放在 defineProps 之后，否则会在初始化前访问 props。
-watch(() => props.canvasId, stopLocalRuns, { flush: 'sync' })
+// 首存只是给当前画布分配 ID，保留正在提交的生成队列。
+watch(() => props.canvasId, (_, old) => { if (old) stopLocalRuns() }, { flush: 'sync' })
+const canvasSource = useCanvasAssetSource(() => props.canvasId)
 const {
   addNodes,
   addEdges,
@@ -2108,7 +2111,7 @@ async function placeDroppedFiles(files: File[], at?: { x: number, y: number }) {
   let placed = 0
   try {
     for (const [index, file] of files.entries()) {
-      const res = await assetApi.upload(file, { canvasId: props.canvasId })
+      const res = await canvasSource.upload(file)
       if (!res?.success || !res.data) {
         notify(res?.message || t('上传失败'), 'error')
         continue
@@ -7000,7 +7003,8 @@ async function submitRetakeSegment(node: CanvasFlowNode & { data: CanvasNodeData
 async function trimReference(assetId: number, start: number, end: number): Promise<number | null> {
   if (!assetId || end - start < 0.3 || !mediaActions.value.some(a => a.action === 'trim' && a.available))
     return null
-  const canvas = props.canvasId
+  const canvas = await canvasSource.ensure()
+  if (!canvas) throw new Error(t('保存失败'))
   const res = await mediaApi.create({
     action: 'trim', asset_id: assetId, canvas_id: canvas || undefined, params: { start, end, accurate: true },
   })
@@ -7131,7 +7135,7 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
     prompt: change,
     retakeStitch: { sourceUrl: src, start: seconds.start, end: seconds.end, duration },
   })
-  const res = await taskApi.create({
+  const res = await canvasSource.task({
     type: 'video',
     model,
     prompt,
@@ -7474,7 +7478,7 @@ async function placeMark(nodeId: string, x: number, y: number, drawn?: CanvasMar
         if (!alive())
           return
         if (assetId) {
-          const res = await taskApi.create({
+          const res = await canvasSource.task({
             type: 'text',
             model,
             prompt: drawnBox ? markRegionInstruction(drawnBox, locale.value) : markHitInstruction(x, y, locale.value),
@@ -8028,7 +8032,7 @@ async function runStyleExtract() {
     const assetId = await ensureNodeImageAsset(node)
     if (!assetId)
       throw new Error(t('assets.library.imageUnreadable'))
-    const res = await taskApi.create({
+    const res = await canvasSource.task({
       type: 'text',
       model,
       prompt: styleExtractInstruction(locale.value),

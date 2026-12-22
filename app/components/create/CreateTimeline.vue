@@ -23,6 +23,8 @@ const emit = defineEmits<{
   'update:lang': [lang: string]
 }>()
 
+provide('assetUploadCanvasId', () => props.canvasId)
+
 const { t } = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()

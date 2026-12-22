@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import assetApi from '~/api/asset'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { CanvasMediaSpawnLayout } from '~/composables/useCanvasMediaJobs'
 import { absPosition, isContentNode, type CanvasFlowNode } from '~/utils/canvas-group'
 import { canvasMergeRunning, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
@@ -33,6 +34,7 @@ export function useCanvasVideoMerge(opts: {
   t: (key: string, params?: Record<string, unknown>) => string
   blocked?: () => boolean
 }) {
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const running = canvasMergeRunning
 
   function failText(error: unknown) {
@@ -69,12 +71,14 @@ export function useCanvasVideoMerge(opts: {
     publishMergeProgress({ phase: 'loading', progress: 0 })
     let blobUrl = ''
     try {
+      const canvas = await canvasSource.ensure()
+      if (!canvas) throw new Error(opts.t('保存失败'))
       const { mergeVideoBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
       const blob = await mergeVideoBlobs(
         clips.map(item => resolveMediaUrl(item.url)),
         publishMergeProgress,
       )
-      if (stillCurrent && !stillCurrent())
+      if (opts.canvasId?.() !== canvas || (stillCurrent && !stillCurrent()))
         return
       blobUrl = URL.createObjectURL(blob)
       const origin = mergeResultOrigin(clips)

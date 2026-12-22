@@ -9,7 +9,7 @@ import { canvasGenerationInputs, canvasReferenceImages, countUnlinkedCanvasRefs,
 import { syncViralPromptRefs, viralExtraRefCount } from '~/utils/canvas-viral'
 import { generationSnapshot, type InputSnapshot } from '~/utils/canvas-upstream'
 import type { GeneratePayload, GenerationModel, GenerationTask, TaskInput, TaskType } from '~/types/creative'
-import taskApi from '~/api/task'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { Ref } from 'vue'
 
 /** 本会话已提醒过「近期失败多」的模型，切画布也不重复提醒 */
@@ -74,6 +74,7 @@ export function useCanvasGenerate(opts: {
   mediaDuration: (assetId: number) => number
   dropNode: (id: string) => void
 }) {
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetail()
   const generationModels = useState<GenerationModel[]>('generation-models', () => [])
   function upstreamOf(id: string) {
@@ -172,7 +173,7 @@ export function useCanvasGenerate(opts: {
     if (opts.replaySubmit?.(node, req))
       return true
     const epoch = opts.runEpoch()
-    const res = await taskApi.create({
+    const res = await canvasSource.task({
       type: req.type,
       model: req.model,
       prompt: req.prompt,

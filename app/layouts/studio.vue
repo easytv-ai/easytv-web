@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import StudioAssetGrid from '~/components/studio/StudioAssetGrid.vue'
+
 const { hydrate, isLoggedIn } = useAuth()
 const { restorePricingAfterLogin } = usePricingModal()
 const { load: loadAppConfig } = useStudioAppConfig()
@@ -128,6 +130,7 @@ onMounted(() => {
                 <span v-for="n in 6" :key="n" />
               </div>
             </div>
+            <StudioAssetGrid v-else-if="onPage('assets') && route.query.source !== 'styles'" loading />
             <div v-else class="projects-grid">
               <article v-for="n in 8" :key="n" class="projects-card projects-card--skeleton">
                 <USkeleton class="projects-card__thumb" />

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import styleApi, { type MyStylePayload } from '~/api/style'
-import { assetApi } from '~/api/asset'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { Asset, Style } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 import { STYLE_CATEGORIES } from '~/utils/style-library'
@@ -36,7 +36,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
+const canvasSource = useCanvasAssetSource()
 const toast = useToast()
 const categoryOptions = computed(() => [
   { value: '', label: t('canvas.styleEdit.notSet') },
@@ -137,7 +137,7 @@ async function onRefFiles(event: Event) {
         break
       if (!file.type.startsWith('image/'))
         continue
-      const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
+      const res = await canvasSource.upload(file)
       const url = res?.data?.url?.trim()
       if (!res?.success || !url) {
         error.value = res?.message || t('canvas.styleEdit.refUploadFail')

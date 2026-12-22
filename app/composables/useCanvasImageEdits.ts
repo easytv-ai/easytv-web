@@ -7,7 +7,7 @@ import assetApi from '~/api/asset'
 import mediaApi from '~/api/media'
 import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
-import taskApi from '~/api/task'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { matchesRemakeSource, remakeAssetPatch, remakeSourceUploaded } from '~/utils/remake-source'
@@ -179,6 +179,7 @@ export function useCanvasImageEdits(opts: {
     viralSourceSeconds,
     viralStep,
   } = opts
+  const canvasSource = useCanvasAssetSource(canvasId)
   const nodes = opts.nodes as Ref<CanvasFlowNode[]>
   const { models: generationModelList, growth: growthConfig, ensureModels, resolveVisionTextModel } = useCanvasCatalog()
   const findNode = opts.findNode as (id: string) => CanvasFlowNode | undefined
@@ -658,7 +659,7 @@ async function onImageHdSubmit() {
     params: { ratio, clarity, size },
     imageHdParams: { model, scale },
   })
-  const res = await taskApi.create({
+  const res = await canvasSource.task({
     type: 'image',
     model,
     prompt,
@@ -1235,7 +1236,7 @@ async function prepareServerCuts(from: CanvasFlowNode & { data: CanvasNodeData }
   const existing = plan.trimJob?.key === key ? plan.trimJob.id : 0
   let res = existing
     ? await mediaApi.get(existing)
-    : await mediaApi.create({ action: 'trim_ranges', asset_id: source, canvas_id: canvas, node_id: from.id, params: { ranges } })
+    : await canvasSource.media({ action: 'trim_ranges', asset_id: source, canvas_id: canvas, node_id: from.id, params: { ranges } })
   if (!res.success || !res.data?.id) {
     if (existing && !res.success)
       record()
@@ -1885,7 +1886,7 @@ async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData
       return
     const { w, h } = nodeSize(from)
     const analysis = { sourceAssetId, duration, width: asset?.width || w, height: asset?.height || h, extra }
-    const res = await mediaApi.create({
+    const res = await canvasSource.media({
       action: 'viral_analysis', asset_id: sourceAssetId, canvas_id: canvasId() || undefined,
       params: { times, prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction), model: vision, budget_points: budget },
     })
@@ -1903,7 +1904,7 @@ async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData
   const params = { reverse: 'timestamped', frames: ranges.length }
   if (await authorize(params, inputs) === undefined)
     return
-  const res = await taskApi.create({
+  const res = await canvasSource.task({
     type: 'text', model: vision, canvas_id: canvasId() || undefined, params, inputs,
     prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction),
   })
@@ -2644,7 +2645,7 @@ async function onViralRhythm() {
     if (plan.rhythmJobId || (plan.sourceAssetId && workerAvailable('viral_accents') && plan.duration <= 1200)) {
       let id = plan.rhythmJobId
       if (!id) {
-        const res = await mediaApi.create({ action: 'viral_accents', asset_id: plan.sourceAssetId, canvas_id: Number(canvasId()), node_id: from.id })
+        const res = await canvasSource.media({ action: 'viral_accents', asset_id: plan.sourceAssetId, canvas_id: Number(canvasId()), node_id: from.id })
         if (!res.success || !res.data?.id) {
           notify(res.message || t('提交失败'), 'error')
           return
@@ -3083,7 +3084,7 @@ async function runPromptOptimize() {
   optimizeBusy.value = true
   optimizeOpen.value = true
   try {
-    const res = await taskApi.create({
+    const res = await canvasSource.task({
       type: 'text',
       model,
       prompt: promptOptimizeInstruction(kind, current, locale.value),

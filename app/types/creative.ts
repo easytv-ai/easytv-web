@@ -44,6 +44,7 @@ export type Project = {
   updated_at: number
   deleted_at: string | null
   trash_expires_at?: number
+  trash_assets?: boolean
 }
 
 /**
@@ -121,7 +122,7 @@ export type CanvasDetail = CanvasSummary & {
 export type AssetType = 'image' | 'video' | 'audio' | 'text' | 'other'
 
 /** 素材被引用的地方（API.md 14.1） */
-export type AssetRef = { type: 'canvas' | 'subject' | 'work' | 'timeline' | 'protected' | 'version' | 'other', id: number, name: string, node_ids?: string[] }
+export type AssetRef = { type: 'canvas' | 'subject' | 'work' | 'timeline' | 'protected' | 'version' | 'other', id: number, name: string, count?: number, node_ids?: string[] }
 
 /** 做同款预览（GET /work/:id/clone-preview，API.md 14.3） */
 export type ClonePreview = {
@@ -160,7 +161,11 @@ export type Asset = {
   origin_project_id?: number
   origin_project_name?: string
   project_state?: 'active' | 'trashed' | 'deleted' | 'unassigned'
-  retention_status?: 'library' | 'in_use' | 'available' | 'expiring' | 'expired' | 'unknown'
+  project_recovering?: boolean
+  /** 实际引用或尚未保存的画布暂存，不含单纯收录和来源项目保留。 */
+  in_use?: boolean
+  /** project 仅暂停自动到期，主动移除时仍按收录和引用情况复核。 */
+  retention_status?: 'library' | 'in_use' | 'recovering' | 'project' | 'available' | 'expiring' | 'expired' | 'unknown'
   source_expires_at?: number
   source_removed_at?: number
   protected?: boolean
@@ -420,6 +425,7 @@ export type GenerationTask = {
   result_asset_id: number
   result_url: string
   result_expired?: boolean
+  result_removed?: boolean
   /** 文本任务的结果 */
   result_text: string
   error_msg: string

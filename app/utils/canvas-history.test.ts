@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
 import type { Edge } from '@vue-flow/core'
 import { useCanvasHistory } from '../composables/useCanvasHistory'
+import { collectClipAssetIds } from './canvas-clip-envelope'
+import { sanitizeGraphForSave } from './canvas-graph-save'
 import type { CanvasFlowNode } from './canvas-group'
 
 function node(id: string): CanvasFlowNode {
@@ -35,6 +37,44 @@ describe('useCanvasHistory', () => {
     history.redo()
     await nextTick()
     expect(edges.value).toEqual([])
+  })
+
+  it('删除素材节点仅改变当前画布图，仍有复用时保留引用，删除最后一处后可撤销和重做', async () => {
+    const source = { ...node('image-1'), data: { kind: 'image', assetId: 73, content: '/clip.png' } }
+    const copy = { ...source, id: 'image-2' }
+    const nodes = ref([source, copy])
+    const edges = ref([{ id: 'e', source: source.id, target: copy.id }])
+    const changes: number[][] = []
+    function snapshot() {
+      return sanitizeGraphForSave({ nodes: nodes.value, edges: edges.value })
+    }
+    const history = useCanvasHistory({
+      nodes, edges, emitChange: () => changes.push(collectClipAssetIds(snapshot().nodes)),
+    })
+    history.gate.suppress = false
+    history.resetHistory()
+    const original = snapshot()
+    nodes.value = [copy]
+    edges.value = []
+    history.pushHistory()
+    nodes.value = []
+    history.pushHistory()
+    expect(snapshot().nodes).toEqual([])
+    expect(changes).toEqual([[73], []])
+    history.undo()
+    await nextTick()
+    expect(snapshot().nodes).toEqual([original.nodes[1]])
+    expect(snapshot().edges).toEqual([])
+    history.undo()
+    await nextTick()
+    expect(snapshot()).toEqual(original)
+    history.redo()
+    await nextTick()
+    history.redo()
+    await nextTick()
+    expect(changes).toEqual([[73], [], [73], [73], [73], []])
+    expect(snapshot().nodes).toEqual([])
+    expect(original.nodes).toHaveLength(2)
   })
 
   it('相同快照不重复入栈，内容变了才新增', () => {

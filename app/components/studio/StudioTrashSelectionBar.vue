@@ -5,7 +5,6 @@ defineProps<{
   selectAllTitle: string
   restoring: boolean
   purging: boolean
-  canPurge: boolean
 }>()
 const emit = defineEmits<{
   toggleAll: []
@@ -25,7 +24,7 @@ const { t } = useI18n()
       <UIcon name="i-lucide-undo-2" class="selection-icon size-4" />
       {{ restoring ? t('恢复中…') : t('恢复') }}
     </button>
-    <button v-if="canPurge" type="button" class="danger" :disabled="restoring || purging" @click="emit('purge')">
+    <button type="button" class="danger" :disabled="restoring || purging" @click="emit('purge')">
       <UIcon name="i-lucide-trash-2" class="selection-icon size-4" />
       {{ purging ? t('common.shared.loading') : t('common.shared.purge') }}
     </button>

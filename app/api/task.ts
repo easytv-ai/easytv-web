@@ -66,12 +66,12 @@ export const taskApi = {
   },
 
   /** 片段重拍（API.md 10.3）：同参数重跑，新任务的 retake_of 记原任务 */
-  retake(id: number, body: { reroll_reason?: string[] } = {}): Promise<ApiResponse<GenerationTask>> {
-    return http.post(`/user/task/${id}/retake`, body.reroll_reason?.length ? body : undefined)
+  retake(id: number, body: { reroll_reason?: string[], canvas_id?: number } = {}): Promise<ApiResponse<GenerationTask>> {
+    return http.post(`/user/task/${id}/retake`, body.canvas_id || body.reroll_reason?.length ? body : undefined)
   },
 
   /** 续写（API.md 10.3）：取原视频末帧作首帧建新视频任务，parent_task_id 记原任务；model 可选，指定续写用的视频模型 */
-  extend(id: number, body: { prompt?: string, seconds?: number, node_id?: string, model?: string } = {}): Promise<ApiResponse<GenerationTask>> {
+  extend(id: number, body: { prompt?: string, seconds?: number, node_id?: string, model?: string, canvas_id?: number } = {}): Promise<ApiResponse<GenerationTask>> {
     return http.post(`/user/task/${id}/extend`, body)
   },
 
@@ -81,12 +81,12 @@ export const taskApi = {
   },
 
   /** 超分（API.md 10.3）：没有已定价的超分模型时 success=false，message 为「暂无可用的超分模型」 */
-  upscale(id: number): Promise<ApiResponse<GenerationTask>> {
-    return http.post(`/user/task/${id}/upscale`)
+  upscale(id: number, body?: { canvas_id?: number }): Promise<ApiResponse<GenerationTask>> {
+    return http.post(`/user/task/${id}/upscale`, body)
   },
 
   /** 素材超分（API.md 30）：没有来源任务的视频资产 */
-  upscaleAsset(assetId: number, body: { model?: string, resolution?: string, scale?: number } = {}): Promise<ApiResponse<GenerationTask>> {
+  upscaleAsset(assetId: number, body: { model?: string, resolution?: string, scale?: number, canvas_id?: number } = {}): Promise<ApiResponse<GenerationTask>> {
     return http.post(`/user/asset/${assetId}/upscale`, body)
   },
 }

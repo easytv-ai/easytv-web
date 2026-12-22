@@ -1,15 +1,20 @@
 import http from '~/api/http'
 import type { ApiResponse, CanvasSummary, PageQuery, Paged, Project, ProjectComment } from '~/types/creative'
 
+export type ProjectTrashPreview = { generated: number, upload: number }
+
 export type ProjectPurgePreview = {
   total: number
   library: number
   in_use: number
   unused: number
+  files_paused?: boolean
   canvases: number
+  screenplays?: number
   revision: string
   blocked: boolean
   reason?: string
+  reason_code?: string
 }
 
 export type ProjectMoveBlocker = {
@@ -53,7 +58,7 @@ export const projectApi = {
     return http.post(`/user/project/${id}/move`, { team_id: teamId, revision, copy_current: true })
   },
 
-  trash(query: PageQuery = {}): Promise<ApiResponse<Paged<Project>>> {
+  trash(query: PageQuery & { include_managed?: boolean } = {}): Promise<ApiResponse<Paged<Project>>> {
     return http.get('/user/project/trash', query)
   },
 
@@ -69,25 +74,32 @@ export const projectApi = {
     return http.put(`/user/project/${id}`, data)
   },
 
-  remove(id: number): Promise<ApiResponse<null>> {
-    return http.delete(`/user/project/${id}`)
+  trashPreview(id: number): Promise<ApiResponse<ProjectTrashPreview>> {
+    return http.get(`/user/project/${id}/trash-preview`)
   },
 
-  restore(id: number, canvasIds?: number[]): Promise<ApiResponse<{
+  remove(id: number, trashAssets = false): Promise<ApiResponse<null>> {
+    return http.delete(`/user/project/${id}${trashAssets ? '?trash_assets=true' : ''}`)
+  },
+
+  restore(id: number, canvasIds?: number[], chooseIndependent = false): Promise<ApiResponse<{
     reason?: string
     restored?: number
+    independent?: boolean
     canvases?: { id: number, name: string, deleted_at: string }[]
   }>> {
-    return http.post(`/user/project/${id}/restore`, canvasIds ? { canvas_ids: canvasIds } : {})
+    return http.post(`/user/project/${id}/restore${chooseIndependent ? '?choose_independent=true' : ''}`, canvasIds ? { canvas_ids: canvasIds } : {})
   },
 
   purgePreview(id: number): Promise<ApiResponse<ProjectPurgePreview>> {
     return http.get(`/user/project/${id}/purge-preview`)
   },
 
-  /** 只提交已确认的预览版本，来源移除默认关闭。 */
-  purge(id: number, revision: string, removeUnused = false): Promise<ApiResponse<{ reason?: string }>> {
+  /** 只有明确同意移除记录并复核清理文件时，才请求跳过文件保护期。 */
+  purge(id: number, revision: string, removeUnused = false): Promise<ApiResponse<{ reason?: string, reason_code?: string }>> {
     const query = new URLSearchParams({ revision, remove_unused: String(removeUnused) })
+    if (removeUnused)
+      query.set('purge_files', 'true')
     return http.delete(`/user/project/${id}/purge?${query}`)
   },
 

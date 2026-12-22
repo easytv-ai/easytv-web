@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
 import assetApi from '~/api/asset'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { composeApi } from '~/api/screenplay'
 import type { ComposeJob } from '~/types/creative'
 import { canvasMergeRunning, publishMergeProgress } from '~/utils/canvas-merge-state'
@@ -59,6 +60,7 @@ export function useCanvasCompose(opts: {
   track: (event: string, props?: Record<string, unknown>) => void
   blocked?: () => boolean
 }) {
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const run = ref<ComposeRunState | null>(null)
   let stopPoll = () => {}
   let submitHooks: ComposeSubmitHooks | undefined
@@ -207,7 +209,8 @@ export function useCanvasCompose(opts: {
         job: { id: 0, status: 1, progress: 5 } as ComposeJob,
       })
 
-      const canvas = Number(opts.canvasId())
+      const canvas = await canvasSource.ensure()
+      if (!canvas) throw new Error(opts.t('保存失败'))
       const score = options.autoScore ? (await import('~/utils/canvas-agent-score')).renderCutScore(ordered) : null
       if (options.autoScore && !score)
         throw new Error(opts.t('canvas.chat.production.scoreLimit'))
@@ -292,7 +295,7 @@ export function useCanvasCompose(opts: {
       opts.notify(opts.t('canvas.compose.ok'))
       settleSubmit({ ok: true, nodeId: sibling.id })
       const file = new File([blob], `compose-${ordered.length}.mp4`, { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file, { canvasId: opts.canvasId() }, 'compose')
+      const uploaded = await assetApi.upload(file, { canvasId: canvas }, 'compose')
       if (uploaded?.success && uploaded.data?.url) {
         URL.revokeObjectURL(localUrl)
         opts.updateNodeData(sibling.id, { content: uploaded.data.url, assetId: uploaded.data.id })

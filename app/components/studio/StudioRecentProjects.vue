@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useProjectMove } from '~/composables/useProjectMove'
 import projectApi from '~/api/project'
+import { useProjectTrash } from '~/composables/useProjectTrash'
 import type { Project } from '~/types/creative'
 import { AUTH_SESSION_COOKIE, hasAuthSessionMarker } from '~/utils/auth-session-cookie'
 import { resolveMediaUrl } from '~/utils/media'
@@ -9,7 +10,7 @@ import { resolveMediaUrl } from '~/utils/media'
 const { t } = useI18n()
 const toast = useToast()
 const localePath = useLocalePath()
-const { confirm } = useConfirm()
+const { canRemove, trashProject } = useProjectTrash()
 const { isLoggedIn } = useAuth()
 const { openNewProject, openProject } = useStudioNav()
 const { isTeam, teams, loadTeams } = useWorkspace()
@@ -79,9 +80,6 @@ function hasMenu(item: Project) {
 }
 function canRenameProject(item: Project) {
   return !item.permission || item.permission === 'owner'
-}
-function canRemove(item: Project) {
-  return item.can_delete ?? !item.team_shared
 }
 
 function toggleMenu(id: number) {
@@ -175,18 +173,8 @@ async function moveProject(item: Project) {
 
 async function removeProject(item: Project) {
   menuFor.value = null
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message: t('common.shared.trashConfirm', { name: item.name }),
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  if (!(await trashProject(item)))
     return
-  const res = await projectApi.remove(item.id)
-  if (!res?.success) {
-    notify(res?.message || t('删除失败'), 'error')
-    return
-  }
   await load()
   notify(t('已移到回收站'))
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { assetTab } from '~/utils/asset-library'
+import { assetTab, defaultAssetSource } from '~/utils/asset-library'
 import { useStudioNavigation } from '~/composables/useStudioNavigation'
 /**
  * 探索和资产页面的一级标签。
@@ -56,7 +56,7 @@ function isOn(item: SectionTab) {
 }
 
 function tabTo(item: SectionTab) {
-  if (item.source && item.source !== (item.to === '/assets' ? 'library' : 'all'))
+  if (item.source && item.source !== (item.to === '/assets' ? defaultAssetSource : 'all'))
     return localePath({ path: item.to, query: { source: item.source } })
   return localePath(item.to)
 }

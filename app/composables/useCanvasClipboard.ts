@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
+import { useCanvasAssetSource } from './useCanvasAssetSource'
 import { absPosition, duplicateNodeLabel, isContentNode, isNodeLocked, nodesBounds, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
 import {
   CLIP_STORAGE_KEY,
@@ -86,6 +87,7 @@ export function useCanvasClipboard(opts: {
   const storageHasClip = ref(false)
   const canPaste = computed(() => Boolean(clip.value?.items.length) || storageHasClip.value)
   const currentCanvasId = () => Number(opts.canvasId?.() ?? 0) || 0
+  const source = useCanvasAssetSource(currentCanvasId)
   const currentTeamId = () => Number(opts.teamId?.() ?? 0) || 0
   const tr = (key: string, params?: Record<string, unknown>) => opts.t ? opts.t(key, params) : key
   let lastPastedAt = 0
@@ -246,10 +248,15 @@ export function useCanvasClipboard(opts: {
   async function importPastedAssets(created: Array<CanvasFlowNode & { data: CanvasNodeData }>) {
     const ids = collectClipAssetIds(created)
     if (!ids.length) return true
-    const canvas = currentCanvasId()
     const team = currentTeamId()
-    const result = await assetApi.importAssets(ids).catch(() => null)
-    if (currentCanvasId() !== canvas || currentTeamId() !== team) return false
+    const canvas = await source.ensure()
+    if (team !== currentTeamId() || (canvas && !source.current(canvas))) return false
+    if (!canvas) {
+      opts.notify?.(tr('assets.lifecycle.pasteFailed'), 'error')
+      return false
+    }
+    const result = await assetApi.importAssets(ids, canvas).catch(() => null)
+    if (currentCanvasId() !== canvas || currentTeamId() !== team || !source.current(canvas)) return false
     const mapping = new Map<number, number>()
     if (result?.success) {
       for (const item of result.data?.items ?? []) {
@@ -257,10 +264,11 @@ export function useCanvasClipboard(opts: {
           mapping.set(item.from, item.to)
       }
     }
-    if (!ids.every(id => mapping.has(id))) {
+    if (result?.data?.missing || !ids.every(id => mapping.has(id))) {
       opts.notify?.(result?.message || tr('assets.lifecycle.pasteFailed'), 'error')
       return false
     }
+    source.imported([...mapping.values()])
     for (const node of created)
       node.data = remapClipAssetIds(node.data, mapping, new Set())
     if (result?.data?.copied)
@@ -316,8 +324,11 @@ export function useCanvasClipboard(opts: {
         data: cloneContentNodeData(item.data, { label: duplicateNodeLabel(item.data.label), locked: false }),
       })
     }
-    if ((!sameCanvas || !sameTeam) && !await importPastedAssets(created))
-      return false
+    if (sameCanvas && sameTeam) {
+      // 另一标签页可能已移除旧剪贴板里的记录，同画布粘贴也先复核。
+      if (!await source.hold(collectClipAssetIds(created))) return false
+    }
+    else if (!await importPastedAssets(created)) return false
     for (const node of opts.nodes.value)
       node.selected = false
     opts.addNodes(created)

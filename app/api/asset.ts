@@ -4,13 +4,47 @@ import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLi
 
 export type AssetUploadSource = 'media' | 'avatar' | 'auxiliary' | 'cover' | 'skill_video' | 'compose'
 export type AssetRetention = 'library' | 'in_use' | 'unused' | 'expiring' | 'expired'
-export type AssetUploadTarget = { canvasId?: number, libraryCategory?: AssetLibraryCategory }
+export type AssetUploadTarget = { canvasId?: number, projectId?: number, libraryCategory?: AssetLibraryCategory }
 export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
+export type AssetQuery = PageQuery & {
+  type?: AssetType
+  project_id?: number
+  project_state?: 'trashed'
+  retention?: AssetRetention
+  source?: 'library' | 'generated' | 'upload'
+  category?: AssetLibraryCategory
+  keyword?: string
+  sort?: AssetSort
+}
+/** 分组的 0 同时包含未关联和已归档来源，-1 是随项目进入回收站的记录。 */
+export type AssetGroup = { project_id: number, name: string, total: number, latest_at: number }
+export const cleanupFilters = ['unassigned', 'archived', 'unused', 'unused_project'] as const
+export type CleanupFilter = typeof cleanupFilters[number]
+export type CleanupItem = Pick<Asset, 'id' | 'name' | 'type' | 'source' | 'size' | 'created_at'> & {
+  filters: CleanupFilter[]
+  project_id?: number
+  origin_project_name?: string
+  project_state?: 'active' | 'archived' | 'unassigned'
+}
+export type FileCleanupResult = { queued_ids?: number[], kept_ids?: number[], files_paused?: boolean }
+type AssetRemovalResult = FileCleanupResult & { removed: number[], missing: number[] }
 
 /** 资产：API.md 2.1 */
 export const assetApi = {
-  list(query: PageQuery & { type?: AssetType, project_id?: number, project_state?: 'deleted' | 'trashed', retention?: AssetRetention, source?: 'library' | 'generated' | 'upload', category?: AssetLibraryCategory, keyword?: string, sort?: AssetSort } = {}): Promise<ApiResponse<Paged<Asset>>> {
+  previewCleanup(beforeId: number): Promise<ApiResponse<{ items: CleanupItem[], next_before_id: number }>> {
+    return http.get('/user/asset/cleanup-preview', { filters: cleanupFilters.join(','), before_id: beforeId })
+  },
+
+  cleanup(filters: CleanupFilter[], ids: number[]): Promise<ApiResponse<AssetRemovalResult>> {
+    return http.post('/user/asset/cleanup', { filters, ids, purge_files: true })
+  },
+
+  list(query: AssetQuery = {}): Promise<ApiResponse<Paged<Asset>>> {
     return http.get('/user/asset', query)
+  },
+
+  groups(query: AssetQuery): Promise<ApiResponse<Paged<AssetGroup>>> {
+    return http.get('/user/asset/groups', query)
   },
 
   expiring(source: 'generated' | 'upload'): Promise<ApiResponse<Paged<Asset>>> {
@@ -25,8 +59,12 @@ export const assetApi = {
     return http.put(`/user/asset/${id}`, { name })
   },
 
-  setLibrary(id: number, category: AssetLibraryCategory | '', previous: AssetLibraryCategory | ''): Promise<ApiResponse<{ library_category?: AssetLibraryCategory | '', reason?: string }>> {
-    return http.put(`/user/asset/${id}/library`, { category, previous_category: previous })
+  setLibrary(id: number, category: AssetLibraryCategory | '', previous: AssetLibraryCategory | '', purgeFiles = false): Promise<ApiResponse<FileCleanupResult & { library_category?: AssetLibraryCategory | '', reason?: string }>> {
+    return http.put(`/user/asset/${id}/library`, {
+      category,
+      previous_category: previous,
+      ...(purgeFiles && category === '' && previous !== '' ? { purge_files: true } : {}),
+    })
   },
 
   /** 加工素材仅主动收录时展示。头像和内部预览不进入素材列表。 */
@@ -38,6 +76,7 @@ export const assetApi = {
     }
     else {
       if (target?.canvasId) form.append('canvas_id', String(target.canvasId))
+      else if (target?.projectId) form.append('project_id', String(target.projectId))
       if (target?.libraryCategory) form.append('library_category', target.libraryCategory)
     }
     if (source)
@@ -54,9 +93,9 @@ export const assetApi = {
       : trackAssetUpload(file.name, send)
   },
 
-  /** 仅移除指定列表的记录，不改画布节点。每批最多 100 条。 */
-  remove(scope: AssetRemovalScope, ids: number[]): Promise<ApiResponse<{ removed: number[], missing: number[] }>> {
-    return http.post('/user/asset/remove', { ids, scope })
+  /** 移除指定列表的记录，同时请求复核可清理的独占文件。每批最多 100 条。 */
+  remove(scope: AssetRemovalScope, ids: number[], purgeIds: number[]): Promise<ApiResponse<AssetRemovalResult>> {
+    return http.post('/user/asset/remove', { ids, scope, purge_files: true, purge_ids: purgeIds })
   },
 
   refs(id: number): Promise<ApiResponse<{ refs: AssetRef[] }>> {
@@ -64,8 +103,12 @@ export const assetApi = {
   },
 
   /** 跨画布粘贴时把别的空间的素材引入当前空间（API.md 36.1）：same 原样可用、copied 改指 to、missing 拒绝带入原始地址 */
-  importAssets(ids: number[]): Promise<ApiResponse<AssetImportResult>> {
-    return http.post('/user/asset/import', { asset_ids: ids })
+  importAssets(ids: number[], canvasId: number): Promise<ApiResponse<AssetImportResult>> {
+    return http.post('/user/asset/import', { asset_ids: ids, atomic: true, canvas_id: canvasId })
+  },
+
+  hold(ids: number[], canvasId: number): Promise<ApiResponse<{ missing: number[] }>> {
+    return http.post('/user/asset/hold', { ids, canvas_id: canvasId })
   },
 }
 

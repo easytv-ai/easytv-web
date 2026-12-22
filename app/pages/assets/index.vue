@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
 import { useAssetRemoval } from '~/composables/useAssetRemoval'
+import { useAssetBrowser } from '~/composables/useAssetBrowser'
+import { useAssetWorkspace } from '~/composables/useAssetWorkspace'
 import assetApi, { type AssetRetention, type AssetSort } from '~/api/asset'
 import projectApi from '~/api/project'
 import CanvasStyleEditModal, { type StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
-import { assetCategories, assetFilters, assetTab, canGroupSubject, defaultLibraryCategory, ownsAsset, type AssetProjectFilter } from '~/utils/asset-library'
+import { assetCategories, assetFilters, assetInProjectTrash, assetTab, canGroupSubject, defaultLibraryCategory, ownsAsset, type AssetProjectFilter } from '~/utils/asset-library'
 import StudioAssetSaveModal from '~/components/studio/StudioAssetSaveModal.vue'
+import StudioAssetCleanup from '~/components/studio/StudioAssetCleanup.vue'
+import StudioAssetGrid from '~/components/studio/StudioAssetGrid.vue'
 import { downloadAssets } from '~/utils/asset-download'
 import subjectApi from '~/api/subject'
 import StudioPublishModal from '~/components/studio/StudioPublishModal.vue'
@@ -38,7 +42,15 @@ const libraryOpen = computed(() => sourceFilter.value === 'library')
 const saveTarget = ref<Asset | null>(null)
 const category = ref<AssetLibraryCategory | ''>('')
 const stylesOpen = computed(() => route.query.source === 'styles')
-const showMedia = computed(() => !stylesOpen.value)
+const { check: workspaceCurrent, changed: workspaceChanged } = useAssetWorkspace({
+  onVisible() {
+    if (!active || !showMedia.value) return
+    void listing.value.reload()
+    void loadProjects()
+    void refreshNotices()
+  },
+})
+const showMedia = computed(() => !stylesOpen.value && !workspaceChanged.value)
 const { remove, removeLabel, removing } = useAssetRemoval(() => showMedia.value ? sourceFilter.value : null)
 const stylesKeyword = ref('')
 const search = computed({
@@ -60,22 +72,35 @@ const statusOptions = computed(() => [
   { value: 'expired', label: t('assets.lifecycle.expired') },
 ] satisfies { value: AssetRetention | 'all', label: string }[])
 const sort = ref<AssetSort>('newest')
-const projectOptions = ref<{ id: number, name: string }[]>([])
+const projectOptions = ref<{ id: number, name: string, can_edit?: boolean }[]>([])
+const uploadToProject = ref(false)
+const uploadProject = computed(() => projectOptions.value.find(row => row.id === project.value && row.can_edit !== false))
+watch([project, sourceFilter], () => { uploadToProject.value = false }, { flush: 'sync' })
 let projectRequest = 0
 const projectFailed = ref(false)
-const projectsById = computed(() => new Map(projectOptions.value.map(item => [item.id, item.name])))
+const projectLabels = computed(() => {
+  const counts = new Map<string, number>()
+  for (const { name } of projectOptions.value)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  return new Map(projectOptions.value.map(({ id, name }) => [id, (counts.get(name) ?? 0) > 1 ? `${name} · #${id}` : name]))
+})
 function projectName(item: Asset) {
   const id = item.origin_project_id || item.project_id
-  const name = item.origin_project_name || projectsById.value.get(id)
+  const name = projectLabels.value.get(id) || item.origin_project_name || (id ? '#' + id : '')
+  if (item.project_recovering && item.project_state !== 'trashed')
+    return [name, t('assets.lifecycle.inTrash')].filter(Boolean).join(' · ')
   if (item.project_state === 'deleted' || item.project_state === 'trashed')
-    return [name, item.project_state === 'deleted' ? t('assets.lifecycle.deleted') : t('assets.lifecycle.trashed')].filter(Boolean).join(' · ')
-  return name || (id ? '#' + id : t('assets.library.unassigned'))
+    return [name, item.project_state === 'deleted' ? t('assets.lifecycle.archived') : t('assets.lifecycle.trashed')].filter(Boolean).join(' · ')
+  return name || t('assets.library.unassigned')
 }
 function statusLabel(item: Asset, detailed = false) {
   if (item.retention_status === 'expired') return t('assets.lifecycle.expired')
   if (item.library_category || item.retention_status === 'library')
     return libraryOpen.value && !detailed ? '' : t('assets.lifecycle.library')
-  if (item.retention_status === 'in_use' || item.protected) return t('assets.lifecycle.in_use')
+  if (item.retention_status === 'recovering') return t('assets.lifecycle.recovering')
+  if (item.retention_status === 'in_use' || item.in_use || item.protected) return t('assets.lifecycle.in_use')
+  if (item.retention_status === 'project')
+    return t(detailed ? 'assets.lifecycle.projectHint' : 'assets.lifecycle.project')
   if (item.source_expires_at && (detailed || item.retention_status === 'expiring'))
     return t('assets.lifecycle.expiresOn', { date: formatDate(item.source_expires_at) })
   return ''
@@ -84,21 +109,12 @@ const projectChoice = computed({
   get: () => project.value ?? -1,
   set: (id: AssetProjectFilter) => { project.value = id === -1 ? undefined : id },
 })
-const projectItems = computed(() => {
-  const counts = new Map<string, number>()
-  for (const { name } of projectOptions.value)
-    counts.set(name, (counts.get(name) ?? 0) + 1)
-  return [
-    { value: -1, label: t('assets.library.projects') },
-    { value: 0, label: t('assets.library.unassigned') },
-    { value: 'trashed' as const, label: t('assets.lifecycle.trashed') },
-    { value: 'deleted' as const, label: t('assets.lifecycle.deleted') },
-    ...projectOptions.value.map(({ id, name }) => ({
-      value: id,
-      label: (counts.get(name) ?? 0) > 1 ? `${name} · #${id}` : name,
-    })),
-  ]
-})
+const projectItems = computed(() => [
+  { value: -1, label: t('assets.library.projects') },
+  { value: 0, label: t('assets.library.unassigned') },
+  { value: 'trashed' as const, label: t('assets.lifecycle.trashed') },
+  ...Array.from(projectLabels.value, ([value, label]) => ({ value, label })),
+])
 const sortOptions = computed<{ value: AssetSort, label: string }[]>(() => [
   { value: 'newest', label: t('assets.library.newest') },
   { value: 'oldest', label: t('assets.library.oldest') },
@@ -118,19 +134,20 @@ const filterMenu = {
 const filtered = computed(() => !!(typeFilter.value || keyword.value.trim() || retention.value !== 'all' || project.value !== undefined || (libraryOpen.value && category.value)))
 
 async function loadProjects() {
+  if (!workspaceCurrent()) return
   const token = ++projectRequest
   projectFailed.value = false
   try {
-    const rows: { id: number, name: string }[] = []
+    const rows: { id: number, name: string, can_edit?: boolean }[] = []
     for (let page = 1; ; page++) {
       const res = await projectApi.list({ page, page_size: 100 })
-      if (token !== projectRequest) return
+      if (token !== projectRequest || !workspaceCurrent()) return
       if (!res?.success || !res.data) {
         projectFailed.value = true
         break
       }
       const batch = res.data.items ?? []
-      rows.push(...batch.map(({ id, name }) => ({ id, name })))
+      rows.push(...batch.map(({ id, name, can_edit }) => ({ id, name, can_edit })))
       if (!batch.length || rows.length >= res.data.total) break
     }
     projectOptions.value = rows
@@ -157,6 +174,7 @@ const stylePreset = ref<StylePreset | null>(null)
 const dragDepth = ref(0)
 const failedUploads = shallowRef<File[]>([])
 const retryCategory = ref<AssetLibraryCategory | '' | 'auto'>()
+const retryProject = ref<number>(0)
 const captureUpload = useStudioRemovalScope(() => showMedia.value)
 const captureBatch = useStudioRemovalScope(() => showMedia.value ? sourceFilter.value : null)
 
@@ -169,36 +187,15 @@ const refsAsset = ref<Asset | null>(null)
 const refs = ref<AssetRef[]>([])
 const refsBusy = ref(false)
 const refsFailed = ref(false)
-const PAGE_SIZE = 24
 let keywordTimer: number | undefined
 
-const {
-  items: assets,
-  total,
-  loading,
-  adopt,
-  busy,
-  failed,
-  loadingMore,
-  hasMore,
-  reload,
-  loadMore,
-  removeById,
-} = useStudioPaged<Asset>({
-  pageSize: PAGE_SIZE,
-  async fetch(page, pageSize) {
-    const res = await assetApi.list({
-      page,
-      page_size: pageSize,
-      ...assetFilters(sourceFilter.value, typeFilter.value, keyword.value, project.value, sort.value, retention.value === 'all' ? undefined : retention.value),
-      category: libraryOpen.value && category.value ? category.value : undefined,
-    })
-    if (!res?.success || !res.data) {
-      notify(res?.message || t('资产列表加载失败'), 'error')
-      return null
-    }
-    return res.data
-  },
+const { listing, assets, loadPreviewMore, clear, reload } = useAssetBrowser({
+  workspaceCurrent,
+  filters: () => ({
+    ...assetFilters(sourceFilter.value, typeFilter.value, keyword.value, project.value, sort.value, retention.value === 'all' ? undefined : retention.value),
+    category: libraryOpen.value && category.value ? category.value : undefined,
+  }),
+  onError: message => notify(message || t('资产列表加载失败'), 'error'),
 })
 
 function openPublish(item: Asset) {
@@ -282,6 +279,7 @@ const picked = ref<number[]>([])
 const allPicked = computed(() => assets.value.length > 0 && picked.value.length === assets.value.length)
 
 watch(assets, (list) => {
+  if (preview.value) preview.value = list.find(item => item.id === preview.value?.id) ?? null
   const ids = new Set(list.map(item => item.id))
   if (picked.value.some(id => !ids.has(id)))
     picked.value = picked.value.filter(id => ids.has(id))
@@ -301,18 +299,19 @@ function clearPicked() {
   picked.value = []
 }
 
-function dropPicked(id: number) {
-  removeById(id)
-  picked.value = picked.value.filter(item => item !== id)
-}
-
 async function removeAssets(items: Asset[]) {
   const result = await remove(items)
   if (!result) return
-  for (const id of result.removed) dropPicked(id)
   void refreshNotices()
-  if (!result.complete || loading.value || loadingMore.value || (!assets.value.length && hasMore.value))
+  for (const id of result.removed) listing.value.removeById(id)
+  if (!result.complete || listing.value.loading || listing.value.loadingMore || (!assets.value.length && listing.value.hasMore))
     await reload()
+}
+
+function refreshAssets() {
+  clearPicked()
+  void refreshNotices()
+  void reload()
 }
 
 const TYPE_TABS = computed(() => [
@@ -348,7 +347,7 @@ const expiring = reactive({ generated: 0, upload: 0 })
 let noticeRevision = 0
 async function refreshNotices() {
   const token = ++noticeRevision
-  if (!active || !showMedia.value) return
+  if (!active || !showMedia.value || !workspaceCurrent()) return
   await Promise.all(expirySources.map(async (source) => {
     const response = await assetApi.expiring(source).catch(() => null)
     if (token === noticeRevision && active)
@@ -370,16 +369,13 @@ function scheduleLoad(delay = 0) {
   window.clearTimeout(keywordTimer)
   clearPicked()
   keywordTimer = window.setTimeout(() => {
-    if (active && showMedia.value) {
-      adopt([], 0)
-      void reload()
-    }
+    if (active && showMedia.value) void reload()
   }, delay)
 }
 
 watch(keyword, () => scheduleLoad(300))
 watch([typeFilter, project, sort, category, retention], () => scheduleLoad())
-watch([sourceFilter, stylesOpen, teamId, () => user.value?.id], () => {
+watch([sourceFilter, stylesOpen, teamId, () => user.value?.id, workspaceChanged], () => {
   if (!active || !route.path.endsWith('/assets')) return
   category.value = ''
   retention.value = 'all'
@@ -388,11 +384,16 @@ watch([sourceFilter, stylesOpen, teamId, () => user.value?.id], () => {
   clearPicked()
   preview.value = null
   dragDepth.value = 0
-  adopt([], 0)
+  clear()
   if (showMedia.value) scheduleLoad()
 })
 
-watch([teamId, () => user.value?.id], () => {
+watch([teamId, () => user.value?.id, workspaceChanged], () => {
+  clear()
+  subjectSelection.value = []
+  publishAsset.value = null
+  stylePreset.value = null
+  renaming.value = null
   failedUploads.value = []
   expiring.generated = expiring.upload = 0
   projectRequest++
@@ -425,7 +426,11 @@ function onDrop(event: DragEvent) {
     void uploadFiles(Array.from(event.dataTransfer?.files ?? []))
 }
 
-async function uploadFiles(files: File[], saveAs: AssetLibraryCategory | '' | 'auto' = libraryOpen.value ? category.value || 'auto' : '') {
+async function uploadFiles(
+  files: File[],
+  saveAs: AssetLibraryCategory | '' | 'auto' = libraryOpen.value ? category.value || 'auto' : '',
+  projectId = uploadToProject.value ? uploadProject.value?.id || 0 : 0,
+) {
   const { valid } = captureUpload()
   if (!files.length || uploading.value || !valid()) return
   const accepted = files.filter(f => /^(image|video|audio)\//.test(f.type))
@@ -435,12 +440,13 @@ async function uploadFiles(files: File[], saveAs: AssetLibraryCategory | '' | 'a
   uploading.value = true
   failedUploads.value = []
   retryCategory.value = saveAs
+  retryProject.value = projectId
   uploadProgress.value = { done: 0, total: accepted.length }
   try {
     for (const file of accepted) {
       if (!valid()) return
       const libraryCategory = saveAs === 'auto' ? defaultLibraryCategory(file.type.split('/')[0] || '') : saveAs || undefined
-      const res = await assetApi.upload(file, { libraryCategory }).catch(() => null)
+      const res = await assetApi.upload(file, { libraryCategory, projectId }).catch(() => null)
       if (!valid()) return
       if (!res?.success) {
         failed.push(file)
@@ -450,7 +456,8 @@ async function uploadFiles(files: File[], saveAs: AssetLibraryCategory | '' | 'a
     }
     const n = accepted.length - failed.length
     if (n) {
-      notify(t('已上传 {n} 个文件', { n }))
+      const destination = projectId ? projectLabels.value.get(projectId) || '#' + projectId : t('assets.library.unassigned')
+      notify(t('assets.library.uploadedTo', { n, name: destination }))
       if (!active || !showMedia.value) return
       resetFilters()
       sort.value = 'newest'
@@ -458,6 +465,7 @@ async function uploadFiles(files: File[], saveAs: AssetLibraryCategory | '' | 'a
       if (sourceFilter.value !== target)
         await router.replace({ query: { source: target } })
       if (saveAs && saveAs !== 'auto') category.value = saveAs
+      if (projectId) project.value = projectId
       scheduleLoad()
       document.querySelector('.studio-content')?.scrollTo({ top: 0 })
     }
@@ -473,6 +481,8 @@ const selected = computed(() => {
   return picked.value.map(id => byId.get(id)).filter((item): item is Asset => !!item)
 })
 const allMine = computed(() => selected.value.every(mine))
+const allInTrash = computed(() => !!selected.value.length && selected.value.every(assetInProjectTrash))
+const selectionRemovalLabel = computed(() => allInTrash.value ? t('assets.removal.recovering') : removeLabel.value)
 const savingBatch = ref(false)
 const unsaved = computed(() => selected.value.filter(item => !item.library_category && item.retention_status !== 'expired'))
 async function saveBatch() {
@@ -488,9 +498,8 @@ async function saveBatch() {
       if (res?.success) saved++
     }
     if (!valid()) return
-    void refreshNotices()
     notify(t('assets.lifecycle.batchSaved', { n: saved, total: items.length }), saved === items.length ? 'neutral' : 'error')
-    scheduleLoad()
+    refreshAssets()
   }
   finally { savingBatch.value = false }
 }
@@ -564,7 +573,7 @@ function refLabel(ref: AssetRef) {
     case 'subject': return t('主体「{name}」', { name: ref.name || `#${ref.id}` })
     case 'work': return t('作品「{name}」', { name: ref.name || `#${ref.id}` })
     case 'timeline': return t('画布 #{id} 的成片时间线', { id: ref.id })
-    case 'version': return t('assets.lifecycle.version')
+    case 'version': return ref.count ? t('assets.lifecycle.versionCount', { n: ref.count }) : t('assets.lifecycle.version')
     default: return t('assets.lifecycle.other')
   }
 }
@@ -576,8 +585,7 @@ function movePreview(step: number) {
   if (item) preview.value = item
 }
 watch(preview, (item) => {
-  if (item && previewIndex.value >= assets.value.length - 2 && hasMore.value)
-    void loadMore()
+  if (item) void loadPreviewMore(item.id)
 })
 
 function refHref(ref: AssetRef) {
@@ -635,14 +643,14 @@ function activate() {
   window.addEventListener('keydown', onModalKeydown)
   if (showMedia.value) {
     void refreshNotices()
-    adopt([], 0)
-    void reload()
+    scheduleLoad()
   }
   void loadProjects()
 }
 
 function deactivate() {
   active = false
+  clear()
   saveTarget.value = null
   window.removeEventListener('keydown', onModalKeydown)
   window.clearTimeout(keywordTimer)
@@ -673,10 +681,11 @@ onBeforeUnmount(deactivate)
           v-model="search"
           :placeholder="stylesOpen ? t('assets.library.searchStyles') : t('assets.library.search')"
         >
-          <button v-if="stylesOpen" type="button" class="library-primary" @click="styles?.openEditor()">
+          <StudioAssetCleanup v-if="showMedia && canGenerate" @cleaned="refreshAssets" />
+          <button v-if="stylesOpen && !workspaceChanged" type="button" class="library-primary" @click="styles?.openEditor()">
             <UIcon name="i-lucide-plus" class="size-4" />{{ t('新建风格') }}
           </button>
-          <button v-else type="button" class="library-primary" :disabled="uploading || !canGenerate" @click="pickFiles">
+          <button v-else-if="showMedia" type="button" class="library-primary" :disabled="uploading || !canGenerate" @click="pickFiles">
             <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-upload'" class="size-4" :class="{ 'animate-spin': uploading }" />
             {{ uploading ? t('上传中') + ' ' + uploadProgress.done + '/' + uploadProgress.total : t(libraryOpen ? 'assets.lifecycle.uploadSave' : '上传素材') }}
           </button>
@@ -696,7 +705,7 @@ onBeforeUnmount(deactivate)
             >
               <UIcon :name="tab.icon" class="size-4" />{{ tab.label }}
             </button>
-            <span v-if="!busy && !loading && !failed" class="media-total">{{ t('assets.library.count', { n: total }) }}</span>
+            <span v-if="!listing.busy && !listing.loading && !listing.failed" class="media-total">{{ t('assets.library.count', { n: listing.total }) }}</span>
           </div>
           <div class="media-display">
             <button v-if="projectFailed" type="button" class="media-control" @click="loadProjects">
@@ -750,8 +759,14 @@ onBeforeUnmount(deactivate)
         </div>
       </div>
 
-      <StudioMyStyles v-if="stylesOpen" ref="styles" v-model:keyword="stylesKeyword" hide-create />
+      <p v-if="workspaceChanged" role="alert" class="py-8 text-sm text-muted">{{ t('assets.lifecycle.workspaceChanged') }}</p>
+      <StudioMyStyles v-else-if="stylesOpen" ref="styles" v-model:keyword="stylesKeyword" hide-create />
       <div v-else class="media-body">
+        <label v-if="uploadProject && canGenerate" class="mb-3 flex items-center gap-2 text-sm text-muted">
+          <input v-model="uploadToProject" type="checkbox" :disabled="uploading" class="size-4 shrink-0 accent-current">
+          <span class="truncate" :title="uploadProject.name">{{ t('assets.library.uploadToProject', { name: projectLabels.get(uploadProject.id) }) }}</span>
+          <span v-if="!uploadToProject" class="shrink-0 text-xs">· {{ t('assets.library.defaultUnassigned') }}</span>
+        </label>
         <div v-if="(expiring.generated || expiring.upload) && retention !== 'expiring'" role="status" class="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <UIcon name="i-lucide-clock-alert" class="size-4 text-warning" />
           {{ t('assets.lifecycle.expiring') }}
@@ -764,25 +779,17 @@ onBeforeUnmount(deactivate)
         <div v-if="failedUploads.length && !uploading" class="upload-retry" role="alert">
           <UIcon name="i-lucide-circle-alert" class="size-4" />
           <span class="truncate">{{ failedUploads.map(file => file.name).join(' · ') }}</span>
-          <button type="button" @click="uploadFiles(failedUploads, retryCategory)">{{ t('assets.library.retryUploads', { n: failedUploads.length }) }}</button>
+          <button type="button" @click="uploadFiles(failedUploads, retryCategory, retryProject)">{{ t('assets.library.retryUploads', { n: failedUploads.length }) }}</button>
           <button type="button" :aria-label="t('关闭')" @click="failedUploads = []"><UIcon name="i-lucide-x" /></button>
         </div>
 
         <StudioPaging
-          :loading="busy || loading" :error="failed" :loading-more="loadingMore"
-          :has-more="hasMore" :count="assets.length" :load-more="loadMore"
+          :loading="listing.busy || listing.loading" :error="listing.failed" :loading-more="listing.loadingMore"
+          :has-more="listing.hasMore" :count="listing.items.length" :load-more="listing.loadMore"
           grid-class="media-placeholder" hide-end
         >
           <template #skeleton>
-            <div class="media-grid" :class="{ 'in-list': isList }">
-              <div v-for="n in 8" :key="n" aria-hidden="true">
-                <USkeleton :class="isList ? 'h-20 rounded-lg' : 'aspect-[1.62] rounded-xl'" />
-                <template v-if="!isList">
-                  <USkeleton class="mt-3 h-3.5 w-2/3" />
-                  <USkeleton class="mt-2 h-3 w-2/5" />
-                </template>
-              </div>
-            </div>
+            <StudioAssetGrid :list="isList" loading />
           </template>
           <template #error>
             <StudioEmpty compact :title="t('加载失败，请稍后重试')">
@@ -818,7 +825,7 @@ onBeforeUnmount(deactivate)
               </template>
             </div>
           </template>
-          <div class="media-grid" :class="{ 'in-list': isList }">
+          <StudioAssetGrid :list="isList">
             <StudioAssetCard
               v-for="item in assets" :key="item.id"
               :item="item" :mine="mine(item)" :list="isList" :remove-label="canGenerate ? removeLabel : ''" :removing="removing || savingBatch"
@@ -830,12 +837,12 @@ onBeforeUnmount(deactivate)
               @subject="openSubject([item])" @style="makeStyle(item)" @publish="openPublish(item)"
               @refs="openRefs(item)" @remove="removeAssets([item])"
             />
-          </div>
+          </StudioAssetGrid>
         </StudioPaging>
 
         <StudioAssetSaveModal
           v-if="saveTarget" :asset-id="saveTarget.id" :expected-url="saveTarget.url"
-          @close="saveTarget = null" @changed="scheduleLoad(); refreshNotices()"
+          @close="saveTarget = null" @changed="refreshAssets"
         />
         <StudioSelectionBar
           :count="picked.length" :all-selected="allPicked" :select-all-title="t('assets.library.selectAll')"
@@ -856,10 +863,10 @@ onBeforeUnmount(deactivate)
           </button>
           <button
             v-if="allMine && canGenerate && removeLabel" type="button" class="remove"
-            :disabled="removing || savingBatch" :aria-label="removeLabel" :title="removeLabel" @click="removeAssets(selected)"
+            :disabled="removing || savingBatch || allInTrash" :aria-label="selectionRemovalLabel" :title="selectionRemovalLabel" @click="removeAssets(selected)"
           >
-            <UIcon :name="libraryOpen ? 'i-lucide-bookmark-minus' : 'i-lucide-trash'" class="size-4" />
-            <span class="selection-text">{{ removeLabel }}</span>
+            <UIcon :name="allInTrash ? 'i-lucide-lock' : libraryOpen ? 'i-lucide-bookmark-minus' : 'i-lucide-trash'" class="size-4" />
+            <span class="selection-text">{{ selectionRemovalLabel }}</span>
           </button>
         </StudioSelectionBar>
       </div>
@@ -1020,10 +1027,6 @@ onBeforeUnmount(deactivate)
 .media-views { flex: none; gap: 2px; background: var(--st-hover); padding: 3px; border-radius: 10px; margin-left: 5px; }
 .media-views button { width: 31px; height: 28px; padding: 0; color: var(--st-muted); border-radius: 7px; }
 .media-views button[aria-pressed=true] { background: var(--st-elevated); color: var(--st-text); box-shadow: 0 1px 4px rgba(0,0,0,.09); }
-.media-body { container: assets / inline-size; }
-.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px,100%), 1fr)); gap: 26px 18px; }
-.media-body :deep(.media-placeholder) { --ui-bg-elevated: var(--st-skel); }
-.media-grid.in-list { grid-template-columns: minmax(0,1fr); gap: 0; }
 .media-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   min-height: clamp(300px, 52vh, 560px); padding: 36px 16px; gap: 8px;
@@ -1055,9 +1058,6 @@ onBeforeUnmount(deactivate)
 .subject-images { gap: 8px; margin: 12px 0; }
 .subject-images img { width: min(14%,60px); aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
 .subject-images img:first-child { outline: 1px solid var(--st-text); outline-offset: 2px; }
-@container assets (max-width: 510px) {
-  .media-grid:not(.in-list) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 12px; }
-}
 @media (max-width: 1060px) {
   .library-categories { gap: 3px; }
   .library-categories button { gap: 4px; padding-inline: 8px; font-size: 12px; }
@@ -1073,5 +1073,6 @@ onBeforeUnmount(deactivate)
   .media-display :deep(.asset-filter-trigger) { max-width: calc(100% - 176px); font-size: 12px; }
   .media-display :deep(.asset-filter-trigger:last-of-type) { flex-shrink: 0; max-width: 35%; }
   .media-views { margin-left: auto; }
+  .media-display { row-gap: 6px; }
 }
 </style>

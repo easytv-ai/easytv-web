@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
 import { waitCanvasText } from '~/utils/canvas-text-wait'
@@ -13,7 +14,7 @@ import { resolveMediaUrl } from '~/utils/media'
 export type SmartEditRef = { assetId: number, url: string, label?: string }
 
 const { t, locale } = useI18n()
-const uploadCanvasId = inject('assetUploadCanvasId', () => 0)
+const canvasSource = useCanvasAssetSource()
 const { isMember } = useWallet()
 
 const props = withDefaults(defineProps<{
@@ -786,7 +787,7 @@ async function recognizeRegion(item: SmartRegion) {
     const cropped = await uploadRegionCrop(item, gen)
     if (!cropped || gen !== recognizeGen || !props.open)
       return
-    const created = await taskApi.create({
+    const created = await canvasSource.task({
       type: 'text',
       model,
       prompt: recognizePrompt(),
@@ -946,7 +947,7 @@ async function onFilesChosen(event: Event) {
   const next = props.refs.slice()
   try {
     for (const file of files) {
-      const res = await assetApi.upload(file, { canvasId: uploadCanvasId() })
+      const res = await canvasSource.upload(file)
       if (!res?.success || !res.data)
         continue
       if (next.some(item => item.assetId === res.data!.id))

@@ -1103,7 +1103,7 @@ async function regenerate(layer: Layer, node: FlowNode) {
   // 后端 retake 只接受「已成功的视频」（同参数重拍，记 retake_of）；
   // 换过模型、图片 / 音频重新生成、失败或取消后重试都按当前选择的模型新建任务
   if (taskId > 0 && layer.type === 'video' && status === 'succeeded' && !modelChanged) {
-    const res = await taskApi.retake(taskId, { reroll_reason: rerollReason })
+    const res = await taskApi.retake(taskId, { reroll_reason: rerollReason, canvas_id: props.canvasId })
     if (res?.success && res.data) {
       applyTask(node.id, res.data)
       ensurePolling()

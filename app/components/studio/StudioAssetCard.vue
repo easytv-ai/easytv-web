@@ -2,7 +2,7 @@
 import type { Asset } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
 import { formatAssetDuration, formatAssetSize } from '~/utils/asset-format'
-import { assetCategories } from '~/utils/asset-library'
+import { assetCategories, assetInProjectTrash } from '~/utils/asset-library'
 
 const props = defineProps<{
   item: Asset
@@ -86,9 +86,11 @@ const actions = computed(() => {
   if (props.item.type === 'video')
     manage.push({ label: t('发布为作品'), icon: 'i-lucide-send', onSelect: () => emit('publish') })
   if (!props.removeLabel) return [common, manage]
+  const protectedByTrash = assetInProjectTrash(props.item)
   return [common, manage, [{
-    label: props.removeLabel, icon: 'i-lucide-trash', color: 'error' as const,
-    disabled: props.removing, onSelect: () => emit('remove'),
+    label: protectedByTrash ? t('assets.removal.recovering') : props.removeLabel,
+    icon: protectedByTrash ? 'i-lucide-lock' : 'i-lucide-trash', color: 'error' as const,
+    disabled: props.removing || protectedByTrash, onSelect: () => emit('remove'),
   }]]
 })
 </script>
@@ -127,8 +129,11 @@ const actions = computed(() => {
         <span v-if="!list && size">{{ size }}</span>
         <span v-if="list">{{ kind }} {{ duration }}</span>
         <time v-else>{{ date }}</time>
-        <span v-if="!list && (item.project_state === 'trashed' || item.project_state === 'deleted')" class="truncate" :title="project">{{ project }}</span>
       </p>
+      <div class="asset-project" :title="project">
+        <UIcon :name="item.project_state === 'trashed' ? 'i-lucide-trash-2' : item.project_state === 'deleted' ? 'i-lucide-archive' : 'i-lucide-folder'" class="size-3.5 shrink-0" />
+        <span class="truncate">{{ project }}</span>
+      </div>
     </div>
     <template v-if="list">
       <span class="row-project" :title="project">{{ project || '—' }}</span>
@@ -173,7 +178,7 @@ button { cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-art {
   grid-column: 1/-1; position: relative; overflow: hidden; isolation: isolate;
-  border-radius: 13px; aspect-ratio: 1.62; width: 100%; background: var(--st-hover);
+  border-radius: 13px; aspect-ratio: var(--asset-ratio); width: 100%; background: var(--st-hover);
 }
 .asset-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: 1px solid var(--st-border); }
 .asset-open, .asset-open img, .asset-open video, .asset-fallback { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -204,6 +209,8 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-tile.is-picked .asset-select { color: var(--st-on-text); background: var(--st-on); border-color: var(--st-on); opacity: 1; }
 .asset-tile.is-picked:not(.as-row) .asset-select { box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-on-text) 32%, transparent), 0 1px 6px #0003; }
 .asset-info { min-width: 0; }
+.asset-project { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--st-text-soft); font-size: 12px; }
+.as-row .asset-project { display: none; }
 .asset-name, .row-project { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 .asset-name { font-size: 14px; font-weight: 550; line-height: 20px; }
 .asset-info p { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; margin-top: 3px; font-size: 12px; line-height: 18px; color: color-mix(in srgb, var(--st-text) 26%, var(--st-muted)); }
@@ -211,8 +218,8 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-more { color: var(--st-muted); margin-top: -4px; }
 .asset-more:hover, .is-open .asset-more { color: var(--st-text); background: var(--st-hover); }
 .as-row {
-  grid-template-columns: 22px 76px minmax(0, 1fr) minmax(0, 16%) 80px 95px 30px;
-  padding: 11px 8px; gap: 14px; align-items: center; border-bottom: 1px solid var(--st-border);
+  grid-template-columns: var(--asset-row-columns);
+  padding: 11px 8px; gap: var(--asset-row-gap); align-items: center; border-bottom: 1px solid var(--st-border);
 }
 .as-row:hover { background: var(--st-hover); }
 .as-row.is-picked { background: color-mix(in srgb, var(--st-on) 10%, transparent); }
@@ -222,13 +229,11 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .as-row .asset-more { margin: 0; }
 .as-row > :is(time,.row-project,.row-size) { font-size: 13px; color: var(--st-text-soft); }
 @container assets (max-width: 780px) {
-  .as-row { grid-template-columns: 20px 60px minmax(0,1fr) 75px 30px; gap: 8px; }
   .as-row .row-project, .as-row > time { display: none; }
+  .as-row .asset-project { display: flex; }
 }
 @container assets (max-width: 520px) {
-  .as-row { grid-template-columns: 18px 48px minmax(0,1fr) 28px; gap: 6px; }
   .as-row .row-size { display: none; }
-  .asset-art { aspect-ratio: 1.25; }
   .asset-info p > time { white-space: nowrap; }
   .asset-mark { bottom: 7px; left: 7px; font-size: 10px; }
   .asset-select { left: 8px; top: 10px; }

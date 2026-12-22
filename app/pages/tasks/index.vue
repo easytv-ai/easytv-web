@@ -110,7 +110,7 @@ function canCancel(item: GenerationTask) {
 }
 
 function canRetry(item: GenerationTask) {
-  return !item.result_expired && (item.status === 'failed' || item.status === 'cancelled')
+  return !item.result_expired && !item.result_removed && (item.status === 'failed' || item.status === 'cancelled')
 }
 
 function queryParams() {
@@ -425,8 +425,8 @@ onBeforeUnmount(() => {
       <ul class="tasks-list">
       <li v-for="item in tasks" :key="item.id" class="tasks-item" :class="`is-${item.status}`">
         <div class="tasks-item__thumb">
-          <img v-if="item.status === 'succeeded' && item.type === 'image' && !item.result_expired && item.result_url" :src="resolveMediaUrl(item.result_url)" alt="" loading="lazy">
-          <video v-else-if="item.status === 'succeeded' && item.type === 'video' && !item.result_expired && item.result_url" :src="resolveMediaUrl(item.result_url)" muted preload="metadata" />
+          <img v-if="item.status === 'succeeded' && item.type === 'image' && !item.result_expired && !item.result_removed && item.result_url" :src="resolveMediaUrl(item.result_url)" alt="" loading="lazy">
+          <video v-else-if="item.status === 'succeeded' && item.type === 'video' && !item.result_expired && !item.result_removed && item.result_url" :src="resolveMediaUrl(item.result_url)" muted preload="metadata" />
           <UIcon v-else :name="TYPE_ICON[item.type] || 'i-lucide-box'" class="size-5" />
         </div>
         <div class="tasks-item__main">
@@ -463,7 +463,8 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="tasks-item__meta">
-            <span v-if="item.result_expired">{{ t('assets.lifecycle.expired') }}</span>
+            <span v-if="item.result_removed">{{ t('assets.lifecycle.removed') }}</span>
+            <span v-else-if="item.result_expired">{{ t('assets.lifecycle.expired') }}</span>
             <span v-if="item.status === 'succeeded'">{{ t('消耗 {n} 积分', { n: item.cost_points }) }}</span>
             <span v-else-if="isActive(item)">{{ t('预扣 {n} 积分', { n: item.points_frozen }) }}</span>
             <span v-else>{{ t('积分已退回') }}</span>
@@ -480,7 +481,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="tasks-item__actions">
           <a
-            v-if="item.status === 'succeeded' && !item.result_expired && item.result_url"
+            v-if="item.status === 'succeeded' && !item.result_expired && !item.result_removed && item.result_url"
             class="tasks-item__icon"
             :href="resolveMediaUrl(item.result_url)"
             target="_blank"

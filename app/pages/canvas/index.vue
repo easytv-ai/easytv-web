@@ -8,12 +8,16 @@ import type { CanvasStartSkill } from '~/utils/canvas-node-kinds'
 import type { Asset, CanvasDetail, GenerationTask } from '~/types/creative'
 import skillApi from '~/api/skill'
 import assetApi from '~/api/asset'
+import { useCanvasAssetSession } from '~/composables/useCanvasAssetSession'
+import { useAssetWorkspace } from '~/composables/useAssetWorkspace'
+import { collectClipAssetIds } from '~/utils/canvas-clip-envelope'
 import subjectApi from '~/api/subject'
 import { takeSubjectEntry, type SubjectUse } from '~/utils/subject-canvas'
 import { remakeAssetId, takeRemakeDraft } from '~/utils/remake-source'
 import canvasApi from '~/api/canvas'
 import bibleApi from '~/api/bible'
 import projectApi from '~/api/project'
+import { useProjectTrash } from '~/composables/useProjectTrash'
 import type { CanvasGraph } from '~/types/creative'
 import { canvasMergeUploading, flushMergeUploads, hasPendingMergeUploads } from '~/utils/canvas-merge-state'
 import { personalPromptText, type PersonalPromptEntry } from '~/utils/personal-prompt'
@@ -63,6 +67,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { confirm } = useConfirm()
+const { canRemove, trashProject } = useProjectTrash()
 const { hydrate } = useAuth()
 const { refresh: refreshWallet } = useWallet()
 const { settingsMounted } = useSettingsModal()
@@ -312,6 +317,7 @@ type CanvasChatPane = {
   agentQueue?: { count: number, stop: () => void }
   openAgentTask: (task: GenerationTask) => Promise<void>
   focusAssist: () => void
+  draftAssetIds: () => number[]
   addAssetAttachments: (assets: Asset[]) => void
   startSkillDraft: (skill: CanvasStartSkill) => void
   applyStyle: (style: { name?: string, prompt?: string } | null) => void
@@ -321,6 +327,19 @@ type CanvasChatPane = {
 }
 
 const workspace = ref<InstanceType<typeof CanvasWorkspace> | null>(null)
+const { check: workspaceCurrent, changed: workspaceChanged } = useAssetWorkspace({ pin: true })
+const assetSession = useCanvasAssetSession({
+  id: () => canvasId.value,
+  valid: () => !pageLeft && !readonly.value && !practiceSession.value.active && workspaceCurrent(),
+  save: async () => {
+    const deadline = Date.now() + 4000
+    while (!pageLeft && !workspace.value && Date.now() < deadline)
+      await new Promise(resolve => window.setTimeout(resolve, 40))
+    if (!pageLeft && !canvasId.value && workspace.value) await save(true)
+  },
+  references: () => [...collectClipAssetIds(workspace.value?.getGraph().nodes ?? []), ...(chat.value?.draftAssetIds() ?? [])],
+  warn: () => notify(t('assets.lifecycle.holdFailed'), 'error'),
+})
 const booting = computed(() => graphHold.value || !workspace.value)
 const chat = ref<CanvasChatPane | null>(null)
 let pendingGraph: CanvasGraph | null = null
@@ -557,7 +576,7 @@ async function applyEntryHints() {
     const result = assetIdHint ? await assetApi.get(assetIdHint).catch(() => null) : null
     if (pageLeft || !workspace.value)
       return
-    if (!result?.success || !result.data || !await workspace.value.openRemakeAsset(result.data)) {
+    if (!result?.success || !result.data || !await assetSession.hold([result.data.id]) || !await workspace.value.openRemakeAsset(result.data)) {
       notify(t('home.hero.remakeUnavailable'), 'error')
     }
     else if (!nameHint) {
@@ -568,8 +587,10 @@ async function applyEntryHints() {
   }
   else if (assetIdHint) {
     const res = await assetApi.get(assetIdHint)
-    if (res?.success && res.data)
-      workspace.value?.addAssetNodeAtCenter(res.data)
+    if (res?.success && res.data) {
+      if (await assetSession.hold([res.data.id])) workspace.value?.addAssetNodeAtCenter(res.data)
+    }
+    else notify(t('assets.lifecycle.reselect'), 'error')
   }
   await router.replace({ query: { ...route.query, skill: undefined, asset: undefined, prompt: undefined } })
 }
@@ -692,7 +713,20 @@ async function detectVersionConflict(message?: string) {
   return Boolean(latest?.success && latest.data && latest.data.version !== version.value)
 }
 
+// 另一标签切换空间时保留本地画布和修改计数，切回原账号和空间后继续保存。
+watch(workspaceChanged, (changed) => {
+  if (changed) {
+    clearAutosave()
+    notify(t('assets.lifecycle.workspaceChanged'), 'warning')
+  }
+  else if (hasPendingChanges(saveMachine.value)) scheduleAutosave()
+})
+
 async function runSave(manual: boolean) {
+  if (!workspaceCurrent()) {
+    if (manual) notify(t('assets.lifecycle.workspaceChanged'), 'warning')
+    return
+  }
   if (loading.value || saveMachine.value.conflict)
     return
   // 自动保存只在确有改动时发；手动保存没改动也发（新建画布 / 记一条版本快照）
@@ -748,6 +782,11 @@ async function runSave(manual: boolean) {
       return
     }
   }
+  // 等待本地媒体或清空确认期间，发请求的账号和空间可能已经变化。
+  if (!workspaceCurrent()) {
+    saveMachine.value = releaseSave(saveMachine.value)
+    return
+  }
   clearAutosave()
   const snapshot = manual
   const keepHistoryPin = keepHistoryPinOnce
@@ -794,6 +833,7 @@ async function runSave(manual: boolean) {
         savedName.value = name
       }
     }
+    if (outcome === 'ok') assetSession.saved(collectClipAssetIds(graph.nodes ?? []))
     rememberNodeCount(graph)
   }
   catch (error) {
@@ -816,7 +856,7 @@ async function runSave(manual: boolean) {
 /** 别人刚保存，自己这边没有未落库的改动：悄悄换成新版本，不打断正在看的位置 */
 let peerAdoptSerial = 0
 async function onPeerSaved(remoteVersion: number) {
-  if (!canvasId.value || !Number.isFinite(remoteVersion))
+  if (!workspaceCurrent() || !canvasId.value || !Number.isFinite(remoteVersion))
     return
   const machine = saveMachine.value
   if (hasPendingChanges(machine) || machine.inFlight || machine.conflict)
@@ -1146,6 +1186,7 @@ function onRestored(detail: CanvasDetail, from?: { id: number }) {
 
 /** 回到一张空白画布，第一次保存时再生成新项目 */
 function resetToNewProject() {
+  assetSession.reset()
   clearAutosave()
   attachProjectId = 0
   canvasId.value = 0
@@ -1216,29 +1257,21 @@ async function deleteCurrentProject() {
     notify(t('canvas.page.saveBeforeDelete'))
     return
   }
+  if (!workspaceCurrent()) return
   const detail = await projectApi.get(pid)
+  if (!workspaceCurrent()) return
   const project = detail?.data?.project
   if (!detail?.success || !project) {
     notify(detail?.message || t('删除失败'), 'error')
     return
   }
-  if (!(project.can_delete ?? !project.team_shared)) {
+  if (!canRemove(project)) {
     notify(t('canvas.page.deleteOwnOnly'), 'error')
     return
   }
   const name = project.name || draftName.value.trim() || t('未命名草稿')
-  if (!(await confirm({
-    title: t('移到回收站'),
-    message: t('common.shared.trashConfirm', { name }),
-    confirmText: t('移到回收站'),
-    danger: true,
-  })))
+  if (!(await trashProject({ ...project, name })))
     return
-  const res = await projectApi.remove(pid)
-  if (!res?.success) {
-    notify(res?.message || t('删除失败'), 'error')
-    return
-  }
   notify(t('已移到回收站'))
   clearAutosave()
   saveMachine.value = createSaveMachine()
@@ -1400,13 +1433,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 
 /** 对话栏在新画布上选了技能：先把画布存下来，规划任务和拉片任务才挂得上这张画布 */
 async function onChatEnsureSaved(done: (id: number) => void) {
-  if (!canvasId.value) {
-    const waitUntil = Date.now() + 4000
-    while (!workspace.value && Date.now() < waitUntil)
-      await new Promise(resolve => window.setTimeout(resolve, 40))
-    await save(true)
-  }
-  done(canvasId.value)
+  done(await assetSession.ensure())
 }
 
 /** 爆款拉片复刻：参考视频放到画布上，走和视频节点同一条拉片 */
@@ -1582,11 +1609,12 @@ function onResizeStart(event: PointerEvent) {
           <span v-if="teamShared" class="canvas-editor__save" data-state="team">
             {{ readonlyOwner ? t('{name} 的画布 · 可编辑', { name: readonlyOwner }) : t('队友的画布 · 可编辑') }}
           </span>
-          <span class="canvas-editor__save" :data-state="saveState">{{ saveLabel }}</span>
+          <span v-if="workspaceChanged" class="canvas-editor__save" data-state="error" role="alert" :title="t('assets.lifecycle.workspaceChanged')">{{ t('assets.lifecycle.workspaceChanged') }}</span>
+          <span v-else class="canvas-editor__save" :data-state="saveState">{{ saveLabel }}</span>
           <button
             type="button"
             class="canvas-editor__save-btn"
-            :disabled="saveState === 'saving' || loading || booting"
+            :disabled="workspaceChanged || saveState === 'saving' || loading || booting"
             :aria-label="t('保存（Ctrl+S）')"
             @click="save(true)"
           >

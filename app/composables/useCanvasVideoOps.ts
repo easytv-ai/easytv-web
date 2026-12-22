@@ -6,6 +6,7 @@ import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { ConfirmOptions } from '~/composables/useConfirm'
 import type { CanvasOverlayKey } from '~/composables/useCanvasToolOverlays'
 import type { Asset, GeneratePayload, GenerationModel, GenerationTask, TaskInput } from '~/types/creative'
@@ -63,6 +64,7 @@ export function useCanvasVideoOps(opts: {
   runEpoch: () => number
 }) {
   /** 超分 / 续写要「已完成的视频」：有来源任务或已入库资产都行（上传 / 处理得到的视频没有任务）；重拍另要求来源任务 */
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const videoOpsNode = computed(() => {
     const node = opts.selected.value
     if (!node || !isContentNode(node))
@@ -532,7 +534,9 @@ export function useCanvasVideoOps(opts: {
     })
     if (!ok)
       return
-    const res = target.taskId > 0 ? await taskApi.upscale(target.taskId) : await taskApi.upscaleAsset(target.assetId)
+    const res = await canvasSource.run(canvas_id => target.taskId > 0
+      ? taskApi.upscale(target.taskId, { canvas_id })
+      : taskApi.upscaleAsset(target.assetId, { canvas_id }))
     if (!res?.success || !res.data) {
       opts.notify(res?.message || opts.t('暂无可用的超分模型'), 'error')
       return

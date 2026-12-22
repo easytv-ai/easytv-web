@@ -2,7 +2,8 @@ import { nextTick, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
 import { cellNodeLayout, fitCellBox } from '~/utils/canvas-grid-split'
 import mediaApi from '~/api/media'
-import taskApi from '~/api/task'
+import type taskApi from '~/api/task'
+import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { GenerationTask, MediaAction, MediaJob } from '~/types/creative'
 import {
   firstMediaOutput,
@@ -68,6 +69,7 @@ export function useCanvasMediaJobs(opts: {
   requestSave?: () => Promise<unknown>
   blocked?: () => boolean
 }) {
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const mediaActions = useState<MediaAction[]>('media-actions', () => [])
 
   async function loadMediaActions() {
@@ -452,7 +454,7 @@ export function useCanvasMediaJobs(opts: {
       opts.notify(opts.t('跟练中不能派生：先退出跟练'), 'error')
       return false
     }
-    const res = await mediaApi.create({
+    const res = await canvasSource.media({
       action,
       ...source,
       params,
@@ -512,7 +514,7 @@ export function useCanvasMediaJobs(opts: {
       }
     }
     const canvas = opts.canvasId()
-    const res = await taskApi.create({ ...body, canvas_id: opts.canvasId() || undefined, node_id: sibling.id })
+    const res = await canvasSource.task({ ...body, canvas_id: opts.canvasId() || undefined, node_id: sibling.id })
     if (canvas !== opts.canvasId())
       return null
     if (!res?.success || !res.data) {
