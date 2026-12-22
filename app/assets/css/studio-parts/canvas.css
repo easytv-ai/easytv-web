@@ -8528,8 +8528,43 @@ html.dark .canvas-brief {
   position: relative;
 }
 
-.canvas-chat__field.has-chips textarea {
+.canvas-chat__field.has-chips textarea,
+.canvas-chat__field.has-chips .canvas-chat__slot-mirror {
   text-indent: var(--chip-indent, 0px);
+}
+
+.canvas-chat__slot-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--st-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 26px;
+}
+
+.canvas-chat__field.has-slots textarea {
+  position: relative;
+  z-index: 1;
+  color: transparent;
+  caret-color: var(--st-text);
+}
+
+.canvas-chat__slot {
+  display: inline;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--st-accent, #7c6cff) 28%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.canvas-chat__slot.is-blank {
+  background: color-mix(in srgb, var(--st-accent, #7c6cff) 48%, transparent);
+  min-width: 2.2em;
 }
 
 .canvas-chat__input textarea {

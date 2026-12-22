@@ -755,6 +755,8 @@ export type CanvasStartSkill = {
   description: string
   prompt: string
   hasGuide: boolean
+  example?: string
+  exampleAssets?: { id?: number, asset_id?: number, url?: string, name?: string }[]
 }
 
 export const TEXT_TRY_ITEMS = [

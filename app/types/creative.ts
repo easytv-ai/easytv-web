@@ -580,6 +580,13 @@ export type PromptSourceBrief = {
   tag: string
 }
 
+export type SkillExampleAsset = {
+  id?: number
+  asset_id?: number
+  url: string
+  name: string
+}
+
 export type Skill = {
   id: number
   title: string
@@ -594,9 +601,13 @@ export type Skill = {
   scene: string
   howto: string
   output: string
+  /** 试一试预填的用户口吻例句，可含 [[槽名:默认值]] */
+  example?: string
+  /** 试一试示例图，最多 5 张。列表也会返回 */
+  example_assets?: SkillExampleAsset[]
   /** 旧提示词模板，可空 */
   prompt: string
-  /** 技能指令（Markdown）。文本任务会拼在用户需求前面 */
+  /** 技能指令（Markdown）。写给导演，使用者看不到 */
   guide: string
   output_format: string
   uses: number

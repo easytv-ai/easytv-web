@@ -25,6 +25,8 @@ export type ChatEntrySkill = {
   description: string
   hasGuide: boolean
   prompt?: string
+  example?: string
+  exampleAssets?: Array<{ id?: number, asset_id?: number, url: string, name: string }>
 }
 
 export type ChatEntryDraft = {

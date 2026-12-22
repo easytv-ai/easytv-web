@@ -22,6 +22,7 @@ import { captureVideoFrame, probeMediaDuration, videoCoverUrl } from '~/utils/ca
 import { glanceVideo } from '~/utils/canvas-video-glance'
 import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
+import { fillSkillExample, nextSkillSlot, parseSkillExample, skillExampleAssets, skillExampleMirror, slotAtCaret, unwrapSkillExample } from '~/utils/skill-example'
 import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
 import { isVisionTextModel, pickVisionTextModel } from '~/utils/image-input'
@@ -294,6 +295,9 @@ type ChatSkill = {
   hasGuide: boolean
   /** 提示词模板（{{prompt}} 为灵感占位） */
   prompt?: string
+  /** 试一试预填的用户口吻例句 */
+  example?: string
+  exampleAssets?: Array<{ id?: number, asset_id?: number, url: string, name: string }>
 }
 
 // ---- Skill 推荐 ----
@@ -316,6 +320,8 @@ function toChatSkill(item: Skill): ChatSkill {
     description: item.description || '',
     category: item.category || '',
     prompt: item.prompt || '',
+    example: item.example || '',
+    exampleAssets: skillExampleAssets(item.example_assets),
     // 填了执行契约的 Skill 会真正改变 AI 的工作方式，chip 上标出来（API.md 1.6）
     hasGuide: Boolean(item.guide?.trim() || item.output_format?.trim()),
   }
@@ -372,6 +378,7 @@ function toAgentSkill(item: Skill): AgentSkill {
     tag: item.category,
     cover: resolveMediaUrl(item.cover_url) || '/images/work-cover.svg',
     guide: item.guide || '',
+    example: item.example || '',
     prompt: item.prompt,
     videoUrl: item.video_url || '',
     favorited: item.favorited,
@@ -1187,7 +1194,7 @@ const sessionId = ref('')
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 /** 首页入口共用这一条胶囊：点进去展开，空着点到外面再收回。 */
 const homeOpen = ref(false)
-/** 技能页「试一试」带上的参考例句。空着按 Tab 才填进输入框 */
+/** 技能页「试一试」带上的例句，仅作空发送兜底；输入框里已经预填 */
 const skillExample = ref('')
 /** 刚点了试一试：这几百毫秒里不要被失焦或滚动收回去 */
 let dockHoldUntil = 0
@@ -1751,10 +1758,7 @@ function ensureOpenTab(id: string) {
 }
 
 function skillSample(skill: ChatSkill) {
-  const prompt = (skill.prompt || '').replaceAll('{{prompt}}', '').replace(/\s+/g, ' ').trim()
-  if (prompt && prompt.length <= 80)
-    return prompt
-  return (skill.description || '').replace(/\s+/g, ' ').trim()
+  return fillSkillExample(skill.example)
 }
 
 function updateSkillExample() {
@@ -1772,16 +1776,48 @@ function setSkills(items: ChatSkill[]) {
   updateSkillExample()
 }
 
-/** 技能页点「试一试」：挂上这个技能并展开，例句先当提示，Tab 再填进去 */
+function addExampleAttachments(items: ChatSkill['exampleAssets']) {
+  for (const item of (items || []).slice(0, 5)) {
+    const url = resolveMediaUrl(item.url)
+    if (!url)
+      continue
+    const assetId = item.id || item.asset_id || 0
+    attachments.value.push({
+      key: `ex${assetId}-${Date.now()}-${attachments.value.length}`,
+      kind: 'image',
+      name: item.name || t('studio.skillEditor.exampleAssetsLabel'),
+      assetId: assetId || undefined,
+      src: url,
+      url,
+    })
+  }
+}
+
+function selectExampleSlot(caret: number) {
+  const slot = nextSkillSlot(prompt.value, caret)
+  const el = inputRef.value
+  if (!slot || !el)
+    return false
+  el.focus()
+  el.setSelectionRange(slot.innerStart, slot.innerEnd)
+  return true
+}
+
+/** 技能页点「试一试」：展开底栏、挂芯片、附上示例图。例句先当 placeholder，Tab 再贴进去。 */
 function offerSkill(skill: ChatSkill) {
   dockHoldUntil = Date.now() + 500
   pickSkill(skill)
   agentAutoModel.value = true
   writeStorage(AGENT_AUTO_MODEL_KEY, true)
+  attachments.value = []
+  addExampleAttachments(skill.exampleAssets)
   prompt.value = ''
   popover.value = null
   setHomeOpen(true)
-  nextTick(() => inputRef.value?.focus())
+  nextTick(() => {
+    inputRef.value?.focus()
+    fitEntryInput()
+  })
 }
 
 /** 技能页滚动、且还没开始写：收回成一行，技能芯片留着 */
@@ -4711,7 +4747,7 @@ function entryDraft(raw: string): ChatEntryDraft {
     stylePrompt: activeStylePrompt.value,
     styleCover: activeStyleCover.value,
     attachments: attachments.value
-      .filter(item => item.assetId)
+      .filter(item => item.assetId || item.src || item.url)
       .map(item => ({
         key: item.key,
         kind: item.kind,
@@ -4748,10 +4784,15 @@ function openCanvasWindow(draft: ChatEntryDraft) {
 }
 
 function send(text?: string, followUpSubjects?: SubjectUse[]) {
-  let raw = (text ?? prompt.value).trim()
+  const typed = (text ?? prompt.value).trim()
+  if (skillTryBlocked.value && !typed) {
+    focusAssist()
+    return
+  }
+  let raw = unwrapSkillExample(typed)
+  if (!raw && activeSkill.value && !skillExample.value)
+    raw = t('skill.entry.startAs', { name: activeSkill.value.title })
   if (props.entry) {
-    if (!raw && skillExample.value)
-      raw = skillExample.value
     if (!raw && !attachments.value.length && !composerSubjects.value.length && !(props.skillDock && activeSkills.value.length)) {
       focusAssist()
       return
@@ -4821,8 +4862,8 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
     return
   }
   skipOpenMediaConfirms()
-  const uploads = attachments.value.flatMap(item => item.kind === 'image' && item.assetId && item.src
-    ? [{ assetId: item.assetId, url: item.src, name: item.name, role: item.role }] : [])
+  const uploads = attachments.value.flatMap(item => item.kind === 'image' && item.src
+    ? [{ assetId: item.assetId || 0, url: item.src, name: item.name, role: item.role }] : [])
   const clips = attachments.value.flatMap((item) => {
     if (item.kind !== 'video')
       return []
@@ -5022,14 +5063,14 @@ async function deleteReply(item: ChatMsg) {
   persistSession()
 }
 
-/** 空画布技能起步卡 / 欢迎区技能：激活该技能，并把模板提示词填进输入框 */
+/** 空画布技能起步卡 / 欢迎区技能：挂技能、例句写进输入框，不把手册当用户消息 */
 function startSkillDraft(skill: ChatSkill) {
   addSkill(skill)
   agentAutoModel.value = true
   writeStorage(AGENT_AUTO_MODEL_KEY, true)
-  const draft = (skill.prompt || '').replaceAll('{{prompt}}', '').trim()
-  if (draft)
-    prompt.value = draft
+  attachments.value = []
+  addExampleAttachments(skill.exampleAssets)
+  prompt.value = fillSkillExample(skill.example) ? '' : (skill.prompt || '').replaceAll('{{prompt}}', '').trim()
   popover.value = null
   nextTick(() => inputRef.value?.focus())
 }
@@ -6266,11 +6307,21 @@ function onPromptKey(event: KeyboardEvent) {
       return
     }
   }
-  if (event.key === 'Tab' && !event.shiftKey && props.entry && !prompt.value.trim() && skillExample.value && !composeMenu.value) {
-    event.preventDefault()
-    prompt.value = skillExample.value
-    nextTick(fitEntryInput)
-    return
+  if (event.key === 'Tab' && !event.shiftKey && !composeMenu.value) {
+    if (!prompt.value.trim() && skillExample.value) {
+      event.preventDefault()
+      prompt.value = skillExample.value
+      nextTick(() => {
+        selectExampleSlot(-1)
+        fitEntryInput()
+      })
+      return
+    }
+    const caret = inputRef.value?.selectionStart ?? 0
+    if (selectExampleSlot(caret)) {
+      event.preventDefault()
+      return
+    }
   }
   if ((event.key === 'Backspace' || event.key === 'Delete') && !composeMenu.value && !prompt.value && (composerSubjects.value.length || composerNodes.value.length || activeSkills.value.length)) {
     event.preventDefault()
@@ -6286,11 +6337,27 @@ function onPromptKey(event: KeyboardEvent) {
     onEnter(event)
 }
 
+const promptSlots = computed(() => parseSkillExample(prompt.value))
+const promptMirror = computed(() => promptSlots.value.length ? skillExampleMirror(prompt.value) : '')
+const skillTryBlocked = computed(() => Boolean((props.entry || props.skillDock) && skillExample.value && !prompt.value.trim()))
+
+function onPromptClick() {
+  onPromptInput()
+  const el = inputRef.value
+  if (!el || !promptSlots.value.length)
+    return
+  const slot = slotAtCaret(prompt.value, el.selectionStart ?? 0)
+  if (slot)
+    el.setSelectionRange(slot.innerStart, slot.innerEnd)
+}
+
 const inputPlaceholder = computed(() => {
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
-  if (props.entry && homeOpen.value && skillExample.value && !prompt.value.trim())
+  if ((props.entry || props.skillDock) && skillExample.value && !prompt.value.trim())
     return t('skill.entry.example', { example: skillExample.value })
+  if (props.skillDock && activeSkill.value && !skillExample.value)
+    return t('skill.entry.ask')
   if (props.skillDock)
     return t('skill.entry.prompt')
   if (props.entry)
@@ -7148,7 +7215,7 @@ function promoOf(item: GenerationModel) {
             <strong>{{ item.title }}</strong>
           </button>
         </div>
-        <div class="canvas-chat__field" :class="{ 'has-chips': showComposerChips }" :style="{ '--chip-indent': chipIndent }" @pointerdown="focusEntryField">
+        <div class="canvas-chat__field" :class="{ 'has-chips': showComposerChips, 'has-slots': promptSlots.length }" :style="{ '--chip-indent': chipIndent }" @pointerdown="focusEntryField">
           <div v-if="showComposerChips" ref="chipsEl" class="canvas-chat__skill-chips">
             <div v-for="item in composerSkillChips" :key="item.id" class="canvas-chat__skill-chip">
               <img
@@ -7193,6 +7260,13 @@ function promoOf(item: GenerationModel) {
               </span>
             </button>
           </div>
+          <div
+            v-if="promptMirror"
+            class="canvas-chat__slot-mirror"
+            aria-hidden="true"
+            :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
+            v-html="promptMirror"
+          />
           <textarea
             ref="inputRef"
             v-model="prompt"
@@ -7203,7 +7277,7 @@ function promoOf(item: GenerationModel) {
             :style="chipPad === '0px' ? undefined : { paddingTop: chipPad }"
             @input="onPromptInput"
             @keydown="onPromptKey"
-            @click="onPromptInput"
+            @click="onPromptClick"
             @focus="onHomeFocusIn"
             @scroll="syncSkillDockLine"
           />
@@ -7523,8 +7597,8 @@ function promoOf(item: GenerationModel) {
             <button
               type="button"
               class="canvas-chat__send"
-              :class="{ 'is-on': stopping || busy || ((prompt.trim() || composerSubjects.length || (homeEntry && attachments.length)) && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
-              :disabled="stopping || mediaBusy || (!busy && (quotaExhausted || chatDisabled || practice))"
+              :class="{ 'is-on': stopping || busy || (!skillTryBlocked && (prompt.trim() || composerSubjects.length || (homeEntry && attachments.length) || (skillDock && activeSkill && !skillExample)) && !quotaExhausted && !chatDisabled && !practice), 'is-stop': (busy || stopping) && !mediaBusy }"
+              :disabled="stopping || mediaBusy || (!busy && (quotaExhausted || chatDisabled || practice || skillTryBlocked))"
               :aria-label="homeEntry ? t('开始创作') : mediaBusy ? t('生成中') : stopping ? t('canvas.chat.msg.stopping') : busy ? t('停止') : t('发送')"
               @click="busy && !mediaBusy ? stopReply() : send()"
             >

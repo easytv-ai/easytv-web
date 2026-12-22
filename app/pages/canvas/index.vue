@@ -22,6 +22,7 @@ import type { CanvasGraph } from '~/types/creative'
 import { canvasMergeUploading, flushMergeUploads, hasPendingMergeUploads } from '~/utils/canvas-merge-state'
 import { personalPromptText, type PersonalPromptEntry } from '~/utils/personal-prompt'
 import { takeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
+import { skillExampleAssets } from '~/utils/skill-example'
 import { beginSave,
   createSaveMachine,
   createSerialRunner,
@@ -537,18 +538,15 @@ async function applyEntryHints() {
       markDirty()
     }
     else if (skill) {
-      const legacy = skill.guide?.trim()
-        ? rawPrompt
-        : (skill.prompt?.includes('{{prompt}}')
-            ? skill.prompt.replaceAll('{{prompt}}', rawPrompt)
-            : [skill.prompt, rawPrompt].filter(Boolean).join('\n'))
       onSkillStart({
         id: skill.id,
         title: skill.title,
         slug: skill.slug || `/skill/${skill.id}`,
         cover: skill.cover_url || '',
         description: skill.description || '',
-        prompt: legacy,
+        prompt: rawPrompt,
+        example: skill.example || '',
+        exampleAssets: skillExampleAssets(skill.example_assets),
         hasGuide: Boolean(skill.guide?.trim() || skill.output_format?.trim()),
       })
     }

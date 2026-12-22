@@ -1,7 +1,7 @@
 import http from '~/api/http'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
 import { submitAI } from '~/api/ai-operation'
-import type { ApiResponse, PageQuery, Paged, Skill } from '~/types/creative'
+import type { ApiResponse, PageQuery, Paged, Skill, SkillExampleAsset } from '~/types/creative'
 
 export type MySkillPayload = {
   save_as_draft?: boolean
@@ -23,6 +23,10 @@ export type MySkillPayload = {
   scene?: string
   howto?: string
   output?: string
+  /** 试一试例句，可含 [[槽名:默认值]]；点试一试会预填 */
+  example?: string
+  /** 试一试示例图。传 [] 清空 */
+  example_assets?: SkillExampleAsset[]
   /** 共享给当前所在团队（API.md 10.10）；不在团队时后端返回 success=false 与提示文案 */
   shared?: boolean
 }
@@ -33,6 +37,10 @@ export type SkillDraft = {
   description: string
   category?: string
   guide: string
+  howto?: string
+  output?: string
+  example?: string
+  example_assets?: SkillExampleAsset[]
   cover_url?: string
   cover_asset_id?: number
   video_asset_id?: number
@@ -83,6 +91,16 @@ export const skillApi = {
     const form = new FormData()
     form.append('file', file, file.name)
     return trackAssetUpload(file.name, progress => http.upload('/user/skill/import', form, progress))
+  },
+
+  /** 从技能指令抽出简介 / 准备 / 产出 / 试一试例句，不落库（API.md POST /user/skill/infer） */
+  infer(data: Pick<SkillDraft, 'title' | 'guide'> & Partial<SkillDraft> & { overwrite?: boolean }): Promise<ApiResponse<SkillDraft>> {
+    return submitAI('/user/skill/infer', data, 120_000)
+  },
+
+  /** 技能教练对话：写或改 SKILL.md，不落库（API.md POST /user/skill/author） */
+  author(data: { message: string, markdown?: string, history?: { role: 'user' | 'assistant', content: string }[] }): Promise<ApiResponse<{ reply: string, markdown?: string }>> {
+    return submitAI('/user/skill/author', data, 120_000)
   },
 
   update(id: number, data: MySkillPayload): Promise<ApiResponse<null>> {

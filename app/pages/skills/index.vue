@@ -10,6 +10,7 @@ import skillApi, { type SkillDraft } from '~/api/skill'
 import type { AgentSkill } from '~/components/studio/StudioSkillModal.vue'
 import type { Asset, Skill, SkillReviewStatus, Style } from '~/types/creative'
 import { formatCount, resolveMediaUrl } from '~/utils/media'
+import { skillExampleAssets } from '~/utils/skill-example'
 
 const { t } = useI18n()
 
@@ -75,6 +76,7 @@ function toCard(item: Skill): SkillCard {
     tag: item.category,
     cover: resolveMediaUrl(item.cover_url) || '/images/work-cover.svg',
     guide: item.guide || '',
+    example: item.example || '',
     prompt: item.prompt,
     videoUrl: item.video_url || '',
     favorited: item.favorited,
@@ -437,6 +439,8 @@ type SkillDock = {
     category: string
     hasGuide: boolean
     prompt?: string
+    example?: string
+    exampleAssets?: Array<{ id?: number, asset_id?: number, url: string, name: string }>
   }) => void
   foldDock: () => void
   addAssetAttachments: (assets: Asset[]) => void
@@ -670,6 +674,8 @@ function trySkill(item: SkillCard) {
     category: item.tag || '',
     hasGuide: Boolean(item.guide || item.raw.output_format),
     prompt: item.prompt,
+    example: item.raw.example || '',
+    exampleAssets: skillExampleAssets(item.raw.example_assets),
   })
 }
 
@@ -1080,7 +1086,7 @@ onBeforeUnmount(() => {
     </div>
     </div>
 
-    <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" />
+    <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" @try="selectedSkill && trySkill(selectedSkill)" />
     <StudioSkillEditor :open="editorOpen" :skill="editing" :preset="editorPreset" @close="closeEditor" @saved="onSaved" />
     <StudioSkillDistillModal :open="distillOpen" @close="distillOpen = false" @ready="applyDraft" />
     <StudioSkillImportModal :open="importOpen" @close="importOpen = false" @ready="applyDraft" />

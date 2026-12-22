@@ -15,8 +15,10 @@ export type AgentSkill = {
   stars?: string
   tag: string
   cover: string
-  /** 技能指令。详情里展示，对话激活后由服务端注入 */
+  /** 技能指令。详情里默认折起，对话激活后由服务端注入 */
   guide?: string
+  /** 试一试例句 */
+  example?: string
   /** 旧提示词模板。没有指令时才展示 */
   prompt?: string
   videoUrl?: string
@@ -44,6 +46,8 @@ const emit = defineEmits<{
   edit: [id: number]
   /** 提交上架 / 撤回成功，父组件刷新「我的」列表 */
   review: [id: number, status: SkillReviewStatus]
+  /** 试一试：跟卡片一样走 offerSkill */
+  try: []
 }>()
 
 const toast = useToast()
@@ -71,6 +75,8 @@ const starsCount = ref(0)
 const favoriting = ref(false)
 
 const instruction = computed(() => props.skill?.guide?.trim() || '')
+const exampleText = computed(() => props.skill?.example?.trim() || '')
+const guideOpen = ref(false)
 const legacyPrompt = computed(() => (!instruction.value && props.skill?.mine) ? (props.skill?.prompt?.trim() || '') : '')
 const videoSrc = computed(() => props.skill?.videoUrl ? resolveMediaUrl(props.skill.videoUrl) : '')
 const coverSrc = computed(() => {
@@ -113,6 +119,7 @@ watch(() => props.skill, (skill) => {
   saved.value = Boolean(skill?.favorited)
   starsCount.value = 0
   guideView.value = 'preview'
+  guideOpen.value = false
   mediaIndex.value = 0
   if (!import.meta.client)
     return
@@ -237,7 +244,15 @@ async function onWithdrawReview(unpublish: boolean) {
   }
 }
 
-/** 加入创作台：打开新画布并激活这个技能，对话按技能指令来做 */
+/** 试一试：底栏展开并预填例句，不弹专用表单、不空跳画布 */
+function onTry() {
+  if (!props.skill?.id)
+    return
+  emit('try')
+  emit('close')
+}
+
+/** 次要：打开新画布并激活这个技能 */
 function onAdd() {
   if (!props.skill?.id)
     return
@@ -329,8 +344,11 @@ function onAdd() {
                 >
                   {{ reviewing ? t('studio.skillEditor.processing') : (version.pending ? t('studio.skillEditor.withdrawReview') : t('studio.skillEditor.removeFromPlaza')) }}
                 </button>
-                <button type="button" class="skill-modal__add" @click="onAdd">
+                <button type="button" class="skill-modal__add skill-modal__add--plaza" @click="onAdd">
                   {{ t('加入创作台') }}
+                </button>
+                <button type="button" class="skill-modal__add" @click="onTry">
+                  {{ t('skill.entry.tryIt') }}
                 </button>
                 <button type="button" class="skill-modal__close" :aria-label="t('关闭')" @click="emit('close')">
                   <UIcon name="i-lucide-x" class="size-4" />
@@ -374,10 +392,17 @@ function onAdd() {
                 <h3>{{ t('studio.shared.skillDesc') }}</h3>
                 <p>{{ skill.desc || t('暂无介绍') }}</p>
               </section>
+              <section v-if="exampleText" class="skill-modal__block">
+                <h3>{{ t('studio.skillEditor.exampleLabel') }}</h3>
+                <p class="skill-modal__sheet">{{ exampleText }}</p>
+              </section>
               <section v-if="instruction" class="skill-modal__block">
                 <div class="skill-modal__block-head">
-                  <h3>{{ t('studio.shared.skillInstruction') }}</h3>
-                  <div class="skill-modal__view" role="tablist">
+                  <button type="button" class="skill-modal__fold" :aria-expanded="guideOpen" @click="guideOpen = !guideOpen">
+                    <h3>{{ t('studio.shared.skillInstruction') }}</h3>
+                    <UIcon :name="guideOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4" />
+                  </button>
+                  <div v-if="guideOpen" class="skill-modal__view" role="tablist">
                     <button type="button" role="tab" :class="{ 'is-on': guideView === 'preview' }" :aria-selected="guideView === 'preview'" @click="guideView = 'preview'">
                       <UIcon name="i-lucide-file-text" class="size-3.5" />
                       {{ t('studio.skill.preview') }}
@@ -388,8 +413,10 @@ function onAdd() {
                     </button>
                   </div>
                 </div>
-                <v-md-preview v-if="guideView === 'preview'" class="skill-modal__md" :text="instruction" />
-                <div v-else class="skill-modal__sheet">{{ instruction }}</div>
+                <template v-if="guideOpen">
+                  <v-md-preview v-if="guideView === 'preview'" class="skill-modal__md" :text="instruction" />
+                  <div v-else class="skill-modal__sheet">{{ instruction }}</div>
+                </template>
               </section>
               <section v-if="legacyPrompt" class="skill-modal__block">
                 <h3>{{ t('提示词模板') }}</h3>
