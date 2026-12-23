@@ -116,7 +116,7 @@ export type AgentAsk = {
   more?: Pick<AgentAsk, 'question' | 'options' | 'multiple'>[]
 }
 
-export function normalizeAgentAsk(raw: { question?: string, options?: unknown, kind?: string, multiple?: boolean, more?: AgentAsk['more'] } | null | undefined): AgentAsk | null {
+export function normalizeAgentAsk(raw: { question?: string, options?: unknown, kind?: string, multiple?: boolean, more?: Partial<Pick<AgentAsk, 'question' | 'options' | 'multiple'>>[] } | null | undefined): AgentAsk | null {
   const question = String(raw?.question || '').trim().slice(0, 160)
   if (question && (raw?.kind === 'image' || raw?.kind === 'video'))
     return { kind: raw.kind, question, options: [] }

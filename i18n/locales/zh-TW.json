@@ -3658,6 +3658,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "正在確認生成結果",
+    "deliverySaving": "正在儲存結果",
     "practice": {
       "chatSendBlocked": "跟練中不能傳送，退出跟練後再使用對話。",
       "kicker": "跟練不扣點數 · 退出時還原畫布",

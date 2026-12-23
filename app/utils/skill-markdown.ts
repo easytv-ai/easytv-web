@@ -138,7 +138,7 @@ function headingTitle(line: string) {
   const raw = line.trim()
   if (!raw.startsWith('#'))
     return ''
-  return raw.replace(/^#+\s*/, '').split('（')[0].trim()
+  return raw.replace(/^#+\s*/, '').split('（')[0]?.trim() ?? ''
 }
 
 function headingBody(guide: string, names: string[]) {
@@ -266,7 +266,7 @@ function splitFlowByHeadings(guide: string): SkillFlowStep[] {
     if (heading) {
       if (title || body.length)
         flush()
-      title = heading[2].trim()
+      title = heading[2]?.trim() ?? ''
       continue
     }
     body.push(line)

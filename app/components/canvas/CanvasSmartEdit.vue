@@ -400,14 +400,10 @@ const UNIT_LABEL: Record<string, string> = { second: '秒', image: '张', call: 
 const modelMenu = ref(false)
 const editModels = computed(() => listImageEditModels(generationModels.value, false))
 const pickerModels = computed(() => editModels.value.map((item) => {
-  const name = shortModelName(item)
-  const label = String(item.label || '').trim()
-  const desc = label && label !== name ? label : (item.provider || '')
   const promo = item.priced ? modelPromoDisplay(item, isMember.value) : null
   return {
     id: item.model,
-    name,
-    desc,
+    name: shortModelName(item),
     icon: String(item.icon || '').trim(),
     ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
   }
@@ -1319,7 +1315,6 @@ onUnmounted(() => {
               <CanvasModelIcon :icon="item.icon" :fallback="item.name" />
               <span>
                 <strong>{{ item.name }}</strong>
-                <em v-if="item.desc" :title="item.desc">{{ item.desc }}</em>
               </span>
             </button>
           </div>

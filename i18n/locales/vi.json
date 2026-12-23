@@ -3656,6 +3656,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "Đang kiểm tra kết quả tạo",
+    "deliverySaving": "Đang lưu kết quả",
     "practice": {
       "chatSendBlocked": "Không thể gửi tin nhắn khi đang luyện tập. Hãy thoát luyện tập để dùng trò chuyện.",
       "kicker": "Không trừ điểm · khôi phục khung vẽ khi thoát",
@@ -5333,6 +5335,10 @@
       "agentChipSteps": "Làm các bước cụ thể hơn",
       "agentChipCategory": "Điền phân loại",
       "authorAsk": {
+        "intentQ": "Bạn muốn làm gì?",
+        "intentCreate": "Tạo kỹ năng từ đầu",
+        "intentUpdate": "Cập nhật kỹ năng của tôi",
+        "intentTest": "Kiểm thử kỹ năng của tôi",
         "audienceQ": "Kỹ năng này dành cho ai?",
         "audienceEcommerce": "Người bán TMĐT",
         "audienceDrama": "Tác giả short drama",

@@ -424,6 +424,7 @@ export type GenerationTask = {
   params: Record<string, unknown>
   inputs: TaskInput[]
   status: TaskStatus
+  delivery_phase?: 'confirming' | 'saving' | ''
   progress: number
   result_asset_id: number
   result_url: string

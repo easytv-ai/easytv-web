@@ -3696,6 +3696,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "Checking generation status",
+    "deliverySaving": "Saving result",
     "practice": {
       "chatSendBlocked": "You can't send messages during practice. Exit practice to use the chat.",
       "kicker": "No credits used · exit to restore the canvas",

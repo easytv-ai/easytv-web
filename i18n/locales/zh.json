@@ -1477,6 +1477,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "正在确认生成结果",
+    "deliverySaving": "正在保存结果",
     "practice": {
       "chatSendBlocked": "跟练中不能发送，退出跟练后再用对话。",
       "kicker": "跟练不扣积分 · 退出时还原画布",

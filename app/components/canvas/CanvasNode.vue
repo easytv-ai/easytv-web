@@ -298,6 +298,12 @@ watchEffect((onCleanup) => {
   onCleanup(() => window.clearInterval(timer))
 })
 const generatingLabel = computed(() => {
+  if (props.data.taskStatus === 'running' && !props.data.mediaJobId && !props.data.composeJobId) {
+    if (props.data.taskPhase === 'saving')
+      return t('canvas.deliverySaving')
+    if (props.data.taskPhase === 'confirming')
+      return t('canvas.deliveryConfirming')
+  }
   const label = props.data.mediaJobId || props.data.composeJobId ? t('处理中') : t('生成中')
   const progress = Number(props.data.taskProgress)
   if (imageElapsed.value > 0 && !progress)
