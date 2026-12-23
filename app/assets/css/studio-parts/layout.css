@@ -56,8 +56,7 @@ html:has(.watch-page) #__nuxt {
 .studio-nav,
 .trash-modal__body,
 .inbox-panel,
-.inbox-panel__body,
-.xyq-split__form {
+.inbox-panel__body {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -66,8 +65,7 @@ html:has(.watch-page) #__nuxt {
 .studio-nav::-webkit-scrollbar,
 .trash-modal__body::-webkit-scrollbar,
 .inbox-panel::-webkit-scrollbar,
-.inbox-panel__body::-webkit-scrollbar,
-.xyq-split__form::-webkit-scrollbar {
+.inbox-panel__body::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
@@ -1114,7 +1112,7 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 }
 
 .studio-main {
-  /* 侧栏主入口页与首页顶栏共用内容宽度。 */
+  /* 侧栏主入口页共用内容宽度。 */
   --st-page-max: 1536px;
   display: flex;
   min-width: 0;
@@ -1138,6 +1136,7 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 }
 
 .studio-header__lead {
+  container: header-lead / inline-size;
   display: flex;
   flex: 1;
   align-items: center;
@@ -1148,14 +1147,21 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
 
 .studio-header__home {
   flex: 1;
-  min-width: 0;
+  min-width: 36px;
   container-type: inline-size;
 }
 
-/* 首页宽屏把分类和作品左边缘对齐，右侧只给余额和会员保留底色。 */
+/* 侧栏展开、余额和会员文案较长时，给创作按钮和礼物图标各留一个位置。 */
+@container header-lead (width < 300px) {
+  .studio-chip__invite {
+    display: none;
+  }
+}
+
+/* 首页宽屏把创作入口和作品左边缘对齐。 */
 @media (min-width: 861px) {
   .studio-header:has(+ .studio-content > .home-page) {
-    padding-inline: max(28px, (100% - var(--st-page-max)) / 2);
+    padding-left: max(28px, (100% - var(--st-page-max)) / 2);
 
     .studio-header__lead > .studio-chip {
       padding-inline: 8px;
@@ -1238,12 +1244,7 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
     display: none;
   }
 
-  /* 手机保留独立的分类行，和桌面共用同一份首屏 DOM。 */
-  .studio-header:has(.studio-header__home) {
-    margin-bottom: 60px;
-  }
-
-  .studio-header__lead:has(.studio-header__home) {
+  .studio-header__lead:has(.home-nav__create) {
     display: contents;
   }
 
@@ -1252,12 +1253,8 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
   }
 
   .studio-header__home {
-    position: absolute;
-    inset: 100% 0 auto;
-    height: 60px;
-    padding-inline: 16px;
-    background: var(--st-bg);
-    box-shadow: 0 1px var(--st-border);
+    flex: none;
+    width: 36px;
   }
 
   .studio-header .studio-chip {
@@ -1265,16 +1262,72 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
     padding: 0 10px;
     font-size: 12px;
   }
+
+  .studio-header .studio-chip--gold {
+    flex: none;
+    max-width: 30vw;
+  }
 }
 
-@media (max-width: 480px) {
-  .studio-header:has(+ .studio-content > .home-page) .studio-chip__wallet-label {
-    /* 余额旁已有钱包图标，保留屏幕阅读器可读的个人或团队标识。 */
+.studio-header .studio-chip__crown {
+  display: none;
+}
+
+.studio-header .studio-chip--gold {
+  min-width: 0;
+}
+
+.studio-chip__membership {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px), (min-width: 861px) and (max-width: 960px) {
+  .studio-header .studio-chip__wallet-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 480px) {
+  .studio-header .studio-chip__membership {
+    /* 窄屏保留图标，完整名称仍可被屏幕阅读器读取。 */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .studio-header .studio-chip__crown {
+    display: inline-block;
+  }
+
+  .studio-header .studio-chip--gold {
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 390px) {
+  .studio-header,
+  .studio-header .studio-header__tools {
+    gap: 4px;
+  }
+
+  .studio-header .studio-chip:not(.studio-chip--gold) {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .studio-header:has(.studio-chip__busy):has(.home-nav__create) .studio-header__brand {
+    display: none;
   }
 }
 
@@ -1342,7 +1395,7 @@ html.is-switching-space .studio-side-recents__list > :not(.studio-side-recents__
   z-index: 41;
 }
 
-.studio-header__tools .ea-icon-btn[aria-expanded='true'] > .canvas-tip {
+.studio-header__tools [aria-expanded='true'] > .canvas-tip {
   opacity: 0;
 }
 

@@ -188,7 +188,7 @@ const menuItems = computed(() => {
         <UIcon v-if="mounted && !isLoggedIn" name="i-lucide-user" class="size-4" />
         <template v-else>{{ mounted && isLoggedIn ? initial : '' }}</template>
       </span>
-      <span class="canvas-tip canvas-tip--down">{{ t('账号菜单') }}</span>
+      <span class="canvas-tip canvas-tip--end">{{ t('账号菜单') }}</span>
     </button>
 
     <template #content>
@@ -332,10 +332,11 @@ const menuItems = computed(() => {
             <UIcon name="i-lucide-book-open" class="size-4" />
             <span class="user-menu__label">{{ t('guides.name') }}</span>
           </button>
-          <button type="button" class="user-menu__item" @click="go('/')">
+          <a class="user-menu__item" :href="`https://easytv.ai${localePath('/')}`" target="_blank" rel="noopener noreferrer" @click="open = false">
             <UIcon name="i-lucide-globe" class="size-4" />
             <span class="user-menu__label">{{ t('前往官网') }}</span>
-          </button>
+            <UIcon name="i-lucide-arrow-up-right" class="size-4" />
+          </a>
           <button v-if="isLoggedIn" type="button" class="user-menu__item" @click="onLogout">
             <UIcon name="i-lucide-log-out" class="size-4" />
             <span class="user-menu__label">{{ t('退出登录') }}</span>

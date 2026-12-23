@@ -5,7 +5,7 @@
  * 邀请注册：URL ?aff= 会作为 aff_code 提交，?pcode= 会作为 pcode 提交（渠道伙伴归属），登录/注册 Tab 切换时保留这两个参数。
  * 推广口令：注册表单可手填口令（URL ?code= 预填），注册并登录后调用领取接口绑定归属并发放红包。
  *   这是无法带链接的渠道（微信群/小红书等）唯一的归属入口，故做成显式可见的输入框。
- * 登录 Tab 底部第三方入口从 GET /api/status 读取已启用的 OAuth（含内置 OIDC / GitHub 与自定义提供商）；注册 Tab 仅邮箱验证码注册。
+ * 所有语言都支持邮箱登录和注册，中文额外支持 +86 短信和微信扫码。
  */
 import { PASSWORD_MAX, PASSWORD_MIN } from '~/utils/password'
 import { AUTH_EXPIRED_STORAGE_KEY, getAccessToken } from '~/utils/auth-user'
@@ -33,11 +33,9 @@ import { useToast } from '#imports'
 
 const { t, locale } = useI18n()
 
-/**
- * 海外站（API.md 10.7）：短信验证码只支持 +86，非中文界面走邮箱登录 / 邮箱注册，
- * 不显示手机号表单，并补上「注册 / 忘记密码」入口（中文界面行为不变）。
- */
 const isZhLocale = computed(() => String(locale.value ?? '').toLowerCase().startsWith('zh'))
+const emailSelected = ref(false)
+const useEmailLogin = computed(() => !isZhLocale.value || emailSelected.value)
 
 const passwordVisible = reactive({
   login: false,
@@ -95,15 +93,18 @@ const loginLoading = ref(false)
 const registerLoading = ref(false)
 const forgotLoading = ref(false)
 const sendingCode = ref(false)
-const { secondsLeft: codeSecondsLeft, isActive: codeCountdownActive, start: startCodeCountdown } = useAuthCountdown(60)
+const smsCountdown = useAuthCountdown()
+const registerCountdown = useAuthCountdown()
+const forgotCountdown = useAuthCountdown()
 
 const passwordLengthHint = computed(() => t('auth.passwordLengthHint'))
 
 const codeButtonLabel = computed(() => {
   if (sendingCode.value)
     return t('auth.sendingCode')
-  if (codeCountdownActive.value)
-    return t('auth.resendAfter', { seconds: codeSecondsLeft.value })
+  const seconds = countdown.value.secondsLeft.value
+  if (seconds)
+    return t('auth.resendAfter', { seconds })
   return t('auth.sendCode')
 })
 
@@ -120,7 +121,7 @@ const formLead = computed(() => {
     return t('使用邮箱验证码创建账号，开始创作视频')
   if (activeTab.value === 'forgot')
     return t('输入邮箱验证码，设置新密码')
-  if (!isZhLocale.value)
+  if (useEmailLogin.value)
     return t('使用邮箱和密码登录，没有账号可以用邮箱注册')
   return t('使用手机号验证码登录，或微信扫码快捷登录')
 })
@@ -137,6 +138,12 @@ function tabFromPath(path: string): 'login' | 'register' | 'forgot' {
 }
 
 const activeTab = ref<'login' | 'register' | 'forgot'>(tabFromPath(route.path))
+const countdown = computed(() => {
+  if (activeTab.value === 'register')
+    return registerCountdown
+  return activeTab.value === 'forgot' ? forgotCountdown : smsCountdown
+})
+const codeCountdownActive = computed(() => countdown.value.isActive.value)
 
 watch(() => route.path, (path) => {
   if (loginModalOpen.value)
@@ -483,6 +490,9 @@ function validateRegister(): boolean {
 }
 
 function switchTab(tab: 'login' | 'register' | 'forgot') {
+  // 注册和重置密码都使用邮箱，包括从分享链接直接打开的表单。
+  if (tab === 'login')
+    emailSelected.value = true
   activeTab.value = tab
   if (loginModalOpen.value)
     loginModalTab.value = tab
@@ -549,7 +559,8 @@ async function sendCode(kind: 'register' | 'forgot') {
       return
     }
     tip(t('auth.toast.codeSent'), 'success')
-    startCodeCountdown()
+    const timer = kind === 'forgot' ? forgotCountdown : registerCountdown
+    timer.start()
   }
   catch {
     tip(t('auth.toast.codeSendRetry'))
@@ -583,7 +594,7 @@ async function sendPhoneLoginCode() {
       return
     }
     tip(t('auth.toast.codeSent'), 'success')
-    startCodeCountdown()
+    smsCountdown.start()
   }
   catch {
     tip(t('auth.toast.codeSendRetry'))
@@ -760,11 +771,11 @@ async function onForgotSubmit() {
 </script>
 
 <template>
-  <div class="xyq-form" :class="{ 'xyq-form--login': activeTab === 'login' }">
-        <span class="xyq-form__icon" aria-hidden="true">
+  <div :key="activeTab" class="xyq-form" :class="{ 'xyq-form--login': activeTab === 'login', 'xyq-form--register': activeTab === 'register' }">
+        <span v-if="activeTab === 'login'" class="xyq-form__icon" aria-hidden="true">
           <img src="/images/logo.svg" alt="" width="40" height="40">
         </span>
-        <h1 class="xyq-form__title">
+        <h1 id="auth-form-title" class="xyq-form__title">
           {{ formTitle }}
         </h1>
         <p class="xyq-form__lead">
@@ -772,8 +783,7 @@ async function onForgotSubmit() {
         </p>
 
         <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': isZhLocale }">
-          <!-- 非中文界面：邮箱 + 密码登录（短信只支持 +86） -->
-          <form v-if="!isZhLocale" class="xyq-login__phone" @submit.prevent="onLoginSubmit">
+          <form v-if="useEmailLogin" class="xyq-login__credentials" @submit.prevent="onLoginSubmit">
             <p class="xyq-login__label">{{ t('邮箱登录') }}</p>
             <div class="xyq-field">
               <input
@@ -808,12 +818,15 @@ async function onForgotSubmit() {
               {{ loginLoading ? t('登录中…') : t('登录') }}
             </button>
             <p class="xyq-switch xyq-switch--inline">
+              <button v-if="isZhLocale" type="button" :disabled="loginLoading" @click="emailSelected = false">
+                <UIcon name="i-lucide-smartphone" class="size-4" />
+                {{ t('手机号登录') }}
+              </button>
               <button type="button" @click="switchTab('register')">{{ t('邮箱注册') }}</button>
-              <span class="mx-2 text-zinc-500">·</span>
               <button type="button" @click="switchTab('forgot')">{{ t('忘记密码') }}</button>
             </p>
           </form>
-          <form v-else class="xyq-login__phone" @submit.prevent="onPhoneLoginSubmit">
+          <form v-else class="xyq-login__credentials" @submit.prevent="onPhoneLoginSubmit">
             <p class="xyq-login__label">{{ t('手机号登录') }}</p>
             <div class="xyq-field">
               <label class="xyq-phone">
@@ -838,7 +851,7 @@ async function onForgotSubmit() {
                   inputmode="numeric"
                   autocomplete="one-time-code"
                   maxlength="6"
-                  :placeholder="t('请输入验证码')"
+                  :placeholder="t('验证码')"
                 >
                 <button
                   type="button"
@@ -853,6 +866,12 @@ async function onForgotSubmit() {
             <button class="xyq-btn-primary" type="submit" :disabled="loginLoading">
               {{ loginLoading ? t('登录中…') : t('登录') }}
             </button>
+            <p class="xyq-switch xyq-switch--inline">
+              <button type="button" :disabled="loginLoading" @click="emailSelected = true">
+                <UIcon name="i-lucide-mail" class="size-4" />
+                {{ t('邮箱登录') }}
+              </button>
+            </p>
           </form>
           <span v-if="isZhLocale" class="xyq-login__divider" aria-hidden="true" />
           <aside v-if="isZhLocale" class="xyq-login__qr">
@@ -888,7 +907,7 @@ async function onForgotSubmit() {
                 class="xyq-input"
                 autocomplete="one-time-code"
                 maxlength="6"
-                :placeholder="t('请输入验证码')"
+                :placeholder="t('验证码')"
               >
               <button
                 type="button"
@@ -956,7 +975,8 @@ async function onForgotSubmit() {
                 class="xyq-input"
                 autocomplete="off"
                 maxlength="32"
-                :placeholder="t('auth.bonusCode.placeholder')"
+                :placeholder="t('auth.bonusCode.label')"
+                :title="t('auth.bonusCode.placeholder')"
                 :aria-label="t('auth.bonusCode.label')"
               >
               <UIcon v-if="bonusPreviewing" name="i-lucide-loader-circle" class="xyq-bonus-spin size-4 animate-spin" />
@@ -992,7 +1012,7 @@ async function onForgotSubmit() {
                 class="xyq-input"
                 autocomplete="one-time-code"
                 maxlength="6"
-                :placeholder="t('请输入验证码')"
+                :placeholder="t('验证码')"
               >
               <button
                 type="button"
@@ -1048,12 +1068,10 @@ async function onForgotSubmit() {
             {{ forgotLoading ? t('重置中…') : t('重置密码') }}
           </button>
         </form>
-       
 
-        <!-- 非中文界面：注册 / 重置后能回到邮箱登录（中文界面走手机号验证码，不需要） -->
-        <p v-if="!isZhLocale && activeTab !== 'login'" class="xyq-switch">
-          {{ t('已有账号？') }}
-          <button type="button" @click="switchTab('login')">{{ t('立即登录') }}</button>
+        <p v-if="activeTab !== 'login'" class="xyq-switch">
+          <span v-if="activeTab === 'register'">{{ t('已有账号？') }}</span>
+          <button type="button" @click="switchTab('login')">{{ activeTab === 'register' ? t('登录') : t('返回登录') }}</button>
         </p>
 
         <p v-if="activeTab !== 'forgot'" class="xyq-agree">
@@ -1063,21 +1081,6 @@ async function onForgotSubmit() {
           {{ t('和') }}
           <NuxtLink :to="localePath('/legal/ai-guidelines')" target="_blank" rel="noopener">{{ t('《AI功能使用规范》') }}</NuxtLink>
         </p>
-
-        <!-- <p v-if="activeTab === 'login'" class="xyq-switch">
-          <button type="button" @click="switchTab('register')">{{ t('立即注册') }}</button>
-          <span class="mx-2 text-zinc-500">·</span>
-          <button type="button" @click="switchTab('forgot')">{{ t('忘记密码') }}</button>
-        </p>
-        <p v-else-if="activeTab === 'register'" class="xyq-switch">
-          {{ t('已有账号？') }}
-          <button type="button" @click="switchTab('login')">{{ t('立即登录') }}</button>
-        </p>
-        <p v-else class="xyq-switch">
-          <button type="button" @click="switchTab('login')">{{ t('返回登录') }}</button>
-          <span class="mx-2 text-zinc-500">·</span>
-          <button type="button" @click="switchTab('register')">{{ t('立即注册') }}</button>
-        </p> -->
 
     <BonusCodeClaimModal
       v-model:open="bonusClaimOpen"

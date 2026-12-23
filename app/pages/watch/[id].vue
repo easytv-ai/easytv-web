@@ -4,6 +4,8 @@ import type { Work, WorkProcess } from '~/types/creative'
 import { createPageMediaUrls, formatCount } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
 import { workFeedLang } from '~/utils/work-lang'
+import { workPreviewUrl } from '~/utils/work-playback'
+import { createWorkPlayer } from '~/utils/work-player'
 import { classifyPublicWorkResponse } from '~/utils/watch-load'
 import { useTrack } from '~/composables/useTrack'
 
@@ -118,7 +120,22 @@ watch(current, (work) => {
     return
   void loadAuthorFollow(work.user_id)
 }, { immediate: true })
-const videoSrc = computed(() => resolveMediaUrl(current.value?.video_url))
+const videoSrc = computed(() => resolveMediaUrl(workPreviewUrl(current.value)))
+const playlist = computed(() => resolveMediaUrl(current.value?.hls_url))
+let player: ReturnType<typeof createWorkPlayer> | undefined
+watch(videoRef, (video, _, onCleanup) => {
+  if (!video)
+    return
+  player = createWorkPlayer(video, playlist.value, videoSrc.value, () => {
+    playing.value = false
+    played.value = false
+    notify(t('watch.video.playbackFailed'), 'error')
+  })
+  onCleanup(() => {
+    player?.destroy()
+    player = undefined
+  })
+}, { flush: 'post' })
 const poster = computed(() => resolveMediaUrl(current.value?.cover_url))
 
 function formatDate(ts: number) {
@@ -220,11 +237,7 @@ async function togglePlay() {
   if (!video)
     return
   if (video.paused) {
-    played.value = true
-    await video.play().catch(() => {})
-    playing.value = !video.paused
-    if (video.paused)
-      played.value = false
+    await player?.play()
   }
   else {
     video.pause()
@@ -605,8 +618,11 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 
       <video
         v-if="current"
+        :key="current.id"
         ref="videoRef"
-        :src="videoSrc"
+        :src="playlist ? undefined : videoSrc || undefined"
+        @playing="playing = played = true"
+        @pause="playing = false"
         playsinline
         :preload="poster ? 'metadata' : 'auto'"
         @click="togglePlay"

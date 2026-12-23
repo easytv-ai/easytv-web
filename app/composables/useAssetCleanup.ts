@@ -1,7 +1,10 @@
 import { computed, onDeactivated, ref, shallowRef, watch } from 'vue'
-import assetApi, { cleanupFilters, type CleanupFilter, type CleanupItem } from '~/api/asset'
+import assetApi, { cleanupFilters, type CleanupDays, type CleanupFilter, type CleanupItem } from '~/api/asset'
 import { fileCleanupSummary } from '~/utils/asset-library'
 import { useStudioRemovalScope } from './useStudioRemovalScope'
+
+// 每批在独立的 15 秒事务内复核引用、原件和封面，与列表展示数量分开。
+const cleanupBatchSize = 5
 
 /** 预览只读取当前空间中本人可清理的来源，确认时固定筛选和 ID，逐批复核。 */
 export function useAssetCleanup(refresh: () => void) {
@@ -12,8 +15,17 @@ export function useAssetCleanup(refresh: () => void) {
   const open = ref(false)
   const loading = ref(false)
   const saving = ref(false)
+  const processed = ref(0)
   const failed = ref(false)
   const rows = shallowRef<CleanupItem[]>([])
+  const policy = shallowRef<CleanupDays>()
+  const idleHint = computed(() => {
+    if (!policy.value) return ''
+    const { generated_days: generated, upload_days: upload, compose_days: compose } = policy.value
+    return generated === upload && generated === compose
+      ? t('assets.cleanup.idleDays', { days: generated })
+      : t('assets.cleanup.idleBySource', { generated, upload, compose })
+  })
   const filters = ref<CleanupFilter[]>([])
   const chosen = ref(new Set<number>())
   const limit = ref(50)
@@ -48,10 +60,12 @@ export function useAssetCleanup(refresh: () => void) {
 
   function reset() {
     open.value = false
+    processed.value = 0
     review.value = undefined
     filters.value = []
     chosen.value.clear()
     rows.value = []
+    policy.value = undefined
     failed.value = loading.value = false
   }
   watch([teamId, canGenerate, () => user.value?.id], reset, { flush: 'sync' })
@@ -78,6 +92,14 @@ export function useAssetCleanup(refresh: () => void) {
           || data.items.some(item => !Number.isSafeInteger(item?.id) || item.id <= 0
             || !Number.isSafeInteger(item.size) || item.size < 0 || !Array.isArray(item.filters)
             || !item.filters.length || item.filters.some(key => !cleanupFilters.includes(key)))) {
+          failed.value = true
+          return
+        }
+        // 分页期间若后台调整了期限，不能把不同标准的清单合并供确认。
+        const days = data.retention_policy
+        if (cursor === 0) policy.value = days
+        if (days?.generated_days !== policy.value?.generated_days || days?.upload_days !== policy.value?.upload_days
+          || days?.compose_days !== policy.value?.compose_days) {
           failed.value = true
           return
         }
@@ -111,9 +133,9 @@ export function useAssetCleanup(refresh: () => void) {
     let error = ''
     const files = fileCleanupSummary(t)
     try {
-      for (let i = 0; i < ids.length; i += 100) {
+      for (let i = 0; i < ids.length; i += cleanupBatchSize) {
         if (!current()) return
-        const batch = ids.slice(i, i + 100)
+        const batch = ids.slice(i, i + cleanupBatchSize)
         const res = await assetApi.cleanup(keys, batch).catch(() => null)
         if (!current()) return
         const data = res?.data
@@ -123,6 +145,7 @@ export function useAssetCleanup(refresh: () => void) {
           break
         }
         done += batch.filter(id => data.removed.includes(id)).length
+        processed.value += batch.length
         files.add(data, data.removed)
       }
       const complete = done === ids.length
@@ -142,5 +165,8 @@ export function useAssetCleanup(refresh: () => void) {
     }
   }
 
-  return { open, loading, saving, failed, counts, filters, chosen, matching, visible, limit, all, toggleAll, selected, bytes, review, preview, reset, check, submit }
+  return {
+    open, loading, saving, processed, cleanupBatchSize, failed, idleHint, counts, filters, chosen, matching,
+    visible, limit, all, toggleAll, selected, bytes, review, preview, reset, check, submit,
+  }
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
+import skillApi from '~/api/skill'
 import type { Asset, Skill, Work } from '~/types/creative'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { resolveMediaUrl } from '~/utils/media'
 import {
   COMMERCE_COUNTRIES,
   COMMERCE_LANGUAGES,
+  COMMERCE_TAG,
   COMMERCE_TOOLS,
   commerceReady,
   commerceSkillMap,
@@ -27,11 +29,11 @@ import {
 type Shot = { key: string, name: string, url: string, file?: File, asset?: Asset }
 type PickKind = 'product' | 'reference' | 'video' | ExtraShotKey
 
-const props = defineProps<{ skills: Skill[] }>()
+const props = defineProps<{ skills?: Skill[] }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
-const scroller = useTemplateRef<HTMLElement>('scroller')
+const closeButton = useTemplateRef<HTMLButtonElement>('closeButton')
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const refInput = useTemplateRef<HTMLInputElement>('refInput')
 const videoInput = useTemplateRef<HTMLInputElement>('videoInput')
@@ -59,16 +61,19 @@ const TOOL_ICONS: Record<CommerceToolId, string> = {
 }
 const busy = ref(false)
 const error = ref('')
-const atStart = ref(true)
-const atEnd = ref(true)
-const matched = computed(() => commerceSkillMap(props.skills))
+const matched = computed(() => commerceSkillMap(props.skills ?? []))
+
+// 全部技能按需翻页，用户无需先滑到对应技能才能使用电商工具。
+async function findToolSkill(slug: string) {
+  const cached = matched.value.get(slug)
+  if (cached)
+    return cached
+  const res = await skillApi.list({ category: COMMERCE_TAG, source: 'official', page: 1, page_size: 24 }).catch(() => null)
+  return res?.success && res.data ? commerceSkillMap(res.data.items).get(slug) : undefined
+}
 
 function titleOf(tool: CommerceTool) {
   return t(`home.commerce.tools.${tool.id}.title`)
-}
-
-function descOf(tool: CommerceTool) {
-  return t(`home.commerce.tools.${tool.id}.desc`)
 }
 
 function coverOf(tool: CommerceTool) {
@@ -187,24 +192,24 @@ const ready = computed(() => {
   })
 })
 
-function open(tool: CommerceTool) {
+function open(id: CommerceToolId) {
+  const tool = COMMERCE_TOOLS.find(item => item.id === id)
+  if (!tool)
+    return
   releaseAll()
   active.value = tool
   form.value = emptyCommerceForm(tool)
   linkOpen.value = false
   error.value = ''
+  nextTick(() => closeButton.value?.focus({ preventScroll: true }))
 }
 
 function remixWork(work: Work) {
   if (!requireLogin())
     return
-  const tool = COMMERCE_TOOLS.find(item => work.video_url ? item.id === 'viralVideo' : item.id === 'viralImage')
-  if (!tool)
-    return
-  open(tool)
-  const url = resolveMediaUrl(work.video_url || work.cover_url)
-  if (tool.id === 'viralVideo' && url) {
-    form.value.mediaLink = url
+  open(work.video_url ? 'viralVideo' : 'viralImage')
+  if (work.video_url) {
+    form.value.mediaLink = resolveMediaUrl(work.video_url)
     linkOpen.value = true
   }
 }
@@ -483,7 +488,7 @@ async function generate() {
     }
     const refShot = reference.value ? await uploadMedia(reference.value, 'image') : null
     const clip = video.value ? await uploadMedia(video.value, 'video') : null
-    const skill = matched.value.get(tool.slug)
+    const skill = await findToolSkill(tool.slug)
     const labels = promptLabels()
     const shotRole = (field: 'product' | 'reference' | ExtraShotKey) => {
       if ((tool.id === 'viralImage' || tool.id === 'productSet') && field === 'product')
@@ -577,65 +582,12 @@ async function generate() {
   }
 }
 
-function updateEdges() {
-  const el = scroller.value
-  if (!el) {
-    atStart.value = true
-    atEnd.value = true
-    return
-  }
-  const max = el.scrollWidth - el.clientWidth
-  atStart.value = el.scrollLeft <= 1
-  atEnd.value = max <= 1 || el.scrollLeft >= max - 1
-}
-
-function page(dir: 1 | -1) {
-  const el = scroller.value
-  if (!el)
-    return
-  const card = el.querySelector<HTMLElement>('.home-commerce__card')
-  const gap = Number.parseFloat(getComputedStyle(el).columnGap || getComputedStyle(el).gap) || 12
-  el.scrollBy({ left: dir * ((card?.offsetWidth || el.clientWidth / 4) + gap), behavior: 'smooth' })
-}
-
-let resizeObserver: ResizeObserver | undefined
-onMounted(() => {
-  const el = scroller.value
-  if (!el)
-    return
-  updateEdges()
-  resizeObserver = new ResizeObserver(updateEdges)
-  resizeObserver.observe(el)
-})
-onBeforeUnmount(() => resizeObserver?.disconnect())
-defineExpose({ remixWork })
+onDeactivated(close)
+onBeforeUnmount(releaseAll)
+defineExpose({ open, remixWork })
 </script>
 
 <template>
-  <div class="home-commerce">
-    <button v-if="!atStart" type="button" class="home-commerce__prev" :aria-label="t('向左')" @click="page(-1)">
-      <UIcon name="i-lucide-chevron-left" class="size-5" />
-    </button>
-    <div ref="scroller" class="home-commerce__scroller" @scroll.passive="updateEdges">
-      <button
-        v-for="tool in COMMERCE_TOOLS"
-        :key="tool.id"
-        type="button"
-        class="home-commerce__card"
-        @click="open(tool)"
-      >
-        <span class="home-commerce__copy">
-          <strong>{{ titleOf(tool) }}</strong>
-          <small>{{ descOf(tool) }}</small>
-        </span>
-        <span class="home-commerce__cover"><img :src="coverOf(tool)" alt=""></span>
-      </button>
-    </div>
-    <button v-if="!atEnd" type="button" class="home-commerce__next" :aria-label="t('向右')" @click="page(1)">
-      <UIcon name="i-lucide-chevron-right" class="size-5" />
-    </button>
-  </div>
-
   <Teleport to="body">
     <div v-if="active" class="studio-modal-mask" @click.self="close" @keydown.esc.stop="close">
       <div class="studio-modal home-commerce-dialog" role="dialog" aria-modal="true" :aria-labelledby="`commerce-${active.id}`">
@@ -656,7 +608,7 @@ defineExpose({ remixWork })
               <span class="home-commerce-dialog__mark"><UIcon :name="TOOL_ICONS[active.id]" class="size-5" /></span>
               {{ titleOf(active) }}
             </h2>
-            <button type="button" class="home-commerce-dialog__close" :aria-label="t('关闭')" :disabled="busy" @click="close">
+            <button ref="closeButton" type="button" class="home-commerce-dialog__close" :aria-label="t('关闭')" :disabled="busy" @click="close">
               <UIcon name="i-lucide-x" class="size-5" />
             </button>
           </div>

@@ -459,6 +459,9 @@ export type Work = {
   cover_url: string
   cover_asset_id?: number
   video_url: string
+  preview_url?: string
+  hls_url?: string
+  playback_status?: '' | 'queued' | 'processing' | 'ready' | 'failed'
   duration: number
   /** 发布时所在画布（制作过程） */
   canvas_id: number

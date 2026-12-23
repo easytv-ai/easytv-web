@@ -47,6 +47,20 @@ describe('asset expiry counts', () => {
     expect(assetApi.list).not.toHaveBeenCalled()
   })
 
+  it('counts the full upload countdown independently of the advance notice setting', async () => {
+    query.value = { source: 'upload' }
+    const { refresh, total, policy } = setup()
+    for (const notice_days of [7, 1]) {
+      const retention_policy = { enabled: true, generated_days: 30, upload_days: 30, compose_days: 30, notice_days }
+      vi.mocked(assetApi.expiring).mockResolvedValueOnce({
+        success: true, data: { ...page(98).data, retention_policy },
+      })
+      await refresh()
+      expect(total.value).toBe(98)
+      expect(policy.value?.upload_days).toBe(30)
+    }
+  })
+
   it('keeps the exact count in the menu and caps only the reminder above 99', async () => {
     const { refresh, sourceTotal, badge, total } = setup()
     query.value = { source: 'upload' }

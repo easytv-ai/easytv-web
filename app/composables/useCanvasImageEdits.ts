@@ -2623,7 +2623,7 @@ function selectedMediaSource() {
  * 语音转字幕（API.md 35.2）：模型动作 transcribe，派生一个文本节点承接 SRT。
  * 先弹小窗选语种 / 区分说话人并显示预估积分（弹窗里已经给了花费，不再走二次确认）。
  */
-const transcribeDialog = reactive({ open: false, sourceId: '', sourceLabel: '', duration: 0, remakeAssetId: 0, remakeKey: '' })
+const transcribeDialog = reactive({ open: false, sourceId: '', sourceLabel: '', duration: 0, remakeAssetId: 0, remakeKey: '', clipUrl: '' })
 const viralAudioBusy = ref(false)
 
 async function onViralRhythm() {
@@ -2693,7 +2693,7 @@ function onViralTranscribe() {
     return
   Object.assign(transcribeDialog, {
     open: true, sourceId: from.id, sourceLabel: from.data.label || t('视频'),
-    duration: plan.duration, remakeAssetId: plan.sourceAssetId, remakeKey: plan.sourceKey || '',
+    duration: plan.duration, remakeAssetId: plan.sourceAssetId, remakeKey: plan.sourceKey || '', clipUrl: '',
   })
 }
 
@@ -2719,16 +2719,27 @@ function transcribeEstimate(model: string) {
   return estimateSpend(model || transcribeModels.value[0] || '', { transcribe: true, duration: transcribeDialog.duration })
 }
 
-async function onTranscribe() {
+async function onTranscribe(timelineId?: string, index?: number) {
   if (!ensureMediaAction('transcribe'))
     return
+  if (timelineId && index !== undefined) {
+    const node = findNode(timelineId) as CanvasFlowNode | undefined
+    if (!isContentNode(node) || nodeFrozen(node)) return
+    const clip = node.data.editClips?.[index]
+    if (clip?.kind !== 'video') return
+    Object.assign(transcribeDialog, {
+      open: true, sourceId: timelineId, sourceLabel: clip.name, duration: clip.duration,
+      clipUrl: clip.url, remakeAssetId: 0, remakeKey: '',
+    })
+    return
+  }
   const picked = selectedMediaSource()
   if (!picked)
     return
   const { from, src } = picked
   // 弹窗先开，时长读到后再补上预估积分
   Object.assign(transcribeDialog, {
-    open: true, remakeAssetId: 0, remakeKey: '',
+    open: true, remakeAssetId: 0, remakeKey: '', clipUrl: '',
     sourceId: from.id,
     sourceLabel: from.data.label || t(from.data.kind === 'audio' ? '音频' : '视频'),
     duration: 0,
@@ -2758,11 +2769,13 @@ async function submitTranscription(request: typeof transcribeDialog, opts: { lan
     return
   if (request.remakeKey && request.remakeKey !== from.data.remakeLocal?.key)
     return
-  const raw = request.remakeKey ? viralVideoUrl(from) : String(from.data.content || '').trim()
+  const clip = request.clipUrl ? from.data.editClips?.find(item => item.kind === 'video' && item.url === request.clipUrl) : undefined
+  if (request.clipUrl && !clip) return
+  const raw = request.remakeKey ? viralVideoUrl(from) : clip?.url || String(from.data.content || '').trim()
   if (!raw || (!request.remakeKey && !isMediaUrl(raw)))
     return
-  const server = !!from.data.assetId && workerAvailable('transcribe') && workerAvailable('trim')
-  let audioId = from.data.assetId
+  let audioId = clip ? clip.assetId : from.data.assetId
+  const server = !!audioId && workerAvailable('transcribe') && workerAvailable('trim')
   if (!server) {
     const url = request.remakeKey ? raw : resolveMediaUrl(raw)
     const blob = await withBrowserMediaJob('split-av', async () => {

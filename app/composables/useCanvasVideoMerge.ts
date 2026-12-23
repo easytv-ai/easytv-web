@@ -11,10 +11,11 @@ import {
   type MergeVideoClip,
 } from '~/utils/canvas-video-merge'
 import { resolveMediaUrl } from '~/utils/media'
+import type { EditClip, EditLayer } from '~/utils/canvas-timeline'
 
 /**
  * 多选视频一键拼接：浏览器 ffmpeg 出片后先落到画布，再后台上传进资产。
- * 不走合成接口，也不烧字幕、配音或配乐。
+ * 剪辑器导出时还需合成独立画面、字幕及音轨。
  */
 export function useCanvasVideoMerge(opts: {
   canvasId?: () => number
@@ -57,15 +58,15 @@ export function useCanvasVideoMerge(opts: {
     return error instanceof Error && error.message ? error.message : opts.t('canvas.merge.fail')
   }
 
-  async function mergeClips(clips: MergeVideoClip[], stillCurrent?: () => boolean) {
+  async function mergeClips(clips: MergeVideoClip[], stillCurrent?: () => boolean, timeline?: EditClip[], layers: EditLayer[] = []) {
     if (running.value || opts.blocked?.())
       return
-    if (clips.length < 2) {
+    if (timeline ? !timeline.length : clips.length < 2) {
       opts.notify(opts.t('canvas.merge.needTwo'), 'error')
       return
     }
     const anchor = opts.findNode(clips[0]!.id)
-    if (!anchor || !isContentNode(anchor) || anchor.data.kind !== 'video')
+    if (!isContentNode(anchor) || anchor.data.kind !== (timeline ? 'timeline' : 'video'))
       return
     running.value = true
     publishMergeProgress({ phase: 'loading', progress: 0 })
@@ -73,11 +74,10 @@ export function useCanvasVideoMerge(opts: {
     try {
       const canvas = await canvasSource.ensure()
       if (!canvas) throw new Error(opts.t('保存失败'))
-      const { mergeVideoBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
-      const blob = await mergeVideoBlobs(
-        clips.map(item => resolveMediaUrl(item.url)),
-        publishMergeProgress,
-      )
+      const { mergeVideoBlobs, renderTimeline } = await import('~/utils/canvas-video-merge.ffmpeg')
+      const blob = timeline
+        ? await renderTimeline(timeline.map(item => ({ ...item, url: resolveMediaUrl(item.url) })), publishMergeProgress, layers)
+        : await mergeVideoBlobs(clips.map(item => resolveMediaUrl(item.url)), publishMergeProgress)
       if (opts.canvasId?.() !== canvas || (stillCurrent && !stillCurrent()))
         return
       blobUrl = URL.createObjectURL(blob)
@@ -91,7 +91,8 @@ export function useCanvasVideoMerge(opts: {
         at = { x: origin.x - parentAt.x, y: origin.y - parentAt.y }
       }
       const sample = clips[0]!
-      const sibling = opts.spawnMediaNode(anchor, 'video', opts.t('canvas.merge.tag'), opts.t('canvas.merge.label', { n: clips.length }), {
+      const count = timeline?.length ?? clips.length
+      const sibling = opts.spawnMediaNode(anchor, 'video', opts.t('canvas.merge.tag'), opts.t('canvas.merge.label', { n: count }), {
         at,
         w: sample.w,
         h: sample.h,
@@ -119,9 +120,9 @@ export function useCanvasVideoMerge(opts: {
       opts.pushHistory()
       const nodeId = sibling.id
       blobUrl = ''
-      opts.notify(opts.t('canvas.merge.ok', { n: clips.length }))
+      opts.notify(opts.t('canvas.merge.ok', { n: count }))
       publishMergeProgress(null)
-      const task = saveMergedAsset(nodeId, blob, clips.length)
+      const task = saveMergedAsset(nodeId, blob, count)
       trackMergeUpload(task)
       void task.catch(() => undefined)
     }

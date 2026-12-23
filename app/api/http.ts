@@ -118,8 +118,8 @@ export default new class Http {
     return fetch(url, { method: 'GET', params }, headers)
   }
 
-  post(url: string, data?: unknown, headers?: Record<string, string>, params?: Record<string, unknown>) {
-    return fetch(url, { method: 'POST', body: data, params }, headers)
+  post(url: string, data?: unknown, headers?: Record<string, string>, params?: Record<string, unknown>, options?: { timeout?: number, signal?: AbortSignal }) {
+    return fetch(url, { method: 'POST', body: data, params, ...options }, headers)
   }
 
   submitOperation(url: string, body: unknown, operationId: string, timeout: number) {

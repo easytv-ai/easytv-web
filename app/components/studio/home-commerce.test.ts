@@ -15,7 +15,6 @@ import {
   filterCommerceTemplates,
   isCommerceHome,
   isCommerceSlug,
-  otherHomeSkills,
   skillSlug,
 } from './home-commerce'
 
@@ -120,15 +119,10 @@ describe('首页电商工具卡', () => {
     expect(COMMERCE_TOOLS.find(item => item.id === 'talkingSell')?.fields).toContain('tone')
   })
 
-  it('商业广告胶囊去掉这十个，其它分类原样截取', () => {
-    const items = [
-      skill(1, '/campaign-poster', '营销海报'),
-      skill(2, '/story-tvc', '剧情TVC广告片'),
-      skill(3, '/beauty-still', '高端美妆商业摄影'),
-    ]
-    expect(otherHomeSkills(items, '商业广告').map(item => item.title)).toEqual(['剧情TVC广告片', '高端美妆商业摄影'])
-    expect(otherHomeSkills(items, '电影美学').map(item => item.id)).toEqual([1, 2, 3])
+  it('只有商业广告分类开启电商工具区', () => {
     expect(isCommerceHome('商业广告')).toBe(true)
+    expect(isCommerceHome('全部')).toBe(false)
+    expect(isCommerceHome('电影美学')).toBe(false)
   })
 
   it('按 slug 对齐官方技能，重复 slug 只留第一条', () => {

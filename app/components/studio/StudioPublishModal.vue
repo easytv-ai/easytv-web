@@ -134,6 +134,17 @@ async function submit() {
       return
     }
     const work = res.data
+    if (work.status !== 1 || (work.playback_status && work.playback_status !== 'ready')) {
+      const failed = work.playback_status === 'failed'
+      toast.add({
+        title: failed ? t('watch.video.failed') : t('watch.video.progressHint'),
+        description: work.title,
+        color: failed ? 'error' : 'neutral',
+        actions: [{ label: t('我的作品'), onClick: () => openSettings('works') }],
+      })
+      emit('close')
+      return
+    }
     toast.add({
       title: t('作品已发布到首页'),
       description: work.title,

@@ -10,6 +10,7 @@ defineProps<{
   nodeCount: number
   menuFromAdd?: boolean
   pickerOpen?: boolean
+  timelineOpen?: boolean
   toolMenu?: boolean
   workflowOpen?: boolean
   /** 一稿多版矩阵面板开着没有 */
@@ -28,6 +29,7 @@ const emit = defineEmits<{
   atlas: []
   add: [event: MouseEvent]
   assets: []
+  timeline: []
   workflow: []
   /** 一稿多版矩阵（平台规格 × 多语言派生） */
   matrix: []
@@ -78,6 +80,17 @@ const emit = defineEmits<{
         <UIcon name="i-lucide-images" class="size-[18px]" />
         <span class="canvas-tools__label" aria-hidden="true">{{ t('canvas.rail.assets') }}</span>
         <span class="canvas-tip">{{ t('资产管理') }}</span>
+      </button>
+      <button
+        type="button"
+        :class="{ 'is-on': timelineOpen }"
+        :aria-label="t('canvas.timeline.editor')"
+        :aria-pressed="timelineOpen"
+        @click="emit('timeline')"
+      >
+        <UIcon name="i-lucide-clapperboard" class="size-[18px]" />
+        <span class="canvas-tools__label" aria-hidden="true">{{ t('canvas.timeline.editor') }}</span>
+        <span class="canvas-tip">{{ t('home.hero.edit') }}</span>
       </button>
       <button
         type="button"

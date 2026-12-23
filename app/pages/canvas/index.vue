@@ -206,8 +206,9 @@ const rawPrompt = route.query.from === 'personal-prompt' ? personalPromptText(pr
 promptEntry.value = undefined
 const skillIdHint = canvasId.value ? 0 : Number(route.query.skill) || 0
 const remakeHint = !canvasId.value && !skillIdHint && route.query.from === 'remake'
+const timelineHint = !canvasId.value && !skillIdHint && route.query.from === 'timeline'
 const assetIdHint = canvasId.value ? 0 : remakeHint ? remakeAssetId(route.query.asset) : Number(route.query.asset) || 0
-if (remakeHint)
+if (remakeHint || timelineHint)
   chatOpen.value = false
 /** 带 skill 时由 applyEntryHints 用模板生成文本节点，这里不重复建 */
 const initialPrompt = canvasId.value || skillIdHint ? '' : rawPrompt
@@ -523,9 +524,18 @@ if (route.query.from === 'subject') {
 /** Agent 页带 skill / asset 进入：有画布模板就整块载入，否则激活对话里的技能 */
 let entryHintsApplied = false
 async function applyEntryHints() {
-  if (entryHintsApplied || !workspace.value || (!skillIdHint && !assetIdHint && !remakeHint))
+  if (entryHintsApplied || !workspace.value || (!skillIdHint && !assetIdHint && !remakeHint && !timelineHint))
     return
   entryHintsApplied = true
+  if (timelineHint) {
+    await router.replace({ query: { ...route.query, from: undefined } })
+    if (!pageLeft && workspace.value) {
+      if (!nameHint)
+        draftName.value = t('home.hero.edit')
+      workspace.value.startTimeline()
+    }
+    return
+  }
   if (skillIdHint) {
     // 私有 Skill 只能通过 /user/skill/:id 读；官方的两个接口都可以
     const res = await skillApi.mineDetail(skillIdHint).then(r => (r?.success ? r : skillApi.get(skillIdHint)))

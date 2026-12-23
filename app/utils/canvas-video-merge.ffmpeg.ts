@@ -4,6 +4,9 @@
  */
 
 import { authUserHeaders } from '~/utils/auth-user'
+import { arrangeClips, drawCaption, fitLayers, sceneArgs, sceneTimes, timelineArgs, type EditClip, type EditLayer } from '~/utils/canvas-timeline'
+import { renderScore } from '~/utils/canvas-agent-score'
+import { resolveMediaUrl } from '~/utils/media'
 import {
   concatOutputTruncated,
   extractAudioArgs,
@@ -858,6 +861,103 @@ async function extractSpreadFrameBlobsJob(
     await Promise.all([input, ...outs].map(file => ffmpeg.deleteFile(file).catch(() => undefined)))
   }
 }
+
+export const hasTimelineAudio = serial(async (url: string) => {
+  const ffmpeg = await loadFfmpeg()
+  try {
+    await writeSource(ffmpeg, url, 'probe.mp4')
+    return /Stream #.*Audio:/.test((await execLogged(ffmpeg, ['-i', 'probe.mp4'])).log)
+  }
+  finally {
+    await ffmpeg.deleteFile('probe.mp4').catch(() => undefined)
+  }
+})
+
+export const detectTimelineCuts = serial(async (clip: EditClip) => {
+  const ffmpeg = await loadFfmpeg()
+  try {
+    await writeSource(ffmpeg, clip.url, 'scene.mp4')
+    const { code, log } = await execLogged(ffmpeg, sceneArgs(clip))
+    if (code !== 0)
+      throw new MergeVideoError('encode')
+    return sceneTimes(log)
+  }
+  finally {
+    await ffmpeg.deleteFile('scene.mp4').catch(() => undefined)
+  }
+})
+
+export const renderTimeline = serial(async (clips: EditClip[], report: (progress: MergeVideoProgress) => void, layers: EditLayer[] = []) => {
+  const ffmpeg = await loadFfmpeg(report)
+  const layerFiles: string[] = []
+  const sources = new Map<string, { file: string, audio: boolean }>()
+  const progress = ({ progress }: { progress: number }) => {
+    if (Number.isFinite(progress))
+      report({ phase: 'encoding', progress: 20 + Math.round(75 * Math.min(1, Math.max(0, progress))) })
+  }
+  try {
+    for (const [index, clip] of clips.entries()) {
+      if (sources.has(clip.url))
+        continue
+      report({ phase: 'reading', progress: Math.round(20 * index / clips.length), index: index + 1, total: clips.length })
+      const file = `input-${index}.${clip.kind === 'image' ? 'jpg' : 'mp4'}`
+      const source = { file, audio: false }
+      sources.set(clip.url, source)
+      await writeSource(ffmpeg, clip.url, file)
+      if (clip.kind === 'video') {
+        const { log } = await execLogged(ffmpeg, ['-i', file])
+        source.audio = /Stream #.*Audio:/.test(log)
+      }
+    }
+    const extra = []
+    const fitted = fitLayers(layers, arrangeClips(clips).total).filter(layer => !layer.disabled)
+    fitted.sort((a, b) => Number(a.kind === 'caption') - Number(b.kind === 'caption'))
+    for (const layer of fitted) {
+      const file = 'layer-' + layerFiles.length + (layer.kind === 'caption' ? '.png' : layer.kind === 'sound' ? '.wav' : '.mp4')
+      layerFiles.push(file)
+      let audio = false
+      if (layer.kind === 'caption') {
+        const canvas = document.createElement('canvas')
+        drawCaption(canvas, layer)
+        const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve))
+        if (!png) throw new MergeVideoError('encode')
+        await ffmpeg.writeFile(file, new Uint8Array(await png.arrayBuffer()))
+      }
+      else if (layer.kind === 'sound') {
+        if ('url' in layer.source)
+          await writeSource(ffmpeg, resolveMediaUrl(layer.source.url), file)
+        else {
+          const wav = renderScore(layer.source.lengths, layer.source.mood)
+          if (!wav) throw new MergeVideoError('encode')
+          await ffmpeg.writeFile(file, new Uint8Array(await wav.arrayBuffer()))
+        }
+        audio = true
+      }
+      else {
+        const url = resolveMediaUrl(layer.clip.url)
+        const existing = sources.get(url)
+        if (existing) {
+          extra.push({ layer, ...existing })
+          continue
+        }
+        await writeSource(ffmpeg, url, file)
+        if (layer.clip.kind === 'video' && layer.volume)
+          audio = /Stream #.*Audio:/.test((await execLogged(ffmpeg, ['-i', file])).log)
+      }
+      extra.push({ layer, file, audio })
+    }
+    const args = timelineArgs(clips.map(clip => ({ clip, ...sources.get(clip.url)! })), extra)
+    ffmpeg.on('progress', progress)
+    if (await ffmpeg.exec(args) !== 0)
+      throw new MergeVideoError('encode')
+    return await outputBlob(ffmpeg, 'timeline.mp4')
+  }
+  finally {
+    ffmpeg.off('progress', progress)
+    const files = ['timeline.mp4', ...layerFiles, ...Array.from(sources.values(), s => s.file)]
+    await Promise.all(files.map(file => ffmpeg.deleteFile(file).catch(() => undefined)))
+  }
+})
 
 export const mergeVideoBlobs = serial(mergeVideoBlobsJob)
 export const extractSpeechBlob = serial(extractSpeechBlobJob)

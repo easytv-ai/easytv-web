@@ -1,6 +1,12 @@
 import http from '~/api/http'
 import type { ApiResponse, PageQuery, Paged } from '~/types/creative'
 
+export type LoginShowcaseItem = {
+  id: number
+  cover_url: string
+  video_url: string
+}
+
 export type Banner = {
   id: number
   title: string
@@ -39,6 +45,10 @@ export const contentApi = {
 
   banners(): Promise<ApiResponse<Banner[]>> {
     return http.get('/banner')
+  },
+
+  loginShowcase(locale: string): Promise<ApiResponse<LoginShowcaseItem[]>> {
+    return http.get('/login-showcase', { locale })
   },
 
   notices(query: PageQuery = {}): Promise<ApiResponse<Paged<Notice>>> {

@@ -85,6 +85,14 @@ describe('创作台文案译文覆盖', () => {
     // 步骤名称和备选故事按变量取词，无法由 t('...') 的静态扫描覆盖。
     for (const step of ['story', 'plan', 'produce', 'publish'])
       keys.add(`create.studio.${step}`)
+    // 剪辑器的工具、图层、字幕样式、配乐和转场根据选择动态取词。
+    for (const key of [
+      'resources', 'caption', 'music', 'transition', 'light', 'sound', 'overlay',
+      'classic', 'boxed', 'gold', 'auto', 'calm', 'pulse', 'cinema',
+      'fade', 'fadeblack', 'fadewhite', 'wipeleft', 'wiperight', 'wipeup', 'wipedown',
+    ])
+      keys.add(`canvas.timeline.${key}`)
+    keys.add('watch.video.processing')
     for (const idea of ['healing', 'suspense', 'scifi', 'wuxia', 'family', 'ad']) {
       keys.add(`create.studio.titles.${idea}`)
       keys.add(`create.input.ideas.${idea}.tag`)

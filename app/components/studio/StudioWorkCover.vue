@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { Work } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { workPreviewUrl } from '~/utils/work-playback'
 
 const props = defineProps<{ work: Work }>()
 const coverFailed = ref(false)
 const videoFailed = ref(false)
 const preview = ref(false)
 const poster = computed(() => !coverFailed.value && resolveMediaUrl(props.work.cover_url))
+const previewUrl = computed(() => workPreviewUrl(props.work))
 const video = useTemplateRef('video')
 
 function start(event: PointerEvent) {
-  if (event.pointerType !== 'mouse' || !props.work.video_url || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (event.pointerType !== 'mouse' || !previewUrl.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     return
   preview.value = true
   nextTick(() => {
@@ -28,7 +30,7 @@ function stop() {
 }
 
 onDeactivated(stop)
-watch(() => [props.work.cover_url, props.work.video_url], () => {
+watch(() => [props.work.cover_url, previewUrl.value], () => {
   stop()
   coverFailed.value = false
   videoFailed.value = false
@@ -40,9 +42,9 @@ watch(() => [props.work.cover_url, props.work.video_url], () => {
     <StudioCoverImage v-if="poster" :src="poster" alt="" @error="coverFailed = true" />
     <UIcon v-else name="i-lucide-clapperboard" class="size-6" />
     <video
-      v-if="work.video_url && !videoFailed && (preview || !poster)"
+      v-if="previewUrl && !videoFailed && (preview || !poster)"
       ref="video"
-      :src="resolveMediaUrl(work.video_url)"
+      :src="resolveMediaUrl(previewUrl)"
       :poster="poster || undefined"
       preload="metadata"
       muted loop playsinline

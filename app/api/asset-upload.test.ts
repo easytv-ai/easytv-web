@@ -7,6 +7,7 @@ import { skillApi } from './skill'
 
 vi.mock('~/utils/acceptLanguage', () => ({ resolveAcceptLanguageHeader: () => 'zh-CN' }))
 vi.mock('~/utils/auth-user', () => ({
+  getUserId: () => '7',
   authUserHeaders: (headers: Record<string, string>) => ({ ...headers, 'EasyTV-Team': '7' }),
 }))
 vi.mock('~/utils/auth-session-expired', () => ({
@@ -197,10 +198,21 @@ describe('素材上传', () => {
     expect(activeAssetUploads.size).toBe(0)
   })
 
-  it('超过阈值时走分片直传，传完登记资产', async () => {
+  it('视频不足 64 MiB 时仍走表单上传', async () => {
+    const small = new File(['clip'], 'clip.mp4', { type: 'video/mp4' })
+    Object.defineProperty(small, 'size', { value: 64 * 1024 * 1024 - 1 })
+    const result = assetApi.upload(small, undefined, undefined, undefined, vi.fn(), new AbortController().signal)
+    expect(requests[0]!.open).toHaveBeenCalledWith('POST', 'https://example.test/user/asset/upload')
+    requests[0]!.onload()
+    await result
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('视频刚好 64 MiB 时无需传入取消信号即可续传，未开启续传时走原分片直传', async () => {
     const big = new File(['clip'], 'clip.mp4', { type: 'video/mp4' })
     Object.defineProperty(big, 'size', { value: DIRECT_UPLOAD_THRESHOLD })
     fetchMock
+      .mockResolvedValueOnce({ success: true, data: { enabled: false } })
       .mockResolvedValueOnce({
         success: true,
         data: {
@@ -212,11 +224,10 @@ describe('素材上传', () => {
       .mockResolvedValueOnce({ success: true, data: { id: 9, url: 'https://cdn.example/a.mp4' } })
     const progress = vi.fn()
     const result = assetApi.upload(big, { canvasId: 56 }, undefined, undefined, progress)
-    for (let i = 0; i < 20 && !requests.length; i++)
-      await Promise.resolve()
-    expect(requests.length).toBe(1)
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.test/user/asset/upload/init')
-    expect(fetchMock.mock.calls[0]![1].body).toMatchObject({
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.test/user/asset/multipart/init')
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.test/user/asset/upload/init')
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({
       filename: 'clip.mp4',
       size: DIRECT_UPLOAD_THRESHOLD,
       canvas_id: 56,
@@ -224,19 +235,18 @@ describe('素材上传', () => {
     expect(requests[0]!.open).toHaveBeenCalledWith('PUT', 'https://oss.test/part1')
     requests[0]!.onload()
     expect(await result).toEqual({ success: true, data: { id: 9, url: 'https://cdn.example/a.mp4' } })
-    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.test/user/asset/upload/complete')
-    expect(fetchMock.mock.calls[1]![1].body).toEqual({ ticket: 'ticket-1' })
+    expect(fetchMock.mock.calls[2]![0]).toBe('https://example.test/user/asset/upload/complete')
+    expect(fetchMock.mock.calls[2]![1].body).toEqual({ ticket: 'ticket-1' })
     expect(progress).toHaveBeenCalledWith(100)
   })
 
   it('存储不支持直传时回退到原上传接口', async () => {
     const big = new File(['clip'], 'clip.mp4', { type: 'video/mp4' })
     Object.defineProperty(big, 'size', { value: DIRECT_UPLOAD_THRESHOLD })
-    fetchMock.mockResolvedValueOnce({ success: false, message: '当前存储不支持分片直传', data: { reason: 'direct_unavailable' } })
+    fetchMock.mockResolvedValueOnce({ success: true, data: { enabled: false } })
+      .mockResolvedValueOnce({ success: false, message: '当前存储不支持分片直传', data: { reason: 'direct_unavailable' } })
     const result = assetApi.upload(big, 13, undefined, undefined, vi.fn())
-    for (let i = 0; i < 20 && !requests.length; i++)
-      await Promise.resolve()
-    expect(requests.length).toBe(1)
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
     expect(requests[0]!.open).toHaveBeenCalledWith('POST', 'https://example.test/user/asset/upload')
     expect(requests[0]!.send.mock.calls[0]![0].get('project_id')).toBe('13')
     requests[0]!.onload()

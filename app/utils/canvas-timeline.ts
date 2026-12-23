@@ -1,0 +1,299 @@
+import { viralCuesFromSrt } from './canvas-viral-audio'
+import { newClipId } from './timeline'
+import type { ScoreMood } from './canvas-agent-score'
+import { SPLIT_MIN_PART, splitRanges } from './canvas-video-merge'
+
+/** Timeline entries are snapshots. Cutting a clip never mutates its source node or file. */
+export type EditClip = {
+  kind: 'image' | 'video'
+  transition?: { type: Transition, duration: number }
+  volume?: number
+  brightness?: number
+  markers?: number[]
+  hidden?: boolean
+  muted?: boolean
+  url: string
+  assetId?: number
+  name: string
+  duration: number
+  start: number
+  end: number
+}
+
+export const transitions = ['fade', 'fadeblack', 'fadewhite', 'wipeleft', 'wiperight', 'wipeup', 'wipedown'] as const
+export type Transition = typeof transitions[number]
+export type CaptionStyle = 'classic' | 'boxed' | 'gold'
+
+type LayerTime = { id: string, at: number, length: number, disabled?: boolean }
+export type Caption = LayerTime & { kind: 'caption', text: string, style: CaptionStyle, title?: boolean }
+export type Sound = LayerTime & {
+  kind: 'sound'
+  start?: number
+  duration: number
+  name: string
+  volume: number
+  source: { url: string, assetId?: number } | { mood: ScoreMood, lengths: number[] }
+}
+export type Overlay = LayerTime & { kind: 'overlay', clip: EditClip, x: number, y: number, size: number, volume: number }
+export type EditLayer = Caption | Sound | Overlay
+
+/** A separate list for reusing source media from a cut, including direct imports. */
+export function timelineMedia(clips: EditClip[], layers: EditLayer[]) {
+  const items = new Map<string, { id?: number, type: 'image' | 'video' | 'audio', url: string, name: string }>()
+  function add(clip: EditClip) {
+    if (!items.has(clip.url))
+      items.set(clip.url, { id: clip.assetId, type: clip.kind, url: clip.url, name: clip.name })
+  }
+  clips.forEach(add)
+  for (const layer of layers) {
+    if (layer.kind === 'overlay')
+      add(layer.clip)
+    if (layer.kind === 'sound' && 'url' in layer.source && !items.has(layer.source.url))
+      items.set(layer.source.url, { id: layer.source.assetId, type: 'audio', url: layer.source.url, name: layer.name })
+  }
+  return Array.from(items.values(), asset => ({ nodeId: '', asset }))
+}
+
+export function transitionDuration(clip: EditClip, next?: EditClip) {
+  if (!next || !clip.transition || !transitions.includes(clip.transition.type))
+    return 0
+  return Math.max(0, Math.min(clip.end - clip.start, next.end - next.start, clip.transition.duration, 3))
+}
+
+export function fitLayers(layers: EditLayer[], total: number) {
+  return layers.flatMap((layer): EditLayer[] => {
+    const at = Math.max(0, layer.at)
+    const length = Math.min(layer.length, total - at)
+    if (!Number.isFinite(length) || length < 0.01)
+      return []
+    return [{ ...layer, at, length }]
+  })
+}
+
+export function captionLayers(srt: string, style: CaptionStyle, total: number, offset = 0, limit = total, from = 0) {
+  return fitLayers(viralCuesFromSrt(srt).map(cue => ({
+    id: newClipId(), kind: 'caption', text: cue.text, style,
+    at: Math.max(from, offset + cue.start), length: Math.min(limit, offset + cue.end) - Math.max(from, offset + cue.start),
+  })), total)
+}
+
+export function layerRows(layers: EditLayer[], total: number) {
+  const rows: EditLayer[][] = []
+  const fitted = fitLayers(layers, total).sort((a, b) => a.at - b.at)
+  for (const kind of ['caption', 'overlay', 'sound']) {
+    for (const layer of fitted.filter(item => item.kind === kind)) {
+      const row = rows.find(items => items[0]?.kind === kind && items.at(-1)!.at + items.at(-1)!.length <= layer.at + 0.001)
+      if (row) row.push(layer)
+      else rows.push([layer])
+    }
+  }
+  return rows
+}
+
+export type ShotStats = { light: number, motion: number }
+
+// Each thumbnail is downscaled to an 8 x 8 block. Compare corresponding pixels between frames.
+export function shotStats(pixels: Uint8ClampedArray, frames: number): ShotStats {
+  let light = 0
+  let change = 0
+  const luminance: number[] = []
+  for (let i = 0; i < pixels.length; i += 4) {
+    const value = (pixels[i]! * 0.299 + pixels[i + 1]! * 0.587 + pixels[i + 2]! * 0.114) / 255
+    light += value
+    if ((i / 4) % (frames * 8) >= 8)
+      change += Math.abs(value - luminance[luminance.length - 8]!)
+    luminance.push(value)
+  }
+  return { light: light / luminance.length, motion: frames > 1 ? change / ((frames - 1) * 64) : 0 }
+}
+
+export function scorePlan(clips: EditClip[], mood?: ScoreMood, stats: ShotStats[] = []) {
+  const { items, total } = arrangeClips(clips)
+  const lengths = items.map(item => item.length)
+  const average = total / Math.max(items.length, 1)
+  const motion = stats.reduce((sum, s) => sum + s.motion, 0) / Math.max(stats.length, 1)
+  const light = stats.length ? stats.reduce((sum, s) => sum + s.light, 0) / stats.length : 0.5
+  const brisk = average < 3 || motion > 0.17
+  return { lengths, mood: mood ?? (brisk ? 'pulse' : light < 0.3 || average > 6 ? 'cinema' : 'calm') } as const
+}
+
+// Same rasterization for browser preview and export, including CJK and multiline captions.
+export function drawCaption(canvas: HTMLCanvasElement, caption: Caption) {
+  canvas.width = 1280
+  canvas.height = 200
+  const ctx = canvas.getContext('2d')!
+  ctx.font = 'bold 42px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
+  const lines = caption.text.split('\n').flatMap(line => line.match(/.{1,25}/gu) ?? []).slice(0, 3)
+  lines.forEach((line, i) => {
+    const y = 134 - (lines.length - 1 - i) * 52
+    if (caption.style === 'boxed') {
+      ctx.fillStyle = 'rgba(0,0,0,.7)'
+      const width = Math.min(1160, ctx.measureText(line).width) + 34
+      ctx.fillRect(640 - width / 2, y - 26, width, 52)
+    }
+    ctx.strokeStyle = '#111'
+    ctx.lineWidth = 5
+    ctx.strokeText(line, 640, y, 1160)
+    ctx.fillStyle = caption.style === 'gold' ? '#ffda60' : '#fff'
+    ctx.fillText(line, 640, y, 1160)
+  })
+}
+
+export function arrangeClips(clips: EditClip[]) {
+  let total = 0
+  const items = clips.map((clip, index) => {
+    const offset = total
+    const length = clip.end - clip.start
+    total += length
+    return { clip, index, offset, length, until: total }
+  })
+  return { items, total }
+}
+
+export function trimClip(clip: EditClip, edge: 'start' | 'end', value: number): EditClip {
+  if (!Number.isFinite(value) || clip.end - clip.start < SPLIT_MIN_PART - 0.001)
+    return clip
+  if (clip.kind === 'image') {
+    const end = Math.max(SPLIT_MIN_PART, edge === 'end' ? value : clip.end - value)
+    return { ...clip, end, duration: end }
+  }
+  const limit = edge === 'start'
+    ? Math.max(0, Math.min(value, clip.end - SPLIT_MIN_PART))
+    : Math.min(clip.duration, Math.max(value, clip.start + SPLIT_MIN_PART))
+  return { ...clip, [edge]: limit }
+}
+
+export function rulerMarks(total: number, width: number) {
+  const seconds = total || 1
+  const minStep = seconds * 72 / Math.max(72, width)
+  const unit = Math.pow(10, Math.max(0, Math.floor(Math.log10(minStep))))
+  const step = ([1, 2, 5, 10].find(n => n * unit >= minStep) ?? 10) * unit
+  return Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step)
+}
+
+// Keep frame ticks aligned to the 30 fps output as the timeline zoom changes.
+export function frameMarks(seconds: number, width: number) {
+  const step = [1, 2, 5, 10, 15].find(frames => width * frames >= seconds * 30 * 60)
+  if (!step) return rulerMarks(seconds, width)
+  return Array.from({ length: Math.floor(seconds * 30 / step) + 1 }, (_, i) => i * step / 30)
+}
+
+export function roughCut(clip: EditClip, cuts: number[]) {
+  return (cutClip(clip, cuts) ?? [clip]).map((part) => {
+    const trim = Math.max(0, (part.end - part.start - 3) / 2)
+    return { ...part, start: part.start + trim, end: part.end - trim }
+  })
+}
+
+export function clipLight(clip: EditClip) {
+  return Number.isFinite(clip.brightness) ? Math.max(0.5, Math.min(1.5, clip.brightness!)) : 1
+}
+
+export function cutClip(clip: EditClip, seconds: number[]) {
+  const length = clip.end - clip.start
+  const ranges = splitRanges(seconds.map(s => s / length), length)
+  return ranges?.map(({ start, end }) => ({
+    ...clip,
+    transition: end === length ? clip.transition : undefined,
+    start: clip.start + start,
+    end: end === length ? clip.end : clip.start + end,
+  }))
+}
+
+export function sceneTimes(log: string) {
+  return Array.from(log.matchAll(/showinfo[^\n]*?\bpts_time:\s*([\d.]+)/g), match => Number(match[1]))
+}
+
+export function sceneArgs(clip: EditClip) {
+  return [
+    '-ss', String(clip.start), '-t', String(clip.end - clip.start), '-i', 'scene.mp4',
+    '-an', '-vf', 'scale=320:-2,select=gt(scene\\,0.32),showinfo', '-f', 'null', '-',
+  ]
+}
+
+type RenderLayer = { layer: EditLayer, file: string, audio: boolean }
+
+export function timelineArgs(inputs: { clip: EditClip, file: string, audio: boolean }[], layers: RenderLayer[] = []) {
+  const args = ['-y']
+  const filters: string[] = []
+  const track = arrangeClips(inputs.map(input => input.clip))
+  const joins = track.items.map(({ clip, index }) => transitionDuration(clip, inputs[index + 1]?.clip))
+  const effects = joins.some(Boolean)
+  const pads: string[] = []
+  const audio = (i: number) => '[' + i + ':a:0]asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo'
+  for (const [i, { clip, file, audio: audible }] of inputs.entries()) {
+    const length = (clip.end - clip.start).toFixed(4)
+    if (clip.kind === 'image')
+      args.push('-loop', '1', '-framerate', '30')
+    else
+      args.push('-ss', String(clip.start))
+    args.push('-t', length, '-i', file)
+    // Pre-roll a still of the incoming shot. Audio and absolute layer times stay unchanged.
+    const lead = joins[i - 1]
+    const pad = lead ? ',tpad=start_mode=clone:start_duration=' + lead.toFixed(4) : ''
+    const light = clipLight(clip)
+    const grade = clip.hidden ? ',drawbox=color=black:t=fill' : light === 1 ? '' : ',lutrgb=r=val*' + light + ':g=val*' + light + ':b=val*' + light
+    filters.push('[' + i + ':v:0]setpts=PTS-STARTPTS,fps=30,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1' + grade + ',format=yuv420p' + pad + ',settb=AVTB[v' + i + ']')
+    const sound = audible && !clip.muted ? audio(i) + ',volume=' + Number(clip.volume ?? 1) + ',apad' : 'anullsrc=r=44100:cl=stereo'
+    filters.push(sound + ',atrim=duration=' + length + '[a' + i + ']')
+    pads.push((effects ? '' : '[v' + i + ']') + '[a' + i + ']')
+  }
+  let video = 'v'
+  if (!effects)
+    filters.push(pads.join('') + 'concat=n=' + inputs.length + ':v=1:a=1[v][a]')
+  else {
+    filters.push(pads.join('') + 'concat=n=' + inputs.length + ':v=0:a=1[a]')
+    video = 'v0'
+    for (let i = 1; i < inputs.length; i++) {
+      const prev = track.items[i - 1]!
+      const d = joins[i - 1]!
+      const join = d
+        ? 'xfade=transition=' + prev.clip.transition!.type + ':duration=' + d.toFixed(4) + ':offset=' + (prev.until - d).toFixed(4)
+        : 'concat=n=2:v=1:a=0'
+      filters.push('[' + video + '][v' + i + ']' + join + ',fps=30,settb=AVTB[j' + i + ']')
+      video = 'j' + i
+    }
+  }
+  const mix = ['[a]']
+  for (const [index, { layer, file, audio: audible }] of layers.entries()) {
+    const i = inputs.length + index
+    const at = layer.at.toFixed(4)
+    const end = (layer.at + layer.length).toFixed(4)
+    if (layer.kind === 'overlay' && layer.clip.kind === 'video')
+      args.push('-ss', String(layer.clip.start))
+    if (layer.kind === 'sound' && layer.start)
+      args.push('-ss', String(layer.start))
+    args.push('-i', file)
+    if (layer.kind !== 'sound') {
+      const image = layer.kind === 'caption' || layer.clip.kind === 'image'
+      let x = 0
+      let y = layer.kind === 'caption' && layer.title ? 226 : 520
+      let scale = ''
+      if (layer.kind === 'overlay') {
+        const width = Math.max(2, Math.round(640 * layer.size)) * 2
+        const height = Math.max(2, Math.round(360 * layer.size)) * 2
+        x = Math.round((1280 - width) * layer.x)
+        y = Math.round((720 - height) * layer.y)
+        scale = 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,'
+      }
+      const shift = image ? '' : '+' + at + '/TB'
+      filters.push('[' + i + ':v:0]' + scale + 'setpts=PTS-STARTPTS' + shift + '[l' + i + ']')
+      filters.push('[' + video + '][l' + i + ']overlay=' + x + ':' + y + ":enable='gte(t," + at + ')*lt(t,' + end + ")'[o" + i + ']')
+      video = 'o' + i
+    }
+    if (layer.kind !== 'caption' && audible && layer.volume > 0) {
+      const delay = Math.round(layer.at * 1000)
+      filters.push(audio(i) + ',atrim=duration=' + layer.length.toFixed(4) + ',volume=' + Number(layer.volume) + ',adelay=' + delay + '|' + delay + '[m' + i + ']')
+      mix.push('[m' + i + ']')
+    }
+  }
+  if (mix.length > 1)
+    filters.push(mix.join('') + 'amix=inputs=' + mix.length + ':duration=first:normalize=0,alimiter=limit=0.97:level=false[mixed]')
+  return [
+    ...args, '-filter_complex', filters.join(';'), '-map', '[' + video + ']', '-map', mix.length > 1 ? '[mixed]' : '[a]',
+    '-t', track.total.toFixed(4), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-c:a', 'aac', '-movflags', '+faststart', 'timeline.mp4',
+  ]
+}

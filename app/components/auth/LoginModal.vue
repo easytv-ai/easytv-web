@@ -29,7 +29,7 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <div v-if="open" class="login-modal" @click.self="closeLogin">
-      <div class="xyq-auth-dialog" role="dialog" aria-modal="true" :aria-label="t('欢迎登录')">
+      <div class="xyq-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-form-title">
         <button type="button" class="xyq-auth-close" :aria-label="t('关闭')" @click="closeLogin">
           <UIcon name="i-lucide-x" class="size-4" />
         </button>

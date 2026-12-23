@@ -4,6 +4,7 @@ import type { CampaignEntry } from '~/types/creative'
 import { CAMPAIGN_ACTIVE, CAMPAIGN_SETTLED, useCampaign } from '~/composables/useCampaign'
 import { useTrack } from '~/composables/useTrack'
 import { createPageMediaUrls } from '~/utils/media'
+import { workPreviewUrl } from '~/utils/work-playback'
 
 const { t } = useI18n()
 
@@ -301,7 +302,7 @@ onMounted(() => {
           >
             <div class="show-card__cover">
               <video
-                :src="resolveMediaUrl(entry.work?.video_url)"
+                :src="resolveMediaUrl(workPreviewUrl(entry.work)) || undefined"
                 :poster="resolveMediaUrl(entry.work?.cover_url)"
                 muted
                 loop
