@@ -3649,6 +3649,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "Vérification de la génération",
+    "deliverySaving": "Enregistrement du résultat",
     "practice": {
       "chatSendBlocked": "Impossible d'envoyer un message pendant l'entraînement. Quittez l'entraînement pour utiliser le chat.",
       "kicker": "Aucun point débité · canevas restauré à la sortie",
@@ -5326,6 +5328,10 @@
       "agentChipSteps": "Préciser les étapes",
       "agentChipCategory": "Ajouter la catégorie",
       "authorAsk": {
+        "intentQ": "Que souhaitez-vous faire ?",
+        "intentCreate": "Créer un skill de zéro",
+        "intentUpdate": "Mettre à jour mon skill",
+        "intentTest": "Tester mon skill",
         "audienceQ": "Pour qui est ce skill ?",
         "audienceEcommerce": "Vendeurs e-commerce",
         "audienceDrama": "Auteurs de short drama",

@@ -433,8 +433,13 @@ onBeforeUnmount(() => {
           <div class="tasks-item__head">
             <span class="tasks-status-badge" :class="`is-${item.status}`">
               <UIcon v-if="isActive(item)" name="i-lucide-loader-circle" class="size-3 animate-spin" />
-              {{ t(STATUS_LABEL[item.status]) }}
-              <template v-if="item.status === 'running' && item.progress"> {{ item.progress }}%</template>
+              <template v-if="item.status === 'running' && item.delivery_phase">
+                {{ item.delivery_phase === 'saving' ? t('canvas.deliverySaving') : t('canvas.deliveryConfirming') }}
+              </template>
+              <template v-else>
+                {{ t(STATUS_LABEL[item.status]) }}
+                <template v-if="item.status === 'running' && item.progress"> {{ item.progress }}%</template>
+              </template>
             </span>
             <strong>{{ modelDisplayName(item.model) }}</strong>
             <small>{{ t(typeLabel(item.type)) }} · {{ fmtTime(item.created_at) }} · {{ duration(item) }}</small>

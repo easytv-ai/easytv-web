@@ -46,14 +46,10 @@ const modelMenu = ref(false)
 
 const editModels = computed(() => listImageEditModels(generationModels.value, false))
 const pickerModels = computed(() => editModels.value.map((item) => {
-  const name = shortModelName(item)
-  const label = String(item.label || '').trim()
-  const desc = label && label !== name ? label : (item.provider || '')
   const promo = item.priced ? modelPromoDisplay(item, isMember.value) : null
   return {
     id: item.model,
-    name,
-    desc,
+    name: shortModelName(item),
     icon: String(item.icon || '').trim(),
     ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
   }
@@ -218,7 +214,7 @@ onUnmounted(() => {
             type="button"
             class="canvas-inspector__model-btn"
             :class="{ 'is-on': modelMenu }"
-            :title="currentPicker.desc || currentPicker.name"
+            :title="currentPicker.name"
             :aria-expanded="modelMenu"
             :aria-label="t('模型')"
             @click="toggleModel"
@@ -238,7 +234,6 @@ onUnmounted(() => {
               <CanvasModelIcon :icon="item.icon" :fallback="item.name" />
               <span>
                 <strong>{{ item.name }}</strong>
-                <em v-if="item.desc" :title="item.desc">{{ item.desc }}</em>
                 <small v-if="item.promo" class="canvas-promo">
                   <s>{{ item.promo.origin }}</s>
                   {{ t('{n} 积分/{unit}', { n: item.promo.price, unit: t(item.promo.unit) }) }}

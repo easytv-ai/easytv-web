@@ -180,33 +180,12 @@ type ModelOption = {
   icon?: string
   /** 促销中：促销价 / 划线原价 / 标签（会员按会员价对比） */
   promo?: { price: number, origin: number, label: string, unit: string }
-  /** 网关详情（API.md 28）：有则优先作副文案 */
-  detail?: GenerationModelDetail | null
+  vendorInfo?: string
   /** 近 7 天失败偏多（API.md 37）：名字后带「近期失败多」小标 */
   warn?: boolean
   failRate?: number
   /** 近 30 天留用率（API.md 39.4）：样本够才有，下拉里多一行小字 */
   keep?: { rate: number, pulls: number }
-}
-
-/** 副文案：优先网关 description，其次 category/vendor，最后 label/provider */
-function modelOptionDesc(item: GenerationModel, detail?: GenerationModelDetail | null) {
-  const name = shortModelName(item)
-  if (detail?.gateway_available) {
-    const description = String(detail.description || '').trim()
-    if (description)
-      return description
-    const vendor = String(detail.vendor?.name || '').trim()
-    const category = String(detail.category || '').trim()
-    if (vendor && category)
-      return `${vendor} · ${category}`
-    if (vendor || category)
-      return vendor || category
-  }
-  const label = String(item.label || '').trim()
-  if (label && label !== name)
-    return label
-  return item.provider || ''
 }
 
 function modelIconName(item: { icon?: string } | null | undefined, detail?: GenerationModelDetail | null) {
@@ -227,14 +206,15 @@ function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): 
     .filter(item => item.type === type && (!only || only(item)))
     .map((item) => {
       const detail = peekModelDetail(item.model)
+      const info = detail?.gateway_available ? detail : null
       const promo = item.priced ? modelPromoDisplay(item, isMember.value) : null
       const keep = modelKeepInfo(item)
       return {
         id: item.model,
         name: shortModelName(item),
-        desc: modelOptionDesc(item, detail),
+        desc: info?.description?.trim() || '',
+        vendorInfo: [info?.vendor?.name?.trim(), info?.category?.trim()].filter(Boolean).join(' · '),
         icon: modelIconName(item, detail),
-        detail,
         ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
         ...(item.recent_warn ? { warn: true, failRate: item.recent_fail_rate } : {}),
         ...(keep ? { keep } : {}),
@@ -2760,8 +2740,7 @@ const placeholder = computed(() => {
           <span class="canvas-inspector__model-name">{{ currentModel.name }}</span>
           <i v-if="currentModel.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
           <UIcon :name="expanded || modelMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
-          <!-- 原生 title 一动就消失；换应用统一的悬停提示，模型菜单打开时不显示。说明单独包一层，箭头才不会把省略号撑破。 -->
-          <span v-if="!modelMenu && currentModel.desc" class="canvas-tip canvas-tip--up canvas-tip--model">
+          <span v-if="!modelMenu && !specMenu && currentModel.desc" class="canvas-tip canvas-tip--up canvas-tip--model">
             <span>{{ currentModel.desc }}</span>
           </span>
         </button>
@@ -2780,10 +2759,7 @@ const placeholder = computed(() => {
               <strong>{{ item.name }}</strong>
               <i v-if="item.warn" class="canvas-inspector__model-warn">{{ t('近期失败多') }}</i>
               <em v-if="item.desc">{{ item.desc }}</em>
-              <small v-if="item.detail?.gateway_available && item.detail.vendor?.name" class="canvas-inspector__model-vendor">
-                {{ item.detail.vendor.name }}
-                <template v-if="item.detail.category"> · {{ item.detail.category }}</template>
-              </small>
+              <small v-if="item.vendorInfo" class="canvas-inspector__model-vendor">{{ item.vendorInfo }}</small>
               <small v-if="item.keep" class="canvas-inspector__model-vendor">
                 {{ t('canvas.keep.line', { rate: item.keep.rate, n: item.keep.pulls }) }}
               </small>

@@ -161,7 +161,7 @@ export function skillAuthorAskState(ask: AgentAsk): {
   }
 }
 
-export function bindSkillAuthorAsk<T extends { ask?: unknown, group?: QuestionGroup }>(
+export function bindSkillAuthorAsk<T extends object>(
   msg: T,
   raw: Parameters<typeof normalizeAgentAsk>[0] | AgentAsk | null | undefined,
 ) {

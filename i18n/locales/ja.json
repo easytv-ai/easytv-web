@@ -3650,6 +3650,8 @@
     }
   },
   "canvas": {
+    "deliveryConfirming": "生成結果を確認中",
+    "deliverySaving": "結果を保存中",
     "practice": {
       "chatSendBlocked": "練習中は送信できません。練習を終了してからチャットをご利用ください。",
       "kicker": "クレジット消費なし · 終了時にキャンバスを復元",
@@ -5327,6 +5329,10 @@
       "agentChipSteps": "手順をもっと具体的に",
       "agentChipCategory": "分類を入れる",
       "authorAsk": {
+        "intentQ": "何をしますか？",
+        "intentCreate": "スキルを一から作成",
+        "intentUpdate": "自分のスキルを更新",
+        "intentTest": "自分のスキルをテスト",
         "audienceQ": "このスキルは誰向け？",
         "audienceEcommerce": "EC 出品者",
         "audienceDrama": "短編ドラマ作者",

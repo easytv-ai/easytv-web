@@ -133,6 +133,7 @@ export type CanvasNodeData = {
   taskId?: number
   taskStatus?: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' | ''
   taskProgress?: number
+  taskPhase?: 'confirming' | 'saving' | ''
   taskStartedAt?: number
   taskError?: string
   /** 新手跟练的成片卡：收尾步留在画布中央的那张（节点上带「跟练成片」角标，退出跟练随快照消失） */
@@ -423,6 +424,7 @@ export function cloneContentNodeData(data: CanvasNodeData, extra?: Partial<Canva
     taskId: undefined,
     taskStatus: '',
     taskProgress: 0,
+    taskPhase: undefined,
     taskStartedAt: undefined,
     taskError: '',
     mediaJobId: undefined,

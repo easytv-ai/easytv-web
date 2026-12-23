@@ -9,7 +9,7 @@ import { STYLE_CATEGORIES, styleMatchesModel } from '~/utils/style-library'
 const { t } = useI18n()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { ensure, displayName } = useModelDisplayName()
-const generationModels = useState<import('~/types/creative').GenerationModel[]>('generation-models', () => [])
+const generationModels = useState<GenerationModel[]>('generation-models', () => [])
 
 const props = defineProps<{
   open: boolean
@@ -368,14 +368,6 @@ function onExtract() {
   emit('extract')
 }
 
-function modelDesc(item: GenerationModel) {
-  const name = shortModelName(item)
-  const label = String(item.label || '').trim()
-  if (label && label !== name && label !== item.model)
-    return label
-  return item.provider || ''
-}
-
 function onCard(event: Event, item: Style) {
   if ((event.target as HTMLElement | null)?.closest('button'))
     return
@@ -543,7 +535,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                   <CanvasModelIcon :icon="item.icon" :fallback="shortModelName(item)" />
                   <span>
                     <strong>{{ shortModelName(item) }}</strong>
-                    <em v-if="modelDesc(item)">{{ modelDesc(item) }}</em>
                   </span>
                   <UIcon v-if="modelId === item.model" name="i-lucide-check" class="size-4" />
                 </button>
