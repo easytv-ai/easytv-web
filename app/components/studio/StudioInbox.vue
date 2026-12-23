@@ -10,6 +10,8 @@ const toast = useToast()
 const { openSettings } = useSettingsModal()
 const { inboxOpen, closeInbox, unreadCount, markRead, markAllRead } = useStudioInbox()
 const { isLoggedIn } = useAuth()
+const { teamId, teams, loadTeams, switchTo } = useWorkspace()
+const { confirm } = useConfirm()
 const localePath = useLocalePath()
 const tab = ref<'mine' | 'notice'>('mine')
 const expanded = ref<number | null>(null)
@@ -101,13 +103,28 @@ async function onMarkAllRead() {
   }
 }
 
-function onItemClick(item: Notification | Notice) {
+async function onItemClick(item: Notification | Notice) {
   if ('read_at' in item) {
     void onMarkRead(item)
     if (item.link) {
       closeInbox()
       // 设置链接直接打开对应设置，不离开当前页。
       const url = new URL(item.link, 'http://local')
+      if (url.pathname === '/assets' && url.searchParams.get('retention') === 'expiring' && url.searchParams.has('team_id')) {
+        const target = Number(url.searchParams.get('team_id'))
+        if (!Number.isSafeInteger(target) || target < 0) return
+        if (target !== teamId.value) {
+          if (target) await loadTeams(true)
+          const name = target ? teams.value.find(team => team.id === target)?.name : t('个人空间')
+          if (!name) {
+            toast.add({ title: t('assets.lifecycle.spaceUnavailable'), color: 'error' })
+            return
+          }
+          if (await confirm(t('assets.lifecycle.switchSpace', { name })))
+            switchTo(target, url.pathname + url.search)
+          return
+        }
+      }
       if (pathWithoutLocale(url.pathname) === '/settings')
         openSettings(resolveSettingsTab(url.searchParams.get('tab')))
       else

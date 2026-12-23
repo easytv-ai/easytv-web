@@ -23,7 +23,7 @@ import { glanceVideo } from '~/utils/canvas-video-glance'
 import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { fillSkillExample, nextSkillSlot, parseSkillExample, skillExampleAssets, skillExampleMirror, slotAtCaret, unwrapSkillExample } from '~/utils/skill-example'
-import { effectiveUnitPrice, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
+import { audioTaskSeconds, effectiveUnitPrice, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
 import { isVisionTextModel, pickVisionTextModel } from '~/utils/image-input'
 import type { AgentAsk, AgentImage } from '~/utils/canvas-assist'
@@ -4043,9 +4043,14 @@ function quoteChatMediaPoints(card: ChatMediaConfirmCard) {
   const row = models.value.find(item => item.model === card.model && item.type === card.mediaType)
   if (!row?.priced)
     return 0
+  const references = card.refs?.filter(ref => ref.url.trim()).length || 0
+  if (row.type === 'image')
+    return estimateImagePoints(row, isMember.value, {}, references)
+  if (row.type === 'audio')
+    return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), row.unit, 1, audioTaskSeconds({}, styleRequestPrefix() + card.prompt))
   const unit = String(row.unit || '')
   const duration = unit === 'second' ? estimateSecondDuration(card.seconds || genSeconds.value || 5) : 0
-  const factor = priceFactorOf(row.price_factors, card.resolution || genResolution.value, false, duration)
+  const factor = priceFactorOf(row.price_factors, card.resolution || genResolution.value, false, duration, 0, row.model, references > 0)
   return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), unit, 1, duration, factor)
 }
 

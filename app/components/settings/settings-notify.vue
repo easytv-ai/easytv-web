@@ -87,7 +87,7 @@ const PREF_DESC: Record<string, string> = {
   comment: '有人评论你的作品、回复你，或你的评论被隐藏时通知',
   like: '作品收到新的喜欢时通知，每部作品每天最多一条',
   task: '任务超时终止、积分退回时通知',
-  system: '运营手动发送的站内消息',
+  system: 'assets.lifecycle.systemMessages',
 }
 
 function prefLabel(item: { type: string, label: string }) {

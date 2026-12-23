@@ -3,7 +3,7 @@ import type { GenerationModel, MediaAction } from '~/types/creative'
 import type { CanvasGroupLayout } from '~/utils/canvas-group'
 import { GROUP_COLORS, GROUP_LAYOUTS, groupFill } from '~/utils/canvas-group'
 import { pickCanvasImageEditModel, pickRemoveBgModel, pickVisionTextModel } from '~/utils/image-input'
-import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateImagePoints, estimateTaskPoints } from '~/utils/model-price'
 import { mediaBarItemState } from '~/utils/canvas-media-job'
 import { fillI18n } from '~/utils/i18n-fill'
 
@@ -41,7 +41,7 @@ const imageEditCost = computed(() => {
     return ''
   if (!model.priced)
     return t('未定价')
-  return estimateTaskPoints(effectiveUnitPrice(model, isMember.value), model.unit, 1)
+  return estimateImagePoints(model, isMember.value, {}, 1)
 })
 
 /** 和 runRemoveBg 同一条：后台去除背景模型，没配就退回图片编辑模型 */
@@ -52,7 +52,7 @@ const removeBgCost = computed(() => {
     return ''
   if (!model.priced)
     return t('未定价')
-  return estimateTaskPoints(effectiveUnitPrice(model, isMember.value), model.unit, 1)
+  return estimateImagePoints(model, isMember.value, {}, 1)
 })
 
 const props = withDefaults(defineProps<{

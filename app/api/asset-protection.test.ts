@@ -103,17 +103,13 @@ describe('素材列表移除和项目保护', () => {
     ])
   })
 
-  it('单张画布回收、恢复和历史版本恢复只走画布对应端点', async () => {
-    const move = vi.mocked(http.delete).mockReset()
-    const get = vi.mocked(http.get).mockReset()
+  it('单张画布仅保留版本回滚，不能独立回收或恢复', async () => {
     const post = vi.mocked(http.post).mockReset()
-    await canvasApi.remove(37)
-    await canvasApi.trash({ page: 2, page_size: 20 })
-    await canvasApi.restore(37)
+    expect(canvasApi).not.toHaveProperty('remove')
+    expect(canvasApi).not.toHaveProperty('trash')
+    expect(canvasApi).not.toHaveProperty('restore')
     await canvasApi.restoreVersion(37, 8)
-    expect(move.mock.calls).toEqual([['/user/canvas/37']])
-    expect(get.mock.calls).toEqual([['/user/canvas/trash', { page: 2, page_size: 20 }]])
-    expect(post.mock.calls).toEqual([['/user/canvas/37/restore'], ['/user/canvas/37/versions/8/restore']])
+    expect(post.mock.calls).toEqual([['/user/canvas/37/versions/8/restore']])
   })
 
   it('删除主体和风格不调用素材删除或清理端点', async () => {
@@ -135,19 +131,13 @@ describe('素材列表移除和项目保护', () => {
     ])
   })
 
-  it('支持恢复整批画布和手动指定旧项目画布', async () => {
+  it('项目整组恢复与正常项目找回历史画布使用独立的项目接口', async () => {
     const post = vi.mocked(http.post).mockReset()
     await projectApi.restore(11)
-    await projectApi.restore(12, [4, 7])
-    await projectApi.restore(13, undefined, true)
-    await projectApi.restore(13, [], true)
-    await projectApi.restore(14, [3, 15], true)
+    await projectApi.recoverCanvases(12)
     expect(post.mock.calls).toEqual([
       ['/user/project/11/restore', {}],
-      ['/user/project/12/restore', { canvas_ids: [4, 7] }],
-      ['/user/project/13/restore?choose_independent=true', {}],
-      ['/user/project/13/restore?choose_independent=true', { canvas_ids: [] }],
-      ['/user/project/14/restore?choose_independent=true', { canvas_ids: [3, 15] }],
+      ['/user/project/12/recover-canvases', {}],
     ])
   })
 

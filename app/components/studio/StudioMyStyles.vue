@@ -8,7 +8,6 @@ import { styleStatusLabel } from '~/utils/canvas-style-extract'
 import { writeChatEntry } from '~/utils/chat-entry'
 import { resolveMediaUrl } from '~/utils/media'
 
-defineProps<{ hideCreate?: boolean }>()
 const keyword = defineModel<string>('keyword', { required: true })
 const { t } = useI18n()
 const localePath = useLocalePath()
@@ -27,6 +26,7 @@ const editing = ref<Style | null>(null)
 const editorOpen = ref(false)
 const preview = ref<Style | null>(null)
 const photo = ref('')
+const filtered = computed(() => !!(keyword.value.trim() || kind.value))
 const items = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   return mine.value.filter((item) => {
@@ -137,15 +137,14 @@ function actions(item: Style): DropdownMenuItem[][] {
 <template>
   <section class="my-styles" :aria-label="t('canvas.styleLibrary.myStyles')">
     <div class="my-styles__bar">
-      <div class="show-tags show-tags--filters">
+      <div class="show-tags show-tags--filters" role="group" :aria-label="t('类型')">
         <button v-for="option in kinds" :key="option.value" type="button" :class="{ 'is-on': option.value === kind }" :aria-pressed="option.value === kind" @click="kind = option.value">
           {{ option.label }}
         </button>
       </div>
-      <button v-if="!hideCreate" type="button" class="my-styles__primary" :disabled="loading" @click="openEditor()">
-        <UIcon name="i-lucide-plus" class="size-4" />
-        {{ t('新建风格') }}
-      </button>
+      <UButton v-if="filtered && items.length" color="neutral" variant="ghost" size="sm" icon="i-lucide-funnel-x" @click="resetFilters">
+        {{ t('assets.library.clear') }}
+      </UButton>
     </div>
 
     <div v-if="loading" class="my-styles__grid" aria-busy="true">
@@ -157,8 +156,8 @@ function actions(item: Style): DropdownMenuItem[][] {
     <StudioEmpty v-else-if="failed" compact :title="t('我的风格加载失败')" :description="t('稍后再试')">
       <button type="button" class="projects-tool-btn" @click="load">{{ t('重试') }}</button>
     </StudioEmpty>
-    <StudioEmpty v-else-if="!items.length && (keyword.trim() || kind)" compact :title="t('没有匹配的风格')">
-      <button type="button" class="projects-tool-btn" @click="resetFilters">{{ t('重置') }}</button>
+    <StudioEmpty v-else-if="!items.length && filtered" compact :title="t('没有匹配的风格')">
+      <button type="button" class="projects-tool-btn" @click="resetFilters">{{ t('assets.library.clear') }}</button>
     </StudioEmpty>
     <div v-else-if="!mine.length" class="my-styles__empty">
       <div class="my-styles__samples" aria-hidden="true">
@@ -166,9 +165,6 @@ function actions(item: Style): DropdownMenuItem[][] {
       </div>
       <strong>{{ t('还没有自定义风格') }}</strong>
       <p>{{ t('assets.myStyles.empty') }}</p>
-      <button type="button" class="my-styles__primary" @click="openEditor()">
-        <UIcon name="i-lucide-plus" class="size-4" />{{ t('新建风格') }}
-      </button>
     </div>
     <div v-else class="my-styles__grid">
       <article v-for="item in items" :key="item.id" class="style-tile">
@@ -187,7 +183,7 @@ function actions(item: Style): DropdownMenuItem[][] {
         <div class="style-tile__row">
           <button type="button" class="style-tile__caption" @click="openPreview(item)">
             <strong :title="item.name">{{ item.name }}</strong>
-            <small>{{ item.category ? t(item.category) : t('canvas.styleLibrary.myStyles') }} · {{ item.kinds?.length === 1 ? (item.kinds[0] === 'image' ? t('仅图片') : t('仅视频')) : t('assets.myStyles.both') }}</small>
+            <small><template v-if="item.category">{{ t(item.category) }} · </template>{{ item.kinds?.length === 1 ? (item.kinds[0] === 'image' ? t('仅图片') : t('仅视频')) : t('assets.myStyles.both') }}</small>
           </button>
           <button type="button" class="style-tile__icon" :title="t('assets.myStyles.use')" :aria-label="t('assets.myStyles.use')" @click="useOnCanvas(item)">
             <UIcon name="i-lucide-arrow-up-right" class="size-4" />

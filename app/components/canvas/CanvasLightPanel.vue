@@ -11,7 +11,7 @@ import {
   lightOverlay,
   type LightPreset,
 } from '~/utils/canvas-light'
-import { effectiveUnitPrice, estimateTaskPoints } from '~/utils/model-price'
+import { estimateImagePoints } from '~/utils/model-price'
 import { pickLightModel } from '~/utils/image-input'
 
 const { t } = useI18n()
@@ -50,7 +50,7 @@ const zapCost = computed(() => {
   const model = generationModels.value.find(item => item.model === modelId)
   if (!model?.priced)
     return ''
-  return estimateTaskPoints(effectiveUnitPrice(model, isMember.value), model.unit, 1)
+  return estimateImagePoints(model, isMember.value, {}, 1)
 })
 
 watch(() => props.open, (open) => {

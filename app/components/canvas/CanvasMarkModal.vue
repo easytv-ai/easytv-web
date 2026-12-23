@@ -3,7 +3,7 @@ import taskApi from '~/api/task'
 import type { GenerationModel } from '~/types/creative'
 import { stagePaintRect } from '~/utils/canvas-mark'
 import { listImageEditModels } from '~/utils/image-input'
-import { effectiveUnitPrice, estimateTaskPoints, modelPromoDisplay } from '~/utils/model-price'
+import { estimateImagePoints, modelPromoDisplay } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 
 const { t } = useI18n()
@@ -76,7 +76,7 @@ const zapCost = computed<number | string>(() => {
     return ''
   if (!m.priced)
     return t('未定价')
-  return estimateTaskPoints(effectiveUnitPrice(m, isMember.value), m.unit, 1)
+  return estimateImagePoints(m, isMember.value, {}, 2)
 })
 
 function syncModel() {

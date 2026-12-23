@@ -211,7 +211,7 @@ onBeforeUnmount(deactivate)
   <section class="projects-page">
     <div class="show-page__inner">
       <div class="projects-stick">
-        <StudioLibraryHeader v-model="keyword" :placeholder="t('搜索主体')">
+        <StudioLibraryHeader v-model="keyword" :placeholder="t('assets.subject.search')">
           <UDropdownMenu v-if="canGenerate" :items="imports">
             <button class="extract-link" type="button">
               <UIcon name="i-lucide-scan-line" class="size-4" />{{ t('assets.subject.extract') }}
@@ -230,6 +230,9 @@ onBeforeUnmount(deactivate)
             </button>
           </div>
           <div class="refine">
+            <UButton v-if="filtered && subjects.length" color="neutral" variant="ghost" size="sm" icon="i-lucide-funnel-x" @click="clearFilters">
+              {{ t('assets.library.clear') }}
+            </UButton>
             <button class="star-filter" :aria-pressed="favorite" @click="favorite = !favorite">
               <UIcon name="i-lucide-star" class="size-4" />
               {{ t('assets.subject.favorites') }}
@@ -265,14 +268,10 @@ onBeforeUnmount(deactivate)
           <StudioEmpty
             compact
             :title="filtered ? t('common.shared.noMatch') : t('还没有主体')"
-            :description="filtered ? t('换个关键词试试') : t('把常用的角色、场景与道具存成主体，之后生成时一键引用，人物和场景更稳定。')"
-          />
-          <div class="flex justify-center">
-            <button v-if="filtered" class="extract-link" @click="clearFilters">{{ t('assets.subject.resetFilters') }}</button>
-            <button v-else-if="canGenerate" class="extract-link" @click="createSubject">
-              <UIcon name="i-lucide-plus" class="size-4" />{{ t('新建主体') }}
-            </button>
-          </div>
+            :description="filtered ? undefined : t('把常用的角色、场景与道具存成主体，之后生成时一键引用，人物和场景更稳定。')"
+          >
+            <button v-if="filtered" type="button" class="extract-link" @click="clearFilters">{{ t('assets.library.clear') }}</button>
+          </StudioEmpty>
         </template>
 
         <div class="subject-grid">
@@ -377,14 +376,11 @@ onBeforeUnmount(deactivate)
 .retry { color: var(--ui-error); }
 @media (max-width: 720px) {
   .tile-body { padding: 6px 10px 8px; }
-  .refine { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
-  .refine > * { flex-shrink: 0; }
+  .refine { max-width: 100%; }
   .star-filter { padding: 0 5px; font-size: 12px; }
   .tile-bottom { flex-wrap: wrap; gap: 0 5px; }
   .tile-title { font-size: 14px; }
   .placeholder span { -webkit-line-clamp: 1; }
   .extract-link { padding: 0 9px; }
-  :deep(.library-actions) { flex-wrap: wrap; }
-  :deep(.library-search) { min-width: 138px; }
 }
 </style>

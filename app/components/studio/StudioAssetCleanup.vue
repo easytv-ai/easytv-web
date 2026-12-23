@@ -2,6 +2,7 @@
 import { useAssetCleanup } from '~/composables/useAssetCleanup'
 import type { CleanupItem } from '~/api/asset'
 import { formatAssetSize } from '~/utils/asset-format'
+import StudioCleanupThumbnail from './StudioCleanupThumbnail.vue'
 
 const emit = defineEmits<{ cleaned: [] }>()
 const { t, locale } = useI18n()
@@ -54,8 +55,9 @@ function sourceName(item: CleanupItem) {
             <UButton v-if="!review" variant="link" color="neutral" size="sm" @click="toggleAll">{{ t(all ? 'common.shared.deselectAll' : 'assets.cleanup.selectShown') }}</UButton>
           </div>
           <div :key="review ? 'review' : filters.join()" class="max-h-[min(34dvh,300px)] overflow-y-auto rounded-lg border border-default px-3">
-            <label v-for="item in items" :key="item.id" class="flex items-center gap-3 py-2" :class="{ 'cursor-pointer': !review }">
+            <label v-for="item in items" :key="item.id" class="flex items-center gap-2 py-2 sm:gap-3" :class="{ 'cursor-pointer': !review }">
               <input v-if="!review" v-model="chosen" type="checkbox" :value="item.id" class="size-4 shrink-0 accent-current">
+              <StudioCleanupThumbnail :item="item" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate" :title="item.name">{{ item.name || t('未命名') }}</span>
                 <span class="block break-words text-xs" :class="item.project_state === 'active' ? 'text-warning' : 'text-muted'">{{ sourceName(item) }}</span>

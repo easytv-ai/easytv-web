@@ -20,6 +20,7 @@ const emit = defineEmits<{
   preview: []
   select: []
   library: []
+  quickSave: []
   use: []
   download: []
   rename: []
@@ -43,6 +44,9 @@ async function prepareMenu(open = false) {
   opened.value = true
 }
 const expired = computed(() => props.item.retention_status === 'expired')
+const canQuickSave = computed(() => props.item.retention_status === 'expiring' && !props.item.library_category
+  && props.mine && canGenerate.value && !props.selecting && !assetInProjectTrash(props.item))
+const saveLabel = computed(() => teamId.value ? t('assets.library.saveTeam') : t('assets.library.savePersonal'))
 const cover = computed(() => resolveMediaUrl(props.item.type === 'video' ? props.item.cover_url : props.item.url))
 watch(cover, () => { broken.value = false })
 const icon = computed(() => ({
@@ -72,7 +76,7 @@ const actions = computed(() => {
   if (!props.mine) return [common]
   const manage = [
     ...(canGenerate.value ? [{
-      label: props.item.library_category ? t('assets.library.manageSaved') : teamId.value ? t('assets.library.saveTeam') : t('assets.library.savePersonal'),
+      label: props.item.library_category ? t('assets.library.manageSaved') : saveLabel.value,
       icon: props.item.library_category ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark-plus',
       onSelect: () => emit('library'),
     }] : []),
@@ -124,14 +128,22 @@ const actions = computed(() => {
       <span v-if="expired" class="asset-name">{{ item.name }}</span>
       <button v-else class="asset-name" type="button" :title="item.name" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">{{ item.name }}</button>
       <p>
-        <span v-if="status" :class="{ 'text-warning': item.retention_status === 'expiring' }">{{ status }}</span>
+        <span v-if="status" :class="{ 'text-warning': item.retention_status === 'expiring' }">
+          {{ status }}
+          <button
+            v-if="canQuickSave" type="button" class="asset-save" :disabled="removing"
+            :title="saveLabel" :aria-label="saveLabel + ' · ' + item.name" @click="emit('quickSave')"
+          >
+            <UIcon name="i-lucide-bookmark-plus" class="size-3.5" />{{ t('assets.library.quickSave') }}
+          </button>
+        </span>
         <span v-else>{{ source }}</span>
         <span v-if="!list && size">{{ size }}</span>
         <span v-if="list">{{ kind }} {{ duration }}</span>
         <time v-else>{{ date }}</time>
       </p>
       <div class="asset-project" :title="project">
-        <UIcon :name="item.project_state === 'trashed' ? 'i-lucide-trash-2' : item.project_state === 'deleted' ? 'i-lucide-archive' : 'i-lucide-folder'" class="size-3.5 shrink-0" />
+        <UIcon :name="item.project_recovering || item.project_state === 'trashed' ? 'i-lucide-trash-2' : item.project_state === 'deleted' ? 'i-lucide-folder-x' : 'i-lucide-folder'" class="size-3.5 shrink-0" />
         <span class="truncate">{{ project }}</span>
       </div>
     </div>
@@ -215,6 +227,13 @@ button:focus-visible { outline: 2px solid var(--st-text); outline-offset: 2px; }
 .asset-name { font-size: 14px; font-weight: 550; line-height: 20px; }
 .asset-info p { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; margin-top: 3px; font-size: 12px; line-height: 18px; color: color-mix(in srgb, var(--st-text) 26%, var(--st-muted)); }
 .asset-info p > * + *::before { content: '·'; margin-right: 6px; }
+.asset-save {
+  display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; white-space: nowrap;
+  min-height: 28px; padding: 0 6px; border-radius: 7px; font-weight: 600;
+  color: var(--st-text); background: var(--st-hover);
+}
+.asset-save:hover { background: var(--st-on); color: var(--st-on-text); }
+.asset-save:disabled { opacity: .55; cursor: wait; }
 .asset-more { color: var(--st-muted); margin-top: -4px; }
 .asset-more:hover, .is-open .asset-more { color: var(--st-text); background: var(--st-hover); }
 .as-row {

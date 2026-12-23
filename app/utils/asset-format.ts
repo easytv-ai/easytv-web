@@ -1,3 +1,10 @@
+/** 按用户所在时区的日历日计算，避免跨午夜或夏令时导致「明天」显示错误。 */
+export function assetDaysLeft(expiresAt: number, now: Date) {
+  const deadline = new Date(expiresAt * 1000)
+  const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  return (day(deadline) - day(now)) / 86400000
+}
+
 /** 旧素材可能还没回填体积和时长，未知值留空。 */
 export function formatAssetSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0)

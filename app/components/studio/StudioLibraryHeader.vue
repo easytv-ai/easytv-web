@@ -50,7 +50,8 @@ const tabs = computed(() => libraryTabs.map(tab => tab.label === 'assets.library
   font-size: 13px; background: var(--st-on); color: var(--st-on-text); font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .library-head :deep(.library-primary:hover) { opacity: .85; }
-.library-head :deep(.library-primary:disabled) { opacity: .6; cursor: wait; }
+.library-head :deep(.library-primary:disabled) { opacity: .6; cursor: not-allowed; }
+.library-head :deep(.library-primary[aria-busy="true"]) { cursor: wait; }
 .library-head .section-tabs { flex: 1 0 100%; }
 @media (max-width: 1160px) {
   .library-head .section-tabs { gap: 15px; }
@@ -60,11 +61,12 @@ const tabs = computed(() => libraryTabs.map(tab => tab.label === 'assets.library
   .library-head { gap: 10px; }
   .library-title { justify-content: space-between; flex: 1 0 100%; }
   .library-title h1 { font-size: 22px; }
-  .library-actions { width: 100%; gap: 7px; }
-  .library-search { flex: 1; }
+  .library-actions { width: 100%; gap: 7px; flex-wrap: wrap; }
+  .library-search { flex: 1 1 190px; }
   .library-head :deep(.library-primary) { padding: 0 12px; }
 }
-@media (max-width: 460px) {
-  .library-search { gap: 5px; padding-inline: 8px; font-size: 12px; }
+@media (max-width: 520px) {
+  .library-search { flex-basis: 100%; }
+  .library-head :deep(.library-primary) { height: auto; min-height: 38px; white-space: normal; }
 }
 </style>

@@ -35,6 +35,7 @@ async function render(view: ReturnType<typeof compile>, state: Record<string, un
         setup: (_, { attrs, slots }) => () => h('button', { disabled: !!attrs.disabled }, slots.default?.()),
       }),
       UIcon: () => null,
+      StudioCleanupThumbnail: () => null,
       ClientOnly: () => null,
       'v-md-preview': () => null,
     },
@@ -47,8 +48,10 @@ async function render(view: ReturnType<typeof compile>, state: Record<string, un
 describe('用户端删除与恢复提示', () => {
   const trash = template('components/studio/StudioProjectTrashModal')
   const purge = template('pages/projects/index', 'UModal', ':open="purging"')
-  const restore = template('pages/projects/index', 'UModal', ':open="!!recovery"')
+  const restore = template('components/studio/StudioLegacyCanvasRecovery')
+  const picker = template('pages/projects/index', 'UModal', ':open="!!canvasPicker"')
   const library = template('components/studio/StudioAssetSaveModal')
+  const cleanupRow = template('components/studio/StudioAssetCleanup', 'label', 'v-for="item in items"')
   const tasks = template('pages/tasks/index', 'ul', 'v-for="item in tasks"')
 
   it('项目回收未核实数量时禁用确认，成功后展示实际数量和两种去向', async () => {
@@ -88,16 +91,33 @@ describe('用户端删除与恢复提示', () => {
     expect(confirmed).toContain('<button>永久删除</button>')
   })
 
-  it('恢复项目时混合批次允许只恢复同期画布，旧项目必须勾选才可继续', async () => {
-    const choices = [{ id: 5, name: '分镜', deleted_at: '2026-02-03T04:05:06Z' }]
-    const state = { recovery: { name: '片头', independent: true, choices }, selectedCanvases: [] }
-    const batch = await render(restore, state)
-    expect(batch).toContain(zh.projects.page.independentHint)
-    expect(batch).toContain('<button>仅恢复本批次</button>')
-    expect(await render(restore, { ...state, selectedCanvases: [5] })).toContain(t('projects.page.restoreExtra', { n: 1 }))
-    const legacy = await render(restore, { ...state, recovery: { ...state.recovery, independent: false } })
-    expect(legacy).toContain(zh.projects.page.legacyRestoreHint)
-    expect(legacy).toContain('<button disabled>恢复选中画布 (0)</button>')
+  it('正常项目按项目找回全部旧画布，提醒旧分享保持关闭', async () => {
+    const prompt = await render(restore, { project: { name: '片头', legacy_canvases: 2 }, busy: false, recover: () => {} })
+    expect(prompt).toContain(t('projects.page.recoverLegacy', { n: 2 }))
+    expect(prompt).toContain('片头')
+    expect(prompt).toContain(zh.projects.page.recoverLegacyHint)
+    expect(prompt).toContain('<button>恢复</button>')
+  })
+
+  it('找回同名画布后可通过编号区分并打开', async () => {
+    const canvases = [11, 17].map(id => ({ id, name: '片头', updated_at: 123 }))
+    const html = await render(picker, { canvasPicker: { project: { name: '样片' }, canvases }, formatDate: () => '2026' })
+    expect(html).toContain('#11')
+    expect(html).toContain('#17')
+    expect(html).toContain('样片')
+  })
+
+  it('清理预览和最终确认都能用文件名和编号区分没有缩略图的音频', async () => {
+    const items = ['片头.wav', '片尾.wav'].map((name, id) => ({ id: id + 1, name, type: 'audio', source: 'upload' }))
+    for (const review of [undefined, items]) {
+      const html = await render(cleanupRow, {
+        items, review, chosen: new Set(), sourceName: () => '未关联项目', formatAssetSize: () => '',
+      })
+      for (const { name, id } of items) {
+        expect(html).toContain('>' + name + '<')
+        expect(html).toContain('#' + id)
+      }
+    }
   })
 
   it('管理收录时回收中的记录不可取消，最后入口二次确认显示无法恢复的提醒', async () => {

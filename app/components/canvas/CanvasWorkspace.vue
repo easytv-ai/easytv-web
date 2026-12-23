@@ -17,7 +17,7 @@ import {
 import { CANVAS_STORYBOARD_KEY, storyboardExpandPlan, storyboardShotsOf } from '~/utils/canvas-storyboard'
 import { pickImageEditModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { countInputImages, effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, paramBool, priceFactorOf, smartDurationSeconds } from '~/utils/model-price'
+import { audioTaskSeconds, countInputImages, effectiveUnitPrice, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from '~/utils/model-price'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { defineAsyncComponent } from 'vue'
 import '@vue-flow/core/dist/style.css'
@@ -326,18 +326,14 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   if (params?.edit === 'upscale')
     return estimateUpscalePoints(price, Number(params.width), Number(params.height), Number(params.scale), count)
   const inputList = inputs ?? []
-  const inputImages = countInputImages(inputList)
+  const inputImages = countInputImages(inputList) + (Number(params?.subjectRefCount) || 0)
   // 图片（非高清）：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
-  if (found.type === 'image') {
-    const factor = imageChargeFactor(found.price_factors, imageBillSize(found.model, params?.size, params?.clarity), Number(params?.width) || 0, Number(params?.height) || 0, inputImages)
-    return estimateTaskPoints(price, found.unit, count, 0, factor)
-  }
+  if (found.type === 'image')
+    return estimateImagePoints(found, isMember.value, params, withStyleRefs(inputImages, inputList.some(item => item.role === 'mask') ? 0 : Number(params?.styleRefCount)), count)
   const raw = Number(params?.duration)
-  // duration = -1 是智能时长，服务端按模型最长一档预扣
-  let seconds = raw === -1 && found.type === 'video' ? smartDurationSeconds(found.durations) : raw < 0 ? estimateSecondDuration(raw) : (Number.isFinite(raw) ? raw : 0)
-  // 缺 duration：音频按文本 / 分段估算，视频按 5 秒，与服务端 audioOrVideoSeconds 一致
-  if (found.unit === 'second' && seconds < 1)
-    seconds = found.type === 'audio' ? estimateAudioSeconds(params) : estimateSecondDuration(seconds)
+  const seconds = found.type === 'audio'
+    ? audioTaskSeconds(params, String(params?.text || ''))
+    : raw === -1 && found.type === 'video' ? smartDurationSeconds(found.durations) : estimateSecondDuration(raw)
   const hasVideo = inputList.some(item => item.role === 'reference_video')
   const inputSeconds = inputList.reduce((sum, item) => {
     if (item.role !== 'reference_video')
@@ -351,7 +347,7 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   }, 0)
   const hasImage = inputImages > 0 || inputList.some(item => String(item.role || '').trim().toLowerCase() === 'first_frame')
   const hasAudioOut = paramBool(params?.audio) || paramBool(params?.generate_audio)
-  const factor = priceFactorOf(found.price_factors, String(params?.resolution || ''), hasVideo, seconds, inputSeconds, found.model, hasImage, hasAudioOut)
+  const factor = priceFactorOf(found.price_factors, videoBillResolution(params), hasVideo, seconds, inputSeconds, found.model, hasImage, hasAudioOut)
   return estimateTaskPoints(price, found.unit, count, seconds, factor)
 }
 
@@ -2440,7 +2436,7 @@ function briefQuoteFor(node: CanvasFlowNode, model: string) {
     const src = findNode(id) as CanvasFlowNode | undefined
     return isContentNode(src) && src.data.kind === 'image' && !src.data.assetId ? [{ role: 'reference_image' }] : []
   })
-  return estimateSpend(model, node.data.params, 1, [...inputs, ...pending])
+  return estimateSpend(model, { ...node.data.params, text: node.data.prompt, styleRefCount: node.data.stylePreset?.refUrls?.length }, 1, [...inputs, ...pending])
 }
 
 function estimateBriefPlaced(groups?: string[], models?: BriefMediaModels, limit?: number) {
@@ -3428,7 +3424,7 @@ function readProductionNode(id: string): ProductionNode | null {
     inputIssue: agentInputIssue(node),
     error: data.taskError,
     trimIn: Number(data.trimIn) || 0, trimOut: Number(data.trimOut) || 0,
-    points: estimateSpend(model, data.params, 1, [...inputs, ...queuedInputs]),
+    points: estimateSpend(model, { ...data.params, text: prompt, styleRefCount: data.stylePreset?.refUrls?.length }, 1, [...inputs, ...queuedInputs]),
     ready: !!data.assetId && !!nodeMediaUrl(node) && (!data.taskStatus || data.taskStatus === 'succeeded'),
     locked: !!(props.readonly || practiceLocked.value || canvasLocked.value || nodeLocked(node)
       || data.taskStatus === 'running' || data.taskStatus === 'pending'),
@@ -9723,6 +9719,7 @@ async function stopFollowing() {
       :readonly="practiceLocked"
       :locked="Boolean(selected && nodeLocked(selected))"
       :chip-state="inspectorChipState"
+      :style-ref-count="selected && isContentNode(selected) ? selected.data.stylePreset?.refUrls?.length || 0 : 0"
       :style-preset-name="selected && isContentNode(selected) ? selected.data.stylePreset?.name || '' : ''"
       :attach-thumbs="inspectorAttachThumbs"
       :refs="inspectorRefs"

@@ -4,7 +4,7 @@ import { useProjectPurge } from '~/composables/useProjectPurge'
 import projectApi from '~/api/project'
 import { useProjectTrash } from '~/composables/useProjectTrash'
 import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
-import type { Project } from '~/types/creative'
+import type { CanvasSummary, Project } from '~/types/creative'
 import { authUserHeaders } from '~/utils/auth-user'
 import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
@@ -199,9 +199,9 @@ const allTrashSelected = computed(() => !!ownTrash.value.length && ownTrash.valu
 
 /** 团队空间里查看者不能新建；个人空间都能建 */
 const canCreate = computed(() => canGenerate.value)
-/** 卡片有没有「更多」菜单：能改、能删或能移动 */
+/** 多画布项目的查看者也需要从菜单选择画布。 */
 function hasMenu(item: Project) {
-  return Boolean(item.can_edit || item.can_delete || item.can_move || !item.permission)
+  return (item.canvas_count ?? 0) > 1 || Boolean(item.can_edit || item.can_delete || item.can_move || !item.permission)
 }
 /** 改名只给作者（后端 PUT /user/project/:id 按作者校验） */
 function canRenameProject(item: Project) {
@@ -304,21 +304,37 @@ function toggleAllTrash() {
     : [...new Set([...selectedTrash.value, ...mine])]
 }
 
-const recovery = ref<{ name: string, independent: boolean, choices: { id: number, name: string, deleted_at: string }[] }>()
-const selectedCanvases = ref<number[]>([])
-let resolveRecovery: ((ids?: number[]) => void) | undefined
-function finishRecovery(ids?: number[]) {
-  recovery.value = undefined
-  resolveRecovery?.(ids)
-  resolveRecovery = undefined
+const canvasPicker = shallowRef<{ project: Project, canvases?: CanvasSummary[] }>()
+async function chooseCanvas(project: Project) {
+  menuFor.value = null
+  const request = { project }
+  canvasPicker.value = request
+  const res = await projectApi.get(project.id).catch(() => null)
+  if (canvasPicker.value !== request)
+    return
+  if (!res?.success || !res.data?.canvases.length || res.data.project.id !== project.id
+    || (res.data.project.team_id ?? 0) !== teamId.value) {
+    canvasPicker.value = undefined
+    notify(res?.message || t('加载失败'), 'error')
+    return
+  }
+  canvasPicker.value = { project, canvases: res.data.canvases }
 }
+
+function openCanvas(canvas: CanvasSummary) {
+  canvasPicker.value = undefined
+  openProject({ id: canvas.project_id, canvas_id: canvas.id, name: canvas.name })
+}
+
+const legacyProject = ref<Project>()
+watch([teamId, tab, pageActive, isTeamAdmin, canGenerate], () => {
+  canvasPicker.value = undefined
+  legacyProject.value = undefined
+}, { flush: 'sync' })
 onDeactivated(() => {
   pageActive.value = false
-  finishRecovery()
 })
-onBeforeUnmount(() => finishRecovery())
 watch([teamId, isTeamAdmin, canGenerate], () => {
-  finishRecovery()
   selectedTrash.value = []
   if (pageActive.value && tab.value === 'trash') void reloadTrash()
 }, { flush: 'sync' })
@@ -337,21 +353,10 @@ async function restoreTrash() {
   try {
     let restored = 0
     let count = 0
-    for (const { id, name } of targets) {
-      let res = await projectApi.restore(id, undefined, true)
+    for (const { id } of targets) {
+      const res = await projectApi.restore(id)
       if (!valid())
         return
-      if (!res?.success && res?.data?.reason === 'choose_canvases' && res.data.canvases?.length) {
-        selectedCanvases.value = []
-        const independent = res.data.independent === true
-        recovery.value = { name, independent, choices: res.data.canvases }
-        const ids = await new Promise<number[] | undefined>((resolve) => { resolveRecovery = resolve })
-        if (!ids || (!independent && !ids.length) || !valid())
-          break
-        res = await projectApi.restore(id, ids, true)
-        if (!valid())
-          return
-      }
       if (!res?.success) {
         notify(res?.message || t('恢复失败'), 'error')
         continue
@@ -566,7 +571,6 @@ watch(keyword, () => {
           >
         </label>
       </div>
-      <StudioCanvasTrash v-if="tab === 'trash'" @restored="projectsRev++; showTrash()" />
     </header>
       </div>
 
@@ -658,7 +662,7 @@ watch(keyword, () => {
               <h2 class="projects-card__title">{{ item.name }}</h2>
               <p class="projects-card__sub">{{ formatDate(item.updated_at) }}</p>
             </div>
-            <!-- 没有可操作项（团队里的查看者）只留批注入口 -->
+            <!-- 单画布项目的查看者只留批注入口 -->
             <button
               v-if="!hasMenu(item)"
               type="button"
@@ -679,13 +683,24 @@ watch(keyword, () => {
               <UIcon name="i-lucide-external-link" class="size-4" />
               {{ t('打开') }}
             </button>
+            <button v-if="(item.canvas_count ?? 0) > 1" type="button" @click="chooseCanvas(item)">
+              <UIcon name="i-lucide-layers" class="size-4" />
+              {{ t('assets.subject.chooseCanvas') }} ({{ item.canvas_count }})
+            </button>
             <button type="button" @click="openComments(item)">
               <UIcon name="i-lucide-message-square" class="size-4" />
               {{ t('批注') }}
             </button>
-            <button type="button" @click="openBible(item)">
+            <button v-if="item.permission !== 'viewer'" type="button" @click="openBible(item)">
               <UIcon name="i-lucide-book-open" class="size-4" />
               {{ t('剧集设定') }}
+            </button>
+            <button
+              v-if="item.legacy_canvases && canGenerate && canRenameProject(item)"
+              type="button" @click="legacyProject = item; menuFor = null"
+            >
+              <UIcon name="i-lucide-history" class="size-4" />
+              {{ t('projects.page.recoverLegacy', { n: item.legacy_canvases }) }}
             </button>
             <button v-if="canRenameProject(item)" type="button" @click="openRename(item)">
               <UIcon name="i-lucide-pencil" class="size-4" />
@@ -903,26 +918,27 @@ watch(keyword, () => {
         </div>
       </template>
     </UModal>
-    <UModal :open="!!recovery" :title="t('projects.page.chooseCanvases')" :description="recovery?.name" @update:open="!$event && finishRecovery()">
+    <UModal
+      :open="!!canvasPicker" :title="t('assets.subject.chooseCanvas')" :description="canvasPicker?.project.name"
+      @update:open="!$event && (canvasPicker = undefined)"
+    >
       <template #body>
-        <p class="mb-3 text-sm text-muted">{{ t(recovery?.independent ? 'projects.page.independentHint' : 'projects.page.legacyRestoreHint') }}</p>
-        <button type="button" class="text-sm text-primary" @click="selectedCanvases = recovery?.choices.map(c => c.id) ?? []">{{ t('common.shared.selectAll') }}</button>
-        <div class="max-h-[45vh] overflow-auto">
-          <label v-for="cv in recovery?.choices" :key="cv.id" class="flex items-center gap-3 py-2 cursor-pointer">
-            <input v-model="selectedCanvases" type="checkbox" :value="cv.id">
-            <span class="min-w-0 truncate">{{ cv.name }}</span>
-            <small class="ml-auto shrink-0 text-muted">{{ new Date(cv.deleted_at).toLocaleString() }}</small>
-          </label>
+        <p v-if="!canvasPicker?.canvases" role="status">{{ t('common.shared.loading') }}</p>
+        <div v-else class="max-h-[50vh] overflow-auto">
+          <button
+            v-for="canvas in canvasPicker.canvases" :key="canvas.id" type="button"
+            class="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-muted" @click="openCanvas(canvas)"
+          >
+            <span class="min-w-0 truncate">{{ canvas.name }}</span>
+            <small class="ml-auto shrink-0 text-muted">#{{ canvas.id }} · {{ formatDate(canvas.updated_at) }}</small>
+          </button>
         </div>
       </template>
-      <template #footer>
-        <UButton color="neutral" variant="ghost" @click="finishRecovery()">{{ t('取消') }}</UButton>
-        <UButton :disabled="!recovery?.independent && !selectedCanvases.length" @click="finishRecovery(selectedCanvases)">
-          <template v-if="recovery?.independent">{{ selectedCanvases.length ? t('projects.page.restoreExtra', { n: selectedCanvases.length }) : t('projects.page.restoreBatch') }}</template>
-          <template v-else>{{ t('projects.page.restoreSelectedCanvases') }} ({{ selectedCanvases.length }})</template>
-        </UButton>
-      </template>
     </UModal>
+    <StudioLegacyCanvasRecovery
+      v-if="legacyProject && tab === 'list'" :project="legacyProject"
+      @close="legacyProject = undefined" @restored="projectsRev++"
+    />
   </section>
 </template>
 <style>

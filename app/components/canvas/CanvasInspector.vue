@@ -8,7 +8,7 @@ import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
-import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, modelPromoDisplay, priceFactorOf, smartDurationSeconds } from '~/utils/model-price'
+import { audioTaskSeconds, effectiveUnitPrice, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf, smartDurationSeconds, withStyleRefs } from '~/utils/model-price'
 import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
 import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
 import { canvasActiveVideoMode, canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, videoReferenceIssue, type CanvasRefRole } from '~/utils/canvas-reference-support'
@@ -34,6 +34,7 @@ import {
   AUDIO_MOODS,
   applyAudioMoodPrompt,
   audioUsesVoice,
+  buildAudioPrompt,
   parseAudioKind,
   parseAudioMood,
   type AudioKind,
@@ -143,9 +144,11 @@ const QUALITY_ITEMS = [
   { id: 'low', label: t('低画质') },
   { id: 'std', label: t('标准画质') },
   { id: 'high', label: t('高画质') },
+  { id: 'xhigh', label: 'XHigh' },
+  { id: 'max', label: 'Max' },
 ] as const
 
-const CLARITY_ITEMS = ['1K', '2K', '4K'] as const
+const CLARITY_ITEMS = ['0.5K', '1K', '2K', '4K'] as const
 const RATIO_ITEMS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'] as const
 const COUNT_ITEMS = [1, 2, 4] as const
 const VIDEO_RES_ITEMS = ['480P', '720P', '1080P'] as const
@@ -278,6 +281,7 @@ const props = withDefaults(defineProps<{
   chipState?: Partial<Record<string, boolean>>
   /** 已套用的风格库预设名（API.md 34），「风格库」芯片点亮后显示「已选风格：名字」 */
   stylePresetName?: string
+  styleRefCount?: number
   /** 提示词区可叉掉的参考缩略图（参考 / 尾帧 / 风格等） */
   attachThumbs?: Array<{ key: string, url: string, label: string, kind: 'image' | 'video' | 'audio', duration?: number }>
   /** 引用的主体 id（API.md 10.2），存在节点 data.subjectIds 上，最多 4 个 */
@@ -329,6 +333,7 @@ const props = withDefaults(defineProps<{
   refUrl: '',
   chipState: () => ({}),
   stylePresetName: '',
+  styleRefCount: 0,
   attachThumbs: () => [],
   subjectIds: () => [],
   subjectVersions: () => ({}),
@@ -572,6 +577,7 @@ const subjectChips = computed(() => subjectIds.value.map((id) => {
     outdated: locked > 0 && latest > locked,
   }
 }))
+const subjectRefCount = computed(() => canUseSubjects.value ? subjectChips.value.reduce((n, item) => n + item.refs.filter(ref => ref.asset_id > 0).length, 0) : 0)
 const showTagRow = computed(() => Boolean(canUseSubjects.value && subjectChips.value.length))
 
 /** 直接按 id 取，避免主体数量超过列表第一页后无法显示。过期版本显示当时的造型和参考图。 */
@@ -660,7 +666,7 @@ const currentModel = computed<ModelOption>(() => {
   return models.value[0] ?? { id: '', name: noModelsText.value.title, desc: noModelsText.value.desc }
 })
 const currentMode = computed(() => VIDEO_MODES.find(item => item.id === activeMode.value) ?? VIDEO_MODES[0]!)
-const qualityLabel = computed(() => QUALITY_ITEMS.find(item => item.id === quality.value)?.label ?? t('标准画质'))
+const qualityLabel = computed(() => qualityItems.value.find(item => item.id === selectedQuality.value)?.label ?? t('标准画质'))
 function ratioLabel(item: string) {
   const key = item.trim().toLowerCase()
   if (key === 'adaptive' || key === 'auto')
@@ -698,7 +704,8 @@ const specSummary = computed(() => {
     const head = typeof size === 'string' && size ? size.replace(/x/i, '×') : t('canvas.inspector.size')
     return `${head} · ${count.value}${t('张')}`
   }
-  return `${ratio.value} · ${qualityLabel.value} · ${clarity.value} · ${count.value}${t('张')}`
+  const level = acceptsImageQuality.value ? qualityLabel.value : selectedClarity.value
+  return `${ratio.value} · ${level} · ${count.value}${t('张')}`
 })
 /** 详情缓存里只有图标时 peek 会返回半截对象，不能拿来计价 */
 function detailHasPricing(detail: GenerationModelDetail | null): detail is GenerationModelDetail {
@@ -713,8 +720,22 @@ const currentApiModel = computed(() => {
     return detail
   return generationModels.value.find(item => item.model === modelId.value) ?? null
 })
-/** 画质只对 edits（gpt-image 系）有意义。Qwen 这类带图片地址的模型接口会丢掉 quality。 */
-const acceptsImageQuality = computed(() => currentApiModel.value?.image_input === 'edits')
+/** 与网关一致，支持 edits 或明确配置画质档的模型可以选择画质。 */
+const acceptsImageQuality = computed(() => currentApiModel.value?.image_input === 'edits' || !!currentApiModel.value?.price_factors?.image_quality)
+const qualityItems = computed(() => QUALITY_ITEMS.filter(item =>
+  (item.id !== 'xhigh' && item.id !== 'max') || currentApiModel.value?.price_factors?.image_quality?.[item.id],
+))
+const selectedQuality = computed(() => qualityItems.value.some(item => item.id === quality.value) ? quality.value : 'std')
+const clarityItems = computed(() => {
+  const name = modelId.value.toLowerCase().split('/').pop()
+  if (name === 'gemini-3.1-flash-lite-image')
+    return ['1K'] as const
+  // 0.5K 的网关降级尺寸为 512×512，只在方图下提供。
+  return CLARITY_ITEMS.filter(item => name === 'gemini-3.1-flash-image'
+    ? item !== '0.5K' || ratio.value === '1:1'
+    : item !== '0.5K' && item !== '4K')
+})
+const selectedClarity = computed(() => clarityItems.value.find(item => item === clarity.value) ?? '1K')
 /** 视频参数卡：详情 params.video.properties 声明了什么就显示什么 */
 const videoSpec = computed(() => {
   void modelDetailTick.value
@@ -1473,27 +1494,21 @@ watch([hasRefVideo, models], ([on, list]) => {
 const zapCost = computed<number | string>(() => {
   const m = currentApiModel.value
   if (!m)
-    return isVideo.value ? 135 : isDirector.value ? 80 : isImage.value ? 18 : isAudio.value ? 12 : 6
+    return t('未定价')
   if (!m.priced)
     return t('未定价')
   // 与服务端 EstimateTaskPoints 一致：促销期内按 effective_* 单价（会员取会员实际价）
   const unitPrice = effectiveUnitPrice(m, isMember.value)
-  const inputImages = props.attachThumbs.filter(item => item.kind === 'image').length
+  const inputImages = props.attachThumbs.filter(item => item.kind === 'image').length + subjectRefCount.value
   // 图片：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
   if (isImage.value) {
-    const size = imageOutputSize.value
-      || (typeof imageValues.value.size === 'string' ? imageValues.value.size : '')
-      || (isPanorama.value ? panoramaSize.value : '')
-    const factor = imageChargeFactor(m.price_factors, size, Number(imageValues.value.width) || 0, Number(imageValues.value.height) || 0, inputImages)
-    return estimateTaskPoints(unitPrice, m.unit, isPanorama.value ? 1 : count.value, 0, factor)
+    const params = generationParams()
+    return estimateImagePoints(m, isMember.value, params, withStyleRefs(inputImages, props.styleRefCount), Number(params.count))
   }
   // 智能时长（-1）服务端按模型最长一档预扣
   let seconds = videoSeconds.value === -1 ? smartDurationSeconds(m.durations) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
-  // 音频缺 duration 时按文本估算，与服务端 audioOrVideoSeconds 一致
-  if (isAudio.value) {
-    const dur = Number.parseInt(audioDuration.value)
-    seconds = dur >= 1 ? dur : estimateAudioSeconds({ text: props.prompt })
-  }
+  if (isAudio.value)
+    seconds = audioTaskSeconds(props.params ?? {}, buildAudioPrompt(audioKind.value, props.prompt, audioMood.value))
   const resolution = (isVideo.value || isDirector.value) ? videoRes.value : ''
   const inputSeconds = hasRefVideo.value
     ? props.attachThumbs.reduce((sum, item) => sum + (item.kind === 'video' ? Number(item.duration) || 0 : 0), 0)
@@ -1633,13 +1648,13 @@ onMounted(() => {
 
 
 /** 生成参数：透传给 POST /user/task 的 params（API.md 1.4） */
-function generatePayload(): GeneratePayload {
+function generationParams() {
   const params: Record<string, unknown> = { count: isImage.value && !isPanorama.value ? count.value : 1 }
   if (isPanorama.value) {
     if (panoramaSizes.value.includes(panoramaSize.value))
       params.size = panoramaSize.value
     if (acceptsImageQuality.value)
-      params.quality = quality.value
+      params.quality = selectedQuality.value
   }
   else if (isImage.value && imageFrame.value?.active) {
     for (const field of imageSpec.value.fields) {
@@ -1677,8 +1692,13 @@ function generatePayload(): GeneratePayload {
       params[field.name] = value
     }
   }
-  else if (isImage.value)
-    Object.assign(params, { ratio: ratio.value, quality: quality.value, clarity: clarity.value })
+  else if (isImage.value) {
+    params.ratio = ratio.value
+    if (acceptsImageQuality.value)
+      params.quality = selectedQuality.value
+    else
+      params.clarity = selectedClarity.value
+  }
   if (isTalkingMode.value) {
     // 口播（API.md 24.9）：有首帧图（连线的图片 / 角色 / 主体）按首帧提交，否则走全能参考；强制带声
     const hasFrame = firstThumb.value?.kind === 'image' || extraThumbs.value.some(item => item.key === 'cast') || subjectIds.value.length > 0
@@ -1723,7 +1743,11 @@ function generatePayload(): GeneratePayload {
         params.voice = voice
     }
   }
-  const payload: GeneratePayload = { model: modelId.value, params }
+  return params
+}
+
+function generatePayload(): GeneratePayload {
+  const payload: GeneratePayload = { model: modelId.value, params: generationParams() }
   if (isTalkingMode.value) {
     payload.prompt = buildTalkingPrompt({
       script: talking.value.script,
@@ -1856,7 +1880,7 @@ function setVideoMode(id: string) {
   return true
 }
 
-defineExpose({ generatePayload, videoMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode, caretOffset, setCaret })
+defineExpose({ generatePayload, subjectRefCount, videoMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode, caretOffset, setCaret })
 
 watch(() => props.expanded, () => {
   closeMenus()
@@ -2914,28 +2938,28 @@ const placeholder = computed(() => {
                 </button>
               </div>
             </section>
-            <section v-if="!isPanorama || acceptsImageQuality">
+            <section v-if="acceptsImageQuality">
               <h4>{{ t('画质') }}</h4>
               <div class="canvas-inspector__picks">
                 <button
-                  v-for="item in QUALITY_ITEMS"
+                  v-for="item in qualityItems"
                   :key="item.id"
                   type="button"
-                  :class="{ 'is-on': quality === item.id }"
+                  :class="{ 'is-on': selectedQuality === item.id }"
                   @click="quality = item.id"
                 >
                   {{ item.label }}
                 </button>
               </div>
             </section>
-            <section v-if="!isPanorama">
+            <section v-if="!isPanorama && !acceptsImageQuality">
               <h4>{{ t('清晰度') }}</h4>
               <div class="canvas-inspector__picks">
                 <button
-                  v-for="item in CLARITY_ITEMS"
+                  v-for="item in clarityItems"
                   :key="item"
                   type="button"
-                  :class="{ 'is-on': clarity === item }"
+                  :class="{ 'is-on': selectedClarity === item }"
                   @click="clarity = item"
                 >
                   {{ item }}

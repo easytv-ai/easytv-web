@@ -78,6 +78,7 @@ export type PriceFactors = {
   image_input_ratio?: number
   /** 图片输出尺寸档倍率，如 { "1K": 1, "2K": 2 } */
   image_output_tier?: Record<string, number>
+  image_quality?: Record<string, number>
 }
 
 /** 720 / 720p / 2k → 720P / 2K，与服务端 NormalizePriceResolution 一致 */
@@ -114,10 +115,10 @@ function hasVideoInputFactor(factors: PriceFactors) {
 /** 计费秒数 = 输出秒数 + 参考视频秒数。参考秒数四舍五入，和资产时长同一口径。 */
 function referenceSecondsFactor(outputSeconds: number, inputSeconds: number) {
   const out = outputSeconds >= 1 ? Math.trunc(outputSeconds) : 5
-  const extra = Math.round(Number(inputSeconds) || 0)
-  if (extra < 1)
+  if (!(inputSeconds > 0))
     return 1
-  return (out + extra) / out
+  // 已知参考视频时长四舍五入后至少计 1 秒，与 referenceVideoSeconds 一致。
+  return (out + Math.max(1, Math.round(inputSeconds))) / out
 }
 
 /** 参考图倍率：reference_image_ratio（没有按 1）；有 add_seconds 时 = (1 + 该值 / 秒数) × ratio。与服务端 referenceImageFactor 一致。 */
@@ -192,10 +193,9 @@ export function scalePoints(points: number, factor: number): number {
 /** 与服务端 EstimateTaskPoints 一致：按秒计费的模型 = 单价 × 时长 × 数量，其余 = 单价 × 数量，再乘分辨率 / 参考视频倍率 */
 export function estimateTaskPoints(unitPrice: number, unit: string, count: number, durationSeconds = 0, factor = 1): number {
   const n = Math.max(1, Math.floor(count) || 1)
-  const raw = unit === 'second'
-    ? unitPrice * Math.max(0, durationSeconds) * n
-    : unitPrice * n
-  return scalePoints(raw, factor)
+  // 每张/条独立提交、独立向上取整，再汇总。
+  const raw = unit === 'second' ? unitPrice * Math.max(0, durationSeconds) : unitPrice
+  return scalePoints(raw, factor) * n
 }
 
 /** 解析 "1024x1024" / "2048*2048" 形式的尺寸；认不出返回 null。与服务端 parseImageSize 一致。 */
@@ -211,13 +211,17 @@ function parseImageSize(value: string): [number, number] | null {
 }
 
 /**
- * 图片输出尺寸归一成 1K / 2K 档：size 含 2k/4k，或宽×高 ≥ 400 万像素记 2K，其余记 1K。
+ * 将图片尺寸归一到 0.5K / 1K / 2K / 4K。
  * size 形如 "1024x1024" / "2048*2048" / "2k"，解析出的宽高优先于传入的 width/height。
  * 与服务端 NormalizePriceImageTier 一致。
  */
 export function normalizePriceImageTier(size: string, width = 0, height = 0): string {
   const value = String(size || '').trim().toLowerCase().replace(/\*/g, 'x').replace(/×/g, 'x')
-  if (value.includes('2k') || value.includes('4k'))
+  if (value === '0.5k' || value === '512')
+    return '0.5K'
+  if (value.includes('4k'))
+    return '4K'
+  if (value.includes('2k'))
     return '2K'
   let w = Math.floor(Number(width) || 0)
   let h = Math.floor(Number(height) || 0)
@@ -226,6 +230,10 @@ export function normalizePriceImageTier(size: string, width = 0, height = 0): st
     w = parsed[0]
     h = parsed[1]
   }
+  if (w === 512 && h === 512)
+    return '0.5K'
+  if (w >= 3840 || h >= 3840 || w * h >= 8_000_000)
+    return '4K'
   if (w > 0 && h > 0 && w * h >= UPSCALE_BILL_BASELINE)
     return '2K'
   // 2560x1440 这类宽屏 2K 不到 400 万像素，按长边算（与服务端 NormalizePriceImageTier 一致）
@@ -242,9 +250,12 @@ export function imageBillSize(modelName: string, size: unknown, clarity: unknown
   const explicit = typeof size === 'string' ? size.trim() : ''
   if (explicit)
     return explicit
-  if (String(clarity || '').trim().toUpperCase() !== '2K')
-    return ''
+  const level = String(clarity || '').trim().toUpperCase()
   const name = String(modelName || '').toLowerCase().split('/').pop() || ''
+  if (name === 'gemini-3.1-flash-image' && (level === '4K' || level === '0.5K'))
+    return level
+  if (level !== '2K' || name === 'gemini-3.1-flash-lite-image')
+    return ''
   if (name.startsWith('gpt-image') || name.startsWith('chatgpt-image') || name.startsWith('dall-e'))
     return ''
   return '2K'
@@ -257,19 +268,44 @@ export function smartDurationSeconds(durations: readonly number[] | null | undef
 }
 
 /**
- * 图片任务倍率：输出尺寸档（image_output_tier[1K/2K]）+ 输入图数量 × image_input_ratio（加法）。
+ * 图片任务倍率：输出尺寸档 × 画质档+ 输入图数量 × image_input_ratio（加法）。
  * 没表按 1。与服务端 ImageChargeFactor 一致。
  */
-export function imageChargeFactor(factors: PriceFactors | null | undefined, size = '', width = 0, height = 0, inputCount = 0): number {
+export function imageChargeFactor(factors: PriceFactors | null | undefined, size = '', width = 0, height = 0, inputCount = 0, quality = 'medium'): number {
   if (!factors)
     return 1
   const tier = normalizePriceImageTier(size, width, height)
-  let factor = factorAt(factors.image_output_tier, tier) || 1
+  const output = factorAt(factors.image_output_tier, tier) || (tier === '4K' && factorAt(factors.image_output_tier, '2K')) || 1
+  let factor = output * (factorAt(factors.image_quality, quality) || 1)
   const ratio = Number(factors.image_input_ratio) || 0
   const n = Math.max(0, Math.floor(Number(inputCount) || 0))
   if (n > 0 && ratio > 0)
     factor += ratio * n
   return factor > 0 ? factor : 1
+}
+
+/** 从实际提交参数报价。GPT 无画质且指定 2K 时，网关会使用 high。 */
+export function estimateImagePoints(model: PricedModel & { model: string, image_input?: string, price_factors?: PriceFactors | null }, isMember: boolean, params: Record<string, unknown> = {}, inputCount = 0, count = 1) {
+  const raw = String(params.quality || '').trim().toLowerCase()
+  const high = raw === 'hd' || (!raw && String(params.clarity || '').trim().toUpperCase() === '2K')
+  const quality = high ? 'high' : ['low', 'high', 'xhigh', 'max'].includes(raw) ? raw : 'medium'
+  const size = imageBillSize(model.model, params.size, params.clarity)
+  const refs = model.image_input === 'none' ? 0 : inputCount
+  const factor = imageChargeFactor(model.price_factors, size, Number(params.width), Number(params.height), refs, quality)
+  return estimateTaskPoints(effectiveUnitPrice(model, isMember), 'image', count, 0, factor)
+}
+
+export function withStyleRefs(count: number, extra = 0) {
+  return extra > 0 ? Math.min(10, count + extra) : count
+}
+
+/** 仅传 size 的视频按短边匹配分辨率档。 */
+export function videoBillResolution(params?: Record<string, unknown>) {
+  const resolution = String(params?.resolution || '').trim()
+  if (resolution)
+    return resolution
+  const size = parseImageSize(String(params?.size || '').toLowerCase().replace(/[×*]/g, 'x'))
+  return size ? `${Math.min(...size)}P` : ''
 }
 
 /** 统计输入素材里的图片张数：role 非空且不是 reference_video / reference_audio 都算。与服务端 countInputImages 一致。 */
@@ -295,6 +331,20 @@ export function paramBool(value: unknown): boolean {
   return false
 }
 
+/** 转写按源时长预扣。语音合成按最终提示词计费，忽略客户端自报的 duration。 */
+export function audioTaskSeconds(params: Record<string, unknown> = {}, prompt = '') {
+  if (params.transcribe === true) {
+    const duration = Number(params.duration)
+    return duration > 0 ? Math.min(1200, Math.ceil(duration)) : 60
+  }
+  const parts = Array.isArray(params.segments)
+    ? params.segments.filter(seg => typeof seg?.text === 'string' && seg.text.trim())
+    : []
+  if (parts.length > 1 || (parts.length === 1 && String(parts[0].voice || '').trim()))
+    return estimateAudioSeconds({ segments: parts })
+  return Math.max(1, Math.ceil([...prompt.trim()].length / 4))
+}
+
 /**
  * 音频缺 duration 时的秒数兜底，与服务端 audioOrVideoSeconds 同一口径：
  * 有分段按各段文本 rune 数 / 4 累加，段间加 pause（默认 0.35），总和向上取整（至少 1）；
@@ -310,7 +360,7 @@ export function estimateAudioSeconds(params: Record<string, unknown> | null | un
       const text = typeof seg.text === 'string' ? seg.text.trim() : ''
       total += [...text].length / 4
       if (i < segments.length - 1) {
-        const pause = typeof seg.pause === 'number' && seg.pause > 0 ? seg.pause : 0.35
+        const pause = typeof seg.pause === 'number' && seg.pause > 0 && seg.pause <= 3 ? seg.pause : 0.35
         total += pause
       }
     }

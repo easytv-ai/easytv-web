@@ -38,7 +38,7 @@ type TaskRequest = {
  */
 export function useCanvasGenerate(opts: {
   selected: Ref<CanvasFlowNode | null>
-  inspectorRef: Ref<{ generatePayload?: () => GeneratePayload, videoMode?: string } | null>
+  inspectorRef: Ref<{ generatePayload?: () => GeneratePayload, subjectRefCount?: number, videoMode?: string } | null>
   canvasId: () => number
   runEpoch: () => number
   findNode: (id: string) => CanvasFlowNode | undefined
@@ -353,7 +353,13 @@ export function useCanvasGenerate(opts: {
     if (epoch !== opts.runEpoch() || (agent && !agent.valid()))
       return
     // 上游就绪后如报价上涨，不能沿用旧授权或被全局提醒阈值放行。
-    const points = opts.estimateSpend(plan.model, plan.params, plan.wanted, plan.inputs)
+    const quoteParams = {
+      ...plan.params,
+      text: plan.prompt,
+      subjectRefCount: !agent && plan.subjectIds.length ? opts.inspectorRef.value?.subjectRefCount : 0,
+      styleRefCount: node.data.stylePreset?.refUrls?.length,
+    }
+    const points = opts.estimateSpend(plan.model, quoteParams, plan.wanted, plan.inputs)
     if (agent?.quotedPoints != null && points > agent.quotedPoints) {
       opts.notify(opts.t('canvas.chat.draft.increased'), 'error')
       return

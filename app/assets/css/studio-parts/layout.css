@@ -4172,6 +4172,10 @@ html.dark .asset-pickbar__trash {
   border-color: transparent;
 }
 
+.projects-card--skeleton .projects-card__text {
+  flex: 1;
+}
+
 .projects-card--create {
   cursor: pointer;
 }

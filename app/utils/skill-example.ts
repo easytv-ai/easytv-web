@@ -1,9 +1,4 @@
-export type SkillExampleAsset = {
-  id?: number
-  asset_id?: number
-  url?: string
-  name?: string
-}
+import type { SkillExampleAsset } from '~/types/creative'
 
 export type SkillExampleSlot = {
   start: number
@@ -122,7 +117,7 @@ export function skillExampleMirror(text: string): string {
   return html
 }
 
-function exampleAssetId(row: SkillExampleAsset & { id?: number }) {
+function exampleAssetId(row: Partial<SkillExampleAsset>) {
   return Number(row.id) || Number(row.asset_id) || 0
 }
 
@@ -133,7 +128,7 @@ export function skillExampleAssets(raw: unknown): SkillExampleAsset[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object')
       continue
-    const row = item as SkillExampleAsset
+    const row = item as Partial<SkillExampleAsset>
     const url = String(row.url || '').trim()
     const id = exampleAssetId(row)
     if (!url && !id)

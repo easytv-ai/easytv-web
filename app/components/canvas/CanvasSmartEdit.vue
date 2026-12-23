@@ -7,7 +7,7 @@ import type { GenerationModel } from '~/types/creative'
 import { cropImage } from '~/utils/canvas-image-edit'
 import { buildSmartEditPrompt } from '~/utils/canvas-smart-edit'
 import { listImageEditModels } from '~/utils/image-input'
-import { effectiveUnitPrice, estimateTaskPoints, modelPromoDisplay } from '~/utils/model-price'
+import { estimateImagePoints, modelPromoDisplay } from '~/utils/model-price'
 import { shortModelName } from '~/utils/model-name'
 import { resolveMediaUrl } from '~/utils/media'
 
@@ -420,7 +420,10 @@ const zapCost = computed<number | string>(() => {
     return ''
   if (!m.priced)
     return t('未定价')
-  return estimateTaskPoints(effectiveUnitPrice(m, isMember.value), m.unit, 1)
+  // runImageEdit 会按素材编号去重，原图与蒙版另算。
+  const refs = new Set(props.refs.map(item => item.assetId).filter(id => id && id !== props.assetId))
+  const mask = m.image_input === 'edits' && hasMarks.value ? 1 : 0
+  return estimateImagePoints(m, isMember.value, {}, 1 + mask + refs.size)
 })
 
 function pickModel(id: string) {

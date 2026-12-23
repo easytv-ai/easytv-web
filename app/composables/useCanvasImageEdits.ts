@@ -2716,8 +2716,7 @@ watch(() => [viralPlan.value?.transcriptId, viralTranscript.value?.taskStatus] a
 const transcribeModels = computed(() => (mediaActions.value.find(item => item.action === 'transcribe')?.models || []).map(String))
 
 function transcribeEstimate(model: string) {
-  const duration = transcribeDialog.duration
-  return estimateSpend(model || transcribeModels.value[0] || '', duration > 0 ? { duration: Math.ceil(duration) } : {})
+  return estimateSpend(model || transcribeModels.value[0] || '', { transcribe: true, duration: transcribeDialog.duration })
 }
 
 async function onTranscribe() {

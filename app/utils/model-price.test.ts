@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countInputImages, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf, smartDurationSeconds } from './model-price'
+import { audioTaskSeconds, countInputImages, estimateImagePoints, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from './model-price'
 
 describe('estimateUpscalePoints', () => {
   it('按原图像素和倍数计价，和 billing.go 同一组数', () => {
@@ -52,17 +52,34 @@ describe('price factors', () => {
     expect(estimateTaskPoints(16, 'second', 1, 3, priceFactorOf(wan, '480P', true, 3, 5))).toBe(64)
     expect(priceFactorOf({ resolution: { '480P': 0.5, '720P': 1 } }, '480P', true, 3, 5, 'wan3.0-video')).toBeCloseTo(0.5 * 8 / 3, 6)
     expect(priceFactorOf(wan, '480P', true, 3, 0)).toBe(0.5)
+    expect(priceFactorOf(wan, '720P', true, 3, 0.3)).toBeCloseTo(4 / 3, 6)
   })
+})
+
+it('按实际提交的画质和尺寸逐张计费', () => {
+  const gpt = { model: 'gpt-image-2', points_per_unit: 8, member_points_per_unit: 0, price_factors: { image_quality: { medium: 0.909876563, high: 3.613842187 }, image_input_ratio: 0.14016 } }
+  expect(estimateImagePoints(gpt, false, { clarity: '2K', quality: 'std' })).toBe(8)
+  expect(estimateImagePoints(gpt, false, { clarity: '2K' }, 1)).toBe(31)
+  expect(estimateImagePoints({ ...gpt, image_input: 'none' }, false, {}, 3)).toBe(8)
+  const gemini = { ...gpt, model: 'gemini-3.1-flash-image', points_per_unit: 13, price_factors: { image_output_tier: { '4K': 2.186698294 } } }
+  expect(estimateImagePoints(gemini, false, { clarity: '4K' })).toBe(29)
+  expect(estimateTaskPoints(6, 'image', 2, 0, 2.000027)).toBe(26)
+  expect(withStyleRefs(9, 3)).toBe(10)
+  expect(videoBillResolution({ size: '1920*1080' })).toBe('1080P')
+  expect(audioTaskSeconds({ duration: 10, segments: [{ text: 'x' }] }, '12345')).toBe(2)
+  expect(audioTaskSeconds({ segments: [{ text: 'x', pause: 8 }, { text: 'y' }] })).toBe(1)
 })
 
 describe('imageChargeFactor', () => {
   const factors = { image_output_tier: { '1K': 1, '2K': 2 }, image_input_ratio: 0.5 }
 
-  it('输出尺寸归一：2k/4k 或面积≥400万记 2K，其余 1K', () => {
+  it('分辨率独立分档，旧倍率表兼容 4K', () => {
     expect(normalizePriceImageTier('1024x1024')).toBe('1K')
     expect(normalizePriceImageTier('2048*2048')).toBe('2K')
     expect(normalizePriceImageTier('2k')).toBe('2K')
-    expect(normalizePriceImageTier('4K')).toBe('2K')
+    expect(normalizePriceImageTier('4K')).toBe('4K')
+    expect(normalizePriceImageTier('3840x2160')).toBe('4K')
+    expect(imageChargeFactor(factors, '4K')).toBe(2)
     expect(normalizePriceImageTier('2560x1440')).toBe('2K')
     expect(normalizePriceImageTier('1536x1024')).toBe('1K')
     expect(imageBillSize('seedream-4', '', '2K')).toBe('2K')
@@ -113,6 +130,13 @@ describe('video reference image / audio output factors', () => {
 })
 
 describe('estimateAudioSeconds', () => {
+  it('语音转字幕按源时长预扣，缺失时按 60 秒，最长 20 分钟', () => {
+    expect(audioTaskSeconds({ transcribe: true, duration: 72.4 })).toBe(73)
+    expect(audioTaskSeconds({ transcribe: true, duration: 1800 })).toBe(1200)
+    expect(audioTaskSeconds({ transcribe: true })).toBe(60)
+    expect(audioTaskSeconds({ duration: 72.4 }, '一二三四五')).toBe(2)
+  })
+
   it('分段按 rune/4 累加 + 段间 pause（默认 0.35），总和向上取整', () => {
     expect(estimateAudioSeconds({ segments: [{ text: '一二三四' }] })).toBe(1)
     expect(estimateAudioSeconds({ segments: [{ text: '一二三四' }, { text: '一二三四' }] })).toBe(3)

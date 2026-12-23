@@ -67,18 +67,6 @@ export const canvasApi = {
     return http.post(`/user/canvas/${id}/versions/${vid}/restore`)
   },
 
-  remove(id: number): Promise<ApiResponse<null>> {
-    return http.delete(`/user/canvas/${id}`)
-  },
-
-  trash(query: PageQuery = {}): Promise<ApiResponse<Paged<CanvasSummary & { deleted_at: number }>>> {
-    return http.get('/user/canvas/trash', query)
-  },
-
-  restore(id: number): Promise<ApiResponse<null>> {
-    return http.post(`/user/canvas/${id}/restore`)
-  },
-
   /** 画布助手（API.md 16）：按一次文本任务计费，返回任务，轮询完成后取方案 */
   assist(id: number, body: { question: string, model?: string, nodes: AssistNodeSummary[], history: { role: 'user' | 'assistant', content: string }[] }): Promise<ApiResponse<GenerationTask>> {
     return http.post(`/user/canvas/${id}/assist`, body)

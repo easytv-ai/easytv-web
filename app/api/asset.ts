@@ -4,6 +4,13 @@ import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLi
 
 export type AssetUploadSource = 'media' | 'avatar' | 'auxiliary' | 'cover' | 'skill_video' | 'compose'
 export type AssetRetention = 'library' | 'in_use' | 'unused' | 'expiring' | 'expired'
+export type AssetRetentionPolicy = {
+  enabled: boolean
+  generated_days: number
+  compose_days: number
+  upload_days: number
+  notice_days: number
+}
 export type AssetUploadTarget = { canvasId?: number, projectId?: number, libraryCategory?: AssetLibraryCategory }
 export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
 export type AssetQuery = PageQuery & {
@@ -16,11 +23,10 @@ export type AssetQuery = PageQuery & {
   keyword?: string
   sort?: AssetSort
 }
-/** 分组的 0 同时包含未关联和已归档来源，-1 是随项目进入回收站的记录。 */
-export type AssetGroup = { project_id: number, name: string, total: number, latest_at: number }
 export const cleanupFilters = ['unassigned', 'archived', 'unused', 'unused_project'] as const
 export type CleanupFilter = typeof cleanupFilters[number]
-export type CleanupItem = Pick<Asset, 'id' | 'name' | 'type' | 'source' | 'size' | 'created_at'> & {
+export type CleanupItem = Pick<Asset, 'id' | 'name' | 'type' | 'source' | 'size' | 'created_at' | 'cover_url'> & {
+  url?: string
   filters: CleanupFilter[]
   project_id?: number
   origin_project_name?: string
@@ -43,11 +49,7 @@ export const assetApi = {
     return http.get('/user/asset', query)
   },
 
-  groups(query: AssetQuery): Promise<ApiResponse<Paged<AssetGroup>>> {
-    return http.get('/user/asset/groups', query)
-  },
-
-  expiring(source: 'generated' | 'upload'): Promise<ApiResponse<Paged<Asset>>> {
+  expiring(source: 'generated' | 'upload'): Promise<ApiResponse<Paged<Asset> & { retention_policy?: AssetRetentionPolicy }>> {
     return http.get('/user/asset/expiring', { source, page: 1, page_size: 1 })
   },
 

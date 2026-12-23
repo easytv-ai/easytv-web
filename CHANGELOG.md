@@ -9,12 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Canvas point estimates now account for image quality, output size and reference images. Speech synthesis uses the submitted text, while transcription uses the source duration.
+
 - The home page uses a daylight illustration in light mode and keeps the artwork in proportion on phones and ultrawide displays.
 - The home page clears recent projects on sign-out and loads the current account's projects after sign-in.
 
 ### Added
 
-- The library previews protected items and storage use before moving assets to the trash. Project transfers recheck dependencies and permissions.
+- The library shows retention periods and lets creators save expiring media individually or in batches. Inbox reminders link to the matching workspace and source.
+- Asset cleanup shows thumbnails, file names and project details before removal. Project transfers recheck dependencies and permissions.
 - Skill editors can save a separate draft during review. Work publishing shows what viewers can see and reuse, with an explicit snapshot refresh.
 
 - The work process supports wheel panning, pointer-centered zoom, synchronized selection, asset filters and storyboard detail history.
@@ -30,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Restoring a project brings back all its canvases with old share links disabled. Owners can also recover previously deleted canvases from an active project. Team viewers can choose which canvas to open.
 - Language selection uses the page's normal refresh skeleton and responsive grid until the destination page finishes rendering.
 - Studio navigation immediately highlights the target and shows loading feedback. Language changes preload hovered languages, isolate page caches by locale, and settle loading after cancellation or failure. Work category refreshes show loading and restore the prior category on failure.
 - Server-side media proxies build their allow-list from runtime configuration instead of hard-coded easytv.ai / easyapi.com hosts.

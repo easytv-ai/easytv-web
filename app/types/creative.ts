@@ -43,6 +43,8 @@ export type Project = {
   created_at: number
   updated_at: number
   deleted_at: string | null
+  canvas_count?: number
+  legacy_canvases?: number
   trash_expires_at?: number
   trash_assets?: boolean
 }
@@ -236,6 +238,7 @@ export type GenerationModel = {
     image_input_ratio?: number
     /** 图片输出尺寸档倍率，如 { "1K": 1, "2K": 2 } */
     image_output_tier?: Record<string, number>
+    image_quality?: Record<string, number>
   }
   /** 近 7 天健康（API.md 37）：任务数 / 失败率（百分比 0–100）/ 是否失败偏多 */
   recent_total?: number

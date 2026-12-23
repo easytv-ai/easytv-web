@@ -82,13 +82,12 @@ export const projectApi = {
     return http.delete(`/user/project/${id}${trashAssets ? '?trash_assets=true' : ''}`)
   },
 
-  restore(id: number, canvasIds?: number[], chooseIndependent = false): Promise<ApiResponse<{
-    reason?: string
-    restored?: number
-    independent?: boolean
-    canvases?: { id: number, name: string, deleted_at: string }[]
-  }>> {
-    return http.post(`/user/project/${id}/restore${chooseIndependent ? '?choose_independent=true' : ''}`, canvasIds ? { canvas_ids: canvasIds } : {})
+  restore(id: number): Promise<ApiResponse<{ restored: number }>> {
+    return http.post(`/user/project/${id}/restore`, {})
+  },
+
+  recoverCanvases(id: number): Promise<ApiResponse<{ restored: number }>> {
+    return http.post(`/user/project/${id}/recover-canvases`, {})
   },
 
   purgePreview(id: number): Promise<ApiResponse<ProjectPurgePreview>> {
