@@ -13,7 +13,8 @@ const labels = computed(() => ({
   unused_project: t('assets.cleanup.unused_project'),
 }))
 const {
-  open, loading, saving, failed, counts, filters, chosen, matching, visible, limit, all, toggleAll, selected, bytes, review, preview, reset, check, submit,
+  open, loading, saving, processed, cleanupBatchSize, failed, idleHint, counts, filters, chosen, matching,
+  visible, limit, all, toggleAll, selected, bytes, review, preview, reset, check, submit,
 } = useAssetCleanup(() => emit('cleaned'))
 const items = computed(() => review.value ?? visible.value)
 const date = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short' }))
@@ -47,6 +48,7 @@ function sourceName(item: CleanupItem) {
             <span class="flex-1">{{ labels[key] }}</span>
             <span class="tabular-nums text-muted">{{ t('assets.library.count', { n: count }) }}</span>
           </label>
+          <p v-if="idleHint" class="pt-2 text-xs text-muted">{{ idleHint }}</p>
         </div>
         <div v-if="items.length">
           <p v-if="!review" class="mb-2 text-xs text-muted">{{ t('assets.cleanup.shown', { n: visible.length, total: matching.length }) }}</p>
@@ -73,6 +75,13 @@ function sourceName(item: CleanupItem) {
           </div>
         </div>
         <p v-else-if="!counts.some(row => row.count)" role="status" class="text-muted">{{ t('assets.cleanup.empty') }}</p>
+        <template v-if="review && review.length > cleanupBatchSize">
+          <p v-if="!saving" class="text-xs text-muted">{{ t('assets.cleanup.batches', { n: cleanupBatchSize }) }}</p>
+          <div v-else role="status" class="flex items-center gap-3 text-xs tabular-nums">
+            <progress class="h-1.5 min-w-0 flex-1 accent-current" :value="processed" :max="review.length" aria-hidden="true" />
+            {{ t('assets.cleanup.progress', { n: processed, total: review.length }) }}
+          </div>
+        </template>
       </div>
     </template>
     <template #footer>

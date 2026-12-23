@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   modelValue: string | number | null | undefined
   options: StudioSelectOption[]
   srLabel: string
+  menuClass?: string
   disabled?: boolean
   /** default 跟设置页输入框齐高；compact 跟创作台圆角选择框齐高 */
   size?: 'default' | 'compact'
@@ -181,7 +182,7 @@ onBeforeUnmount(() => {
         v-if="open"
         ref="listRef"
         class="studio-select__menu is-portal"
-        :class="{ 'is-compact': size === 'compact' }"
+        :class="[menuClass, { 'is-compact': size === 'compact' }]"
         role="listbox"
         :aria-label="srLabel"
         :style="menuBox"

@@ -3,6 +3,7 @@ import campaignApi from '~/api/campaign'
 import workApi from '~/api/work'
 import type { CampaignEntry, Work } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { workPreviewUrl } from '~/utils/work-playback'
 
 /**
  * 选一部已发布的作品投稿到活动（POST /user/work/:id/enter，API.md 8.6）。
@@ -178,7 +179,7 @@ onUnmounted(() => {
               >
                 <span class="asset-picker__thumb">
                   <img v-if="work.cover_url" :src="resolveMediaUrl(work.cover_url)" :alt="work.title" loading="lazy">
-                  <video v-else :src="resolveMediaUrl(work.video_url)" muted playsinline preload="metadata" />
+                  <video v-else-if="workPreviewUrl(work)" :src="resolveMediaUrl(workPreviewUrl(work))" muted playsinline preload="metadata" />
                   <i v-if="submittingId === work.id">{{ t('投稿中…') }}</i>
                 </span>
                 <span class="asset-picker__name">{{ work.title }}</span>

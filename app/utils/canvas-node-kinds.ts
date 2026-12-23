@@ -11,6 +11,7 @@ export type CanvasNodeKind =
   | 'audio'
   | 'storyboard'
   | 'edit'
+  | 'timeline'
 
 export type CanvasMenuKind = CanvasNodeKind | 'upload' | 'library'
 
@@ -20,6 +21,8 @@ export type CanvasNodeData = {
   content: string
   prompt: string
   mode: 'idle' | 'write'
+  editClips?: import('./canvas-timeline').EditClip[]
+  editLayers?: import('./canvas-timeline').EditLayer[]
   /** 文本节点卡片背景色 */
   color?: string
   /** 文本节点字号 */
@@ -658,6 +661,7 @@ export const CANVAS_NODE_ITEMS = [
   { kind: 'image', label: '图片', icon: 'i-lucide-image', badge: '' },
   { kind: 'video', label: '视频', icon: 'i-lucide-play', badge: '' },
   { kind: 'audio', label: '音频', icon: 'i-lucide-music', badge: '' },
+  { kind: 'timeline', label: 'home.hero.edit', icon: 'i-lucide-clapperboard', badge: '' },
   // hidden：添加菜单不展示。已有分镜节点仍靠这条取图标和名字。
   { kind: 'storyboard', label: '分镜', icon: 'i-lucide-layout-list', badge: '', hidden: true },
   { kind: 'director', label: '3D 导演台', icon: 'i-lucide-clapperboard', badge: 'New' },
@@ -677,6 +681,8 @@ export function canvasNodeShownName(
   if (title)
     return title
   const kind = String(data?.kind || '')
+  if (kind === 'timeline' && data?.label)
+    return data.label
   if (canvasStageSize(kind as CanvasNodeKind)) {
     const label = CANVAS_NODE_ITEMS.find(item => item.kind === kind)?.label || ''
     if (label) {
@@ -775,6 +781,7 @@ export const CANVAS_STAGE_SIZE = {
   // 空图片 / 视频先按 16:9。320×220 约 1.45:1，会把成片框显示成另一档比例
   image: { w: 320, h: 180, minW: 220, minH: 120 },
   video: { w: 320, h: 180, minW: 220, minH: 120 },
+  timeline: { w: 480, h: 270, minW: 240, minH: 135 },
   audio: { w: 280, h: 118, minW: 200, minH: 100 },
   storyboard: { w: 280, h: 280, minW: 220, minH: 200 },
   director: { w: 320, h: 220, minW: 220, minH: 160 },
@@ -889,6 +896,8 @@ export function canvasNodeIcon(kind: CanvasNodeKind) {
 }
 
 export function canvasNodeTitle(kind: CanvasNodeKind, index: number, tr: (key: string) => string = key => key) {
+  if (kind === 'timeline')
+    return `${tr('canvas.timeline.preview')} ${index}`
   const label = tr(CANVAS_NODE_ITEMS.find(item => item.kind === kind)?.label ?? '节点')
   if (kind === 'text' || kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'panorama')
     return `${label}${tr('节点')} ${index}`

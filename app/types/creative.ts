@@ -425,6 +425,8 @@ export type GenerationTask = {
   inputs: TaskInput[]
   status: TaskStatus
   delivery_phase?: 'confirming' | 'saving' | ''
+  billing_pending?: boolean
+  refunded_points?: number
   progress: number
   result_asset_id: number
   result_url: string
@@ -459,6 +461,9 @@ export type Work = {
   cover_url: string
   cover_asset_id?: number
   video_url: string
+  preview_url?: string
+  hls_url?: string
+  playback_status?: '' | 'queued' | 'processing' | 'ready' | 'failed'
   duration: number
   /** 发布时所在画布（制作过程） */
   canvas_id: number

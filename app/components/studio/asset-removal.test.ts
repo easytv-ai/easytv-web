@@ -54,6 +54,20 @@ describe('用户端删除与恢复提示', () => {
   const cleanupRow = template('components/studio/StudioAssetCleanup', 'label', 'v-for="item in items"')
   const tasks = template('pages/tasks/index', 'ul', 'v-for="item in tasks"')
 
+  it('资产清理区分两类闲置素材并展示按来源配置的期限', async () => {
+    const view = template('components/studio/StudioAssetCleanup', 'div', 'class="divide-y divide-default"')
+    const state = {
+      review: undefined, filters: [], labels: zh.assets.cleanup,
+      counts: [{ key: 'unused', count: 1 }, { key: 'unused_project', count: 2 }],
+    }
+    const html = await render(view, { ...state, idleHint: t('assets.cleanup.idleBySource', { generated: 5, upload: 11, compose: 31 }) })
+    expect(html).toContain('未关联项目的闲置素材')
+    expect(html).toContain('活跃项目中未被引用的闲置素材')
+    expect(html).toContain('生成素材 5 天，上传和引入 11 天，导出成片 31 天')
+    const same = await render(view, { ...state, idleHint: t('assets.cleanup.idleDays', { days: 14 }) })
+    expect(same).toContain('连续 14 天未被引用')
+  })
+
   it('项目回收未核实数量时禁用确认，成功后展示实际数量和两种去向', async () => {
     const project = { name: '片头', loading: false, preview: undefined, check: () => {}, trashAssets: false, remember: false }
     const failed = await render(trash, project)

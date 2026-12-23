@@ -158,6 +158,7 @@ const VIDEO_ITEMS = [
 
 /** 「编辑」下拉：低频的视频工具 */
 const VIDEO_EDIT_ITEMS = [
+  { id: 'timeline', label: 'home.hero.edit', icon: 'i-lucide-clapperboard' },
   { id: 'clip-cut', label: '片段裁剪', icon: 'i-lucide-scissors' },
   { id: 'video-split', label: '视频分割', icon: 'i-lucide-columns-2' },
   { id: 'frame-crop', label: '画面裁切', icon: 'i-lucide-crop' },
@@ -198,6 +199,7 @@ const AUDIO_MEDIA_ITEMS = [
 
 /** 浏览器 ffmpeg / 截帧：不看服务端清单 */
 const BROWSER_VIDEO_ITEMS = new Set([
+  'timeline',
   'clip-cut',
   'video-split',
   'add-bgm',
@@ -469,6 +471,10 @@ function toggleVideoEdit() {
       <button v-if="montageReady" type="button" @click="emit('action', 'montage')">
         <UIcon name="i-lucide-layout-grid" class="size-4" />
         {{ t('合成分镜组') }}
+      </button>
+      <button v-if="mergeReady" type="button" @click="emit('action', 'timeline')">
+        <UIcon name="i-lucide-clapperboard" class="size-4" />
+        {{ t('home.hero.edit') }}
       </button>
       <button v-if="composeReady" type="button" @click="emit('action', 'compose')">
         <UIcon name="i-lucide-clapperboard" class="size-4" />

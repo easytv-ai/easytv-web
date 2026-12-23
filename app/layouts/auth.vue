@@ -38,8 +38,8 @@ onMounted(() => {
       <img v-for="(src, index) in wall" :key="src" :src="src" alt="" :style="{ objectPosition: index % 2 ? 'center top' : 'center' }">
     </div>
     <div class="xyq-auth-dim" aria-hidden="true" />
-    <div class="xyq-auth-dialog" role="dialog" aria-modal="true">
-      <button v-if="canClose" type="button" class="xyq-auth-close" @click="closeLogin">
+    <div class="xyq-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-form-title">
+      <button v-if="canClose" type="button" class="xyq-auth-close" :aria-label="$t('关闭')" @click="closeLogin">
         <UIcon name="i-lucide-x" class="size-4" />
       </button>
       <AuthHeroVideo />

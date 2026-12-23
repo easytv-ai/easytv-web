@@ -8,6 +8,7 @@
  */
 import workApi from '~/api/work'
 import { resolveMediaUrl } from '~/utils/media'
+import { workPreviewUrl } from '~/utils/work-playback'
 import { needsLegacyPublishConfirmation } from '~/utils/work-visibility'
 import type { Work, WorkStatus } from '~/types/creative'
 
@@ -92,7 +93,15 @@ const WORK_STATUS: Record<number, { label: string, cls: string }> = {
   [-1]: { label: '审核驳回', cls: 'is-bad' },
 }
 
+function processing(w: Work) {
+  return w.status === 0 && (w.playback_status === 'queued' || w.playback_status === 'processing')
+}
+
 function workStatus(w: Work) {
+  if (processing(w))
+    return { label: 'watch.video.processing', cls: 'is-off' }
+  if (w.status === 0 && w.playback_status === 'failed')
+    return { label: 'watch.video.failed', cls: 'is-bad' }
   return WORK_STATUS[w.status] ?? WORK_STATUS[0]!
 }
 
@@ -106,6 +115,25 @@ function showRemix(w: Work) {
 
 const workBusy = ref<number | null>(null)
 const editingWork = ref<Work | null>(null)
+
+async function retryPlayback(w: Work) {
+  if (workBusy.value || w.status !== 0 || w.playback_status !== 'failed')
+    return
+  workBusy.value = w.id
+  try {
+    const res = await workApi.retryPlayback(w.id)
+    if (!res?.success || !res.data) {
+      notify(res?.message || t('操作失败'), 'error')
+      return
+    }
+    Object.assign(w, res.data)
+    if (statusFilter.value !== '' && w.status !== statusFilter.value)
+      void reloadWorks()
+  }
+  finally {
+    workBusy.value = null
+  }
+}
 
 async function toggleWork(w: Work) {
   if (workBusy.value)
@@ -247,11 +275,11 @@ onUnmounted(() => {
         <li v-for="w in works" :key="w.id">
           <NuxtLink v-if="w.status === 1" :to="localePath(`/watch/${w.id}`)" class="work-list__thumb">
             <img v-if="w.cover_url" :src="resolveMediaUrl(w.cover_url)" :alt="w.title">
-            <video v-else :src="resolveMediaUrl(w.video_url)" muted preload="metadata" />
+            <video v-else-if="workPreviewUrl(w)" :src="resolveMediaUrl(workPreviewUrl(w))" muted preload="metadata" />
           </NuxtLink>
           <span v-else class="work-list__thumb">
             <img v-if="w.cover_url" :src="resolveMediaUrl(w.cover_url)" :alt="w.title">
-            <video v-else :src="resolveMediaUrl(w.video_url)" muted preload="metadata" />
+            <video v-else-if="workPreviewUrl(w)" :src="resolveMediaUrl(workPreviewUrl(w))" muted preload="metadata" />
           </span>
           <div class="work-list__main">
             <strong>{{ w.title }}</strong>
@@ -270,6 +298,8 @@ onUnmounted(() => {
             <span v-if="w.status === -1" class="work-list__remark">{{ t('被驳回的作品无法自行上架，如有疑问请联系客服。') }}</span>
           </div>
           <div class="work-list__actions">
+            <button v-if="processing(w)" type="button" class="plan-btn plan-btn--ghost" :disabled="worksBusy" @click="reloadWorks()">{{ t('watch.video.refreshStatus') }}</button>
+            <button v-else-if="w.status === 0 && w.playback_status === 'failed'" type="button" class="plan-btn plan-btn--ghost" :disabled="workBusy !== null" @click="retryPlayback(w)">{{ t('重试') }}</button>
             <button type="button" class="plan-btn plan-btn--ghost" :disabled="workBusy === w.id" @click="editingWork = w">{{ t('编辑') }}</button>
             <button
               v-if="w.status === 1 || w.status === 2"

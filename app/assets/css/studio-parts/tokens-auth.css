@@ -180,6 +180,7 @@ html:has(.login-modal) body {
   position: relative;
   z-index: 1;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1.08fr) minmax(300px, 0.92fr);
   width: min(960px, calc(100vw - 40px));
   height: min(600px, calc(100dvh - 40px));
@@ -187,6 +188,12 @@ html:has(.login-modal) body {
   border-radius: 20px;
   background: #fff;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.38);
+}
+
+@media (min-width: 861px) {
+  .xyq-auth-dialog:has(.xyq-form--register) {
+    height: min(700px, calc(100dvh - 40px));
+  }
 }
 
 html.dark .xyq-auth-dialog {
@@ -248,7 +255,7 @@ html.dark .xyq-auth-dialog {
 
 .xyq-theme {
   position: absolute;
-  top: 14px;
+  top: 12px;
   right: 52px;
   z-index: 2;
   display: flex;
@@ -265,17 +272,33 @@ html.dark .xyq-auth-dialog {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #111;
+  background: var(--st-bg-deep) url('/images/create/dusk.webp') 92% center / cover no-repeat;
 }
 
-.xyq-split__video {
-  display: block;
+/* 展示素材可能自带文案。完整展示原图，用同一封面填充不同比例留下的空白。 */
+.xyq-split__backdrop {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: blur(24px) brightness(0.7);
+  transform: scale(1.15);
+}
+
+.xyq-split__video {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   object-position: center;
-  background: #111;
+  background: var(--st-bg-deep);
   pointer-events: none;
+}
+
+.xyq-split__backdrop + .xyq-split__video {
+  background: transparent;
 }
 
 .xyq-split__arrow {
@@ -323,17 +346,9 @@ html.dark .xyq-auth-dialog {
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.72));
 }
 
-.xyq-split__caption {
-  margin: 0 0 10px;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
-}
-
 .xyq-split__dots {
   display: flex;
+  justify-content: center;
   gap: 6px;
 }
 
@@ -355,13 +370,12 @@ html.dark .xyq-auth-dialog {
 .xyq-split__form {
   position: relative;
   display: flex;
-  height: 100%;
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  overflow: auto;
-  padding: 56px 36px 28px;
+  /* 工具区留在滚动容器外，标题和按钮在矮屏也互不遮挡。 */
+  padding-top: 60px;
 }
 
 /* 中文登录：手机号表单 + 微信扫码左右分栏，弹窗加宽给右侧表单区 */
@@ -370,13 +384,8 @@ html.dark .xyq-auth-dialog {
   width: min(1120px, calc(100vw - 40px));
 }
 
-.xyq-auth-dialog:has(.xyq-login.is-split) .xyq-split__form {
-  padding: 48px 32px 28px;
-}
-
 .xyq-form--login:has(.xyq-login.is-split) {
-  width: 100%;
-  max-width: 600px;
+  max-width: 664px;
 }
 
 .xyq-form--login:has(.xyq-login.is-split) .xyq-form__icon {
@@ -389,14 +398,20 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-form {
+  --auth-pad: 32px;
   box-sizing: border-box;
-  width: min(420px, 100%);
-  max-width: 420px;
+  width: 100%;
+  max-width: 484px;
+  min-height: 0;
+  margin-block: auto;
+  padding: 4px var(--auth-pad) 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 .xyq-form--login {
-  width: min(360px, 100%);
-  max-width: 360px;
+  max-width: 424px;
 }
 
 .xyq-form--login .xyq-form__lead {
@@ -426,11 +441,11 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-form--login .xyq-form__title {
-  font-size: 28px;
+  margin-bottom: 24px;
 }
 
-.xyq-form--login .xyq-form__lead {
-  margin: 8px 0 24px;
+.xyq-form--login:has(.is-split) .xyq-form__title {
+  margin-bottom: 0;
 }
 
 .xyq-login {
@@ -481,18 +496,12 @@ html.dark .xyq-auth-dialog {
   letter-spacing: 0.02em;
 }
 
-.xyq-login__phone {
+.xyq-login__credentials {
   min-width: 0;
 }
 
-.xyq-login__phone .xyq-field {
-  margin-bottom: 16px;
-}
-
-.xyq-login__phone .xyq-btn-primary {
+.xyq-login__credentials .xyq-btn-primary {
   margin-top: 4px;
-  height: 48px;
-  border-radius: 12px;
 }
 
 .xyq-login__qr {
@@ -559,11 +568,6 @@ html.dark .xyq-auth-dialog {
   background: transparent;
 }
 
-.xyq-phone:focus-within {
-  border-color: var(--st-chip-border);
-  background: var(--st-chip-bg);
-}
-
 .ea-wechat-qr-fallback {
   display: flex;
   width: 160px;
@@ -579,7 +583,8 @@ html.dark .xyq-auth-dialog {
 .xyq-form__title {
   margin: 0;
   text-align: center;
-  font-size: 32px;
+  font-size: 28px;
+  text-wrap: balance;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.03em;
@@ -587,7 +592,8 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-form__lead {
-  margin: 12px 0 32px;
+  margin: 8px 0 20px;
+  text-wrap: balance;
   text-align: center;
   font-size: 14px;
   line-height: 1.6;
@@ -597,6 +603,7 @@ html.dark .xyq-auth-dialog {
 .xyq-input {
   display: block;
   width: 100%;
+  min-width: 0;
   height: 48px;
   padding: 0 16px;
   border: 1px solid var(--st-border);
@@ -629,8 +636,24 @@ html.dark .xyq-auth-dialog {
   position: relative;
 }
 
-.xyq-input-wrap .xyq-input {
-  padding-right: 108px;
+.xyq-input-wrap:not(.is-password) {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--st-border);
+  border-radius: 12px;
+  background: var(--st-elevated);
+}
+
+.xyq-input-wrap:not(.is-password) .xyq-input {
+  flex: 1;
+  padding-right: 4px;
+  border: 0;
+  background: transparent;
+}
+
+.xyq-form :is(.xyq-input:focus, .xyq-input-wrap:not(.is-password):focus-within, .xyq-phone:focus-within) {
+  border-color: var(--st-text-soft);
 }
 
 .xyq-input-wrap.is-password .xyq-input {
@@ -658,10 +681,10 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-code-btn {
-  position: absolute;
-  top: 50%;
-  right: 14px;
-  transform: translateY(-50%);
+  flex: none;
+  max-width: 50%;
+  padding: 4px 14px 4px 4px;
+  line-height: 1.25;
   border: 0;
   background: transparent;
   color: var(--st-text);
@@ -671,12 +694,20 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-code-btn:disabled {
-  color: #52525b;
+  color: var(--st-muted);
   cursor: not-allowed;
 }
 
 .xyq-field {
   margin-bottom: 16px;
+}
+
+.xyq-form--register .xyq-field {
+  margin-bottom: 12px;
+}
+
+.xyq-form--register .xyq-input {
+  height: 44px;
 }
 
 .xyq-field__error {
@@ -690,7 +721,7 @@ html.dark .xyq-auth-dialog {
   position: relative;
 }
 
-.xyq-bonus-wrap .xyq-input {
+.xyq-bonus-wrap:has(.xyq-bonus-spin) .xyq-input {
   padding-right: 40px;
 }
 
@@ -947,6 +978,10 @@ html.dark .xyq-auth-dialog {
 }
 
 .xyq-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
   margin-top: 18px;
   text-align: center;
   font-size: 13px;
@@ -962,12 +997,20 @@ html.dark .xyq-auth-dialog {
 
 .xyq-switch button:hover {
   color: var(--st-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-/* 邮箱登录表单内的注册 / 忘记密码入口（非中文界面） */
 .xyq-switch--inline {
+  gap: 4px 16px;
   margin-top: 12px;
-  text-align: left;
+}
+
+.xyq-switch--inline button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
 }
 
 .xyq-auth-footer {
@@ -980,6 +1023,10 @@ html.dark .xyq-auth-dialog {
 }
 
 @media (max-width: 860px) {
+  .login-modal {
+    padding: 14px;
+  }
+
   .xyq-auth-dialog {
     grid-template-columns: 1fr;
     width: min(420px, calc(100vw - 28px));
@@ -991,9 +1038,41 @@ html.dark .xyq-auth-dialog {
     display: none;
   }
 
-  .xyq-split__form,
-  .xyq-auth-dialog:has(.xyq-login.is-split) .xyq-split__form {
-    padding: 48px 24px 24px;
+  .xyq-form {
+    --auth-pad: clamp(16px, 5vw, 24px);
+  }
+
+  .xyq-form__title {
+    font-size: 24px;
+  }
+
+  .xyq-form--register .xyq-field {
+    margin-bottom: 10px;
+  }
+
+  .xyq-form--register :is(.xyq-switch, .xyq-agree) {
+    margin-top: 12px;
+  }
+
+  .xyq-form--register .xyq-form__lead {
+    margin-bottom: 12px;
+  }
+
+  .xyq-input {
+    padding-left: 12px;
+  }
+
+  .xyq-input-wrap.is-password .xyq-input {
+    padding-right: 40px;
+  }
+
+  .xyq-pass-btn {
+    right: 6px;
+  }
+
+  .xyq-code-btn {
+    padding-right: 12px;
+    font-size: 13px;
   }
 
   .xyq-auth-dialog:has(.xyq-login.is-split) {
@@ -1002,7 +1081,7 @@ html.dark .xyq-auth-dialog {
   }
 
   .xyq-login.is-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     padding: 0;
     border: 0;
@@ -1012,6 +1091,17 @@ html.dark .xyq-auth-dialog {
   .xyq-login.is-split .xyq-login__divider {
     width: 100%;
     height: 1px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1050px) {
+  .xyq-form {
+    --auth-pad: 20px;
+  }
+
+  .xyq-login.is-split {
+    gap: 16px;
+    padding: 16px;
   }
 }
 

@@ -81,10 +81,10 @@ watch(isLoggedIn, (on) => {
       EasyTV
     </NuxtLink>
     <div class="studio-header__lead">
-      <StudioHomeNav v-if="home" />
-      <button v-if="showUser" type="button" class="studio-chip" @click="onInvite">
+      <div v-if="home" class="studio-header__home" />
+      <button v-if="showUser" type="button" class="studio-chip" :aria-label="t('studio.header.inviteReward')" @click="onInvite">
         <UIcon name="i-lucide-gift" class="size-4" />
-        {{ t('studio.header.inviteReward') }}
+        <span class="studio-chip__invite">{{ t('studio.header.inviteReward') }}</span>
       </button>
     </div>
     <button
@@ -98,7 +98,7 @@ watch(isLoggedIn, (on) => {
         <UIcon name="i-lucide-wallet" class="size-4" />
         <i v-if="checkinPending && !isTeam" class="studio-chip__dot" :title="t('今天还没签到')" />
       </span>
-      <span :class="{ 'studio-chip__wallet-label': wallet }">{{ isTeam ? t('团队积分') : t('积分钱包') }}</span>
+      <span class="studio-chip__wallet-label">{{ isTeam ? t('团队积分') : t('积分钱包') }}</span>
       <b v-if="wallet" class="studio-chip__num">{{ formatBalance() }}</b>
       <span
         v-if="isLoggedIn && activeCount"
@@ -120,7 +120,8 @@ watch(isLoggedIn, (on) => {
       :class="{ 'is-on': pricingOpen && pricingTab === 'membership' }"
       @click="gotoPricing('membership')"
     >
-      {{ wallet?.is_member ? t('{plan}会员', { plan: t(wallet.membership?.plan_name || '') }) : t('开通会员') }}
+      <UIcon name="i-lucide-crown" class="studio-chip__crown size-4" />
+      <span class="studio-chip__membership">{{ wallet?.is_member ? t('{plan}会员', { plan: t(wallet.membership?.plan_name || '') }) : t('开通会员') }}</span>
     </button>
     <div class="studio-header__tools">
       <button

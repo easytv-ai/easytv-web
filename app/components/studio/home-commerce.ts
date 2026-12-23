@@ -435,12 +435,6 @@ export function hasCommerceField(tool: CommerceTool, field: CommerceField) {
   return tool.fields.includes(field)
 }
 
-/** 首页技能胶囊：电商 Tab 去掉这十张工具卡，只留其余技能。 */
-export function otherHomeSkills(items: Skill[], tag: string, limit = 8) {
-  const list = isCommerceHome(tag) ? items.filter(item => !isCommerceSlug(item.slug)) : items
-  return list.slice(0, limit)
-}
-
 export function commerceSkillMap(items: Skill[]) {
   const map = new Map<string, Skill>()
   for (const item of items) {

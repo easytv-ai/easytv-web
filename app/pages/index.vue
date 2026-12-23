@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import StudioHomeHero from '~/components/studio/StudioHomeHero.vue'
+import StudioHomeCommerce from '~/components/studio/StudioHomeCommerce.vue'
 import type { Asset, Style, Work } from '~/types/creative'
 
 const { t } = useI18n()
@@ -38,7 +39,12 @@ function openAssets() {
 
 const hero = useTemplateRef('hero')
 const entryChat = computed(() => hero.value?.chat)
-provide('homeCommerceRemix', (work: Work) => hero.value?.remixWork(work))
+const commerce = useTemplateRef('commerce')
+provide('homeCommerceRemix', (work: Work) => {
+  if (hero.value)
+    hero.value.remakeOpen = false
+  commerce.value?.remixWork(work)
+})
 const styleOpen = ref(false)
 const styleEditOpen = ref(false)
 const styleEditTarget = ref<Style | null>(null)
@@ -79,10 +85,10 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   <section class="agent-page home-page">
     <div class="agent-feed">
       <StudioWorkFeed featured :hot="false">
-        <template #before="{ active }">
+        <template #before>
           <StudioHomeHero
             ref="hero"
-            :active-tag="active"
+            @open-viral-image="commerce?.open('viralImage')"
             @open-style="styleOpen = true"
             @pick-asset="openAssets"
             @create-skill="openCreate"
@@ -91,6 +97,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       </StudioWorkFeed>
     </div>
 
+    <StudioHomeCommerce ref="commerce" :skills="hero?.items ?? []" />
     <ClientOnly>
       <CanvasAssetPicker
         canvas
@@ -139,7 +146,7 @@ watch(() => route.query.skill, gotoSkillFromQuery)
   container-type: inline-size;
 }
 
-/* 分类行是首页唯一的吸顶栏，标题随作品一起滚动。 */
+/* 分类跟随作品区标题，创作区不再占用顶栏。 */
 .home-page .agent-feed .show-toolbar {
   position: static;
   margin: 28px 0 16px;
@@ -156,7 +163,8 @@ watch(() => route.query.skill, gotoSkillFromQuery)
 
 .home-page .show-toolbar::before { display: none; }
 .home-page .show-toolbar h2 { font-size: 21px; font-weight: 650; }
-.home-page .show-feed-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+.home-page .show-feed-bar { flex-flow: row wrap; align-items: center; justify-content: space-between; }
+.home-page .show-feed-bar .home-tabs { flex: 0 0 100%; }
 .home-page .home-explore {
   display: inline-flex;
   align-items: center;

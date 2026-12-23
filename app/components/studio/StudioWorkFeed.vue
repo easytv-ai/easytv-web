@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <slot name="before" :active="activeTag" />
+  <slot name="before" />
   <template v-if="hot && hideTitle">
     <StudioExploreSpotlight v-if="highlights.length" :rows="highlights" />
     <USkeleton v-else-if="waitingForHot" class="show-page__inner explore-placeholder" />
@@ -277,7 +277,8 @@ onBeforeUnmount(() => {
       <NuxtLink v-if="featured" class="home-explore" :to="localePath('/explore')">
         {{ t('探索') }}<UIcon name="i-lucide-chevron-right" class="size-4" />
       </NuxtLink>
-      <div v-if="!featured" class="show-feed-bar__filters">
+      <StudioHomeNav v-if="featured" :model-value="activeTag" :tags="tags" @update:model-value="selectedTag = $event" />
+      <div v-else class="show-feed-bar__filters">
         <div class="show-tags" role="group" :aria-label="t('分类')">
           <button
             v-for="tag in tags"

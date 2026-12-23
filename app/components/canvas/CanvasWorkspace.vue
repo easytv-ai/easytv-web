@@ -116,6 +116,7 @@ import { useCanvasMatrix } from '~/composables/useCanvasMatrix'
 import { useCanvasCompose } from '~/composables/useCanvasCompose'
 import { useCanvasViralAssembly } from '~/composables/useCanvasViralAssembly'
 import { useCanvasVideoMerge } from '~/composables/useCanvasVideoMerge'
+import { useCanvasTimeline } from '~/composables/useCanvasTimeline'
 import { useCanvasRunQueue } from '~/composables/useCanvasRunQueue'
 import { useTaskActivity } from '~/composables/useTaskActivity'
 import type { MatrixPlan, MatrixSource } from '~/utils/canvas-matrix'
@@ -465,6 +466,7 @@ const counts = reactive<Record<CanvasNodeKind, number>>({
   audio: 0,
   storyboard: 0,
   edit: 0,
+  timeline: 0,
 })
 
 const menu = ref<{
@@ -683,7 +685,7 @@ const remakeUploading = remakeUpload.uploading
 const selectingUpload = computed(() => selectedNodes.value.some(node => isContentNode(node) && !!node.data.remakeLocal && !node.data.content))
 const showInspector = computed(() => {
   const node = selected.value
-  if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director')
+  if (!node || selectedNodes.value.length !== 1 || !isContentNode(node) || node.data.kind === 'director' || node.data.kind === 'timeline')
     return false
   // 右键上传的占位节点：上传中只显示卡片本身，成功后才弹功能检查器
   if (canvasNodeUploadingId.value === node.id || selectingUpload.value)
@@ -1667,6 +1669,8 @@ function syncSelectionGapCursor(event: PointerEvent) {
 }
 
 function onCanvasPointerDown(event: PointerEvent) {
+  if ((event.target as HTMLElement)?.closest?.('.cut-dock'))
+    return
   onDragPanDown(event)
   if (dragPan)
     return
@@ -5390,6 +5394,12 @@ function onNodeClick({ event, node }: NodeMouseEvent) {
   }
   if (canvasLocked.value || isPanning.value)
     return
+  if (node.data?.kind === 'timeline') {
+    if (!event.shiftKey)
+      timeline.open(node.id)
+    return
+  }
+  timeline.active.value = ''
   // 从星图回到舞台编辑时，保留刚刚定位到的节点选区。
   if (atlasOpen.value || browsingNodeId.value) {
     closeAtlas()
@@ -5435,7 +5445,15 @@ function publishDragPositions(ids: string[]) {
     collabSendNodes(items)
 }
 
+const timelineDrag = new Map<string, { x: number, y: number }>()
 function onNodeDragStart(event: NodeDragEvent) {
+  timelineDrag.clear()
+  if (timeline.active.value) {
+    for (const node of event.nodes) {
+      if (node.data?.kind === 'video' || node.data?.kind === 'image' || node.data?.kind === 'audio')
+        timelineDrag.set(node.id, { ...node.position })
+    }
+  }
   nodeDragging = true
   localDragIds.clear()
   for (const id of dragIdsOf(event))
@@ -5539,6 +5557,14 @@ function onNodeDragStop(event: NodeDragEvent) {
   dragAlignOthers = null
   dragAlignKey = ''
   alignGuides.value = []
+  const pointer = 'changedTouches' in event.event ? event.event.changedTouches[0] : event.event
+  if (timeline.active.value && pointer && timelineDrag.size && document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest('.cut-dock')) {
+    const sources = nodes.value.filter(node => timelineDrag.has(node.id))
+    for (const node of sources)
+      node.position = timelineDrag.get(node.id)!
+    void timeline.fromNodes(timeline.active.value, sources)
+  }
+  timelineDrag.clear()
   publishDragPositions(dragIdsOf(event))
   localDragIds.clear()
   nodeDragging = false
@@ -5597,6 +5623,10 @@ function practiceBlocksShortcut(event: KeyboardEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (timeline.active.value && event.key === 'Escape' && !picker.open && !isTyping(event)) {
+    timeline.active.value = ''
+    return
+  }
   if (practiceBlocksShortcut(event)) {
     if (event.key !== 'Tab')
       event.preventDefault()
@@ -5890,6 +5920,10 @@ async function onConnect(connection: Connection) {
     return
   const sourceNode = findNode(connection.source) as CanvasFlowNode | undefined
   const targetNode = findNode(connection.target) as CanvasFlowNode | undefined
+  if (targetNode?.data?.kind === 'timeline' && sourceNode) {
+    void timeline.fromNodes(targetNode.id, [sourceNode])
+    return
+  }
   if (sourceNode && targetNode && isContentNode(sourceNode) && isContentNode(targetNode)) {
     const mediaKind = sourceNode.data.kind
     const targetKind = targetNode.data.kind
@@ -6085,6 +6119,11 @@ function onSelAction(name: string) {
   const allowWhenLocked = name === 'download'
   if (!allowWhenLocked && selectionWriteBlocked())
     return
+  if (name === 'timeline') {
+    const sources = mergeClipList.value.map(clip => findNode(clip.id) as CanvasFlowNode)
+    startTimeline(sources)
+    return
+  }
   if (name === 'grid-split') {
     onGridSplit()
     return
@@ -6418,6 +6457,12 @@ async function addBgmForSelected() {
 }
 
 function onPick(kind: CanvasMenuKind) {
+  if (kind === 'timeline') {
+    const origin = menu.value
+    const source = origin?.source ? findNode(origin.source) as CanvasFlowNode | undefined : undefined
+    startTimeline(source ? [source] : [], origin && !origin.fromAdd ? { x: origin.flowX, y: origin.flowY } : undefined)
+    return
+  }
   if (kind === 'upload' || kind === 'library') {
     const origin = menu.value
     menu.value = null
@@ -6790,6 +6835,75 @@ const { running: mergeRunning, mergeClips: mergeSelectedVideos } = useCanvasVide
   t: tx,
   blocked: () => practiceLocked.value,
 })
+
+const timeline = useCanvasTimeline({
+  subtitles: () => composeSubtitleSources.value.map(source => ({ ...source, content: String(findNode(source.id)?.data.content || '') })),
+  transcribe: (id, index) => void onTranscribe(id, index),
+  media: () => nodes.value.filter(isContentNode).filter(node => !node.hidden && !nodeLocked(node)
+    && ['video', 'image', 'audio'].includes(node.data.kind) && isMediaUrl(nodeMediaUrl(node))),
+  find: id => findNode(id) as CanvasFlowNode | undefined,
+  blocked: id => props.readonly || canvasLocked.value || practiceLocked.value || idLocked(id),
+  select(id) {
+    for (const node of nodes.value)
+      node.selected = node.id === id
+  },
+  pick: (receive, audio) => openAssetPicker({ mode: 'add', accept: audio ? ['audio'] : ['image', 'video'], chatPick: receive, title: t('canvas.timeline.add') }),
+  commit(id, clips, layers) {
+    updateNodeData(id, { editClips: clips, editLayers: layers })
+    pushHistory()
+  },
+  link(source, target) {
+    if (findNode(source) && !idLocked(source) && !edges.value.some(edge => edge.source === source && edge.target === target))
+      linkNodes({ source, target, sourceHandle: 'out', targetHandle: 'in' }, { force: false })
+  },
+  render(id, clips) {
+    const node = timeline.editable(id)
+    if (!node || !clips.length)
+      return
+    const anchor = { id, ...absPosition(node, nodes.value), ...nodeSize(node), parentId: node.parentNode, url: '' }
+    void mergeSelectedVideos([anchor], () => Boolean(timeline.editable(id)), clips, node.data.editLayers)
+  },
+  notify, canUndo, canRedo, undo, redo, running: mergeRunning,
+})
+const { host: timelineHost, active: timelineId } = timeline
+
+function toggleTimeline() {
+  if (timelineId.value) {
+    timelineId.value = ''
+    return
+  }
+  const sources = timeline.media().filter(node => node.selected && node.data?.kind !== 'audio')
+  const existing = nodes.value.find(node => node.selected && timeline.editable(node.id))
+    ?? nodes.value.findLast(node => timeline.editable(node.id))
+  if (sources.length || !existing)
+    startTimeline(sources)
+  else {
+    timeline.open(existing.id)
+    locateNode(existing.id)
+  }
+}
+
+function startTimeline(sources: CanvasFlowNode[] = [], at?: { x: number, y: number }) {
+  if (!canEditCanvas('放入'))
+    return
+  const point = at || (sources.length ? graphOriginPoint() : centerFlowPoint())
+  const id = addNode('timeline', point.x, point.y, addInto.value, { editClips: [] })
+  if (!id)
+    return
+  nextTick(() => {
+    const node = timeline.editable(id)
+    if (!node)
+      return
+    timeline.open(id)
+    const box = nodeSize(node)
+    const abs = absPosition(node, nodes.value)
+    const span = canvasVisibleSpan(dimensions.value.width, props.chatInsets, 76)
+    const zoom = clampCanvasZoom(Math.min(1, (span.width - 56) / box.w, (dimensions.value.height - 264) / box.h))
+    setCenter(abs.x + box.w / 2 - span.offsetX / zoom, abs.y + box.h / 2 + 84 / zoom, { zoom })
+    if (sources.length)
+      void timeline.fromNodes(id, sources)
+  })
+}
 
 useCanvasViralAssembly({
   nodes,
@@ -7960,7 +8074,7 @@ async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutco
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
+defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, startTimeline, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   return canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -9586,6 +9700,8 @@ async function stopFollowing() {
       :node-count="nodes.length"
       :menu-from-add="Boolean(menu?.fromAdd)"
       :picker-open="picker.open"
+      :timeline-open="Boolean(timelineId)"
+      @timeline="toggleTimeline"
       :tool-menu="toolMenu"
       :canvas-tool="canvasTool"
       :show-help="showHelp"
@@ -9674,8 +9790,9 @@ async function stopFollowing() {
       </template>
     </CanvasRunQueuePanel>
 
+    <div ref="timelineHost" />
     <CanvasDock
-      v-show="!lessonVisible"
+      v-show="!lessonVisible && !timelineId"
       :show-minimap="showMinimap"
       :nodes="nodes"
       :view-rect="viewRect"

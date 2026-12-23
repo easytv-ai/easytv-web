@@ -1,9 +1,10 @@
 import http from '~/api/http'
 import { fileHeaderBase64, putDirectParts, DIRECT_UPLOAD_THRESHOLD } from '~/utils/asset-direct-upload'
+import { multipartMime, uploadMultipart } from '~/api/asset-multipart'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLibraryCategory } from '~/types/creative'
 
-export type AssetUploadSource = 'media' | 'avatar' | 'auxiliary' | 'cover' | 'skill_video' | 'compose'
+export type AssetUploadSource = 'upload' | 'media' | 'avatar' | 'auxiliary' | 'cover' | 'skill_video' | 'compose'
 export type AssetRetention = 'library' | 'in_use' | 'unused' | 'expiring' | 'expired'
 export type AssetRetentionPolicy = {
   enabled: boolean
@@ -26,6 +27,7 @@ export type AssetQuery = PageQuery & {
 }
 export const cleanupFilters = ['unassigned', 'archived', 'unused', 'unused_project'] as const
 export type CleanupFilter = typeof cleanupFilters[number]
+export type CleanupDays = Pick<AssetRetentionPolicy, 'generated_days' | 'upload_days' | 'compose_days'>
 export type CleanupItem = Pick<Asset, 'id' | 'name' | 'type' | 'source' | 'size' | 'created_at' | 'cover_url'> & {
   url?: string
   filters: CleanupFilter[]
@@ -38,7 +40,7 @@ type AssetRemovalResult = FileCleanupResult & { removed: number[], missing: numb
 
 /** 资产：API.md 2.1 */
 export const assetApi = {
-  previewCleanup(beforeId: number): Promise<ApiResponse<{ items: CleanupItem[], next_before_id: number }>> {
+  previewCleanup(beforeId: number): Promise<ApiResponse<{ items: CleanupItem[], next_before_id: number, retention_policy?: CleanupDays }>> {
     return http.get('/user/asset/cleanup-preview', { filters: cleanupFilters.join(','), before_id: beforeId })
   },
 
@@ -71,7 +73,7 @@ export const assetApi = {
   },
 
   /** 加工素材仅主动收录时展示。头像和内部预览不进入素材列表。 */
-  upload(file: File, target?: number | AssetUploadTarget, source?: AssetUploadSource, retryKey?: string, onProgress?: (percent: number) => void): Promise<ApiResponse<Asset>> {
+  upload(file: File, target?: number | AssetUploadTarget, source?: AssetUploadSource, retryKey?: string, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)
     if (typeof target === 'number') {
@@ -87,13 +89,20 @@ export const assetApi = {
     // 同一逻辑请求可以复用键，重新选择同一文件或并发上传均分配新键。
     const key = retryKey || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
     const sendForm = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
-    const send = (onProgress?: (percent: number) => void) => file.size >= DIRECT_UPLOAD_THRESHOLD
+    const fallback = (onProgress?: (percent: number) => void) => file.size >= DIRECT_UPLOAD_THRESHOLD
       ? uploadDirect(file, target, source, key, onProgress).then((res) => {
           if (res && !res.success && (res.data as { reason?: string } | undefined)?.reason === 'direct_unavailable')
             return sendForm(onProgress)
           return res
         })
       : sendForm(onProgress)
+    const send = (progress?: (percent: number) => void) => {
+      const standard = () => fallback(progress)
+      const mime = multipartMime(file, source)
+      return mime && typeof XMLHttpRequest !== 'undefined'
+        ? uploadMultipart(file, mime, form, key, standard, progress, signal)
+        : standard()
+    }
     // 已在调用方展示进度的上传不再弹全局提示，仍按原来的素材类型入库。
     if (onProgress)
       return send(onProgress)

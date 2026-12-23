@@ -32,6 +32,10 @@ export const workApi = {
     return http.put(`/user/work/${id}`, data)
   },
 
+  retryPlayback(id: number): Promise<ApiResponse<Work>> {
+    return http.post(`/user/work/${id}/retry-playback`, {})
+  },
+
   /** 做同款：把开源作品的来源画布复制成我的新项目（API.md 7.3）；非开源时 success=false */
   /** 做同款预览：用到的模型与现状、预计积分、需要重新选的参考素材（API.md 14.3） */
   clonePreview(id: number): Promise<ApiResponse<ClonePreview>> {

@@ -2,10 +2,15 @@ import { composeClipSeconds, type ComposeSource } from './canvas-compose'
 
 // 轻量器乐底轨，低音和玻璃音落在剪辑点。只用本地合成音，不调用语音模型。
 export function renderCutScore(clips: Pick<ComposeSource, 'duration' | 'trimIn' | 'trimOut'>[]) {
+  return renderScore(clips.map(clip => composeClipSeconds(clip)))
+}
+
+export type ScoreMood = 'calm' | 'pulse' | 'cinema'
+
+export function renderScore(lengths: number[], mood: ScoreMood = 'calm') {
   const rate = 24000
-  const lengths = clips.map(clip => composeClipSeconds(clip))
   const seconds = lengths.reduce((sum, n) => sum + n, 0)
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 180)
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 180.001 || lengths.some(n => n <= 0))
     return null
   const samples = new Float32Array(Math.round(seconds * rate))
   const chords = [
@@ -29,13 +34,25 @@ export function renderCutScore(clips: Pick<ComposeSource, 'duration' | 'trimIn' 
   let offset = 0
   let bar = 0
   for (const length of lengths) {
-    const bars = Math.max(1, Math.round(length / 4.5))
+    const bars = Math.max(1, Math.round(length / (mood === 'pulse' ? 2 : 4.5)))
     const span = length / bars
     for (let i = 0; i < bars; i++) {
-      const chord = chords[bar++ % chords.length]!
+      const chord = chords[bar++ % chords.length]!.map(n => mood === 'cinema' ? n - 5 : n)
       chord.slice(0, 4).forEach((note, j) => tone(offset, span + 0.6, note, j ? 0.105 : 0.17))
       tone(offset, 2, chord[4]!, 0.21, true)
       tone(offset + span * 0.625, 1.6, chord[2]! + 12, 0.115, true)
+      if (mood === 'pulse') {
+        for (let beat = 0; beat < 8; beat++) {
+          const at = offset + beat * span / 8
+          tone(at, 0.25, chord[1 + beat % 3]!, 0.12, true)
+          if (beat % 2 === 0)
+            tone(at, 0.32, chord[0]! - 12, 0.38, true)
+        }
+      }
+      if (mood === 'cinema') {
+        tone(offset, span, chord[0]! - 12, 0.2)
+        tone(offset + span * 0.4, span * 0.8, chord[3]! + 12, 0.14)
+      }
       offset += span
     }
   }

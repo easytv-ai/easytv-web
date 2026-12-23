@@ -28,6 +28,7 @@ import { matchesRemakeSource } from '~/utils/remake-source'
 import { parseViralBreakdown } from '~/utils/canvas-viral'
 import { OSS_NODE_IMAGE_QUALITY, OSS_NODE_IMAGE_WIDTH, ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 import CanvasVideoPlayer from '~/components/canvas/CanvasVideoPlayer.vue'
+import CanvasTimeline from '~/components/canvas/CanvasTimeline.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
 import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
@@ -340,6 +341,8 @@ const tagIcon = computed(() => {
   return canvasNodeIcon(props.data.kind)
 })
 const baseTagText = computed(() => {
+  if (props.data.kind === 'timeline')
+    return props.data.label
   if (isHd.value)
     return hdNodeTag(props.data.hdParams?.resolution)
   if (isRetake.value) {
@@ -1023,8 +1026,15 @@ onMounted(() => {
 
     <template v-if="isStage">
       <div class="cnode__stage" :style="stageTone" @dblclick="onStageDblClick">
+        <CanvasTimeline
+          v-if="data.kind === 'timeline'"
+          :id="id"
+          :label="tagText"
+          :clips="data.editClips || []"
+          :layers="data.editLayers || []"
+        />
         <textarea
-          v-if="isWrite"
+          v-else-if="isWrite"
           ref="textRef"
           class="cnode__editor nodrag nowheel"
           :value="data.content"
