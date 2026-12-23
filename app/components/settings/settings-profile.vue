@@ -391,7 +391,7 @@ function pct(used: number, limit: number) {
     <div class="profile-line">
       <span>{{ t('会员') }}</span>
       <b v-if="wallet?.is_member && wallet.membership">
-        {{ t('{plan}会员', { plan: wallet.membership.plan_name }) }}
+        {{ t('{plan}会员', { plan: t(wallet.membership.plan_name) }) }}
         <small>{{ t('有效期至') }} {{ fmt(wallet.membership.expires_at).slice(0, 10) }}</small>
       </b>
       <b v-else>{{ t('未开通会员') }}</b>
@@ -470,7 +470,7 @@ function pct(used: number, limit: number) {
   <section v-if="usage" class="profile-sheet">
     <h3>
       {{ t('额度') }}
-      <small>{{ usage.plan.is_member ? (usage.plan.scope === 'team' ? t('团队共享，{n} 个席位', { n: usage.plan.seats }) : t('{plan}会员', { plan: usage.plan.name })) : t('免费额度') }}</small>
+      <small>{{ usage.plan.is_member ? (usage.plan.scope === 'team' ? t('团队共享，{n} 个席位', { n: usage.plan.seats }) : t('{plan}会员', { plan: t(usage.plan.name) })) : t('免费额度') }}</small>
     </h3>
     <div class="quota profile-quota">
       <div class="quota__row">

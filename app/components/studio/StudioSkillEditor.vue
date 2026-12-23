@@ -4,7 +4,7 @@ import skillApi, { type MySkillPayload } from '~/api/skill'
 import assetApi from '~/api/asset'
 import type { Asset, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
-import { fillSkillFacing, parseSkillMarkdown, stripSkillFrontmatter } from '~/utils/skill-markdown'
+import { fillSkillFacing, isGenericSkillHowto, isGenericSkillOutput, isGenericSkillScene, parseSkillMarkdown, stripSkillFrontmatter } from '~/utils/skill-markdown'
 
 const { t } = useI18n()
 
@@ -100,11 +100,11 @@ function applyMarkdown(raw: string) {
     form.description = draft.description
   if (draft.category)
     form.category = draft.category
-  if (draft.scene && !form.scene.trim())
+  if (draft.scene && !form.scene.trim() && !isGenericSkillScene(draft.scene, draft.title || form.title))
     form.scene = draft.scene
-  if (draft.howto && !form.howto.trim())
+  if (draft.howto && !form.howto.trim() && !isGenericSkillHowto(draft.howto))
     form.howto = draft.howto
-  if (draft.output && !form.output.trim())
+  if (draft.output && !form.output.trim() && !isGenericSkillOutput(draft.output))
     form.output = draft.output
   markdown.value = stripSkillFrontmatter(raw)
 }

@@ -66,7 +66,7 @@ const memberLine = computed(() => {
   const m = membership.value
   if (!m)
     return t('未开通会员')
-  return t('{plan}会员 · {date} 到期', { plan: m.plan_name, date: fmtDate(m.expires_at) })
+  return t('{plan}会员 · {date} 到期', { plan: t(m.plan_name), date: fmtDate(m.expires_at) })
 })
 
 function fmtDate(ts?: number) {

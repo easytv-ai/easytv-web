@@ -398,7 +398,7 @@ onUnmounted(() => {
               <h3>{{ t('会员') }}</h3>
               <template v-if="membership">
                 <p class="wallet-card__main">
-                  <strong>{{ t('{plan}会员', { plan: membership.plan_name }) }}</strong>
+                  <strong>{{ t('{plan}会员', { plan: t(membership.plan_name) }) }}</strong>
                   <span>{{ membership.edition === 'team' ? `${t('团队版')} · ${membership.seats} ${t('席')}` : t('创作版') }}</span>
                 </p>
                 <ul class="wallet-card__meta">

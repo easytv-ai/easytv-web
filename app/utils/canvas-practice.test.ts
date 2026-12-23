@@ -1123,4 +1123,17 @@ describe('跟练文案的翻译覆盖（t(step.summary) 这类非字面量写法
       expect(missing, `${name} 缺译文`).toEqual([])
     }
   })
+
+  it('英文跟练课名 / 提示 / 步骤小字不能再原样抄中文', () => {
+    const en = tables.get('en')!
+    const leftover: string[] = []
+    for (const script of PRACTICE_SCRIPTS) {
+      for (const key of [script.name, script.hint, ...script.steps.flatMap(step => [step.title, step.summary])]) {
+        const value = en[key]
+        if (typeof value === 'string' && /[一-鿿]/.test(value))
+          leftover.push(key)
+      }
+    }
+    expect(leftover).toEqual([])
+  })
 })

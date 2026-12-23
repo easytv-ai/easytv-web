@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeSkillMarkdown, fillSkillFacing, parseSkillMarkdown, patchSkillFrontmatter, skillFlowSteps, stripSkillFrontmatter } from './skill-markdown'
+import { composeSkillMarkdown, fillSkillFacing, isGenericSkillHowto, isGenericSkillOutput, isGenericSkillScene, parseSkillMarkdown, patchSkillFrontmatter, skillFlowSteps, stripSkillFrontmatter } from './skill-markdown'
 
 describe('SKILL.md', () => {
   it('读 YAML 头和正文，和导入接口同一套字段', () => {
@@ -99,6 +99,10 @@ description: 用已有素材剪成一条15秒竖屏种草成片
     expect(filled.scene).toContain('开箱')
     expect(filled.howto).toBeTruthy()
     expect(filled.output).toBeTruthy()
+    expect(isGenericSkillHowto(filled.howto)).toBe(true)
+    expect(isGenericSkillOutput(filled.output)).toBe(true)
+    expect(isGenericSkillScene(filled.scene, '开箱')).toBe(true)
+    expect(isGenericSkillHowto('准备一张商品图')).toBe(false)
   })
 
   it('没有标题时按编号列表拆开', () => {

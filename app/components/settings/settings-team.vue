@@ -407,7 +407,7 @@ const teamFinding = computed(() => {
     return ''
   if (!current.active)
     return t('团队版会员已过期，成员暂不共享积分')
-  const plan = current.plan_name ? ` · ${current.plan_name}` : ''
+  const plan = current.plan_name ? ` · ${t(current.plan_name)}` : ''
   const date = current.expires_at ? fmt(current.expires_at).slice(0, 10) : ''
   const head = date
     ? `${t('团队版')}${plan}，${t('有效期至')} ${date}`

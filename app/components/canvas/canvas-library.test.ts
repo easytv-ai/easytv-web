@@ -60,6 +60,7 @@ it('技能、作品和风格的本地附件不走普通素材上传', () => {
   expect(component('studio/StudioSkillEditor')).toContain('studio.skillEditor.howtoLabel')
   expect(component('studio/StudioSkillEditor')).toContain('studio.skillEditor.outputLabel')
   expect(component('studio/StudioSkillEditor')).toContain('studio.skillEditor.sceneRequired')
+  expect(component('studio/StudioSkillEditor')).toContain('isGenericSkillHowto')
   expect(component('studio/StudioSkillEditor')).toContain('studio.skillEditor.howtoRequired')
   expect(component('studio/StudioSkillEditor')).toContain('studio.skillEditor.outputRequired')
   expect(component('studio/StudioSkillEditor')).toContain('toPlaza && !hasCover.value')

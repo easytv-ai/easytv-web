@@ -120,7 +120,7 @@ watch(isLoggedIn, (on) => {
       :class="{ 'is-on': pricingOpen && pricingTab === 'membership' }"
       @click="gotoPricing('membership')"
     >
-      {{ wallet?.is_member ? t('{plan}会员', { plan: wallet.membership?.plan_name }) : t('开通会员') }}
+      {{ wallet?.is_member ? t('{plan}会员', { plan: t(wallet.membership?.plan_name || '') }) : t('开通会员') }}
     </button>
     <div class="studio-header__tools">
       <button

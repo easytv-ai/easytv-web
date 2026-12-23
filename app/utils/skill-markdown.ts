@@ -164,22 +164,49 @@ function headingBody(guide: string, names: string[]) {
   return clipFacing(chunks.join(' '), 200)
 }
 
+const HOWTO_FALLBACK = '用一句话说明你要做什么；有参考图、参考视频或商品时一并提供。'
+const OUTPUT_FALLBACKS = [
+  '按技能流程交付的脚本、分镜或画面提示词。',
+  '可拍摄的分镜表（镜号、景别、画面、时长），必要时附画面提示词。',
+  '可直接生成的海报画面提示词和构图说明。',
+  '分集或单条成片方案：画面、台词和时长。',
+] as const
+
+function genericScene(title: string) {
+  return `需要「${title}」这类成片或中间稿时`
+}
+
+/** 编辑器不要把这些中文兜底句写进表单，否则外语界面会当成已填内容。 */
+export function isGenericSkillHowto(text: string) {
+  return clipFacing(text, 500) === clipFacing(HOWTO_FALLBACK, 500)
+}
+
+export function isGenericSkillOutput(text: string) {
+  const clipped = clipFacing(text, 500)
+  return (OUTPUT_FALLBACKS as readonly string[]).some(item => clipped === clipFacing(item, 500))
+}
+
+export function isGenericSkillScene(text: string, title = '') {
+  const name = title.trim()
+  return Boolean(name) && clipFacing(text, 200) === clipFacing(genericScene(name), 200)
+}
+
 /** 手册 YAML 没写使用场景 / 如何使用 / 输出结果时，从正文标题和简介补上。 */
 export function fillSkillFacing(fields: SkillMarkdownFields): SkillMarkdownFields {
   const guide = fields.guide || ''
   const blob = `${fields.title} ${guide}`
-  const scene = fields.scene.trim() || headingBody(guide, sceneHeadings) || fields.description.trim() || (fields.title.trim() ? `需要「${fields.title.trim()}」这类成片或中间稿时` : '')
-  const howto = fields.howto.trim() || headingBody(guide, howtoHeadings) || '用一句话说明你要做什么；有参考图、参考视频或商品时一并提供。'
+  const scene = fields.scene.trim() || headingBody(guide, sceneHeadings) || fields.description.trim() || (fields.title.trim() ? genericScene(fields.title.trim()) : '')
+  const howto = fields.howto.trim() || headingBody(guide, howtoHeadings) || HOWTO_FALLBACK
   let output = fields.output.trim() || headingBody(guide, outputHeadings)
   if (!output) {
     if (/分镜/.test(blob))
-      output = '可拍摄的分镜表（镜号、景别、画面、时长），必要时附画面提示词。'
+      output = OUTPUT_FALLBACKS[1]
     else if (/海报/.test(blob))
-      output = '可直接生成的海报画面提示词和构图说明。'
+      output = OUTPUT_FALLBACKS[2]
     else if (/成片|短剧|短视频/.test(blob))
-      output = '分集或单条成片方案：画面、台词和时长。'
+      output = OUTPUT_FALLBACKS[3]
     else
-      output = '按技能流程交付的脚本、分镜或画面提示词。'
+      output = OUTPUT_FALLBACKS[0]
   }
   return {
     ...fields,
