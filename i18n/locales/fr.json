@@ -3650,6 +3650,8 @@
   },
   "canvas": {
     "deliveryConfirming": "Vérification de la génération",
+    "billingPending": "{n} points réservés, facturation en attente",
+    "billingRefunded": "{n} points remboursés",
     "deliverySaving": "Enregistrement du résultat",
     "timeline": {
       "editor": "Montage",

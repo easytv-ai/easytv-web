@@ -3648,6 +3648,8 @@
   },
   "canvas": {
     "deliveryConfirming": "Проверяем статус генерации",
+    "billingPending": "Зарезервировано баллов до расчёта: {n}",
+    "billingRefunded": "Возвращено баллов: {n}",
     "deliverySaving": "Сохраняем результат",
     "timeline": {
       "editor": "Монтаж",

@@ -3650,6 +3650,8 @@
   },
   "canvas": {
     "deliveryConfirming": "Đang kiểm tra kết quả tạo",
+    "billingPending": "Tạm giữ {n} điểm, chờ quyết toán",
+    "billingRefunded": "Đã hoàn {n} điểm",
     "deliverySaving": "Đang lưu kết quả",
     "timeline": {
       "editor": "Cắt dựng",

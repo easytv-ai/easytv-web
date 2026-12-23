@@ -3690,6 +3690,8 @@
   },
   "canvas": {
     "deliveryConfirming": "Checking generation status",
+    "billingPending": "{n} points held, awaiting settlement",
+    "billingRefunded": "{n} points refunded",
     "deliverySaving": "Saving result",
     "timeline": {
       "editor": "Editor",

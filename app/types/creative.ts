@@ -425,6 +425,8 @@ export type GenerationTask = {
   inputs: TaskInput[]
   status: TaskStatus
   delivery_phase?: 'confirming' | 'saving' | ''
+  billing_pending?: boolean
+  refunded_points?: number
   progress: number
   result_asset_id: number
   result_url: string

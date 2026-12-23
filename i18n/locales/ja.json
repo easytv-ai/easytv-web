@@ -3651,6 +3651,8 @@
   },
   "canvas": {
     "deliveryConfirming": "生成結果を確認中",
+    "billingPending": "{n} ポイント仮押さえ中（精算待ち）",
+    "billingRefunded": "{n} ポイント返還済み",
     "deliverySaving": "結果を保存中",
     "timeline": {
       "editor": "編集",

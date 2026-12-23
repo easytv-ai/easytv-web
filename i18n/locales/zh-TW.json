@@ -3652,6 +3652,8 @@
   },
   "canvas": {
     "deliveryConfirming": "正在確認生成結果",
+    "billingPending": "預扣 {n} 積分，待結算",
+    "billingRefunded": "已退 {n} 積分",
     "deliverySaving": "正在儲存結果",
     "timeline": {
       "editor": "剪輯器",

@@ -191,6 +191,25 @@ async function loadMore() {
   await load(false)
 }
 
+// 结果已交付的任务不在 active 列表中，低频轮询账单，避免一批迟到的账单同时请求。
+let billingCursor = 0
+let nextBillingCheck = 0
+async function pollBilling() {
+  const pending = tasks.value.filter(item => item.billing_pending)
+  if (!pending.length || Date.now() < nextBillingCheck)
+    return
+  nextBillingCheck = Date.now() + 15_000
+  const item = pending[billingCursor++ % pending.length]
+  if (!item)
+    return
+  const detail = await taskApi.get(item.id)
+  if (detail?.success && detail.data?.id === item.id && !detail.data.billing_pending && tasks.value.includes(item)) {
+    Object.assign(item, detail.data)
+    void loadSummary()
+    void refreshWallet()
+  }
+}
+
 /** 轮询进行中的任务，状态变化后刷新概览与钱包 */
 async function pollActive() {
   if (!activeIds.value.length)
@@ -318,7 +337,9 @@ onMounted(() => {
   void loadSummary()
   void load()
   void ensureModelNames()
-  stopTaskPoll = startHiddenAwarePoll(() => pollActive(), POLL_MS)
+  stopTaskPoll = startHiddenAwarePoll(async () => {
+    await Promise.all([pollActive(), pollBilling()])
+  }, POLL_MS)
 })
 
 onBeforeUnmount(() => {
@@ -470,7 +491,11 @@ onBeforeUnmount(() => {
           <div class="tasks-item__meta">
             <span v-if="item.result_removed">{{ t('assets.lifecycle.removed') }}</span>
             <span v-else-if="item.result_expired">{{ t('assets.lifecycle.expired') }}</span>
-            <span v-if="item.status === 'succeeded'">{{ t('消耗 {n} 积分', { n: item.cost_points }) }}</span>
+            <span v-if="item.billing_pending">{{ t('canvas.billingPending', { n: item.points_frozen }) }}</span>
+            <span v-else-if="item.status === 'succeeded'">
+              {{ t('消耗 {n} 积分', { n: item.cost_points }) }}
+              <template v-if="item.refunded_points"> · {{ t('canvas.billingRefunded', { n: item.refunded_points }) }}</template>
+            </span>
             <span v-else-if="isActive(item)">{{ t('预扣 {n} 积分', { n: item.points_frozen }) }}</span>
             <span v-else>{{ t('积分已退回') }}</span>
             <button

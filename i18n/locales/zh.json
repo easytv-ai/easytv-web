@@ -1478,6 +1478,8 @@
   },
   "canvas": {
     "deliveryConfirming": "正在确认生成结果",
+    "billingPending": "预扣 {n} 积分，待结算",
+    "billingRefunded": "已退 {n} 积分",
     "deliverySaving": "正在保存结果",
     "timeline": {
       "editor": "剪辑器",
