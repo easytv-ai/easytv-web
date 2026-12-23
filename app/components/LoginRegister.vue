@@ -5,7 +5,7 @@
  * 邀请注册：URL ?aff= 会作为 aff_code 提交，?pcode= 会作为 pcode 提交（渠道伙伴归属），登录/注册 Tab 切换时保留这两个参数。
  * 推广口令：注册表单可手填口令（URL ?code= 预填），注册并登录后调用领取接口绑定归属并发放红包。
  *   这是无法带链接的渠道（微信群/小红书等）唯一的归属入口，故做成显式可见的输入框。
- * 所有语言都支持邮箱登录和注册，中文额外支持 +86 短信和微信扫码。
+ * 所有语言都支持邮箱登录和注册，仅简体中文默认使用 +86 短信登录，并提供微信扫码。
  */
 import { PASSWORD_MAX, PASSWORD_MIN } from '~/utils/password'
 import { AUTH_EXPIRED_STORAGE_KEY, getAccessToken } from '~/utils/auth-user'
@@ -33,9 +33,13 @@ import { useToast } from '#imports'
 
 const { t, locale } = useI18n()
 
-const isZhLocale = computed(() => String(locale.value ?? '').toLowerCase().startsWith('zh'))
+const isSimplifiedChinese = computed(() => locale.value === 'zh')
 const emailSelected = ref(false)
-const useEmailLogin = computed(() => !isZhLocale.value || emailSelected.value)
+const useEmailLogin = computed(() => !isSimplifiedChinese.value || emailSelected.value)
+
+watch(locale, () => {
+  emailSelected.value = false
+})
 
 const passwordVisible = reactive({
   login: false,
@@ -782,7 +786,7 @@ async function onForgotSubmit() {
           {{ formLead }}
         </p>
 
-        <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': isZhLocale }">
+        <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': isSimplifiedChinese }">
           <form v-if="useEmailLogin" class="xyq-login__credentials" @submit.prevent="onLoginSubmit">
             <p class="xyq-login__label">{{ t('邮箱登录') }}</p>
             <div class="xyq-field">
@@ -818,7 +822,7 @@ async function onForgotSubmit() {
               {{ loginLoading ? t('登录中…') : t('登录') }}
             </button>
             <p class="xyq-switch xyq-switch--inline">
-              <button v-if="isZhLocale" type="button" :disabled="loginLoading" @click="emailSelected = false">
+              <button v-if="isSimplifiedChinese" type="button" :disabled="loginLoading" @click="emailSelected = false">
                 <UIcon name="i-lucide-smartphone" class="size-4" />
                 {{ t('手机号登录') }}
               </button>
@@ -873,8 +877,8 @@ async function onForgotSubmit() {
               </button>
             </p>
           </form>
-          <span v-if="isZhLocale" class="xyq-login__divider" aria-hidden="true" />
-          <aside v-if="isZhLocale" class="xyq-login__qr">
+          <span v-if="isSimplifiedChinese" class="xyq-login__divider" aria-hidden="true" />
+          <aside v-if="isSimplifiedChinese" class="xyq-login__qr">
             <ClientOnly>
               <AuthWeChatQrPanel embedded />
               <template #fallback>
