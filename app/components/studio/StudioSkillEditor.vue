@@ -1,27 +1,25 @@
 <script setup lang="ts">
 import { skillVersions } from '~/utils/skill-versions'
 import skillApi, { type MySkillPayload } from '~/api/skill'
-import type { Asset, Skill, SkillExampleAsset } from '~/types/creative'
+import assetApi from '~/api/asset'
+import type { Asset, Skill } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
-import { skillExampleAssets } from '~/utils/skill-example'
-import { composeSkillMarkdown, parseSkillMarkdown, patchSkillFrontmatter } from '~/utils/skill-markdown'
+import { fillSkillFacing, parseSkillMarkdown, stripSkillFrontmatter } from '~/utils/skill-markdown'
 
 const { t } = useI18n()
 
 /**
- * OiiOii 式技能包编辑器：作者维护 SKILL.md，资源附件另开一页。
- * 简介 / 准备 / 产出 / 试一试例句保存时由 Agent 从正文抽出。
+ * 封面、名称、一句话介绍、技能内容、使用场景 / 如何使用 / 输出结果。
+ * 不选类型。保存不必封面；发布到技能广场时需要封面。
  */
 const props = defineProps<{
   open: boolean
-  /** 传入表示编辑，否则新建 */
   skill: Skill | null
-  /** 新建时的预填（从画布「存为 Skill」、蒸馏、导入） */
-  preset?: { title?: string, description?: string, prompt?: string, guide?: string, howto?: string, output?: string, example?: string, example_assets?: SkillExampleAsset[], category?: string, cover_url?: string, video_url?: string, cover_asset_id?: number, video_asset_id?: number } | null
-  /** 新建时把该画布作为模板一起保存 */
+  preset?: { title?: string, description?: string, prompt?: string, guide?: string, category?: string, scene?: string, howto?: string, output?: string, cover_url?: string, video_url?: string, cover_asset_id?: number, video_asset_id?: number } | null
   canvasId?: number
-  /** 画布节点数，仅展示用 */
   canvasNodes?: number
+  /** 对话写完手册后仍展示完整表单，标题用「基础信息」 */
+  metaOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,60 +28,49 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const { names: categories, load: loadCategories } = useContentCategories('skill')
 const submitting = ref(false)
 const submittingPlaza = ref(false)
 const error = ref('')
 const pickerOpen = ref(false)
-const pickerTarget = ref<'cover' | 'video' | 'example'>('cover')
 const pickerAuto = ref(false)
 const mediaUploading = ref(false)
 const localPreview = ref('')
+const coverDragging = ref(false)
+const COVER_MAX_BYTES = 500 * 1024 * 1024
+const markdown = ref('')
+const mdView = ref<'preview' | 'code'>('code')
+const mdFileRef = ref<HTMLInputElement | null>(null)
+const mdOptimizing = ref(false)
 const form = reactive({
   title: '',
   description: '',
   category: '',
+  scene: '',
+  howto: '',
+  output: '',
   cover_url: '',
   video_url: '',
   cover_asset_id: undefined as number | undefined,
   video_asset_id: undefined as number | undefined,
-  guide: '',
-  howto: '',
-  output: '',
-  example: '',
-  example_assets: [] as SkillExampleAsset[],
   shared: false,
 })
-const pickerKind = computed(() => pickerTarget.value === 'video' ? 'video' as const : 'image' as const)
-const coverBusy = computed(() => mediaUploading.value && pickerTarget.value === 'cover')
-const videoBusy = computed(() => mediaUploading.value && pickerTarget.value === 'video')
-const exampleBusy = computed(() => mediaUploading.value && pickerTarget.value === 'example')
-const exampleRemaining = computed(() => Math.max(0, 5 - form.example_assets.length))
-/** 这份技能原先只有提示词模板、没有指令。保存时清掉模板，避免对话里再贴一遍。 */
+const hasCover = computed(() => Boolean(form.cover_url.trim() || form.video_url.trim()))
+const coverIsVideo = computed(() => Boolean(form.video_url && !form.cover_url))
+const coverBusy = computed(() => mediaUploading.value)
 const clearLegacyPrompt = ref(false)
-/** 本次弹窗里刚创建出的 id。保存失败后再点「提交到广场」走更新，避免重复建一条。 */
 const createdId = ref(0)
-const packTab = ref<'md' | 'assets'>('md')
-const markdown = ref('')
-const parsed = computed(() => parseSkillMarkdown(markdown.value))
 const version = computed(() => skillVersions(props.skill))
-const canSubmitPlaza = computed(() => version.value.canEdit && !version.value.pending)
-
-function blankMarkdown() {
-  return composeSkillMarkdown({
-    title: t('studio.skillEditor.untitled'),
-    guide: t('studio.skillEditor.mdBody'),
-  })
-}
+const canSubmitPlaza = computed(() => version.value.canSubmit)
+const withTemplate = computed(() => !props.skill && !!props.canvasId)
 
 watch(() => props.open, (open) => {
   if (!open)
     return
-  void loadCategories()
   error.value = ''
   createdId.value = 0
-  packTab.value = 'md'
   mediaUploading.value = false
+  coverDragging.value = false
+  mdView.value = 'code'
   dropLocalPreview()
   const src = props.skill ?? props.preset ?? {}
   const storedGuide = props.skill?.guide?.trim() || props.preset?.guide?.trim() || ''
@@ -93,59 +80,106 @@ watch(() => props.open, (open) => {
     title: src.title ?? '',
     description: src.description ?? '',
     category: src.category ?? '',
+    scene: props.skill?.scene ?? props.preset?.scene ?? '',
+    howto: props.skill?.howto ?? props.preset?.howto ?? '',
+    output: props.skill?.output ?? props.preset?.output ?? '',
     cover_asset_id: src.cover_asset_id,
     video_asset_id: src.video_asset_id,
     cover_url: src.cover_url ?? '',
     video_url: props.skill?.video_url ?? props.preset?.video_url ?? '',
-    howto: props.skill?.howto ?? props.preset?.howto ?? '',
-    output: props.skill?.output ?? props.preset?.output ?? '',
-    example: props.skill?.example ?? props.preset?.example ?? '',
-    example_assets: skillExampleAssets(props.skill?.example_assets ?? props.preset?.example_assets).slice(0, 5),
-    guide: storedGuide || legacyPrompt,
     shared: props.skill?.shared === 1,
   })
-  markdown.value = (props.skill || props.preset)
-    ? composeSkillMarkdown({
-        title: form.title,
-        description: form.description,
-        category: form.category,
-        guide: form.guide,
-      })
-    : blankMarkdown()
+  applyMarkdown(storedGuide || legacyPrompt)
 })
 
-function setCategory(name: string) {
-  const next = form.category === name ? '' : name
-  form.category = next
-  markdown.value = patchSkillFrontmatter(markdown.value, { category: next })
-}
-
-const withTemplate = computed(() => !props.skill && !!props.canvasId)
-const hasDraft = computed(() => {
-  const src = props.skill ?? props.preset
-  if (!src)
-    return false
-  const title = (src.title || '').trim()
-  const guide = (src.guide || src.prompt || '').trim()
-  return Boolean(guide || (title && title !== t('studio.skillEditor.untitled')))
-})
-
-function applyAgentMarkdown(next: string) {
-  markdown.value = next
-  const draft = parseSkillMarkdown(next)
-  if (draft.title)
+function applyMarkdown(raw: string) {
+  const draft = fillSkillFacing(parseSkillMarkdown(raw))
+  if (draft.title && !form.title.trim())
     form.title = draft.title
-  if (draft.description)
+  if (draft.description && !form.description.trim())
     form.description = draft.description
   if (draft.category)
     form.category = draft.category
-  if (draft.guide)
-    form.guide = draft.guide
-  packTab.value = 'md'
+  if (draft.scene && !form.scene.trim())
+    form.scene = draft.scene
+  if (draft.howto && !form.howto.trim())
+    form.howto = draft.howto
+  if (draft.output && !form.output.trim())
+    form.output = draft.output
+  markdown.value = stripSkillFrontmatter(raw)
+}
+
+function onMarkdownBlur() {
+  applyMarkdown(markdown.value)
+}
+
+function pickMarkdown() {
+  mdFileRef.value?.click()
+}
+
+async function optimizeMarkdown() {
+  if (mdOptimizing.value || submitting.value || mediaUploading.value)
+    return
+  const body = markdown.value.trim()
+  if (!body) {
+    error.value = t('studio.skillEditor.mdOptimizeNeed')
+    return
+  }
+  mdOptimizing.value = true
+  error.value = ''
+  try {
+    const res = await skillApi.author({
+      message: '请直接优化这份 SKILL.md：结构更清楚、约束更可执行。输出完整手册，不要提问。',
+      markdown: markdown.value,
+    })
+    if (!res?.success) {
+      error.value = res?.message || t('操作失败')
+      return
+    }
+    const next = res.data?.markdown?.trim() || ''
+    if (!next) {
+      error.value = res.data?.reply || t('studio.skillEditor.mdOptimizeNeed')
+      return
+    }
+    applyMarkdown(next)
+    mdView.value = 'code'
+    toast.add({
+      title: t('studio.skillEditor.mdOptimizeDone'),
+      color: 'success',
+      close: false,
+      progress: false,
+      orientation: 'horizontal',
+    })
+  }
+  catch {
+    error.value = t('操作失败')
+  }
+  finally {
+    mdOptimizing.value = false
+  }
+}
+
+function onMarkdownFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file)
+    return
+  if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+    error.value = t('studio.skillEditor.mdUploadTypes')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    markdown.value = String(reader.result || '')
+    mdView.value = 'code'
+    onMarkdownBlur()
+  }
+  reader.readAsText(file)
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !props.open || submitting.value || mediaUploading.value || pickerOpen.value)
+  if (event.key !== 'Escape' || !props.open || submitting.value || mediaUploading.value || mdOptimizing.value || pickerOpen.value)
     return
   event.stopPropagation()
   emit('close')
@@ -166,27 +200,20 @@ function dropLocalPreview() {
   }
 }
 
-function openPicker(target: 'cover' | 'video' | 'example', auto = false) {
+function openPicker(auto = false) {
   if (mediaUploading.value || submitting.value)
     return
-  if (target === 'example' && exampleRemaining.value <= 0)
-    return
-  pickerTarget.value = target
   pickerAuto.value = auto
   pickerOpen.value = true
 }
 
-function clearMedia(kind: 'image' | 'video') {
+function clearCover() {
   if (mediaUploading.value)
     return
-  if (kind === 'video') {
-    form.video_url = ''
-    form.video_asset_id = undefined
-  }
-  else {
-    form.cover_url = ''
-    form.cover_asset_id = undefined
-  }
+  form.cover_url = ''
+  form.cover_asset_id = undefined
+  form.video_url = ''
+  form.video_asset_id = undefined
 }
 
 function onUploadStart(file: File) {
@@ -204,41 +231,24 @@ function onUploadFail() {
   dropLocalPreview()
 }
 
-function onPicked(assets: Asset[]) {
-  pickerOpen.value = false
-  mediaUploading.value = false
-  dropLocalPreview()
-  if (pickerTarget.value === 'example') {
-    const next = assets.filter(item => item.type === 'image' && item.url)
-    for (const asset of next) {
-      if (form.example_assets.length >= 5)
-        break
-      if (form.example_assets.some(item => (item.id || item.asset_id) === asset.id || item.url === asset.url))
-        continue
-      form.example_assets.push({ id: asset.id, url: asset.url, name: asset.name || '' })
-    }
-    toast.add({
-      title: t('studio.skillEditor.exampleUploaded'),
-      color: 'success',
-      close: false,
-      progress: false,
-      orientation: 'horizontal',
-    })
+function applyCoverAsset(asset: Asset) {
+  if (!asset.url)
     return
-  }
-  const asset = assets.find(item => item.type === pickerKind.value) || assets[0]
-  if (!asset)
-    return
-  if (pickerTarget.value === 'video') {
+  const video = asset.type === 'video'
+  if (video) {
     form.video_url = asset.url
     form.video_asset_id = asset.id
+    form.cover_url = ''
+    form.cover_asset_id = undefined
   }
   else {
     form.cover_url = asset.url
     form.cover_asset_id = asset.id
+    form.video_url = ''
+    form.video_asset_id = undefined
   }
   toast.add({
-    title: pickerTarget.value === 'video' ? t('studio.skillEditor.videoUploaded') : t('studio.skillEditor.coverUploaded'),
+    title: video ? t('studio.skillEditor.videoUploaded') : t('studio.skillEditor.coverUploaded'),
     color: 'success',
     close: false,
     progress: false,
@@ -246,48 +256,98 @@ function onPicked(assets: Asset[]) {
   })
 }
 
-function removeExample(index: number) {
-  form.example_assets.splice(index, 1)
+function onPicked(assets: Asset[]) {
+  pickerOpen.value = false
+  mediaUploading.value = false
+  dropLocalPreview()
+  const asset = assets[0]
+  if (asset)
+    applyCoverAsset(asset)
+}
+
+function coverFileOk(file: File) {
+  const video = file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name)
+  const image = file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name)
+  if (!video && !image) {
+    error.value = t('studio.skillEditor.coverTypes')
+    return false
+  }
+  if (file.size > COVER_MAX_BYTES) {
+    error.value = t('studio.skillEditor.coverTooLarge')
+    return false
+  }
+  return true
+}
+
+async function uploadCoverFile(file: File) {
+  if (mediaUploading.value || !coverFileOk(file))
+    return
+  const video = file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name)
+  onUploadStart(file)
+  try {
+    const res = await assetApi.upload(file, undefined, video ? 'skill_video' : 'cover')
+    if (!res?.success || !res.data) {
+      onUploadFail()
+      error.value = res?.message || t('上传失败')
+      return
+    }
+    applyCoverAsset(res.data)
+    mediaUploading.value = false
+    dropLocalPreview()
+    error.value = ''
+  }
+  catch {
+    onUploadFail()
+  }
+}
+
+function onCoverDrop(event: DragEvent) {
+  coverDragging.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file)
+    void uploadCoverFile(file)
 }
 
 async function submit(toPlaza = false) {
-  if (submitting.value || mediaUploading.value)
+  if (submitting.value || mediaUploading.value || mdOptimizing.value)
     return
-  if (!version.value.canEdit || (toPlaza && !canSubmitPlaza.value)) {
+  if (!version.value.canEdit) {
     error.value = t('studio.skillEditor.locked')
     return
   }
+  onMarkdownBlur()
   const draft = parseSkillMarkdown(markdown.value)
-  form.title = draft.title
-  form.description = draft.description || form.description
-  form.category = draft.category || form.category
-  form.guide = draft.guide
-  if (draft.howto)
-    form.howto = draft.howto
-  if (draft.output)
-    form.output = draft.output
-  if (draft.example)
-    form.example = draft.example
-  const title = form.title.trim()
-  const description = form.description.trim()
-  const guide = form.guide.trim()
-  const cover = form.cover_url.trim()
-  if (!title || title === t('studio.skillEditor.untitled')) {
+  const title = (form.title.trim() || draft.title).trim()
+  const description = (form.description.trim() || draft.description).trim()
+  const guide = stripSkillFrontmatter(markdown.value)
+  const scene = form.scene.trim()
+  const howto = form.howto.trim()
+  const output = form.output.trim()
+  if (!title) {
     error.value = t('studio.skillEditor.nameRequired')
-    packTab.value = 'md'
     return
   }
-  if (!form.category) {
-    error.value = t('studio.skillEditor.categoryRequired')
-    packTab.value = 'assets'
+  if (!description) {
+    error.value = t('studio.skillEditor.descRequired')
     return
   }
   if (!guide) {
     error.value = t('studio.skillEditor.instructionRequired')
-    packTab.value = 'md'
     return
   }
-  if (toPlaza && !cover) {
+  if (!scene) {
+    error.value = t('studio.skillEditor.sceneRequired')
+    return
+  }
+  if (!howto) {
+    error.value = t('studio.skillEditor.howtoRequired')
+    return
+  }
+  if (!output) {
+    error.value = t('studio.skillEditor.outputRequired')
+    return
+  }
+  if (toPlaza && !hasCover.value) {
     error.value = t('studio.skillEditor.coverRequired')
     return
   }
@@ -299,18 +359,15 @@ async function submit(toPlaza = false) {
       ...(version.value.saveAsDraft ? { save_as_draft: true } : {}),
       title,
       description,
-      category: form.category,
-      ...(form.cover_url !== props.skill?.cover_url || form.cover_asset_id !== props.skill?.cover_asset_id
-        ? { cover_url: cover, cover_asset_id: form.cover_asset_id }
-        : {}),
-      ...(form.video_url !== props.skill?.video_url || form.video_asset_id !== props.skill?.video_asset_id
-        ? { video_url: form.video_url.trim(), video_asset_id: form.video_asset_id }
-        : {}),
+      category: form.category || draft.category,
+      cover_url: form.cover_url.trim(),
+      cover_asset_id: form.cover_asset_id,
+      video_url: form.video_url.trim(),
+      video_asset_id: form.video_asset_id,
       guide,
-      howto: form.howto.trim(),
-      output: form.output.trim(),
-      example: form.example.trim(),
-      example_assets: skillExampleAssets(form.example_assets).slice(0, 5),
+      scene,
+      howto,
+      output,
       shared: form.shared,
       ...(clearLegacyPrompt.value ? { prompt: '' } : {}),
     }
@@ -322,7 +379,7 @@ async function submit(toPlaza = false) {
       error.value = res?.message || t('保存失败')
       return
     }
-    const saved = (skillId ? props.skill : res.data) as Skill | null
+    const saved = (skillId ? { ...props.skill, ...payload, id: skillId } : res.data) as Skill | null
     const id = skillId || saved?.id || 0
     if (!skillId && id)
       createdId.value = id
@@ -350,206 +407,140 @@ async function submit(toPlaza = false) {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="studio-modal-mask" @click.self="!submitting && !mediaUploading && emit('close')">
-      <div class="studio-modal skill-editor skill-pack" role="dialog" aria-modal="true" aria-labelledby="skill-editor-title">
-        <header class="skill-pack__head">
-          <div class="skill-pack__identity">
-            <strong id="skill-editor-title">{{ parsed.title || t('studio.skillEditor.untitled') }}</strong>
-            <small v-if="withTemplate">{{ t('studio.skillEditor.canvasSaveHint', { n: canvasNodes ?? 0 }) }}</small>
-            <small v-else-if="version.saveAsDraft">{{ version.pending ? t('studio.skillEditor.pendingDraft') : t('studio.skillEditor.liveDraft') }}</small>
-            <small v-else>{{ t('studio.skillEditor.packHint') }}</small>
+        <div v-if="open" class="studio-modal-mask" @click.self="!submitting && !mediaUploading && !mdOptimizing && emit('close')">
+      <div class="studio-modal publish-modal skill-editor" role="dialog" aria-modal="true" aria-labelledby="skill-editor-title">
+        <header class="asset-picker__head">
+          <div>
+            <h2 id="skill-editor-title">{{ skill ? t('studio.skillEditor.editTitle') : (metaOnly ? t('studio.skillEditor.finishTitle') : t('studio.skillEditor.createTitle')) }}</h2>
+            <p v-if="withTemplate">{{ t('studio.skillEditor.canvasSaveHint', { n: canvasNodes ?? 0 }) }}</p>
+            <p v-else>{{ metaOnly ? t('studio.skillEditor.metaIntro') : t('studio.skillEditor.instructionIntro') }}</p>
+            <p v-if="version.saveAsDraft" class="skill-editor__plaza-hint">{{ version.pending ? t('studio.skillEditor.pendingDraft') : t('studio.skillEditor.liveDraft') }}</p>
+            <p v-else-if="canSubmitPlaza" class="skill-editor__plaza-hint">{{ t('studio.skillEditor.plazaHint') }}</p>
           </div>
-          <div class="skill-pack__head-acts">
-            <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting || mediaUploading" @click="emit('close')">{{ t('取消') }}</button>
-            <button
-              type="button"
-              class="plan-btn"
-              :class="canSubmitPlaza ? 'plan-btn--ghost' : 'plan-btn--solid'"
-              :disabled="submitting || mediaUploading"
-              @click="submit(false)"
-            >
-              {{ submitting && !submittingPlaza ? t('保存中…') : version.saveAsDraft ? t('studio.skillEditor.saveDraft') : t('studio.skillEditor.doneAction') }}
-            </button>
-            <button
-              v-if="canSubmitPlaza"
-              type="button"
-              class="plan-btn plan-btn--solid"
-              :disabled="submitting || mediaUploading"
-              @click="submit(true)"
-            >
-              {{ submitting && submittingPlaza ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.submitPlaza') }}
-            </button>
-            <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting || mediaUploading" @click="emit('close')">
-              <UIcon name="i-lucide-x" class="size-4" />
-            </button>
-          </div>
+          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting || mediaUploading || mdOptimizing" @click="emit('close')">
+            <UIcon name="i-lucide-x" class="size-4" />
+          </button>
         </header>
 
-        <div class="skill-pack__body">
-          <StudioSkillAgent
-            :open="open"
-            :markdown="markdown"
-            :has-draft="hasDraft"
-            :disabled="submitting || !version.canEdit"
-            @apply="applyAgentMarkdown"
-          />
-          <nav class="skill-pack__nav" :aria-label="t('studio.skillEditor.packNav')">
-            <button type="button" :class="{ 'is-on': packTab === 'md' }" @click="packTab = 'md'">
-              <UIcon name="i-lucide-file-text" class="size-4" />
-              SKILL.md
-            </button>
-            <button type="button" :class="{ 'is-on': packTab === 'assets' }" @click="packTab = 'assets'">
-              <UIcon name="i-lucide-paperclip" class="size-4" />
-              {{ t('studio.skillEditor.assetsTab') }}
-            </button>
-          </nav>
-
-          <div v-if="packTab === 'md'" class="skill-pack__file">
-            <div class="skill-pack__filename">
-              <UIcon name="i-lucide-file-code" class="size-3.5" />
-              SKILL.md
-              <small>{{ t('studio.skillEditor.skillMdHint') }}</small>
-            </div>
-            <textarea
-              v-model="markdown"
-              maxlength="30000"
-              class="skill-pack__md"
-              spellcheck="false"
-              :placeholder="t('studio.skillEditor.instructionPlaceholder')"
-            />
-          </div>
-
-          <div v-else class="skill-pack__file skill-pack__assets">
-            <label class="publish-field">
-              <span>{{ t('技能分类') }} <i>*</i></span>
-              <div class="publish-tags">
-                <button
-                  v-for="c in categories"
-                  :key="c"
-                  type="button"
-                  :class="{ 'is-on': parsed.category === c || form.category === c }"
-                  @click="setCategory(c)"
-                >
-                  {{ t(c) }}
-                </button>
+        <div class="publish-modal__form skill-editor__form">
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.coverLabel') }} <i v-if="canSubmitPlaza">*</i></span>
+            <div
+              class="skill-editor__cover"
+              :class="{ 'is-drag': coverDragging, 'is-filled': hasCover || coverBusy }"
+              @click="!coverBusy && openPicker(true)"
+              @dragenter.prevent="coverDragging = true"
+              @dragover.prevent="coverDragging = true"
+              @dragleave.prevent="coverDragging = false"
+              @drop.prevent="onCoverDrop"
+            >
+              <div v-if="coverBusy" class="skill-editor__upload" aria-live="polite">
+                <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
+                <em>{{ t('上传中…') }}</em>
               </div>
-            </label>
-            <div class="publish-field">
-              <span>{{ t('studio.skillEditor.exampleAssetsLabel') }}</span>
-              <div class="skill-editor__examples">
-                <div v-for="(item, index) in form.example_assets" :key="`${item.id || item.asset_id}-${item.url}`" class="skill-editor__thumb is-filled">
-                  <img :src="resolveMediaUrl(item.url)" :alt="item.name">
-                  <button type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="removeExample(index)">
-                    <UIcon name="i-lucide-x" class="size-3.5" />
-                  </button>
-                </div>
-                <button
-                  v-if="exampleRemaining && !exampleBusy"
-                  type="button"
-                  class="skill-editor__thumb"
-                  @click="openPicker('example', true)"
-                >
-                  <UIcon name="i-lucide-image-plus" class="size-5" />
-                  <em>{{ t('studio.skillEditor.exampleAssetsHint', { n: exampleRemaining }) }}</em>
-                </button>
-                <div v-else-if="exampleBusy" class="skill-editor__thumb is-filled">
-                  <div class="skill-editor__upload" aria-live="polite">
-                    <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
-                    <em>{{ t('上传中…') }}</em>
-                  </div>
-                </div>
-              </div>
-              <div v-if="exampleRemaining" class="skill-editor__acts">
-                <button type="button" :disabled="mediaUploading" @click="openPicker('example', true)">
-                  <UIcon name="i-lucide-upload" class="size-3.5" />
-                  {{ exampleBusy ? t('上传中…') : t('common.shared.localUpload') }}
-                </button>
-                <button type="button" :disabled="mediaUploading" @click="openPicker('example')">
-                  <UIcon name="i-lucide-folder-input" class="size-3.5" />
-                  {{ t('从资产选择') }}
-                </button>
-              </div>
-              <small class="skill-editor__hint">{{ t('assets.library.attachmentHint') }}</small>
-            </div>
-            <div class="skill-editor__media">
-              <div class="skill-editor__slot">
-                <span>{{ t('封面') }} <i v-if="canSubmitPlaza">*</i></span>
-                <button v-if="!form.cover_url && !coverBusy" type="button" class="skill-editor__frame" @click="openPicker('cover', true)">
-                  <span class="skill-editor__empty">
-                    <UIcon name="i-lucide-image" class="size-5" />
-                    <em>{{ t(canSubmitPlaza ? 'studio.skillEditor.coverHintPlaza' : 'studio.skillEditor.coverHint') }}</em>
-                  </span>
-                </button>
-                <div v-else class="skill-editor__frame is-filled">
-                  <img :src="coverBusy && localPreview ? localPreview : resolveMediaUrl(form.cover_url)" alt="">
-                  <div v-if="coverBusy" class="skill-editor__upload" aria-live="polite">
-                    <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
-                    <em>{{ t('上传中…') }}</em>
-                  </div>
-                  <button v-else type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('image')">
-                    <UIcon name="i-lucide-x" class="size-3.5" />
-                  </button>
-                </div>
-                <div class="skill-editor__acts">
-                  <button type="button" :disabled="mediaUploading" @click="openPicker('cover', true)">
-                    <UIcon name="i-lucide-upload" class="size-3.5" />
-                    {{ coverBusy ? t('上传中…') : t('common.shared.localUpload') }}
-                  </button>
-                  <button type="button" :disabled="mediaUploading" @click="openPicker('cover')">
-                    <UIcon name="i-lucide-folder-input" class="size-3.5" />
-                    {{ t('从资产选择') }}
-                  </button>
-                </div>
-              </div>
-              <div class="skill-editor__slot">
-                <span>{{ t('studio.shared.demoVideo') }}</span>
-                <button v-if="!form.video_url && !videoBusy" type="button" class="skill-editor__frame" @click="openPicker('video', true)">
-                  <span class="skill-editor__empty">
-                    <UIcon name="i-lucide-clapperboard" class="size-5" />
-                    <em>{{ t('studio.skillEditor.videoHint') }}</em>
-                  </span>
-                </button>
-                <div v-else class="skill-editor__frame is-filled">
-                  <video :src="videoBusy && localPreview ? localPreview : resolveMediaUrl(form.video_url)" :controls="!videoBusy" muted playsinline preload="metadata" />
-                  <div v-if="videoBusy" class="skill-editor__upload" aria-live="polite">
-                    <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
-                    <em>{{ t('上传中…') }}</em>
-                  </div>
-                  <button v-else type="button" class="skill-editor__preview-x" :aria-label="t('清除')" @click="clearMedia('video')">
-                    <UIcon name="i-lucide-x" class="size-3.5" />
-                  </button>
-                </div>
-                <div class="skill-editor__acts">
-                  <button type="button" :disabled="mediaUploading" @click="openPicker('video', true)">
-                    <UIcon name="i-lucide-upload" class="size-3.5" />
-                    {{ videoBusy ? t('上传中…') : t('common.shared.localUpload') }}
-                  </button>
-                  <button type="button" :disabled="mediaUploading" @click="openPicker('video')">
-                    <UIcon name="i-lucide-folder-input" class="size-3.5" />
-                    {{ t('从资产选择') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <label class="publish-switch">
-              <span class="pref-switch"><input v-model="form.shared" type="checkbox" :disabled="submitting"><i /></span>
-              <span class="publish-switch__text">
-                <strong>{{ t('共享给团队') }}</strong>
-                <small>{{ t('同团队成员都能使用这个 Skill，但不能修改或删除') }}</small>
+              <video v-else-if="coverIsVideo" :src="resolveMediaUrl(form.video_url)" muted playsinline preload="metadata" />
+              <img v-else-if="form.cover_url" :src="resolveMediaUrl(form.cover_url)" alt="">
+              <span v-else class="skill-editor__cover-empty">
+                <UIcon name="i-lucide-upload" class="size-6" />
+                <em>{{ t('studio.skillEditor.coverTypes') }}</em>
+                <small>{{ t('studio.skillEditor.coverDrop') }}</small>
               </span>
-            </label>
+              <button
+                v-if="hasCover && !coverBusy"
+                type="button"
+                class="skill-editor__preview-x"
+                :aria-label="t('清除')"
+                @click.stop="clearCover"
+              >
+                <UIcon name="i-lucide-x" class="size-3.5" />
+              </button>
+            </div>
+            <small>{{ t('studio.skillEditor.coverHintPlaza') }}</small>
+          </label>
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.nameLabel') }} <i>*</i></span>
+            <input v-model="form.title" maxlength="80" :placeholder="t('studio.skillEditor.namePlaceholder')">
+          </label>
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.descLabel') }} <i>*</i></span>
+            <textarea v-model="form.description" rows="2" maxlength="500" :placeholder="t('studio.skillEditor.descPlaceholder')" />
+          </label>
+          <div class="publish-field">
+            <div class="skill-editor__md-head">
+              <span>{{ t('studio.skillEditor.contentLabel') }} <i>*</i></span>
+              <div class="skill-editor__md-view" role="tablist">
+                <button type="button" role="tab" :class="{ 'is-on': mdView === 'preview' }" :aria-selected="mdView === 'preview'" @click="mdView = 'preview'">
+                  {{ t('studio.skillEditor.mdPreview') }}
+                </button>
+                <button type="button" role="tab" :class="{ 'is-on': mdView === 'code' }" :aria-selected="mdView === 'code'" @click="mdView = 'code'">
+                  {{ t('studio.skillEditor.mdCode') }}
+                </button>
+                <button type="button" @click="pickMarkdown">{{ t('studio.skillEditor.mdUpload') }}</button>
+                <button type="button" class="skill-editor__md-opt" :disabled="mdOptimizing || submitting || mediaUploading" @click="optimizeMarkdown">
+                  {{ mdOptimizing ? t('studio.skillEditor.mdOptimizing') : t('studio.skillEditor.mdOptimize') }}
+                </button>
+              </div>
+            </div>
+            <StudioSkillMarkdown
+              v-model="markdown"
+              :view="mdView"
+              :placeholder="t('studio.skillEditor.mdPlaceholder')"
+              @blur="onMarkdownBlur"
+            />
+            <input ref="mdFileRef" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden @change="onMarkdownFile">
           </div>
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.sceneLabel') }} <i>*</i></span>
+            <textarea v-model="form.scene" rows="2" maxlength="200" :placeholder="t('studio.skillEditor.scenePlaceholder')" />
+          </label>
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.howtoLabel') }} <i>*</i></span>
+            <textarea v-model="form.howto" rows="2" maxlength="500" :placeholder="t('studio.skillEditor.howtoPlaceholder')" />
+          </label>
+          <label class="publish-field">
+            <span>{{ t('studio.skillEditor.outputLabel') }} <i>*</i></span>
+            <textarea v-model="form.output" rows="2" maxlength="500" :placeholder="t('studio.skillEditor.outputPlaceholder')" />
+          </label>
+          <label class="publish-switch">
+            <span class="pref-switch"><input v-model="form.shared" type="checkbox" :disabled="submitting"><i /></span>
+            <span class="publish-switch__text">
+              <strong>{{ t('共享给团队') }}</strong>
+              <small>{{ t('同团队成员都能使用这个 Skill，但不能修改或删除') }}</small>
+            </span>
+          </label>
+          <p v-if="error" class="publish-error">{{ error }}</p>
         </div>
-        <p v-if="error" class="publish-error skill-pack__error">{{ error }}</p>
+
+        <footer class="plan-confirm__actions publish-modal__foot">
+          <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting || mediaUploading || mdOptimizing" @click="emit('close')">{{ t('取消') }}</button>
+          <button
+            type="button"
+            class="plan-btn"
+            :class="canSubmitPlaza ? 'plan-btn--ghost' : 'plan-btn--solid'"
+            :disabled="submitting || mediaUploading || mdOptimizing"
+            @click="submit(false)"
+          >
+            {{ submitting && !submittingPlaza ? t('保存中…') : t('保存') }}
+          </button>
+          <button
+            v-if="canSubmitPlaza"
+            type="button"
+            class="plan-btn plan-btn--solid"
+            :disabled="submitting || mediaUploading || mdOptimizing"
+            @click="submit(true)"
+          >
+            {{ submitting && submittingPlaza ? t('studio.skillEditor.submittingPlaza') : t('studio.skillEditor.submitPlaza') }}
+          </button>
+        </footer>
       </div>
     </div>
     <CanvasAssetPicker
       :open="pickerOpen"
-      :title="pickerTarget === 'video' ? t('studio.skillEditor.pickVideo') : pickerTarget === 'example' ? t('studio.skillEditor.pickExample') : t('选择封面')"
-      :accept="pickerKind === 'video' ? ['video'] : ['image']"
+      :title="t('选择封面')"
+      :accept="['image', 'video']"
       :auto-upload="pickerAuto"
-      :upload-source="pickerTarget === 'video' ? 'skill_video' : 'cover'"
-      :single="pickerTarget !== 'example'"
+      upload-source="cover"
+      single
       @close="pickerOpen = false"
       @pick="onPicked"
       @uploading="onPickerUploading"

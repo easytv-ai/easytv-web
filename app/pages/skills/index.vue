@@ -30,6 +30,7 @@ const toast = useToast()
 const { confirm } = useConfirm()
 const route = useRoute()
 const router = useRouter()
+const localePath = useLocalePath()
 const { isLoggedIn, requireLogin } = useRequireLogin()
 const { user } = useAuth()
 const { skillTabs } = useStudioNav()
@@ -87,6 +88,9 @@ function toCard(item: Skill): SkillCard {
     // 同团队成员共享过来的（API.md 10.10）：改 / 删 / 上架后端都会拒绝，只留使用入口
     teamShared: item.team_shared === true,
     sharedAuthor: item.author_nickname || '',
+    scene: item.scene || '',
+    howto: item.howto || '',
+    output: item.output || '',
   }
 }
 
@@ -371,7 +375,6 @@ const editorOpen = ref(false)
 const editing = ref<Skill | null>(null)
 const editorPreset = ref<SkillDraft | null>(null)
 const createMenuOpen = ref(false)
-const distillOpen = ref(false)
 const importOpen = ref(false)
 const createWrap = ref<HTMLElement | null>(null)
 
@@ -395,16 +398,7 @@ function openCreate() {
   if (!requireLogin())
     return
   createMenuOpen.value = false
-  editing.value = null
-  editorPreset.value = null
-  editorOpen.value = true
-}
-
-function openDistill() {
-  if (!requireLogin())
-    return
-  createMenuOpen.value = false
-  distillOpen.value = true
+  void navigateTo(localePath({ path: '/canvas', query: { createSkill: '1' } }))
 }
 
 function openImport() {
@@ -753,7 +747,7 @@ async function onSaved() {
 async function publishMine(item: SkillCard) {
   if (!canPublish(item) || publishing.value)
     return
-  if (!item.raw.cover_url) {
+  if (!item.raw.cover_url && !item.raw.video_url) {
     notify(t('studio.skillEditor.uploadBeforeListing'), 'error')
     openEdit(item.id)
     return
@@ -910,11 +904,11 @@ onBeforeUnmount(() => {
                 {{ t('新建 Skill') }}
               </button>
               <div v-if="createMenuOpen" class="skill-create__menu" role="menu" :aria-label="t('studio.skillCreate.menuAria')">
-                <button type="button" role="menuitem" @click="openDistill">
-                  <span class="skill-create__icon"><UIcon name="i-lucide-clapperboard" class="size-4" /></span>
+                <button type="button" role="menuitem" @click="openCreate">
+                  <span class="skill-create__icon"><UIcon name="i-lucide-message-square-plus" class="size-4" /></span>
                   <span>
-                    <strong>{{ t('studio.skillCreate.distillTitle') }}</strong>
-                    <small>{{ t('studio.skillCreate.distillDesc') }}</small>
+                    <strong>{{ t('studio.skillCreate.chatTitle') }}</strong>
+                    <small>{{ t('studio.skillCreate.chatDesc') }}</small>
                   </span>
                 </button>
                 <button type="button" role="menuitem" @click="openImport">
@@ -922,13 +916,6 @@ onBeforeUnmount(() => {
                   <span>
                     <strong>{{ t('studio.skillCreate.importTitle') }}</strong>
                     <small>{{ t('studio.skillCreate.importDesc') }}</small>
-                  </span>
-                </button>
-                <button type="button" role="menuitem" @click="openCreate">
-                  <span class="skill-create__icon"><UIcon name="i-lucide-pen-line" class="size-4" /></span>
-                  <span>
-                    <strong>{{ t('studio.skillCreate.manualTitle') }}</strong>
-                    <small>{{ t('studio.skillCreate.manualDesc') }}</small>
                   </span>
                 </button>
               </div>
@@ -1088,7 +1075,6 @@ onBeforeUnmount(() => {
 
     <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" @try="selectedSkill && trySkill(selectedSkill)" />
     <StudioSkillEditor :open="editorOpen" :skill="editing" :preset="editorPreset" @close="closeEditor" @saved="onSaved" />
-    <StudioSkillDistillModal :open="distillOpen" @close="distillOpen = false" @ready="applyDraft" />
     <StudioSkillImportModal :open="importOpen" @close="importOpen = false" @ready="applyDraft" />
     <div class="skill-dock">
       <CanvasChat

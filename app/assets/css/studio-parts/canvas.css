@@ -6695,6 +6695,133 @@ html.dark .canvas-chat.is-entry.is-canvas-home .canvas-chat__input:focus-within 
   gap: 2px;
 }
 
+.canvas-chat__skill-note {
+  margin: 10px 0 6px;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.canvas-chat__skill-card {
+  margin: 0 0 10px;
+  padding: 12px;
+  border: 1px solid var(--st-border);
+  border-radius: 12px;
+  background: var(--st-elevated, #fff);
+}
+
+html.dark .canvas-chat__skill-card {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.canvas-chat__skill-card-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.canvas-chat__skill-card-icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--st-muted);
+}
+
+html.dark .canvas-chat__skill-card-icon {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.canvas-chat__skill-card-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.canvas-chat__skill-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-chat__skill-card-title strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.canvas-chat__skill-card-title em {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--st-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+html.dark .canvas-chat__skill-card-title em {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.canvas-chat__skill-card-copy p {
+  margin: 4px 0 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.canvas-chat__skill-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.canvas-chat__skill-card-actions button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.canvas-chat__skill-card-actions button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+html.dark .canvas-chat__skill-card-actions button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.canvas-chat__skill-card-actions button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.canvas-chat__author-banner {
+  margin: 0;
+  padding: 10px 16px 0;
+  color: var(--st-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .canvas-chat__resize {
   position: absolute;
   z-index: 7;

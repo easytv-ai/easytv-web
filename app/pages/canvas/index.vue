@@ -321,6 +321,7 @@ type CanvasChatPane = {
   draftAssetIds: () => number[]
   addAssetAttachments: (assets: Asset[]) => void
   startSkillDraft: (skill: CanvasStartSkill) => void
+  startSkillAuthoring: () => void
   applyStyle: (style: { name?: string, prompt?: string } | null) => void
   acceptEntry: (draft: ChatEntryDraft) => void | Promise<void>
   activeStyleId?: number
@@ -1448,6 +1449,23 @@ async function onChatStartViral(
   }
 }
 
+/** 技能库 / 首页「通过与 Agent 对话创建」：进画布后直接开技能教练 */
+function consumeCreateSkill() {
+  if (String(route.query.createSkill || '') !== '1')
+    return
+  const query = { ...route.query }
+  delete query.createSkill
+  void router.replace({ query })
+  chatOpen.value = true
+  let stop = () => {}
+  stop = watch(chat, (instance) => {
+    if (!instance)
+      return
+    stop()
+    instance.startSkillAuthoring()
+  }, { immediate: true, flush: 'post' })
+}
+
 /** 首页发来的草稿：打开对话栏，把原文、技能、风格、附件放进输入框，不自动发送 */
 function consumeChatEntry() {
   if (String(route.query.from || '') !== 'agent')
@@ -1489,6 +1507,7 @@ onMounted(() => {
       consumePracticeQuery()
   })
   consumeChatEntry()
+  consumeCreateSkill()
 })
 
 onBeforeUnmount(() => {

@@ -117,19 +117,19 @@ export type AgentAsk = {
 }
 
 export function normalizeAgentAsk(raw: { question?: string, options?: unknown, kind?: string, multiple?: boolean, more?: AgentAsk['more'] } | null | undefined): AgentAsk | null {
-  const question = String(raw?.question || '').trim().slice(0, 80)
+  const question = String(raw?.question || '').trim().slice(0, 160)
   if (question && (raw?.kind === 'image' || raw?.kind === 'video'))
     return { kind: raw.kind, question, options: [] }
   const seen = new Set<string>()
   const options: string[] = []
   const list = Array.isArray(raw?.options) ? raw.options : []
   for (const item of list) {
-    const text = String(item || '').trim().slice(0, 80)
+    const text = String(item || '').trim().slice(0, 100)
     if (!text || text.startsWith('其它') || text.startsWith('其他') || seen.has(text))
       continue
     seen.add(text)
     options.push(text)
-    if (options.length === 4)
+    if (options.length === 6)
       break
   }
   if (!question || options.length < 2)

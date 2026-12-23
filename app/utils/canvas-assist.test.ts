@@ -22,14 +22,14 @@ const text = (id: string, content: string, extra = {}) => ({ id, data: { kind: '
 const media = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, data: { kind, label: id, prompt: `${id} prompt`, content: '', ...extra } })
 
 describe('normalizeAgentAsk', () => {
-  it('留下 2 到 4 条可点的选项，并去掉「其它」', () => {
+  it('留下 2 到 6 条可点的选项，并去掉「其它」', () => {
     const ask = normalizeAgentAsk({
       question: '  这次是想怎么处理？  ',
-      options: ['就在咖啡这支上改', '换成全新主题', '其它，请直接输入', '按现在的参数直接生成', '再做一支', '多出来的第五条'],
+      options: ['就在咖啡这支上改', '换成全新主题', '其它，请直接输入', '按现在的参数直接生成', '再做一支', '多出来的第五条', '第六条', '第七条'],
     })
     expect(ask).toEqual({
       question: '这次是想怎么处理？',
-      options: ['就在咖啡这支上改', '换成全新主题', '按现在的参数直接生成', '再做一支'],
+      options: ['就在咖啡这支上改', '换成全新主题', '按现在的参数直接生成', '再做一支', '多出来的第五条', '第六条'],
     })
     expect(normalizeAgentAsk({ question: '只剩一条？', options: ['就这一条'] })).toBeNull()
   })

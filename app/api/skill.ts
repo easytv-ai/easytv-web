@@ -31,12 +31,13 @@ export type MySkillPayload = {
   shared?: boolean
 }
 
-/** 蒸馏 / 导入返回的预填，还不落库 */
+/** 导入返回的预填，还不落库 */
 export type SkillDraft = {
   title: string
   description: string
   category?: string
   guide: string
+  scene?: string
   howto?: string
   output?: string
   example?: string
@@ -99,7 +100,7 @@ export const skillApi = {
   },
 
   /** 技能教练对话：写或改 SKILL.md，不落库（API.md POST /user/skill/author） */
-  author(data: { message: string, markdown?: string, history?: { role: 'user' | 'assistant', content: string }[] }): Promise<ApiResponse<{ reply: string, markdown?: string }>> {
+  author(data: { message: string, markdown?: string, history?: { role: 'user' | 'assistant', content: string }[] }): Promise<ApiResponse<{ reply: string, markdown?: string, ask?: { question?: string, options?: string[], multiple?: boolean, more?: { question?: string, options?: string[], multiple?: boolean }[] } }>> {
     return submitAI('/user/skill/author', data, 120_000)
   },
 

@@ -130,7 +130,7 @@ onUnmounted(() => {
         </header>
 
         <div
-          class="skill-distill__drop skill-import__drop"
+          class="skill-import__drop"
           :class="{ 'is-on': dragging }"
           @dragenter.prevent="dragging = true"
           @dragover.prevent="dragging = true"
@@ -141,7 +141,7 @@ onUnmounted(() => {
           <input ref="folderInput" type="file" hidden webkitdirectory :disabled="busy" @change="onFolderChange">
           <UIcon name="i-lucide-file-archive" class="size-8" />
           <p>{{ file ? file.name : t('studio.skillCreate.dropHint') }}</p>
-          <div class="skill-distill__acts">
+          <div class="skill-import__acts">
             <button type="button" :disabled="busy" @click="zipInput?.click()">
               <UIcon name="i-lucide-file-up" class="size-3.5" />
               {{ t('studio.skillCreate.chooseZip') }}

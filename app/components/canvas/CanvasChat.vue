@@ -4,7 +4,8 @@ import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
 import type { ChatGesture, ChatWindowMode } from '~/utils/canvas-chat-window'
 import { skillVersions } from '~/utils/skill-versions'
-import skillApi from '~/api/skill'
+import skillApi, { type SkillDraft } from '~/api/skill'
+import { bindSkillAuthorAsk, skillAuthorCardFromMarkdown, skillAuthorFixAsk, skillAuthorFollowUpAsk, skillAuthorIsClosingAsk, skillAuthorSettled, skillAuthorStarterAsk, skillAuthorWantsFix, skillCoachActive, type SkillAuthorCard } from '~/utils/skill-author-ask'
 import rawTaskApi from '~/api/task'
 import rawCanvasApi from '~/api/canvas'
 import { guardPracticeWrites } from '~/utils/canvas-practice-gate'
@@ -260,6 +261,10 @@ type ChatMsg = {
     /** 询问块是否展开 */
     open?: boolean
   }
+  /** 技能教练写好手册后挂在气泡上的草稿卡 */
+  skillDraft?: SkillAuthorCard
+  /** 技能教练气泡：恢复会话时继续写手册，不走画布创作计划 */
+  skillCoach?: boolean
   /** 这一轮查过的工具，收在「思考过程」里 */
   trace?: string[]
   traceOpen?: boolean
@@ -388,6 +393,9 @@ function toAgentSkill(item: Skill): AgentSkill {
     reviewRemark: item.review_remark || '',
     teamShared: item.team_shared === true,
     sharedAuthor: item.author_nickname || '',
+    scene: item.scene || '',
+    howto: item.howto || '',
+    output: item.output || '',
   }
 }
 
@@ -546,13 +554,243 @@ function pickSkillFromPanel(item: ChatSkill) {
   }
 }
 
-function createSkill() {
+const skillCreateMenu = ref(false)
+const skillAuthoring = ref(false)
+const skillAuthorMd = ref('')
+const skillImportOpen = ref(false)
+const skillAuthorEditorOpen = ref(false)
+const skillAuthorEditorMeta = ref(false)
+const skillAuthorPreset = ref<SkillDraft | null>(null)
+const skillAuthorSaved = ref<Skill | null>(null)
+const skillAuthorSaving = ref(false)
+
+function stopSkillAuthoring() {
+  skillAuthoring.value = false
+  skillAuthorMd.value = ''
+  skillAuthorSaved.value = null
+}
+
+function resumeSkillAuthoringFrom(rows: ChatMsg[]) {
+  if (!skillCoachActive(rows))
+    return
+  skillAuthoring.value = true
+  const card = [...rows].reverse().find(row => row.skillDraft)?.skillDraft
+  if (card?.markdown)
+    skillAuthorMd.value = card.markdown
+}
+
+function startSkillAuthoring() {
+  if (props.practice) {
+    notify(t('canvas.practice.chatSendBlocked'))
+    return
+  }
+  if (!requireLogin())
+    return
   popover.value = null
+  skillCreateMenu.value = false
   if (props.entry) {
     emit('createSkill')
     return
   }
-  void navigateTo(localePath('/'))
+  if (skillAuthoring.value) {
+    nextTick(() => inputRef.value?.focus())
+    return
+  }
+  newChat()
+  skillAuthoring.value = true
+  skillAuthorMd.value = ''
+  skillAuthorSaved.value = null
+  pickSkill(null)
+  void loadSkillCats()
+  const hello: ChatMsg = { id: ++seq, role: 'assistant', text: t('studio.skillEditor.authorAsk.intentQ'), skillCoach: true }
+  bindSkillAuthorAsk(hello, skillAuthorStarterAsk(t))
+  messages.value.push(hello)
+  persistSession()
+  nextTick(() => inputRef.value?.focus())
+}
+
+function openSkillImport() {
+  if (!requireLogin())
+    return
+  popover.value = null
+  skillCreateMenu.value = false
+  skillImportOpen.value = true
+}
+
+function adoptSkillAuthorCard(card?: SkillAuthorCard | null) {
+  if (card?.markdown)
+    skillAuthorMd.value = card.markdown
+  if (card)
+    skillAuthoring.value = true
+}
+
+function skillAuthorDraft(): SkillDraft | null {
+  const card = skillAuthorCardFromMarkdown(skillAuthorMd.value)
+  if (!card)
+    return null
+  return {
+    title: card.title,
+    description: card.description,
+    category: card.category,
+    guide: card.guide,
+    scene: card.scene,
+    howto: card.howto,
+    output: card.output,
+  }
+}
+
+function finishSkillAuthoring(card?: SkillAuthorCard) {
+  adoptSkillAuthorCard(card)
+  const draft = skillAuthorDraft()
+  if (!draft) {
+    notify(t('studio.skillEditor.finishNeedMarkdown'), 'error')
+    return
+  }
+  skillAuthorPreset.value = draft
+  skillAuthorEditorMeta.value = false
+  skillAuthorEditorOpen.value = true
+}
+
+async function saveSkillAuthorCard(attach = false, card?: SkillAuthorCard) {
+  adoptSkillAuthorCard(card)
+  const draft = skillAuthorDraft()
+  if (!draft) {
+    notify(t('studio.skillEditor.finishNeedMarkdown'), 'error')
+    return
+  }
+  if (!draft.title.trim() || !draft.guide.trim()) {
+    finishSkillAuthoring()
+    return
+  }
+  if (skillAuthorSaving.value || busy.value)
+    return
+  skillAuthorSaving.value = true
+  try {
+    const payload = {
+      title: draft.title,
+      description: draft.description,
+      category: draft.category || '',
+      guide: draft.guide,
+      scene: draft.scene || '',
+      howto: draft.howto || '',
+      output: draft.output || '',
+    }
+    const savedId = skillAuthorSaved.value?.id
+    const res = savedId
+      ? await skillApi.update(savedId, payload)
+      : await skillApi.create({ ...payload, title: draft.title, ...(props.canvasId ? { canvas_id: props.canvasId } : {}) })
+    if (!res?.success) {
+      notify(res?.message || t('保存失败'), 'error')
+      return
+    }
+    const saved = (savedId
+      ? { ...skillAuthorSaved.value, ...payload, id: savedId } as Skill
+      : res.data) as Skill | null
+    if (!saved?.id) {
+      notify(t('保存失败'), 'error')
+      return
+    }
+    skillAuthorSaved.value = saved
+    dropSkillPanelCache(MINE_NAV)
+    if (attach) {
+      const chatSkill = toChatSkill(saved)
+      skillAuthoring.value = false
+      skillAuthorMd.value = ''
+      addSkill(chatSkill)
+      notify(t('studio.skillEditor.cardAttached'))
+      return
+    }
+    notify(t('studio.skillEditor.cardSaved'))
+  }
+  catch {
+    notify(t('保存失败'), 'error')
+  }
+  finally {
+    skillAuthorSaving.value = false
+  }
+}
+
+function onSkillImported(draft: SkillDraft) {
+  skillImportOpen.value = false
+  skillAuthorPreset.value = draft
+  skillAuthorEditorMeta.value = false
+  skillAuthorEditorOpen.value = true
+}
+
+function onSkillAuthorSaved(skill: Skill | null) {
+  skillAuthorEditorOpen.value = false
+  skillAuthorPreset.value = null
+  skillAuthorSaved.value = skill?.id ? skill : skillAuthorSaved.value
+  const attach = skill?.id ? toChatSkill(skill) : null
+  newChat()
+  dropSkillPanelCache(MINE_NAV)
+  if (attach)
+    addSkill(attach)
+}
+
+async function sendSkillAuthor(raw: string) {
+  messages.value.push({ id: ++seq, role: 'user', text: raw })
+  prompt.value = ''
+  if (skillAuthorSettled(raw, t)) {
+    for (const row of messages.value) {
+      if (row.ask && !row.ask.locked) {
+        row.ask.locked = true
+        row.ask.note = raw
+      }
+    }
+    const reply: ChatMsg = { id: ++seq, role: 'assistant', text: t('studio.skillEditor.authorAsk.accepted'), skillCoach: true }
+    messages.value.push(reply)
+    persistSession()
+    scrollToEnd()
+    return
+  }
+  if (skillAuthorWantsFix(raw, t)) {
+    const reply: ChatMsg = { id: ++seq, role: 'assistant', text: t('studio.skillEditor.authorAsk.fixQ'), skillCoach: true }
+    bindSkillAuthorAsk(reply, skillAuthorFixAsk(t))
+    messages.value.push(reply)
+    persistSession()
+    scrollToEnd()
+    return
+  }
+  const reply: ChatMsg = { id: ++seq, role: 'assistant', text: '', pending: true, skillCoach: true }
+  messages.value.push(reply)
+  busy.value = true
+  scrollToEnd()
+  persistSession()
+  const history = messages.value
+    .filter(row => row.id !== reply.id && row.text && !row.pending)
+    .slice(-16)
+    .map(row => ({ role: row.role as 'user' | 'assistant', content: row.text }))
+  const lastUser = history.at(-1)
+  const prior = lastUser?.role === 'user' ? history.slice(0, -1) : history
+  try {
+    const res = await skillApi.author({ message: raw, markdown: skillAuthorMd.value, history: prior })
+    if (!res?.success || !res.data) {
+      reply.pending = false
+      reply.error = true
+      reply.text = res?.message || t('studio.skillEditor.agentFailed')
+      return
+    }
+    reply.pending = false
+    reply.text = res.data.reply
+    if (res.data.markdown && !skillAuthorSettled(raw, t)) {
+      skillAuthorMd.value = res.data.markdown
+      const card = skillAuthorCardFromMarkdown(res.data.markdown)
+      if (card)
+        reply.skillDraft = card
+    }
+    bindSkillAuthorAsk(reply, skillAuthorFollowUpAsk(t, raw, res.data))
+  }
+  catch {
+    reply.pending = false
+    reply.error = true
+    reply.text = t('studio.skillEditor.agentFailed')
+  }
+  finally {
+    busy.value = false
+    persistSession()
+    scrollToEnd()
+  }
 }
 
 // ---- 对话额度（免费对话的每日次数；对话模型由平台统一配置，不由用户选）----
@@ -1992,6 +2230,7 @@ function persistSession() {
 }
 
 async function openSession(item: ChatSession) {
+  stopSkillAuthoring()
   dropRun()
   boardKind.value = undefined
   attachments.value = []
@@ -2008,6 +2247,7 @@ async function openSession(item: ChatSession) {
   if (!needBody) {
     messages.value = item.messages.map(m => foldedTrace({ ...m }))
     restoreCategory()
+    resumeSkillAuthoringFrom(messages.value)
     seq = Math.max(0, ...messages.value.map(m => m.id))
     resumeTextReply()
     scrollToEnd()
@@ -2029,6 +2269,7 @@ async function openSession(item: ChatSession) {
     found.messages = list
   messages.value = list.map(m => foldedTrace({ ...m }))
   restoreCategory()
+  resumeSkillAuthoringFrom(messages.value)
   seq = Math.max(0, ...messages.value.map(m => m.id))
   resumeTextReply()
   scrollToEnd()
@@ -2383,6 +2624,8 @@ function onEntryGenLayout() {
 }
 
 watch(popover, async (name) => {
+  if (name !== 'skill')
+    skillCreateMenu.value = false
   if (props.entry && name !== 'skill')
     clearEntrySkillSlot()
   if (!name || name === 'history')
@@ -2572,6 +2815,7 @@ function newChat() {
   composerSubjects.value = []
   sessionId.value = ''
   persistOpenTabs()
+  stopSkillAuthoring()
 }
 
 function restoreAfterClose() {
@@ -2584,6 +2828,8 @@ function restoreAfterClose() {
 }
 
 function restoreActive() {
+  if (skillAuthoring.value)
+    return
   if (useRemoteChat()) {
     const current = sessionId.value ? sessions.value.find(item => item.id === sessionId.value) : null
     const item = current || sessions.value[0]
@@ -4795,6 +5041,21 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
     return
   }
   let raw = unwrapSkillExample(typed)
+  if (skillAuthoring.value || skillCoachActive(messages.value)) {
+    skillAuthoring.value = true
+    if (!raw || busy.value) {
+      if (!raw)
+        focusAssist()
+      return
+    }
+    const openAsk = [...messages.value].reverse().find(row => row.ask && !row.ask.locked)
+    if (openAsk?.ask) {
+      openAsk.ask.locked = true
+      openAsk.ask.note = raw
+    }
+    void sendSkillAuthor(raw)
+    return
+  }
   if (!raw && activeSkill.value && !skillExample.value)
     raw = t('skill.entry.startAs', { name: activeSkill.value.title })
   if (props.entry) {
@@ -5162,10 +5423,16 @@ function skipAgentAsk(item: ChatMsg) {
   if (!ask || ask.locked || busy.value || attachments.value.length)
     return
   ask.chosen = -1
-  ask.note = ''
   ask.locked = true
+  const authoring = skillAuthoring.value || skillCoachActive(messages.value)
+  if (authoring && (skillAuthorIsClosingAsk(ask, t) || !!skillAuthorMd.value)) {
+    ask.note = t('canvas.chat.ignore')
+    send(ask.note, item.subjects)
+    return
+  }
+  ask.note = authoring ? t('studio.skillEditor.authorAsk.skip') : ''
   // 用当前语言发出去，聊天记录里看到的才是用户读得懂的；后端提示词认各语种的跳过说法
-  send(t('canvas.chat.ignore'), item.subjects)
+  send(ask.note || t('canvas.chat.ignore'), item.subjects)
 }
 
 function writeAgentNote(item: ChatMsg, event: Event) {
@@ -5965,7 +6232,7 @@ async function openAgentTask(task: GenerationTask) {
 }
 
 const draftAssetIds = () => attachments.value.flatMap(row => row.assetId ? [row.assetId] : [])
-defineExpose({ draftAssetIds, openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName, agentQueue })
+defineExpose({ draftAssetIds, openAgentTask, focusAssist, activeSkill, selectHomeSkill, addAssetAttachments, startSkillDraft, startSkillAuthoring, offerSkill, foldDock, applyStyle, acceptEntry, activeStyleId, activeStyleName, agentQueue })
 
 /** 向导默认出图 / 出视频模型。没配或不可用时，用该类型第一个已定价模型。 */
 function wizardGenModel(kind: string) {
@@ -6357,6 +6624,8 @@ function onPromptClick() {
 }
 
 const inputPlaceholder = computed(() => {
+  if (skillAuthoring.value)
+    return t('studio.skillEditor.agentPlaceholder')
   if (props.practice)
     return t('canvas.practice.chatSendBlocked')
   if ((props.entry || props.skillDock) && skillExample.value && !prompt.value.trim())
@@ -6445,7 +6714,7 @@ function promoOf(item: GenerationModel) {
 </script>
 
 <template>
-  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && !homeEntry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen, 'has-skill': entry && !!activeSkill }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
+  <aside ref="rootEl" class="canvas-chat" :class="{ 'is-entry': entry, 'is-canvas-home': entry && !homeEntry, 'is-skill-dock': skillDock, 'is-open': entry && homeOpen, 'has-skill': entry && !!activeSkill, 'is-authoring': skillAuthoring }" @focusin="onHomeFocusIn" @focusout="onHomeFocusOut" @chat-assets="addAssetAttachments">
     <header
       v-if="!entry"
       class="canvas-chat__bar"
@@ -6463,7 +6732,7 @@ function promoOf(item: GenerationModel) {
         :title="currentTabTitle"
         @click.stop="togglePopover('history')"
       >
-        <span>{{ currentTabTitle }}</span>
+        <span>{{ skillAuthoring ? t('studio.skillEditor.authoringTitle') : currentTabTitle }}</span>
         <UIcon name="i-lucide-chevron-down" class="size-3.5" />
       </button>
       <div class="canvas-chat__actions">
@@ -6535,6 +6804,7 @@ function promoOf(item: GenerationModel) {
     </header>
 
     <div ref="bodyRef" class="canvas-chat__body" :inert="practice || undefined">
+      <p v-if="skillAuthoring" class="canvas-chat__author-banner">{{ t('studio.skillEditor.authorHint') }}</p>
       <div v-if="!entry && !messages.length" class="canvas-chat__hello">
         <div class="canvas-chat__orb" aria-hidden="true">
           <CanvasAtlasMark />
@@ -6648,6 +6918,33 @@ function promoOf(item: GenerationModel) {
                 </template>
               </ClientOnly>
               <div v-else-if="item.error" class="canvas-chat__plain">{{ item.text }}</div>
+              <p v-if="item.skillDraft && !item.pending" class="canvas-chat__skill-note">{{ t('studio.skillEditor.draftUpdated') }}</p>
+              <article v-if="item.skillDraft && !item.pending" class="canvas-chat__skill-card">
+                <div class="canvas-chat__skill-card-head">
+                  <span class="canvas-chat__skill-card-icon" aria-hidden="true">
+                    <UIcon name="i-lucide-file-text" class="size-5" />
+                  </span>
+                  <div class="canvas-chat__skill-card-copy">
+                    <div class="canvas-chat__skill-card-title">
+                      <strong>{{ item.skillDraft.title }}</strong>
+                      <em>{{ t('studio.skillEditor.draftBadge') }}</em>
+                    </div>
+                    <p>{{ item.skillDraft.description || item.skillDraft.scene }}</p>
+                  </div>
+                </div>
+                <div class="canvas-chat__skill-card-actions">
+                  <button type="button" :disabled="busy || skillAuthorSaving" @click="finishSkillAuthoring(item.skillDraft)">
+                    <UIcon name="i-lucide-pencil" class="size-3.5" />
+                    {{ t('studio.skillEditor.cardEdit') }}
+                  </button>
+                  <button type="button" :disabled="busy || skillAuthorSaving" @click="saveSkillAuthorCard(false, item.skillDraft)">
+                    {{ t('studio.skillEditor.cardSave') }}
+                  </button>
+                  <button type="button" :disabled="busy || skillAuthorSaving" @click="saveSkillAuthorCard(true, item.skillDraft)">
+                    {{ t('studio.skillEditor.cardAttach') }}
+                  </button>
+                </div>
+              </article>
             </template>
             <button
               v-if="item.error && item.textRun && item === messages.at(-1)"
@@ -6659,7 +6956,7 @@ function promoOf(item: GenerationModel) {
               {{ t('canvas.chat.plan.reloadReply') }}
             </button>
             <button
-              v-if="!item.pending && !item.draft && item.planState === 'ready' && item.plan?.changes.length && item.plan.validate?.ok !== false && assist"
+              v-if="!skillAuthoring && !item.pending && !item.draft && item.planState === 'ready' && item.plan?.changes.length && item.plan.validate?.ok !== false && assist"
               type="button"
               class="canvas-chat__ask-go"
               :disabled="busy || practice || messages.indexOf(item) < contextStart"
@@ -6668,7 +6965,7 @@ function promoOf(item: GenerationModel) {
               {{ t(generationOnly(item) ? 'canvas.chat.production.confirmRun' : 'canvas.chat.plan.apply') }}
             </button>
             <AgentProduction
-              v-if="!item.pending && (item.direction || item.production?.length)"
+              v-if="!skillAuthoring && !item.pending && (item.direction || item.production?.length)"
               :read="assist?.production?.read"
               :direction="item.direction"
               :steps="item.production || []"
@@ -6682,7 +6979,7 @@ function promoOf(item: GenerationModel) {
               @locate="locateMention"
             />
             <AgentDraftCard
-              v-if="item.draft && item.planState === 'ready' && !item.pending"
+              v-if="!skillAuthoring && item.draft && item.planState === 'ready' && !item.pending"
               :draft="item.draft"
               :changes="item.plan?.changes || []"
               :models="models"
@@ -6795,7 +7092,7 @@ function promoOf(item: GenerationModel) {
                       {{ t('canvas.chat.ignore') }}
                     </button>
                     <button type="button" class="canvas-chat__ask-go" :disabled="busy || practice || attachments.some(file => file.pending) || (item.ask.kind ? !attachments.some(file => file.kind === item.ask?.kind && file.assetId) : !agentAskAnswer(item))" @click="submitAgentAsk(item)">
-                      {{ t('继续') }}
+                      {{ skillAuthoring ? t('studio.skillEditor.askSubmit') : t('继续') }}
                     </button>
                   </div>
                 </template>
@@ -7357,10 +7654,29 @@ function promoOf(item: GenerationModel) {
                     <span>{{ item.label }}</span>
                   </button>
                 </nav>
-                <button type="button" class="canvas-chat__skill-create" @click="createSkill">
-                  <UIcon name="i-lucide-plus" class="size-3.5" />
-                  {{ t('创建 Skill') }}
-                </button>
+                <div class="canvas-chat__skill-create-wrap">
+                  <button type="button" class="canvas-chat__skill-create" :aria-expanded="skillCreateMenu" @click.stop="skillCreateMenu = !skillCreateMenu">
+                    <UIcon name="i-lucide-plus" class="size-3.5" />
+                    {{ t('studio.skillCreate.createAction') }}
+                    <UIcon name="i-lucide-chevron-down" class="size-3.5" />
+                  </button>
+                  <div v-if="skillCreateMenu" class="canvas-chat__skill-create-menu" role="menu" :aria-label="t('studio.skillCreate.menuAria')">
+                    <button type="button" role="menuitem" @click="startSkillAuthoring">
+                      <UIcon name="i-lucide-message-square-plus" class="size-4" />
+                      <span>
+                        <strong>{{ t('studio.skillCreate.chatTitle') }}</strong>
+                        <small>{{ t('studio.skillCreate.chatDesc') }}</small>
+                      </span>
+                    </button>
+                    <button type="button" role="menuitem" @click="openSkillImport">
+                      <UIcon name="i-lucide-folder-up" class="size-4" />
+                      <span>
+                        <strong>{{ t('studio.skillCreate.importTitle') }}</strong>
+                        <small>{{ t('studio.skillCreate.importDesc') }}</small>
+                      </span>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div class="canvas-chat__skill-main">
                 <div v-if="skillPanelLoading" class="canvas-chat__skill-skel" aria-busy="true" :aria-label="t('加载中…')">
@@ -7790,6 +8106,16 @@ function promoOf(item: GenerationModel) {
     :skill="skillDetailRaw"
     @close="skillDetailEditor = false"
     @saved="onSkillDetailSaved"
+  />
+  <StudioSkillImportModal :open="skillImportOpen" @close="skillImportOpen = false" @ready="onSkillImported" />
+  <StudioSkillEditor
+    :open="skillAuthorEditorOpen"
+    :skill="skillAuthorSaved"
+    :preset="skillAuthorPreset"
+    :canvas-id="canvasId"
+    :meta-only="skillAuthorEditorMeta"
+    @close="skillAuthorEditorOpen = false"
+    @saved="onSkillAuthorSaved"
   />
 </template>
 

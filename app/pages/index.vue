@@ -24,12 +24,10 @@ function gotoSkillFromQuery() {
     void navigateTo(localePath({ path: '/skills', query: { skill: String(sid) } }), { replace: true })
 }
 
-const editorOpen = ref(false)
-
 function openCreate() {
   if (!requireLogin())
     return
-  editorOpen.value = true
+  void navigateTo(localePath({ path: '/canvas', query: { createSkill: '1' } }))
 }
 
 function openAssets() {
@@ -93,7 +91,6 @@ watch(() => route.query.skill, gotoSkillFromQuery)
       </StudioWorkFeed>
     </div>
 
-    <StudioSkillEditor :open="editorOpen" :skill="null" @close="editorOpen = false" />
     <ClientOnly>
       <CanvasAssetPicker
         canvas

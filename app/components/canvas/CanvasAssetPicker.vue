@@ -282,8 +282,11 @@ async function onFilesChosen(event: Event) {
   if (props.autoUpload)
     emit('upload-start', file)
   try {
-    const res = props.uploadSource
-      ? await assetApi.upload(file, undefined, props.uploadSource)
+    const source = file.type.startsWith('video/') && props.uploadSource === 'cover' && props.accept.includes('video')
+      ? 'skill_video'
+      : props.uploadSource
+    const res = source
+      ? await assetApi.upload(file, undefined, source)
       : await canvasSource.upload(file)
     if (!request.valid()) return
     if (!res?.success || !res.data) {
