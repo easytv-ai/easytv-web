@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { fileHeaderBase64, putDirectParts, DIRECT_UPLOAD_THRESHOLD } from '~/utils/asset-direct-upload'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLibraryCategory } from '~/types/creative'
 
@@ -85,7 +86,14 @@ export const assetApi = {
       form.append('source', source)
     // 同一逻辑请求可以复用键，重新选择同一文件或并发上传均分配新键。
     const key = retryKey || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
-    const send = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
+    const sendForm = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
+    const send = (onProgress?: (percent: number) => void) => file.size >= DIRECT_UPLOAD_THRESHOLD
+      ? uploadDirect(file, target, source, key, onProgress).then((res) => {
+          if (res && !res.success && (res.data as { reason?: string } | undefined)?.reason === 'direct_unavailable')
+            return sendForm(onProgress)
+          return res
+        })
+      : sendForm(onProgress)
     // 已在调用方展示进度的上传不再弹全局提示，仍按原来的素材类型入库。
     if (onProgress)
       return send(onProgress)
@@ -112,6 +120,62 @@ export const assetApi = {
   hold(ids: number[], canvasId: number): Promise<ApiResponse<{ missing: number[] }>> {
     return http.post('/user/asset/hold', { ids, canvas_id: canvasId })
   },
+}
+
+async function uploadDirect(
+  file: File,
+  target: number | AssetUploadTarget | undefined,
+  source: AssetUploadSource | undefined,
+  retryKey: string,
+  onProgress?: (percent: number) => void,
+): Promise<ApiResponse<Asset>> {
+  const body: Record<string, unknown> = {
+    filename: file.name,
+    size: file.size,
+    mime: file.type,
+    header: await fileHeaderBase64(file),
+  }
+  if (typeof target === 'number') {
+    if (target > 0)
+      body.project_id = target
+  }
+  else {
+    if (target?.canvasId)
+      body.canvas_id = target.canvasId
+    else if (target?.projectId)
+      body.project_id = target.projectId
+    if (target?.libraryCategory)
+      body.library_category = target.libraryCategory
+  }
+  if (source)
+    body.source = source
+  const init = await http.post('/user/asset/upload/init', body, { 'Idempotency-Key': retryKey })
+  if (!init?.success)
+    return init
+  if (init.data?.asset?.id)
+    return { success: true, data: init.data.asset }
+  const ticket = String(init.data?.ticket || '')
+  const parts = Array.isArray(init.data?.parts) ? init.data.parts : []
+  const partSize = Number(init.data?.part_size) || 0
+  if (!ticket || !parts.length)
+    return { success: false, message: '直传凭证无效' }
+  try {
+    await putDirectParts(file, partSize, parts, onProgress)
+    const done = await http.post('/user/asset/upload/complete', { ticket })
+    if (done?.success)
+      onProgress?.(100)
+    return done
+  }
+  catch (error) {
+    await http.post('/user/asset/upload/abort', { ticket }).catch(() => null)
+    const err = error as { name?: string, message?: string }
+    const timedOut = err?.name === 'TimeoutError' || /timeout|超时/i.test(err?.message || '')
+    return {
+      success: false,
+      transportError: timedOut ? 'timeout' : 'network',
+      message: timedOut ? '请求超时，请稍后重试' : (err?.message || '网络错误'),
+    } as ApiResponse<Asset>
+  }
 }
 
 export type AssetRemovalScope = 'library' | 'generated' | 'upload'
