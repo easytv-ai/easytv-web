@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 import styleApi from '~/api/style'
 import { useMyStyleActions } from '~/composables/useMyStyleActions'
 import type { GenerationModel, Style } from '~/types/creative'
@@ -122,6 +123,33 @@ const items = computed(() => {
   if (!q)
     return out
   return out.filter(item => matches(item, q))
+})
+
+const gallery = ref<HTMLElement>()
+const { width } = useElementSize(gallery)
+const columns = computed(() => width.value >= 1060 ? 5 : width.value >= 780 ? 4 : width.value >= 510 ? 3 : 2)
+const gap = computed(() => columns.value === 2 ? 10 : 16)
+const cardWidth = computed(() => (width.value - gap.value * (columns.value - 1)) / columns.value)
+const coverRatios = reactive(new Map<string, number>())
+const failedCovers = reactive(new Set<string>())
+const placeholders = [3 / 4, 1, 4 / 5, 4 / 3, 2 / 3, 5 / 4]
+
+function measureCover(event: Event, url: string) {
+  const image = event.currentTarget as HTMLImageElement
+  if (image.naturalWidth && image.naturalHeight)
+    coverRatios.set(url, image.naturalWidth / image.naturalHeight)
+}
+
+// 每行 4px，卡片跨越封面、单行标题和留白。交给网格按顺序填入最短列，图片加载后不搬动 DOM。
+function cardSpan(index: number, url?: string) {
+  const ratio = (url && coverRatios.get(url)) || placeholders[index % placeholders.length]!
+  const height = cardWidth.value / Math.min(2.1, Math.max(0.56, ratio))
+  return { gridRowEnd: `span ${Math.ceil((Math.max(108, height) + 32 + gap.value) / 4)}` }
+}
+
+watch([shelf, scene, modelId, keyword], () => {
+  if (gallery.value)
+    gallery.value.scrollTop = 0
 })
 
 function isPicked(item: Style) {
@@ -588,9 +616,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           <small v-if="isLoggedIn && mine.length" class="style-lib__count">{{ mine.length }} / 100</small>
         </div>
 
-        <div class="camera-lib__body">
-          <div v-if="showLoading" class="camera-lib__grid style-lib__skel" aria-busy="true" :aria-label="t('加载中…')">
-            <USkeleton v-for="n in 9" :key="n" class="style-lib__skel-card" />
+        <div ref="gallery" class="camera-lib__body" :style="{ '--style-columns': columns, '--style-gap': gap + 'px' }">
+          <div v-if="showLoading" class="style-lib__masonry" aria-busy="true" :aria-label="t('加载中…')">
+            <USkeleton v-for="n in columns * 3" :key="n" class="style-lib__skel-card" :style="cardSpan(n - 1)" />
           </div>
           <div v-else-if="items.length === 0" class="asset-picker__empty camera-lib__empty">
             <span class="asset-picker__empty-mark">
@@ -602,33 +630,34 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
               {{ t('去登录') }}
             </button>
           </div>
-          <div v-else class="camera-lib__grid">
+          <div v-else class="style-lib__masonry">
             <div
-              v-for="item in items"
+              v-for="(item, index) in items"
               :key="item.id"
               class="style-lib__card"
-              :class="{ 'is-on': isPicked(item), 'is-text': !item.cover_url, 'style-lib__card--mine': onMine, 'is-busy': onMine && busyId === item.id }"
+              :style="cardSpan(index, item.cover_url)"
+              :class="{ 'is-on': isPicked(item), 'style-lib__card--mine': onMine, 'is-busy': onMine && busyId === item.id }"
               role="button"
               :aria-pressed="isPicked(item)"
               tabindex="0"
               :title="item.prompt"
               @click="onCard($event, item)"
               @keydown.enter.self="onCard($event, item)"
+              @keydown.space.self.prevent="onCard($event, item)"
             >
               <span class="style-lib__cover">
                 <img
-                  v-if="item.cover_url"
+                  v-if="item.cover_url && !failedCovers.has(item.cover_url)"
+                  :key="item.cover_url"
                   class="camera-lib__media is-ready"
                   :src="item.cover_url"
                   :alt="item.name"
                   loading="lazy"
+                  @load="measureCover($event, item.cover_url)"
+                  @error="failedCovers.add(item.cover_url)"
                 >
                 <span v-else class="style-lib__text">
                   <strong>{{ initials(item.name) }}</strong>
-                </span>
-                <span v-if="isPicked(item)" class="style-lib__picked" />
-                <span v-else class="style-lib__hover" aria-hidden="true">
-                  <span class="style-lib__hover-label">{{ t('canvas.styleLibrary.select') }}</span>
                 </span>
                 <button
                   v-if="isPicked(item)"
@@ -637,9 +666,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                   @pointerdown.stop
                   @click.stop="emit('clear')"
                 >
-                  <span class="style-lib__picked-hold">{{ t('canvas.styleLibrary.selected') }}</span>
+                  <span class="style-lib__picked-hold"><UIcon name="i-lucide-check" class="size-3.5" />{{ t('canvas.styleLibrary.selected') }}</span>
                   <span class="style-lib__picked-clear">{{ t('canvas.styleLibrary.deselect') }}</span>
                 </button>
+                <span v-else-if="!onMine" class="style-lib__hover" aria-hidden="true">
+                  {{ t('canvas.styleLibrary.select') }}
+                  <UIcon name="i-lucide-arrow-up-right" class="size-3.5" />
+                </span>
                 <button
                   type="button"
                   class="style-lib__star"
@@ -680,8 +713,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                 </span>
               </span>
               <span class="style-lib__foot">
-                <strong>{{ item.name }}</strong>
-                <small v-if="authorOf(item)">{{ authorOf(item) }}</small>
+                <strong :title="item.name">{{ item.name }}</strong>
+                <small v-if="authorOf(item)" :title="authorOf(item)">{{ authorOf(item) }}</small>
               </span>
             </div>
           </div>

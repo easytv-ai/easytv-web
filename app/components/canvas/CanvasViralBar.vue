@@ -8,6 +8,7 @@ const { t } = useI18n()
 export type ViralModelChoice = {
   id: string
   label: string
+  icon?: string
   price: string
 }
 
@@ -91,6 +92,14 @@ const root = ref<HTMLElement | null>(null)
 const menu = ref<'' | 'model' | 'ratio' | 'resolution'>('')
 
 const mapped = computed(() => viralMappedEntities(props.plan?.entities || []))
+const category = ref<ViralEntityKind | 'all'>('all')
+const categories = computed(() => {
+  const kinds = new Set(props.plan?.entities.map(entity => entity.kind))
+  return (['role', 'scene', 'element'] as const).filter(kind => kinds.has(kind))
+})
+const entities = computed(() => (props.plan?.entities || []).filter(entity =>
+  category.value === 'all' || category.value === entity.kind,
+))
 const faithful = computed(() => props.plan && viralUseSource(props.plan))
 const player = ref<HTMLVideoElement>()
 const activeIndex = ref(0)
@@ -129,18 +138,72 @@ function refNumber(shot: ViralShot, id: string) {
 
 watch(() => [props.sourceUrl, props.versions?.index] as const, () => {
   activeIndex.value = 0
+  category.value = 'all'
   previewFailed.value = false
 })
 
-const modelLabel = computed(() => {
-  const hit = props.models.find(item => item.id === props.modelId)
-  return shortModelName({ model: props.modelId || '', label: hit?.label || '' })
-})
+// 单独用一个静音播放器依次取每镜中点，避免拖动原片。只显示画面，不导出跨域像素。
+const frameTimes = computed(() => props.plan?.shots.map(shot => (shot.start + shot.end) / 2) || [])
+watch([root, () => props.sourceUrl, () => frameTimes.value.join(',')], ([element, url], _, onCleanup) => {
+  const frames = element?.querySelectorAll<HTMLCanvasElement>('.canvas-viral__frame')
+  if (!frames?.length)
+    return
+  frames.forEach(frame => frame.hidden = true)
+  if (!url)
+    return
+  const times = frameTimes.value
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'metadata'
+  let index = 0
+  function dispose() {
+    video.onloadedmetadata = video.onseeked = video.onerror = null
+    video.removeAttribute('src')
+    video.load()
+  }
+  function nextFrame() {
+    const time = times[index]
+    if (time === undefined || time >= video.duration)
+      return dispose()
+    video.currentTime = time
+  }
+  video.onloadedmetadata = nextFrame
+  video.onerror = dispose
+  video.onseeked = () => {
+    const frame = frames[index++]
+    const context = frame?.getContext('2d')
+    if (frame && context && video.videoWidth && video.videoHeight) {
+      const scale = Math.min(280 / video.videoWidth, 200 / video.videoHeight)
+      frame.width = Math.round(video.videoWidth * scale)
+      frame.height = Math.round(video.videoHeight * scale)
+      context.drawImage(video, 0, 0, frame.width, frame.height)
+      frame.hidden = false
+    }
+    nextFrame()
+  }
+  video.src = url
+  onCleanup(dispose)
+}, { flush: 'post' })
+
+const currentModel = computed(() => props.models.find(item => item.id === props.modelId))
+const modelLabel = computed(() => shortModelName({ model: props.modelId, label: currentModel.value?.label || '' }))
+
+function ratioBox(value: string) {
+  const [width, height] = value.split(':').map(Number)
+  if (!width || !height || width < 0 || height < 0)
+    return
+  const scale = 100 / Math.max(width, height)
+  return { width: `${width * scale}%`, height: `${height * scale}%` }
+}
 
 function toggleMenu(name: typeof menu.value) {
   if (props.submitting || !name)
     return
   menu.value = menu.value === name ? '' : name
+  if (menu.value === 'model') {
+    nextTick(() => root.value?.querySelector('.canvas-viral__menu-item.is-on')?.scrollIntoView({ block: 'nearest' }))
+  }
 }
 
 function chooseModel(id: string) {
@@ -173,12 +236,6 @@ const KIND_LABEL: Record<ViralEntityKind, string> = {
   role: '角色',
   scene: '场景',
   element: '元素',
-}
-
-const kindIcon: Record<ViralEntityKind, string> = {
-  role: 'i-lucide-user-round',
-  scene: 'i-lucide-mountain-snow',
-  element: 'i-lucide-box',
 }
 
 const sendDisabled = computed(() => {
@@ -259,6 +316,24 @@ function onSubmit() {
           <header class="canvas-viral__head">
             <UIcon name="i-lucide-clapperboard" class="size-5" />
             <strong>{{ t('爆款复刻') }}</strong>
+            <div class="canvas-viral__options">
+              <div v-if="versions" class="canvas-viral__modes">
+                <button
+                  v-for="n in versions.count" :key="n" type="button"
+                  :aria-pressed="versions.index === n - 1" :disabled="submitting || audioBusy || transcribing"
+                  @click="emit('version', n - 1)"
+                >V{{ n }}</button>
+              </div>
+              <div class="canvas-viral__modes">
+                <button type="button" :disabled="submitting" :aria-pressed="!!faithful" @click="emit('source', true)">
+                  {{ t('canvas.remix.faithful') }}
+                </button>
+                <button type="button" :disabled="submitting" :aria-pressed="!faithful" @click="emit('source', false)">
+                  {{ t('canvas.remix.creative') }}
+                </button>
+              </div>
+              <span>{{ faithful ? t(plan.sourceKey ? 'home.hero.remakeOriginalHint' : 'canvas.remix.faithfulHint') : t('canvas.remix.creativeHint') }}</span>
+            </div>
             <button type="button" class="canvas-viral__reset" :disabled="submitting || audioBusy || transcribing || (!!plan.sourceKey && !sourceUrl)" @click="emit('reset')">
               <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
               {{ t('重新拉片') }}
@@ -267,24 +342,6 @@ function onSubmit() {
               <UIcon name="i-lucide-x" class="size-4" />
             </button>
           </header>
-          <div class="canvas-viral__options">
-            <div v-if="versions" class="canvas-viral__modes">
-              <button
-                v-for="n in versions.count" :key="n" type="button"
-                :aria-pressed="versions.index === n - 1" :disabled="submitting || audioBusy || transcribing"
-                @click="emit('version', n - 1)"
-              >V{{ n }}</button>
-            </div>
-            <div class="canvas-viral__modes">
-              <button type="button" :disabled="submitting" :aria-pressed="!!faithful" @click="emit('source', true)">
-                {{ t('canvas.remix.faithful') }}
-              </button>
-              <button type="button" :disabled="submitting" :aria-pressed="!faithful" @click="emit('source', false)">
-                {{ t('canvas.remix.creative') }}
-              </button>
-            </div>
-            <span>{{ faithful ? t(plan.sourceKey ? 'home.hero.remakeOriginalHint' : 'canvas.remix.faithfulHint') : t('canvas.remix.creativeHint') }}</span>
-          </div>
           <div class="canvas-viral__review">
             <section class="canvas-viral__materials">
               <div class="canvas-viral__original">
@@ -319,7 +376,15 @@ function onSubmit() {
                   {{ transcribing ? t('canvas.remix.transcribing') : t('语音转字幕') }}
                 </button>
               </div>
-              <h3>{{ t('替换素材') }}<span>{{ plan.entities.length }}</span></h3>
+              <div class="canvas-viral__library">
+                <h3>{{ t('替换素材') }}<span>{{ plan.entities.length }}</span></h3>
+                <div v-if="categories.length > 1" class="canvas-viral__filters" role="group" :aria-label="t('替换素材')">
+                  <button type="button" :aria-pressed="category === 'all'" @click="category = 'all'">{{ t('全部') }}</button>
+                  <button v-for="kind in categories" :key="kind" type="button" :aria-pressed="category === kind" @click="category = kind">
+                    {{ t(KIND_LABEL[kind]) }}
+                  </button>
+                </div>
+              </div>
               <div v-if="picturesPending" class="canvas-viral__audio" role="status">
                 <span v-if="picturesBusy">{{ t('home.hero.remakePreparing') }}</span>
                 <template v-else>
@@ -327,22 +392,20 @@ function onSubmit() {
                   <button type="button" @click="emit('skipPictures')">{{ t('home.hero.remakeSkipPicture') }}</button>
                 </template>
               </div>
-              <div v-if="plan.entities.length" class="canvas-viral__entities">
-                <div v-for="entity in plan.entities" :key="entity.id" class="canvas-viral__entity flex-wrap" :class="{ 'is-picked': entity.assetId }">
+              <div v-if="plan.entities.length" :key="category" class="canvas-viral__entities">
+                <div v-for="entity in entities" :key="entity.id" class="canvas-viral__entity" :class="{ 'is-picked': entity.assetId }">
                   <button type="button" class="canvas-viral__entity-main" :disabled="submitting" :title="imageIssues[entity.id] || t('换素材')" @click="emit('pick', entity.id)">
                     <span v-if="entity.url" class="canvas-viral__thumb relative">
                       <img :src="entity.url" alt="" class="canvas-viral__thumb">
                       <i v-if="imageIssues[entity.id]" class="canvas-ref-invalid" aria-hidden="true">×</i>
                     </span>
-                    <span v-else class="canvas-viral__thumb">
-                      <UIcon :name="kindIcon[entity.kind]" class="size-5" />
-                    </span>
                     <span class="canvas-viral__entity-copy">
-                      <span class="canvas-viral__entity-name"><small>{{ t(KIND_LABEL[entity.kind]) }}</small>{{ entity.name }}</span>
+                      <span class="canvas-viral__entity-name">{{ entity.name }}</span>
                       <span v-if="imageIssues[entity.id]" class="block text-xs text-red-400" role="alert">{{ imageIssues[entity.id] }}</span>
                       <span v-else class="canvas-viral__entity-note" :title="entity.assetName || entity.note">{{ entity.assetName || entity.note || t('换素材') }}</span>
                     </span>
-                    <UIcon v-if="!entity.assetId" name="i-lucide-plus" class="size-4 shrink-0" />
+                    <span v-if="category === 'all'" class="canvas-viral__kind">{{ t(KIND_LABEL[entity.kind]) }}</span>
+                    <span v-if="!entity.assetId" class="canvas-viral__add"><UIcon name="i-lucide-plus" class="size-4" /></span>
                   </button>
                   <button
                     v-if="entity.assetId"
@@ -357,7 +420,7 @@ function onSubmit() {
                   </button>
                   <input
                     v-if="entity.assetId"
-                    class="mx-1 mb-2 min-w-0 basis-full rounded-md bg-black/20 px-2 py-1.5 text-xs"
+                    class="canvas-viral__target"
                     :value="entity.target || ''"
                     :placeholder="t('描述要把主体替换成什么')"
                     :aria-label="entity.name + ' · ' + t('描述要把主体替换成什么')"
@@ -381,49 +444,65 @@ function onSubmit() {
               </h3>
               <ol class="canvas-viral__shots">
                 <li v-for="(shot, index) in plan.shots" :key="index" :class="{ 'is-active': index === activeIndex }">
-                  <button type="button" class="canvas-viral__timing" @click="seekShot(index, true)">
-                    <UIcon name="i-lucide-circle-play" class="size-4" />
-                    {{ t('镜头 {n}', { n: index + 1 }) }}
-                    <span>{{ shot.start }} – {{ shot.end }}s</span>
+                  <button
+                    type="button" class="canvas-viral__timing"
+                    :aria-label="(sourceUrl && !previewFailed ? t('播放') + ' · ' : '') + t('镜头 {n}', { n: index + 1 })"
+                    :aria-current="index === activeIndex || undefined"
+                    @click="seekShot(index, true)"
+                  >
+                    <span v-if="sourceUrl && !previewFailed" class="canvas-viral__poster">
+                      <canvas class="canvas-viral__frame" hidden aria-hidden="true" />
+                      <span class="canvas-viral__play"><UIcon name="i-lucide-play" class="size-3.5" /></span>
+                    </span>
+                    <span class="canvas-viral__time">{{ shot.start }} – {{ shot.end }}s</span>
                   </button>
-                  <textarea
-                    :value="shot.text"
-                    rows="3"
-                    maxlength="400"
-                    :disabled="submitting"
-                    :aria-label="t('镜头 {n}', { n: index + 1 })"
-                    @focus="seekShot(index)"
-                    @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
-                    @change="emit('commit')"
-                  />
-                  <label v-if="shot.dialogue !== undefined" class="canvas-viral__speech">
-                    {{ t('canvas.remix.speech') }}
-                    <textarea
-                      :value="shot.dialogue"
-                      rows="1"
-                      maxlength="400"
-                      :disabled="submitting"
-                      @focus="seekShot(index)"
-                      @input="emit('dialogue', index, ($event.target as HTMLTextAreaElement).value)"
-                      @change="emit('commit')"
-                    />
-                  </label>
-                  <small v-if="viralAccentTimes(plan.accents, shot).length" class="canvas-viral__beats">
-                    {{ t('canvas.remix.hits') }} · {{ viralAccentTimes(plan.accents, shot).join('s · ') }}s
-                  </small>
-                  <div v-if="mapped.length" class="canvas-viral__bindings">
-                    <button type="button" :disabled="submitting" :aria-pressed="!shot.entityIds" @click="emit('bind', index)">
-                      {{ t('canvas.remix.inherit') }}
-                    </button>
-                    <button
-                      v-for="entity in mapped" :key="entity.id" type="button"
-                      :aria-pressed="!!refNumber(shot, entity.id)" :disabled="submitting"
-                      :title="entity.assetName || entity.name" @click="toggleBinding(index, shot, entity.id)"
-                    >
-                      <img v-if="entity.url" :src="entity.url" alt="">
-                      <span>{{ entity.name }}</span>
-                      <small v-if="refNumber(shot, entity.id)">{{ t('canvas.shared.refNumber', { n: refNumber(shot, entity.id) }) }}</small>
-                    </button>
+                  <div class="canvas-viral__body">
+                    <label class="canvas-viral__description">
+                      <strong>
+                        {{ t('镜头 {n}', { n: index + 1 }) }}
+                        <UIcon name="i-lucide-pencil" class="size-3.5" />
+                      </strong>
+                      <textarea
+                        :value="shot.text"
+                        rows="2"
+                        maxlength="400"
+                        :disabled="submitting"
+                        :aria-label="t('镜头 {n}', { n: index + 1 })"
+                        @focus="seekShot(index)"
+                        @input="emit('shot', index, ($event.target as HTMLTextAreaElement).value)"
+                        @change="emit('commit')"
+                      />
+                    </label>
+                    <label v-if="shot.dialogue !== undefined" class="canvas-viral__speech">
+                      {{ t('canvas.remix.speech') }}
+                      <textarea
+                        :value="shot.dialogue"
+                        rows="1"
+                        maxlength="400"
+                        :disabled="submitting"
+                        @focus="seekShot(index)"
+                        @input="emit('dialogue', index, ($event.target as HTMLTextAreaElement).value)"
+                        @change="emit('commit')"
+                      />
+                    </label>
+                    <small v-if="viralAccentTimes(plan.accents, shot).length" class="canvas-viral__beats">
+                      {{ t('canvas.remix.hits') }} · {{ viralAccentTimes(plan.accents, shot).join('s · ') }}s
+                    </small>
+                    <div v-if="mapped.length" class="canvas-viral__bindings">
+                      <button type="button" :disabled="submitting" :aria-pressed="!shot.entityIds" @click="emit('bind', index)">
+                        <UIcon :name="shot.entityIds ? 'i-lucide-layers' : 'i-lucide-check'" class="size-3.5 shrink-0" />
+                        {{ t('canvas.remix.inherit') }}
+                      </button>
+                      <button
+                        v-for="entity in mapped" :key="entity.id" type="button"
+                        :aria-pressed="!!refNumber(shot, entity.id)" :disabled="submitting"
+                        :title="entity.assetName || entity.name" @click="toggleBinding(index, shot, entity.id)"
+                      >
+                        <img v-if="entity.url" :src="entity.url" alt="">
+                        <span>{{ entity.name }}</span>
+                        <small v-if="refNumber(shot, entity.id)">{{ t('canvas.shared.refNumber', { n: refNumber(shot, entity.id) }) }}</small>
+                      </button>
+                    </div>
                   </div>
                 </li>
               </ol>
@@ -433,7 +512,7 @@ function onSubmit() {
             <span>{{ t('额外要求') }}</span>
             <textarea
               :value="plan.extra"
-              rows="2"
+              rows="1"
               maxlength="300"
               :disabled="submitting"
               :placeholder="t('可选，例如改成黄昏、换成另一套衣服')"
@@ -461,23 +540,31 @@ function onSubmit() {
                 :class="{ 'is-on': menu === 'model' }"
                 :aria-expanded="menu === 'model'"
                 :disabled="submitting"
-                :aria-label="t('模型')"
+                :aria-label="t('模型') + ' · ' + modelLabel"
+                :title="modelLabel"
                 @click="toggleMenu('model')"
               >
+                <CanvasModelIcon :key="modelId" :icon="currentModel?.icon" :fallback="modelLabel" />
                 <span class="canvas-viral__field-name">{{ modelLabel }}</span>
                 <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
               </button>
-              <div v-if="menu === 'model'" class="canvas-viral__menu" role="menu">
+              <div v-if="menu === 'model'" class="canvas-viral__menu canvas-viral__menu--models" role="group" :aria-label="t('视频模型')">
+                <div class="canvas-viral__menu-head">
+                  {{ t('视频模型') }}
+                  <span v-if="models.some(item => item.price)">{{ t('单价') }}</span>
+                </div>
                 <button
                   v-for="item in models"
                   :key="item.id"
                   type="button"
                   class="canvas-viral__menu-item"
                   :class="{ 'is-on': item.id === modelId }"
-                  role="menuitem"
+                  :aria-pressed="item.id === modelId"
                   @click="chooseModel(item.id)"
                 >
+                  <CanvasModelIcon :icon="item.icon" :fallback="item.label" />
                   <span class="canvas-viral__menu-name">{{ item.label }}</span>
+                  <UIcon v-if="item.id === modelId" name="i-lucide-check" class="size-4 shrink-0" />
                   <span v-if="item.price" class="canvas-viral__menu-price">{{ item.price }}</span>
                 </button>
               </div>
@@ -489,21 +576,31 @@ function onSubmit() {
                 :class="{ 'is-on': menu === 'ratio' }"
                 :aria-expanded="menu === 'ratio'"
                 :disabled="submitting || !ratios.length"
-                :aria-label="t('画幅')"
+                :aria-label="t('画幅') + ' · ' + ratio"
                 @click="toggleMenu('ratio')"
               >
+                <span class="canvas-viral__aspect" aria-hidden="true">
+                  <i v-if="ratioBox(ratio)" :style="ratioBox(ratio)" />
+                  <UIcon v-else name="i-lucide-proportions" class="size-4" />
+                </span>
                 {{ ratio }}
                 <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
               </button>
-              <div v-if="menu === 'ratio'" class="canvas-viral__menu canvas-viral__menu--wide">
+              <div v-if="menu === 'ratio'" class="canvas-viral__menu canvas-viral__menu--ratios">
+                <div class="canvas-viral__menu-head">{{ t('画幅') }}</div>
                 <div class="canvas-viral__picks">
                   <button
                     v-for="item in ratios"
                     :key="item"
                     type="button"
                     :class="{ 'is-on': item === ratio }"
+                    :aria-pressed="item === ratio"
                     @click="chooseRatio(item)"
                   >
+                    <span class="canvas-viral__aspect" aria-hidden="true">
+                      <i v-if="ratioBox(item)" :style="ratioBox(item)" />
+                      <UIcon v-else name="i-lucide-proportions" class="size-5" />
+                    </span>
                     {{ item }}
                   </button>
                 </div>
@@ -516,31 +613,34 @@ function onSubmit() {
                 :class="{ 'is-on': menu === 'resolution' }"
                 :aria-expanded="menu === 'resolution'"
                 :disabled="submitting || !resolutions.length"
-                :aria-label="t('清晰度')"
+                :aria-label="t('清晰度') + ' · ' + resolution"
                 @click="toggleMenu('resolution')"
               >
+                <UIcon name="i-lucide-scan-line" class="size-4 shrink-0" />
                 {{ resolution || '…' }}
                 <UIcon name="i-lucide-chevron-down" class="size-3.5 shrink-0" />
               </button>
-              <div v-if="menu === 'resolution'" class="canvas-viral__menu">
-                <div class="canvas-viral__picks">
-                  <button
-                    v-for="item in resolutions"
-                    :key="item"
-                    type="button"
-                    :class="{ 'is-on': item === resolution }"
-                    @click="chooseResolution(item)"
-                  >
-                    {{ item }}
-                  </button>
-                </div>
+              <div v-if="menu === 'resolution'" class="canvas-viral__menu canvas-viral__menu--quality">
+                <div class="canvas-viral__menu-head">{{ t('清晰度') }}</div>
+                <button
+                  v-for="item in resolutions"
+                  :key="item"
+                  type="button"
+                  class="canvas-viral__menu-item"
+                  :class="{ 'is-on': item === resolution }"
+                  :aria-pressed="item === resolution"
+                  @click="chooseResolution(item)"
+                >
+                  {{ item }}
+                  <UIcon v-if="item === resolution" name="i-lucide-check" class="size-4 shrink-0" />
+                </button>
               </div>
             </div>
           </div>
           <span v-if="step" class="canvas-viral__step" role="status">{{ step }}</span>
           <span v-if="showGenerateParams" class="canvas-viral__cost" :title="t('积分')">
             <UIcon name="i-lucide-sparkles" class="size-4" />
-            {{ pointsText }}
+            {{ t('{n} 积分', { n: pointsText }) }}
           </span>
           <button
             type="button"

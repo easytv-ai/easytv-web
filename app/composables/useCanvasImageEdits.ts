@@ -1134,6 +1134,7 @@ const viralModelChoices = computed(() => viralModels(generationModelList.value).
   return {
     id: item.model,
     label: shortModelName(item),
+    icon: item.icon,
     price: price > 0 ? t('{p} 积分/{unit}', { p: price, unit }) : '',
   }
 }))
