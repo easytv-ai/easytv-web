@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import StudioExploreSpotlight from './StudioExploreSpotlight.vue'
-import { ALL_TAG, useWorkFeedView } from './work-feed-view'
+import { ALL_TAG, useWorkFeedRevision, useWorkFeedView } from './work-feed-view'
 import workApi from '~/api/work'
 import rankApi from '~/api/rank'
 import type { PagedSnap } from '~/composables/useStudioPaged'
@@ -230,11 +230,16 @@ watch(keyword, () => {
   }, keyword.value ? 320 : 0)
 })
 
-onMounted(() => {
-  void loadCategories()
+function refreshWorks() {
   if (props.hot)
     void loadHot()
   void reloadFeed()
+}
+
+watch(useWorkFeedRevision(), refreshWorks)
+onMounted(() => {
+  void loadCategories()
+  refreshWorks()
 })
 
 onBeforeUnmount(() => {

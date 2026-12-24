@@ -1,4 +1,29 @@
+import { isVisionTextModel, type TextInputModel } from './image-input'
 import type { AgentAsk, AgentImage, AgentMediaNode, AgentPlan, AgentReferences, AssistChange } from './canvas-assist'
+import type { ChatEntryAttachment } from './chat-entry'
+
+/** 自动匹配时不固定模型。首页草稿交给画布 Agent 后，视频也可以抽帧作为图片输入。 */
+export function allowsChatAttachment(
+  kind: ChatEntryAttachment['kind'],
+  model: TextInputModel | null,
+  options: { visionModel?: string | null, videoFrames?: boolean } = {},
+) {
+  if (model?.type !== 'text')
+    return true
+  if (model.input_modalities?.length) {
+    return model.input_modalities.includes(kind)
+      || (kind === 'video' && !!options.videoFrames && model.input_modalities.includes('image'))
+  }
+  const id = model.model.toLowerCase()
+  const abilities = (model.abilities || []).join(' ').toLowerCase()
+  if (kind === 'audio')
+    return /omni|audio|transcribe/.test(id) || /audio|transcribe/.test(abilities)
+  const vision = isVisionTextModel(model, options.visionModel)
+    || /omni|vl|image/.test(id) || /vision|image/.test(abilities)
+  if (kind === 'video')
+    return /omni|video/.test(id) || /video/.test(abilities) || (!!options.videoFrames && vision)
+  return vision
+}
 
 /** 旧服务或模型只返回文字时，仅为直接索要素材的回复补入口。 */
 export function mediaRequest(text: string): AgentAsk | null {

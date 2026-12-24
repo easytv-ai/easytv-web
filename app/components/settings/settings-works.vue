@@ -7,6 +7,7 @@
  * - 上下架、删除、编辑（StudioWorkEditModal）
  */
 import workApi from '~/api/work'
+import { useWorkFeedRevision } from '~/components/studio/work-feed-view'
 import { resolveMediaUrl } from '~/utils/media'
 import { workPreviewUrl } from '~/utils/work-playback'
 import { needsLegacyPublishConfirmation } from '~/utils/work-visibility'
@@ -16,6 +17,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()
 const localePath = useLocalePath()
+const feedRevision = useWorkFeedRevision()
 
 const statusFilter = ref<WorkStatus | ''>('')
 const keyword = ref('')
@@ -168,6 +170,7 @@ async function toggleWork(w: Work) {
       return
     }
     w.status = next
+    feedRevision.value++
     if (statusFilter.value !== '' && statusFilter.value !== next)
       removeWorkById(w.id)
     else if (refresh)
@@ -204,6 +207,7 @@ async function removeWork(w: Work) {
       return
     }
     removeWorkById(w.id)
+    feedRevision.value++
     notify(t('作品已删除'), 'success')
   }
   finally {
@@ -285,6 +289,7 @@ onUnmounted(() => {
             <strong>{{ w.title }}</strong>
             <span class="work-list__meta">
               <em class="work-list__status" :class="workStatus(w).cls">{{ t(workStatus(w).label) }}</em>
+              · #{{ w.id }}
               <template v-if="w.category"> · {{ t(w.category) }}</template>
               · {{ w.like_count }} {{ t('喜欢') }} · {{ w.view_count }} {{ t('播放') }}
               · {{ fmt(w.published_at || w.created_at).slice(0, 10) }}

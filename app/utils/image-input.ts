@@ -104,11 +104,24 @@ export function shownImageUpscaleModel(list: GenerationModel[], stored?: string 
   return capable[0]?.model || ''
 }
 
-/** 能看图的文本模型（按名称识别：OpenAI 4o/4.1/5 系、Gemini、Claude、通义 VL、GLM-4V、豆包 vision 等） */
+// 新版千问的多模态型号不再要求名字带 VL，仍需区分早期纯文本型号。
+const QWEN_VISION = /qwen(?:3\.[56]-(?:plus|flash)|3\.7-plus|3\.8-(?:max|flash|omni-flash|27b|2\.4t-a95b)|4-max)\b/i
 const VISION_TEXT_MODEL = /gpt-4o|gpt-4\.1|gpt-5|^o[34]|gemini|claude|qwen.*vl|qvq|glm-4.*v|vision|llava|pixtral/i
 
-export function isVisionTextModel(model: Pick<GenerationModel, 'type' | 'model'>) {
-  return model.type === 'text' && VISION_TEXT_MODEL.test(model.model) && !/tts|audio|transcribe|realtime|embedding/i.test(model.model)
+export type TextInputModel = Pick<GenerationModel, 'type' | 'model' | 'abilities' | 'input_modalities'>
+
+/** 网关明确声明的输入类型优先，缺失时才用平台配置、能力标签和旧型号规则。 */
+export function isVisionTextModel(model: TextInputModel, preferred?: string | null) {
+  if (model.type !== 'text')
+    return false
+  if (model.input_modalities?.length)
+    return model.input_modalities.includes('image')
+  if (model.model && model.model === preferred?.trim())
+    return true
+  if (/tts|audio|transcribe|realtime|embedding/i.test(model.model))
+    return false
+  return VISION_TEXT_MODEL.test(model.model) || QWEN_VISION.test(model.model)
+    || !!model.abilities?.some(tag => /^(vision|image|image_input|input_image)$/i.test(tag))
 }
 
 /** 看图效果的偏好顺序：靠前的先用。运营在后台开通了更强的模型，前端不用改代码就会切过去 */
@@ -120,14 +133,14 @@ function visionRank(model: string) {
 }
 
 /**
- * 反推提示词 / 智能识别用的看图模型：运营在后台配了（GET /app/config growth.vision_text_model）且在清单里就用它；
+ * 反推提示词 / 智能识别用的看图模型：后台指定的模型仍支持图片时优先使用；
  * 否则已定价的优先，同档按偏好顺序；找不到返回空串。
  */
 export function pickVisionTextModel(list: GenerationModel[], preferred?: string | null) {
   const want = String(preferred || '').trim()
-  if (want && list.some(m => m.type === 'text' && m.model === want))
+  const vision = list.filter(item => isVisionTextModel(item, want))
+  if (want && vision.some(m => m.model === want))
     return want
-  const vision = list.filter(isVisionTextModel)
   const priced = vision.filter(m => m.priced)
   const pool = priced.length ? priced : vision
   return [...pool].sort((a, b) => visionRank(a.model) - visionRank(b.model))[0]?.model ?? ''

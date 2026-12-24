@@ -56,7 +56,7 @@ const { issues: imageIssues, warning: imageWarning, pending: checkingImages } = 
   t,
 )
 const videoModels = computed(() => viralModels(models.value))
-const visionModels = computed(() => models.value.filter(m => m.type === 'text' && m.priced && (m.model === growth.value?.vision_text_model || isVisionTextModel(m))))
+const visionModels = computed(() => models.value.filter(m => m.priced && isVisionTextModel(m, growth.value?.vision_text_model)))
 const currentModel = computed(() => videoModels.value.find(m => m.model === videoModel.value))
 const currentVision = computed(() => visionModels.value.find(m => m.model === visionModel.value))
 const analysisPoints = computed(() => remakeAnalysisPoints(currentVision.value, isMember.value))

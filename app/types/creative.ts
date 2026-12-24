@@ -270,6 +270,8 @@ export type GenerationModel = {
    * url 支持参考图但不支持蒙版。非图片模型为空串。
    */
   image_input?: ImageInputMode
+  /** 文本模型的对话输入类型。未声明时兼容旧网关，['text'] 表示仅支持文字。 */
+  input_modalities?: string[]
   /**
    * 能力标签（API.md 23.1 model_price.abilities）：upscale / matting / native_audio 等。
    * native_audio = 视频模型能按提示词里的台词原生出声，口播预设只列这类模型（API.md 24.9）。

@@ -64,7 +64,7 @@ for (const m of list) {
     emptyParams.push(m.model)
   if (!m.priced)
     errors.push(m.model + ' 未定价或无可用档位')
-  for (const key of ['model', 'type', 'unit', 'priced', 'points_per_unit', 'member_points_per_unit', 'effective_points_per_unit', 'effective_member_points_per_unit', 'price_factors', 'resolutions', 'default_resolution', 'durations', 'smart_duration_seconds', 'image_input', 'abilities']) {
+  for (const key of ['model', 'type', 'unit', 'priced', 'points_per_unit', 'member_points_per_unit', 'effective_points_per_unit', 'effective_member_points_per_unit', 'price_factors', 'resolutions', 'default_resolution', 'durations', 'smart_duration_seconds', 'image_input', 'input_modalities', 'abilities']) {
     const normalized = v => Array.isArray(v) ? [...v].sort() : v ?? null
     if (!isDeepStrictEqual(normalized(m[key]), normalized(d[key])))
       errors.push(m.model + ' 列表与详情不一致 ' + key)

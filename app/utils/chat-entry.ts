@@ -41,7 +41,7 @@ export type ChatEntryDraft = {
   stylePrompt: string
   styleCover?: string
   attachments: ChatEntryAttachment[]
-  /** 技能页发出去的：进画布后直接发送，不再等用户点一次 */
+  /** 用户已在入口提交，进入画布后直接发送。只预填的草稿不设置。 */
   autoSend?: boolean
 }
 

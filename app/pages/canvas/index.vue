@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, type Component } from 'vue'
+import { whenever } from '@vueuse/core'
 import CanvasWorkspace from '~/components/canvas/CanvasWorkspace.vue'
 import CanvasGuideTour from '~/components/canvas/CanvasGuideTour.vue'
 import type { AssistBridge } from '~/utils/canvas-assist'
@@ -1478,7 +1479,7 @@ function consumeCreateSkill() {
   }, { immediate: true, flush: 'post' })
 }
 
-/** 首页发来的草稿：打开对话栏，把原文、技能、风格、附件放进输入框，不自动发送 */
+/** 等画布和异步对话栏都就绪后，只交接一次。 */
 function consumeChatEntry() {
   if (String(route.query.from || '') !== 'agent')
     return
@@ -1490,13 +1491,9 @@ function consumeChatEntry() {
   if (!draft)
     return
   chatOpen.value = true
-  let stop = () => {}
-  stop = watch(chat, (instance) => {
-    if (!instance)
-      return
-    stop()
+  whenever(() => !booting.value && chat.value, (instance) => {
     void instance.acceptEntry(draft)
-  }, { immediate: true, flush: 'post' })
+  }, { immediate: true, once: true, flush: 'post' })
 }
 
 onMounted(() => {

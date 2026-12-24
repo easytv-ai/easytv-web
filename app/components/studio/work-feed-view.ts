@@ -1,5 +1,10 @@
 export const ALL_TAG = '全部'
 
+// 「我的作品」在弹窗里上下架，底下的首页及缓存的探索页不会重新挂载。
+export function useWorkFeedRevision() {
+  return useState('studio-work-feed-revision', () => 0)
+}
+
 export function useWorkFeedView(featured: boolean) {
   const feedScope = featured ? 'featured' : 'all'
   const viewSnap = useState(`studio-work-feed-view:${feedScope}`, () => ({

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createSingletonPromise, until } from '@vueuse/core'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
@@ -27,9 +28,9 @@ import { fillSkillExample, nextSkillSlot, parseSkillExample, skillExampleAssets,
 import { videoOutput } from '~/utils/video-output'
 import { audioTaskSeconds, effectiveUnitPrice, estimateImagePoints, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
-import { isVisionTextModel, pickVisionTextModel } from '~/utils/image-input'
+import { pickVisionTextModel } from '~/utils/image-input'
 import type { AgentAsk, AgentImage } from '~/utils/canvas-assist'
-import { agentContext, agentImages, mediaRequest } from '~/utils/canvas-agent-media'
+import { agentContext, agentImages, allowsChatAttachment, mediaRequest } from '~/utils/canvas-agent-media'
 import CanvasBoardPicker from './CanvasBoardPicker.vue'
 import AgentProduction from './AgentProduction.vue'
 import AgentDraftCard from './AgentDraftCard.vue'
@@ -1129,23 +1130,11 @@ function onAttachMenu(item: AttachMenuItem) {
   pickAttachFile(item.kind)
 }
 
-/** 当前选定的文本模型能不能吃这种附件。自动匹配时不拦，交给后续挑能看的模型。 */
-function textModelAllows(kind: 'image' | 'video' | 'audio' | 'script') {
-  if (kind === 'script' || agentAutoModel.value)
-    return true
-  const model = displayModel.value
-  if (!model || model.type !== 'text')
-    return true
-  const id = model.model.toLowerCase()
-  const abilities = (model.abilities || []).join(' ').toLowerCase()
-  const vision = isVisionTextModel(model) || /omni|vl|vision|image/.test(id) || /vision|image/.test(abilities)
-  if (kind === 'image')
-    return vision
-  if (kind === 'video')
-    return /omni|video/.test(id) || /video/.test(abilities) || (!!props.assist && !props.entry && vision)
-  if (kind === 'audio')
-    return /omni|audio|transcribe/.test(id) || /audio|transcribe/.test(abilities)
-  return true
+function textModelAllows(kind: AttachKind) {
+  return allowsChatAttachment(kind, agentAutoModel.value ? null : displayModel.value, {
+    visionModel: growthConfig.value?.vision_text_model,
+    videoFrames: homeEntry.value || (!!props.assist && !props.entry),
+  })
 }
 
 function attachKindOf(file: File): AttachMenuKind | '' {
@@ -1184,10 +1173,6 @@ async function onAnyAttachFile(event: Event) {
   const kind = attachKindOf(file)
   if (!kind) {
     notify(t('上传失败，请稍后重试'), 'error')
-    return
-  }
-  if (kind !== 'script' && !textModelAllows(kind)) {
-    rejectUnsupported(kind)
     return
   }
   const holder = { files: [file], value: '' }
@@ -1323,12 +1308,13 @@ function removeAttachment(key: string) {
 
 /** 资产选择器选中的资产转成附件（与 + 菜单上传同一形态：输入框上方缩略图） */
 function addAssetAttachments(assets: Asset[]) {
+  const rejected = new Set<AttachKind>()
   for (const asset of assets) {
     const kind = asset.type === 'image' || asset.type === 'video' || asset.type === 'audio' ? asset.type : null
     if (!kind)
       continue
     if (!textModelAllows(kind)) {
-      rejectUnsupported(kind)
+      rejected.add(kind)
       continue
     }
     const next: ChatAttachment = {
@@ -1340,6 +1326,7 @@ function addAssetAttachments(assets: Asset[]) {
     fillAttachMedia(next, asset)
     attachments.value.push(next)
   }
+  rejected.forEach(rejectUnsupported)
   if (attachments.value.length)
     keepHomeComposer()
 }
@@ -2403,6 +2390,8 @@ function adoptDraftChat(id: number) {
 
 let warmChatIdle = 0
 let warmChatTimer = 0
+// 有首条消息时立即请求模型，与空闲时的预加载复用同一次请求。
+const warmModels = createSingletonPromise(loadModels)
 
 onMounted(() => {
   const initialRun = runId
@@ -2413,7 +2402,7 @@ onMounted(() => {
     catch {
       notify(t('加载失败'), 'error')
     }
-    if (!busy.value && runAlive(initialRun))
+    if (!holdingEntry.value && !busy.value && runAlive(initialRun))
       restoreActive()
   })()
   // 模型、技能、额度不是画布第一屏要的。让开网络，节点上的图和视频先出来。
@@ -2424,7 +2413,7 @@ onMounted(() => {
       void loadSkills()
     void loadQuota()
     void loadAppConfig()
-    void loadModels()
+    void warmModels()
   }
   if (typeof requestIdleCallback === 'function')
     warmChatIdle = requestIdleCallback(warmChat, { timeout: 1200 })
@@ -2932,6 +2921,7 @@ function runAlive(id: number) {
 
 /** 切会话或卸载只停本地跟踪。已入队的任务由原会话接回，取消必须由用户点停止。 */
 function dropRun() {
+  holdingEntry.value = false
   stopProduction()
   const reply = activeReply()
   if (reply)
@@ -4991,7 +4981,7 @@ async function glanceForDirector(video: { name?: string, src?: string, url?: str
   })
 }
 
-function entryDraft(raw: string): ChatEntryDraft {
+function entryDraft(raw: string, autoSend: boolean): ChatEntryDraft {
   return {
     prompt: raw,
     subjects: composerSubjects.value.length ? [...composerSubjects.value] : undefined,
@@ -5013,11 +5003,11 @@ function entryDraft(raw: string): ChatEntryDraft {
         url: item.url,
         src: item.src,
       })),
-    autoSend: props.skillDock || undefined,
+    autoSend,
   }
 }
 
-/** 首页画布创作：新窗口打开一张新画布，原文放进那边的输入框，这边清空。 */
+/** 新窗口接手本次创作，弹窗被拦截时改在当前页继续。 */
 function openCanvasWindow(draft: ChatEntryDraft) {
   const id = stashChatEntry(draft)
   const href = localePath({ path: '/canvas', query: { from: 'agent', entry: id } })
@@ -5041,6 +5031,8 @@ function openCanvasWindow(draft: ChatEntryDraft) {
 }
 
 function send(text?: string, followUpSubjects?: SubjectUse[]) {
+  if (holdingEntry.value)
+    return
   const typed = (text ?? prompt.value).trim()
   if (skillTryBlocked.value && !typed) {
     focusAssist()
@@ -5064,6 +5056,14 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
   }
   if (!raw && activeSkill.value && !skillExample.value)
     raw = t('skill.entry.startAs', { name: activeSkill.value.title })
+  // 附件加入之后仍可切换模型。发送前按最新声明复核，保留原文和附件供用户切换回来。
+  if (!agentAutoModel.value && displayModel.value?.input_modalities?.length) {
+    const unsupported = attachments.value.find(item => !textModelAllows(item.kind))
+    if (unsupported) {
+      rejectUnsupported(unsupported.kind)
+      return
+    }
+  }
   if (props.entry) {
     if (!raw && !attachments.value.length && !composerSubjects.value.length && !(props.skillDock && activeSkills.value.length)) {
       focusAssist()
@@ -5073,7 +5073,7 @@ function send(text?: string, followUpSubjects?: SubjectUse[]) {
       notify(t('上传中…'))
       return
     }
-    const draft = entryDraft(raw)
+    const draft = entryDraft(raw, props.skillDock || Boolean(typed))
     if (!requireLogin())
       return
     openCanvasWindow(draft)
@@ -5386,24 +5386,31 @@ function applyEntryDraft(draft: ChatEntryDraft) {
   })
 }
 
-/** 首页带过来的草稿：技能、模型、风格、附件和原文填进输入框，等用户自己发送 */
+/** 已提交的创作从新对话开始。纯草稿只填入输入框，保留编辑机会。 */
 async function acceptEntry(draft: ChatEntryDraft) {
-  holdingEntry.value = true
-  applyEntryDraft(draft)
-  try {
-    const waitUntil = Date.now() + 4000
-    while (modelsLoading.value && Date.now() < waitUntil)
-      await new Promise(resolve => window.setTimeout(resolve, 40))
-    // 等模型时画布可能刚存上 id 并重载会话，填回去之前再写一次
-    applyEntryDraft(draft)
+  if (!draft.autoSend) {
     await nextTick()
-    inputRef.value?.focus()
+    applyEntryDraft(draft)
+    focusAssist()
+    return
+  }
+  newChat()
+  const guard = runId
+  holdingEntry.value = true
+  prompt.value = draft.prompt
+  try {
+    void warmModels()
+    await until(modelsLoading).toBe(false, { timeout: 4000 })
+    // 切换会话或离开画布后，不再向新会话补发旧消息。
+    if (!runAlive(guard))
+      return
+    applyEntryDraft(draft)
   }
   finally {
-    holdingEntry.value = false
+    if (runAlive(guard))
+      holdingEntry.value = false
   }
-  if (draft.autoSend)
-    send()
+  send()
 }
 
 // ---- 结合画布（API.md 16 / 32）----
@@ -6815,8 +6822,9 @@ function promoOf(item: GenerationModel) {
         <div class="canvas-chat__orb" aria-hidden="true">
           <CanvasAtlasMark />
         </div>
-        <h2>{{ t('canvas.chat.window.title') }}</h2>
-        <div class="canvas-chat__ideas">
+        <h2 v-if="holdingEntry" role="status">{{ t('发送中…') }}</h2>
+        <h2 v-else>{{ t('canvas.chat.window.title') }}</h2>
+        <div v-if="!holdingEntry" class="canvas-chat__ideas">
           <button v-for="idea in starterIdeas" :key="idea.icon" type="button" @click="fillIdea(idea.text)">
             <UIcon :name="idea.icon" class="size-4" />
             <span>{{ idea.text }}</span>
@@ -7404,7 +7412,7 @@ function promoOf(item: GenerationModel) {
       </div>
     </div>
 
-      <div class="canvas-chat__dock">
+      <div class="canvas-chat__dock" :inert="holdingEntry || undefined">
         <input
           v-if="!skillDock"
           type="file"

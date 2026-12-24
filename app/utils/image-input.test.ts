@@ -78,6 +78,14 @@ describe('image-input', () => {
     expect(listImageEditModels(list, true).map(item => item.model)).toEqual(['gpt-image-2'])
   })
 
+  it('自动看图也按网关声明选模型，不把图片输出或仅文字的首选模型当成视觉输入', () => {
+    const preferred = { ...m('qwen3.8-flash', ''), type: 'text' as const, input_modalities: ['text'] }
+    const vision = { ...preferred, model: 'new-model', input_modalities: ['text', 'image'] }
+    expect(pickVisionTextModel([preferred, vision], preferred.model)).toBe(vision.model)
+    expect(pickVisionTextModel([preferred, m('gpt-image-2', 'edits')], preferred.model)).toBe('')
+    expect(pickVisionTextModel([{ ...preferred, input_modalities: [] }])).toBe(preferred.model)
+  })
+
   it('反推提示词只挑能看图的文本模型', () => {
     const text = (model: string, priced = true) => ({ ...m(model, '', priced), type: 'text' }) as GenerationModel
     expect(pickVisionTextModel([m('gpt-image-2', 'edits'), text('gpt-4o-mini-tts'), text('deepseek-chat'), text('gpt-4o-mini')])).toBe('gpt-4o-mini')
