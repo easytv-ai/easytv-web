@@ -52,7 +52,7 @@ export function useCanvasAddNode(opts: {
   updateNodeData: (id: string, patch: Record<string, unknown>) => void
   updateNodeInternals: (ids: string[]) => void
   pushHistory: () => void
-  centerFlowPoint: () => { x: number, y: number }
+  centerFlowPoint: (kind?: CanvasNodeKind) => { x: number, y: number }
 }) {
   /**
    * 手动新增和工作流落图共用显示序号与 ID 生成规则。
@@ -119,7 +119,7 @@ export function useCanvasAddNode(opts: {
   }
 
   function addNodeAtCenter(kind: CanvasNodeKind, patch?: Partial<CanvasNodeData>) {
-    const center = opts.centerFlowPoint()
+    const center = opts.centerFlowPoint(kind)
     const id = addNode(kind, center.x, center.y, opts.addInto.value, patch)
     if (id) {
       const created = opts.findNode(id)
@@ -147,15 +147,15 @@ export function useCanvasAddNode(opts: {
     addNodeAtCenter(item.kind, patch)
   }
 
-  function nextInsertOrigin() {
-    const fallback = opts.centerFlowPoint()
+  function nextInsertOrigin(kind?: CanvasNodeKind) {
+    const fallback = opts.centerFlowPoint(kind)
     const all = opts.nodes.value
     const bounds = nodesBounds(all.filter(isContentNode), all)
     return canvasNextInsertOrigin(bounds, fallback)
   }
 
   function insertTextNode(text: string, label?: string) {
-    const origin = nextInsertOrigin()
+    const origin = nextInsertOrigin('text')
     const id = addNode('text', origin.x, origin.y, null)
     if (!id)
       return null

@@ -137,6 +137,8 @@ import { hasVideoReference } from '~/utils/canvas-viral'
 import { waitingNodeIds } from '~/utils/create-batch'
 import { viralOutcomeFromPlan, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { canvasViewportSettled } from '~/utils/canvas-viewport-tween'
+import { startCanvasTouch } from '~/utils/canvas-touch'
+import { VISUAL_VIEWPORT_NARROW_PX } from '~/composables/useVisualViewportFit'
 import { subtitleSourceNodes } from '~/utils/timeline'
 import { parseStyleExtract, styleExtractInstruction } from '~/utils/canvas-style-extract'
 import { dedupeRefNames, type RefCandidate } from '~/utils/canvas-autolink'
@@ -449,6 +451,7 @@ let wheelPanShown: CanvasLiveViewport | null = null
 let wheelPanTarget: CanvasLiveViewport | null = null
 
 const nodes = ref<CanvasFlowNode[]>([])
+const isEmpty = computed(() => nodes.value.length === 0)
 const edges = ref<Edge[]>([])
 const laterConnect = {
   syncConnectedPrompt: (_id: string, _force?: boolean) => {},
@@ -1035,7 +1038,7 @@ function paintLiveCursorLayer(vp: CanvasLiveViewport) {
   }
 }
 
-function paintWheelPan(shown: CanvasLiveViewport) {
+function paintLiveViewport(shown: CanvasLiveViewport) {
   applyCanvasPaneTransform(canvasTransformPane(), shown)
   paintLiveCursorLayer(shown)
   publishCanvasEdgeCamera(shown, true)
@@ -1332,20 +1335,6 @@ watch(() => [dimensions.value.width, dimensions.value.height] as const, () => {
   scheduleFullCull()
 })
 
-function paintDragPan(shown: CanvasLiveViewport) {
-  applyCanvasPaneTransform(canvasTransformPane(), shown)
-  paintLiveCursorLayer(shown)
-  publishCanvasEdgeCamera(shown, true)
-  paintCanvasEdgeCamera()
-  if (!liveHudStart)
-    return
-  applyCanvasLiveHud(
-    liveHudRef.value,
-    canvasLiveHudTransform(liveHudStart, shown, liveHudOrigin),
-    true,
-  )
-}
-
 type DragPan = {
   pointerId: number
   x: number
@@ -1413,7 +1402,7 @@ function onDragPanMove(event: PointerEvent) {
     zoom: dragPan.origin.zoom || 1,
   }
   dragPan.shown = shown
-  paintDragPan(shown)
+  paintLiveViewport(shown)
 }
 
 function finishDragPan(event?: PointerEvent) {
@@ -1670,7 +1659,86 @@ function syncSelectionGapCursor(event: PointerEvent) {
   document.documentElement.classList.toggle('canvas-sel-gap', !selGapDrag && selectionGapHit(event))
 }
 
+// 触屏只在空白处单指平移，节点单指拖动仍由 Vue Flow 接管。
+// 双指从节点上起手也能缩放。让 touchend 到达原节点，以便结束已有的拖动。
+let touchPan: ReturnType<typeof startCanvasTouch> | null = null
+let touchShown: CanvasLiveViewport | null = null
+let touchFrame = 0
+
+function rebaseTouch(fingers: TouchList) {
+  touchPan = startCanvasTouch(
+    fingers,
+    liveHudStart ? liveHudOrigin : canvasFlowPaneRect(),
+    touchShown || wheelPanShown || viewport.value,
+  )
+}
+
+function onCanvasTouchStart(event: TouchEvent) {
+  if (dragPan || marqueeDrag || canvasMarkPick.value.open)
+    return
+  const fingers = event.touches
+  if (!touchPan) {
+    for (const finger of Array.from(fingers)) {
+      const el = finger.target
+      if (!(el instanceof Element) || !el.closest('.canvas-flow') || el.closest('button, a, input, textarea, select, [contenteditable="true"], .vue-flow__handle, .nodrag, .cnode__resize'))
+        return
+      if (fingers.length === 1 && !isPanning.value && !canvasLocked.value && el.closest('.vue-flow__node, .vue-flow__nodesselection'))
+        return
+    }
+  }
+  rebaseTouch(fingers)
+  if (fingers.length > 1)
+    event.preventDefault()
+  event.stopPropagation()
+}
+
+function onCanvasTouchMove(event: TouchEvent) {
+  if (!touchPan || !event.touches.length)
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  const next = touchPan(event.touches)
+  if (!touchShown) {
+    if (event.touches.length === 1 && Math.hypot(next.x - viewport.value.x, next.y - viewport.value.y) < 4)
+      return
+    practiceCamera.cancel()
+    window.clearTimeout(liveHudWheelIdle)
+    liveHudWheelIdle = 0
+    stopWheelPanMotion()
+    beginLiveViewport()
+  }
+  touchShown = next
+  if (!touchFrame) {
+    touchFrame = requestAnimationFrame(() => {
+      touchFrame = 0
+      if (touchShown)
+        paintLiveViewport(touchShown)
+    })
+  }
+}
+
+function finishCanvasTouch(event?: TouchEvent) {
+  if (!touchPan)
+    return
+  if (event?.touches.length) {
+    rebaseTouch(event.touches)
+    return
+  }
+  touchPan = null
+  if (touchFrame) {
+    cancelAnimationFrame(touchFrame)
+    touchFrame = 0
+  }
+  if (touchShown) {
+    setViewport(touchShown)
+    touchShown = null
+    endLiveViewport()
+  }
+}
+
 function onCanvasPointerDown(event: PointerEvent) {
+  if (event.pointerType === 'touch' || touchPan)
+    return
   if ((event.target as HTMLElement)?.closest?.('.cut-dock'))
     return
   onDragPanDown(event)
@@ -1698,6 +1766,11 @@ function publishLiveCursor(event: PointerEvent) {
 }
 
 function onCanvasPointerMove(event: PointerEvent) {
+  if (event.pointerType === 'touch') {
+    if (nodeDragging && !touchPan)
+      publishLiveCursor(event)
+    return
+  }
   onDragPanMove(event)
   onMarqueeMove(event)
   onSelGapMove(event)
@@ -1706,6 +1779,8 @@ function onCanvasPointerMove(event: PointerEvent) {
 }
 
 function onCanvasPointerUp(event: PointerEvent) {
+  if (event.pointerType === 'touch')
+    return
   finishDragPan(event)
   finishMarquee(event, true)
   finishSelGap(event)
@@ -1725,7 +1800,7 @@ function tickWheelPan(now: number) {
   const dt = wheelPanLastTs ? Math.min(32, now - wheelPanLastTs) : 16
   wheelPanLastTs = now
   wheelPanShown = canvasWheelPanFollow(wheelPanShown, wheelPanTarget, dt, wheelPanHalfLife)
-  paintWheelPan(wheelPanShown)
+  paintLiveViewport(wheelPanShown)
   if (canvasViewportSettled(wheelPanShown, wheelPanTarget)) {
     wheelPanRaf = 0
     return
@@ -3265,7 +3340,7 @@ async function applyAssistChanges(changes: AssistChange[], generate: boolean, su
       }
       else if (change.action === 'add_node') {
         const from = change.from ? findNode(change.from) as CanvasFlowNode | undefined : undefined
-        let at = centerFlowPoint()
+        let at = centerFlowPoint(change.kind as CanvasNodeKind)
         if (from) {
           const abs = absPosition(from, nodes.value)
           at = { x: abs.x + nodeSize(from).w + 80, y: abs.y }
@@ -4566,9 +4641,14 @@ const inspectorRefs = computed<RefCandidate[]>(() => {
   return dedupeRefNames(items)
 })
 
-/** 视口中心对应的画布坐标（「资产」按钮落点） */
-function centerFlowPoint() {
-  return canvasCenterFlowPoint(viewport.value, dimensions.value, undefined, props.chatInsets)
+/** 手机左侧工具栏占到 92px，新增节点和适应屏幕都以剩余区域为准。 */
+const mobileStage = useMediaQuery(`(max-width: ${VISUAL_VIEWPORT_NARROW_PX}px)`)
+const stageInsets = computed(() => mobileStage.value ? { left: 92, right: 0 } : props.chatInsets)
+
+function centerFlowPoint(kind?: CanvasNodeKind) {
+  const size = mobileStage.value && kind ? canvasStageSize(kind) : null
+  const offset = size ? { x: size.w / 2, y: size.h / 2 } : undefined
+  return canvasCenterFlowPoint(viewport.value, dimensions.value, offset, stageInsets.value)
 }
 
 /**
@@ -5718,6 +5798,7 @@ function onKeyup(event: KeyboardEvent) {
 }
 
 function onWindowBlur() {
+  finishCanvasTouch()
   finishDragPan()
   finishMarquee(undefined, false)
   finishSelGap()
@@ -5743,7 +5824,7 @@ function onUserZoomOut() {
 }
 
 function fitVisibleCanvas(padding: number, duration = 0) {
-  return fitView({ padding: canvasFitPadding(dimensions.value.width, padding, props.chatInsets), duration })
+  return fitView({ padding: canvasFitPadding(dimensions.value.width, padding, stageInsets.value), duration })
 }
 
 function onUserFitView() {
@@ -5751,7 +5832,7 @@ function onUserFitView() {
   const picked = nodes.value.filter(node => node.selected)
   const box = picked.length ? nodesBounds(picked, nodes.value) : null
   if (box) {
-    const span = canvasVisibleSpan(dimensions.value.width, props.chatInsets)
+    const span = canvasVisibleSpan(dimensions.value.width, stageInsets.value)
     const zoom = clampCanvasZoom(fitBoxZoom(box, { w: span.width, h: dimensions.value.height }))
     setCenter(box.x + box.w / 2 - span.offsetX / zoom, box.y + box.h / 2, { zoom })
   }
@@ -5892,6 +5973,7 @@ onUnmounted(() => {
   window.removeEventListener('keyup', onKeyup)
   window.removeEventListener('paste', onWindowPaste)
   window.removeEventListener('blur', onWindowBlur)
+  finishCanvasTouch()
   window.removeEventListener('wheel', onWindowWheel, true)
   window.removeEventListener('pointerdown', onCanvasPointerDown, true)
   window.removeEventListener('pointermove', onCanvasPointerMove)
@@ -8092,7 +8174,7 @@ async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutco
   return base
 }
 
-defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, startTimeline, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
+defineExpose({ isEmpty, getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, startTimeline, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
   const hint = canvasCommentNodeHint(nodes.value, nodeId, t)
@@ -9562,6 +9644,10 @@ async function stopFollowing() {
     :class="{ 'is-lesson': lessonVisible }"
     :style="{ '--canvas-zoom': String(viewport.zoom || 1) }"
     @pointerdown.capture="onWorkspacePointerDown"
+    @touchstart.capture="onCanvasTouchStart"
+    @touchmove.capture="onCanvasTouchMove"
+    @touchend.capture="finishCanvasTouch"
+    @touchcancel.capture="finishCanvasTouch"
     @click.capture="onMarqueeClick"
     @dblclick="onStageDblClick"
     @contextmenu="onBlankContext"
@@ -9687,7 +9773,7 @@ async function stopFollowing() {
     </svg>
 
     <CanvasEmpty
-      v-if="!nodes.length && !menu && !canvasMarkPick.open"
+      v-if="isEmpty && !menu && !canvasMarkPick.open"
       :readonly="readonly"
       :canvas-locked="canvasLocked"
       @start="onEmptyStart"

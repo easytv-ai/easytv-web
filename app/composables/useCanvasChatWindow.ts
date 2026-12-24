@@ -7,6 +7,7 @@ export function useCanvasChatWindow(open: Ref<boolean>) {
   const preferred = shallowRef<ReturnType<typeof chatFrame>>()
   const preview = shallowRef<ReturnType<typeof chatFrame>>()
   const desktop = computed(() => area.value.width > VISUAL_VIEWPORT_NARROW_PX)
+  const mobile = computed(() => area.value.width > 0 && !desktop.value)
   const frame = computed(() => chatFrame(area.value, preferred.value, chatMode.value === 'expanded'))
   const chatStyle = computed(() => {
     if (!desktop.value || chatMode.value === 'docked')
@@ -66,5 +67,5 @@ export function useCanvasChatWindow(open: Ref<boolean>) {
     el.addEventListener('pointercancel', finish)
     el.addEventListener('lostpointercapture', finish)
   }
-  return { chatMode, chatStyle, chatInsets, adjustWindow }
+  return { mobile, chatMode, chatStyle, chatInsets, adjustWindow }
 }

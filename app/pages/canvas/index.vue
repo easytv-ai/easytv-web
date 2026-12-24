@@ -75,7 +75,7 @@ const { refresh: refreshWallet } = useWallet()
 const { settingsMounted } = useSettingsModal()
 
 const chatOpen = ref(true)
-const { chatMode, chatStyle, chatInsets, adjustWindow } = useCanvasChatWindow(chatOpen)
+const { mobile, chatMode, chatStyle, chatInsets, adjustWindow } = useCanvasChatWindow(chatOpen)
 const chatLauncher = ref<HTMLButtonElement | null>(null)
 
 function minimizeChat() {
@@ -96,8 +96,6 @@ const practiceScript = useState('canvas-practice-script', () => '')
 
 // ---- 新手跟练：沙盒语义。跟练期间不保存、不落库；退出把持久化状态还原回去 ----
 const practiceSession = useState<PracticeSession>('canvas-practice', practiceSessionDefault)
-// 跟练期间让出舞台，保留聊天草稿、停靠方式以及用户原来的展开状态。
-const showChat = computed(() => chatOpen.value && !practiceSession.value.active)
 /** 进跟练前钉住的持久化状态（画布 id / version / 名字 / 保存机），退出时整体还原 */
 let persistedBeforePractice: {
   canvasId: number
@@ -348,6 +346,22 @@ const assetSession = useCanvasAssetSession({
 })
 const booting = computed(() => graphHold.value || !workspace.value)
 const chat = ref<CanvasChatPane | null>(null)
+const entryPending = ref(Boolean(skillIdHint || assetIdHint || remakeHint || timelineHint))
+const mobileAgent = computed(() => mobile.value && !booting.value && !entryPending.value
+  && !readonly.value && !practiceSession.value.active && !guideOpen.value && workspace.value?.isEmpty)
+const showChat = computed(() => chatOpen.value && !practiceSession.value.active && !(mobile.value && spineOpen.value))
+
+// 只在空/非空边界切换。手动收起后，键盘和窗口高度变化都不会重新打开对话。
+watch(mobile, (narrow) => {
+  if (narrow && !mobileAgent.value)
+    chatOpen.value = false
+}, { flush: 'sync' })
+watch(mobileAgent, (empty, wasEmpty) => {
+  if (empty)
+    chatOpen.value = true
+  else if (wasEmpty && mobile.value && !practiceSession.value.active && !workspace.value?.isEmpty)
+    chatOpen.value = false
+})
 let pendingGraph: CanvasGraph | null = null
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null
 let autosaveFirstAt = 0
@@ -606,7 +620,14 @@ async function applyEntryHints() {
   }
   await router.replace({ query: { ...route.query, skill: undefined, asset: undefined, prompt: undefined } })
 }
-watch(workspace, () => void applyEntryHints())
+watch(workspace, async () => {
+  try {
+    await applyEntryHints()
+  }
+  finally {
+    entryPending.value = false
+  }
+})
 
 function markDirty() {
   if (loading.value || readonly.value)
@@ -1198,6 +1219,8 @@ function onRestored(detail: CanvasDetail, from?: { id: number }) {
 
 /** 回到一张空白画布，第一次保存时再生成新项目 */
 function resetToNewProject() {
+  if (mobile.value)
+    chatOpen.value = true
   assetSession.reset()
   clearAutosave()
   attachProjectId = 0
@@ -1497,8 +1520,6 @@ function consumeChatEntry() {
 }
 
 onMounted(() => {
-  if (window.matchMedia('(max-width: 860px)').matches)
-    chatOpen.value = false
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
@@ -1756,7 +1777,7 @@ function onResizeStart(event: PointerEvent) {
       <div
         v-show="showChat"
         class="canvas-editor__chat-panel"
-        :class="{ 'is-floating': chatMode !== 'docked' }"
+        :class="{ 'is-floating': chatMode !== 'docked', 'is-mobile-agent': mobileAgent }"
         :style="chatStyle"
       >
         <div class="canvas-editor__chat" data-guide="chat">
@@ -1767,6 +1788,7 @@ function onResizeStart(event: PointerEvent) {
             :selection="assistSelection"
             :brief-quote="briefQuote"
             :practice="practiceSession.active"
+            :mobile-agent="mobileAgent"
             :window-mode="chatMode"
             @window-mode="chatMode = $event"
             @window-gesture="adjustWindow"

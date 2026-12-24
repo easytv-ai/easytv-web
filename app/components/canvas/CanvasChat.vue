@@ -138,6 +138,7 @@ function t(key: string, vars?: Record<string, string | number>) {
 const props = withDefaults(defineProps<{
   canvasId: number
   windowMode?: ChatWindowMode
+  mobileAgent?: boolean
   /** 画布页提供的桥；只读画布不传，就没有「结合画布」 */
   assist?: AssistBridge | null
   /** 当前选中节点的名字 */
@@ -6647,6 +6648,8 @@ const inputPlaceholder = computed(() => {
     return t('skill.entry.ask')
   if (props.skillDock)
     return t('skill.entry.prompt')
+  if (props.mobileAgent && !messages.value.length && !activeSkill.value)
+    return t('canvas.chat.emptyHintStart')
   if (props.entry)
     return props.entryPlaceholder || t('canvas.chat.emptyHintStart')
   if (props.assist) {
@@ -6777,7 +6780,11 @@ function promoOf(item: GenerationModel) {
           <UIcon v-else name="i-lucide-panel-left" class="size-4 rotate-180" />
           <span class="canvas-tip canvas-tip--down">{{ windowMode === 'docked' ? t('canvas.chat.window.float') : t('canvas.chat.window.dock') }}</span>
         </button>
-        <button type="button" :aria-label="t('canvas.chat.history.collapse')" @click="changeWindow('minimize')">
+        <button v-if="mobileAgent" type="button" class="canvas-chat__back" @click="changeWindow('minimize')">
+          <UIcon name="i-lucide-workflow" class="size-4" />
+          {{ t('canvas.timeline.back') }}
+        </button>
+        <button v-else type="button" :aria-label="t('canvas.chat.history.collapse')" @click="changeWindow('minimize')">
           <UIcon name="i-lucide-minus" class="size-4" />
           <span class="canvas-tip canvas-tip--end">{{ t('canvas.chat.history.collapse') }}</span>
         </button>
