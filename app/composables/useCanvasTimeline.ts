@@ -8,13 +8,16 @@ import { createTimelineFrames } from '~/utils/canvas-timeline-frames'
 import type { Asset } from '~/types/creative'
 import { useCanvasAssetSource } from './useCanvasAssetSource'
 import { newClipId } from '~/utils/timeline'
+import type { useCanvasMediaNames } from './useCanvasMediaNames'
+import { mediaStem, versionedName } from '~/utils/canvas-media-name'
 
-type Source = Pick<Asset, 'name' | 'url'> & { id?: number, type: string }
+type Source = Pick<Asset, 'name' | 'url'> & { id?: number, type: string, sourceNodeId?: string }
 export type TimelineResource = { asset: Source, nodeId?: string }
 
 export const TIMELINE_KEY: InjectionKey<ReturnType<typeof useCanvasTimeline>> = Symbol('canvas-timeline')
 
 export function useCanvasTimeline(opts: {
+  names: ReturnType<typeof useCanvasMediaNames>
   media: () => CanvasFlowNode[]
   find: (id: string) => CanvasFlowNode | undefined
   blocked: (id: string) => boolean
@@ -66,6 +69,7 @@ export function useCanvasTimeline(opts: {
     loading.value = id
     const clips: EditClip[] = []
     const extra: EditLayer[] = []
+    const sounds: { asset: Source, duration: number, nodeId?: string }[] = []
     const links = new Set<string>()
     let failed = false
     try {
@@ -84,19 +88,19 @@ export function useCanvasTimeline(opts: {
             throw new Error()
           const node = editable(id)
           if (!node) return
-          const total = arrangeClips(node.data.editClips || []).total
-          const at = overlayAt !== undefined && overlayAt < total - 0.1 ? overlayAt : 0
           if (asset.type === 'audio') {
-            if (!total) throw new Error()
-            extra.push({ kind: 'sound', id: newClipId(), at, length: Math.min(total - at, duration), duration, volume: 0.5, name: asset.name, source: { url: asset.url, assetId: asset.id } })
+            sounds.push({ asset, duration, nodeId: file ? undefined : input.nodeId })
+            continue
           }
-          else {
-            const clip: EditClip = { kind: asset.type, name: asset.name, url: asset.url, assetId: asset.id, duration, start: 0, end: duration }
-            if (overlayAt !== undefined && total)
-              extra.push({ kind: 'overlay', id: newClipId(), at, length: Math.min(total - at, duration), clip, x: 0.95, y: 0.08, size: 0.34, volume: 0 })
-            else
-              clips.push(clip)
+          const sourceNodeId = file ? undefined : input.nodeId || input.asset.sourceNodeId
+          const clip: EditClip = { kind: asset.type, name: mediaStem(asset.name), url: asset.url, assetId: asset.id, sourceNodeId, duration, start: 0, end: duration }
+          const total = overlayAt === undefined ? 0 : arrangeClips(node.data.editClips || []).total
+          if (overlayAt !== undefined && total) {
+            const at = overlayAt < total - 0.1 ? overlayAt : 0
+            extra.push({ kind: 'overlay', id: newClipId(), at, length: Math.min(total - at, duration), clip, x: 0.95, y: 0.08, size: 0.34, volume: 0 })
           }
+          else
+            clips.push(clip)
           if (!file && input.nodeId)
             links.add(input.nodeId)
         }
@@ -105,10 +109,23 @@ export function useCanvasTimeline(opts: {
         }
       }
       const node = editable(id)
-      if (node && (clips.length || extra.length)) {
+      if (!node) return
+      // 同批拖入画面和音频时，按最终主轨时长放置音频，文件顺序不影响结果。
+      const main = [...(node.data.editClips || []), ...clips]
+      const total = arrangeClips(main).total
+      const at = overlayAt !== undefined && overlayAt < total - 0.1 ? overlayAt : 0
+      for (const { asset, duration, nodeId } of sounds) {
+        if (!total) {
+          failed = true
+          break
+        }
+        extra.push({ kind: 'sound', id: newClipId(), at, length: Math.min(total - at, duration), duration, volume: 0.5, name: mediaStem(asset.name), source: { url: asset.url, assetId: asset.id, sourceNodeId: nodeId || asset.sourceNodeId } })
+        if (nodeId) links.add(nodeId)
+      }
+      if (clips.length || extra.length) {
         for (const from of links)
           opts.link(from, id)
-        change(id, [...(node.data.editClips || []), ...clips], [...(node.data.editLayers || []), ...extra])
+        change(id, main, [...(node.data.editLayers || []), ...extra])
       }
       if (failed)
         opts.notify(t('canvas.timeline.readError'), 'error')
@@ -124,7 +141,7 @@ export function useCanvasTimeline(opts: {
       nodeId: node.id,
       asset: {
         id: node.data.assetId, type: node.data.kind,
-        url: canvasNodeMediaUrl(node), name: node.data.title || node.data.label,
+        url: canvasNodeMediaUrl(node), name: nodeName(node),
       },
     })))
   }
@@ -135,10 +152,14 @@ export function useCanvasTimeline(opts: {
       opts.pick(assets => void append(id, assets.map(asset => ({ asset })), at), audio)
   }
 
+  function nodeName(node: CanvasFlowNode) {
+    if (!isContentNode(node)) return ''
+    return versionedName(opts.names.name(node.id, node.data), opts.names.cache.get(node.data.assetId || 0)?.node_version)
+  }
   // The canvas list follows live nodes, even when a removed source is still used by a cut.
   const resources = computed(() => opts.media().filter(isContentNode).map(node => ({
     nodeId: node.id,
-    asset: { id: node.data.assetId, type: node.data.kind, url: canvasNodeMediaUrl(node), name: node.data.title || node.data.label },
+    asset: { id: node.data.assetId, type: node.data.kind, url: canvasNodeMediaUrl(node), name: nodeName(node) },
   })))
   const editor = { ...opts, frames: createTimelineFrames(), resources, host, editable, active, loading, open, pick, append, fromNodes, change }
   provide(TIMELINE_KEY, editor)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProjectCover } from '~/composables/useProjectCover'
 import { useProjectMove } from '~/composables/useProjectMove'
 import projectApi from '~/api/project'
 import { useProjectTrash } from '~/composables/useProjectTrash'
@@ -75,6 +76,7 @@ watch(data, (body) => {
 const projectsRev = useState('studio-projects-rev', () => 0)
 const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
 const menuFor = ref<number | null>(null)
+const { coverTarget, canChangeCover, saveCover } = useProjectCover(projects)
 const { movingId, moveWithPreview } = useProjectMove()
 const renameOpen = ref(false)
 const renameTarget = ref<Project | null>(null)
@@ -297,6 +299,10 @@ onActivated(() => {
               <UIcon name="i-lucide-book-open" class="size-4" />
               {{ t('剧集设定') }}
             </button>
+            <button v-if="canChangeCover(item)" type="button" @click="coverTarget = item; menuFor = null">
+              <UIcon name="i-lucide-image" class="size-4" />
+              {{ t('更换封面') }}
+            </button>
             <button v-if="canRenameProject(item)" type="button" @click="openRename(item)">
               <UIcon name="i-lucide-pencil" class="size-4" />
               {{ t('重命名') }}
@@ -321,6 +327,14 @@ onActivated(() => {
       </span>
       <span class="home-board__label">{{ t('studio.homeCanvas.newCanvas') }}</span>
     </button>
+    <LazyProjectCoverPicker
+      v-if="coverTarget"
+      :project-id="coverTarget.id"
+      :name="coverTarget.name"
+      :save="saveCover"
+      @close="coverTarget = null"
+    />
+
     <Teleport to="body">
       <div
         v-if="renameOpen"

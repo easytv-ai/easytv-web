@@ -228,6 +228,7 @@ async function submit() {
     </div>
     <CanvasAssetPicker
       :open="pickerOpen"
+      :project-id="work?.project_id"
       :title="t('选择封面')"
       upload-source="cover"
       single

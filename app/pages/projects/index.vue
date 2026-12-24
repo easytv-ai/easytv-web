@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProjectCover } from '~/composables/useProjectCover'
 import { useProjectMove } from '~/composables/useProjectMove'
 import { useProjectPurge } from '~/composables/useProjectPurge'
 import projectApi from '~/api/project'
@@ -207,6 +208,7 @@ function hasMenu(item: Project) {
 function canRenameProject(item: Project) {
   return !item.permission || item.permission === 'owner'
 }
+const { coverTarget, canChangeCover, saveCover } = useProjectCover(projects)
 const { movingId, moveWithPreview } = useProjectMove()
 
 /** 个人空间：移到团队；团队空间：移回个人空间（仅作者，API.md 20.4） */
@@ -702,6 +704,10 @@ watch(keyword, () => {
               <UIcon name="i-lucide-history" class="size-4" />
               {{ t('projects.page.recoverLegacy', { n: item.legacy_canvases }) }}
             </button>
+            <button v-if="canChangeCover(item)" type="button" @click="coverTarget = item; menuFor = null">
+              <UIcon name="i-lucide-image" class="size-4" />
+              {{ t('更换封面') }}
+            </button>
             <button v-if="canRenameProject(item)" type="button" @click="openRename(item)">
               <UIcon name="i-lucide-pencil" class="size-4" />
               {{ t('重命名') }}
@@ -718,6 +724,14 @@ watch(keyword, () => {
         </article>
       </div>
     </StudioPaging>
+
+    <LazyProjectCoverPicker
+      v-if="coverTarget"
+      :project-id="coverTarget.id"
+      :name="coverTarget.name"
+      :save="saveCover"
+      @close="coverTarget = null"
+    />
 
     <ProjectCommentPanel
       :open="commentOpen"

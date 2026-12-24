@@ -5,6 +5,9 @@ import { clipLight, captionLayers, scorePlan, timelineMedia, transitionDuration,
 import type { ScoreMood } from '~/utils/canvas-agent-score'
 import { resolveMediaUrl } from '~/utils/media'
 import { newClipId } from '~/utils/timeline'
+import { vMediaHover } from '~/utils/media-hover'
+import { versionTag } from '~/utils/canvas-media-name'
+import { nodeCandidateDuration, nodeCandidateTime } from '~/utils/canvas-node-history'
 
 const props = defineProps<{
   id: string
@@ -22,7 +25,10 @@ const panel = defineModel<string>('panel', { required: true })
 const { t } = useI18n()
 const editor = inject(TIMELINE_KEY)!
 const showTimeline = ref(false)
-const trackMedia = computed(() => timelineMedia(props.clips, props.layers))
+const trackMedia = computed(() => timelineMedia(props.clips, props.layers).map(({ asset, nodeId }) => ({
+  nodeId, asset: { ...asset, name: editor.names.clip({ ...asset, assetId: asset.id }) },
+})))
+const used = computed(() => new Set(trackMedia.value.map(r => r.asset.id || r.asset.url)))
 const filter = ref('')
 const query = ref('')
 const sorted = ref(false)
@@ -33,10 +39,24 @@ const types = computed(() => [
   { value: 'image', label: t('图片') }, { value: 'audio', label: t('音频') },
 ])
 const resources = computed(() => {
-  const list = showTimeline.value ? trackMedia.value : editor.resources.value
-  const items = list.filter(({ asset }) => (!filter.value || filter.value === asset.type)
-    && asset.name.toLowerCase().includes(query.value.trim().toLowerCase()))
-  return sorted.value ? items.sort((a, b) => a.asset.name.localeCompare(b.asset.name)) : items
+  const list: TimelineResource[] = showTimeline.value ? trackMedia.value : editor.resources.value
+  const q = query.value.trim().toLowerCase()
+  const items = list.map((resource) => {
+    const { asset, nodeId } = resource
+    const info = editor.names.cache.get(asset.id || 0)
+    const data = nodeId && editor.names.byNode.value.get(nodeId)
+    const version = versionTag(info?.node_version)
+    const suffix = ' · ' + version
+    const label = version && asset.name.endsWith(suffix) ? asset.name.slice(0, -suffix.length) : asset.name
+    const active = asset.id && editor.names.index.value.unique.has(asset.id)
+    const status = [
+      active && version ? t('canvas.candidates.current') : '',
+      !showTimeline.value && used.value.has(asset.id || asset.url) ? t('canvas.naming.used') : '',
+    ].filter(Boolean).join(' · ') || nodeCandidateTime(info?.created_at || 0)
+    const search = q && [asset.name, info?.original_name, info?.name, info?.node_name, data && data.label, data && data.model, data && data.prompt].join(' ').toLowerCase()
+    return { ...resource, label, version, status, search, duration: nodeCandidateDuration(info?.duration || 0), cover: info?.cover_url }
+  }).filter(({ asset, search }) => (!filter.value || filter.value === asset.type) && (!q || search.includes(q)))
+  return sorted.value ? items.sort((a, b) => a.asset.name.localeCompare(b.asset.name, undefined, { numeric: true })) : items
 })
 function toggleSearch() {
   searching.value = !searching.value
@@ -164,21 +184,26 @@ function transition(type?: Transition, all = false) {
         <button type="button" :title="t('canvas.timeline.sort')" :aria-pressed="sorted" @click="sorted = !sorted"><UIcon name="i-lucide-sliders-horizontal" /></button>
       </div>
       <div v-if="resources.length" class="cut-grid">
-        <div v-for="resource in resources" :key="resource.nodeId || resource.asset.url">
+        <div v-for="resource in resources" :key="resource.nodeId || resource.asset.id || resource.asset.url">
           <button
+            v-media-hover="resource.asset.type === 'video' ? resolveMediaUrl(resource.asset.url) : ''"
             type="button" :disabled="busy || (!total && resource.asset.type === 'audio')"
             draggable="true" @dragstart="emit('dragMedia', resource)" @dragend="emit('dragMedia')"
             :title="t('canvas.timeline.add') + ' · ' + resource.asset.name"
             @click="editor.append(id, [resource], resource.asset.type === 'audio' ? at : undefined)"
           >
             <span class="thumb" draggable="false">
-              <video v-if="resource.asset.type === 'video'" :src="resolveMediaUrl(resource.asset.url) + '#t=0.01'" muted playsinline preload="metadata" />
+              <img v-if="resource.asset.type === 'video' && resource.cover" :src="resolveMediaUrl(resource.cover)" alt="" loading="lazy">
+              <video v-else-if="resource.asset.type === 'video'" :src="resolveMediaUrl(resource.asset.url) + '#t=0.01'" muted playsinline preload="metadata" />
               <UIcon v-else-if="resource.asset.type === 'audio'" name="i-lucide-music" class="music-icon" />
               <img v-else :src="resolveMediaUrl(resource.asset.url)" alt="" loading="lazy">
               <i v-if="resource.asset.type === 'video'" class="play-icon" aria-hidden="true" />
               <UIcon name="i-lucide-circle-plus" class="add-icon" />
+              <span v-if="resource.version" class="version">{{ resource.version }}</span>
+              <span v-if="resource.duration" class="duration">{{ resource.duration }}</span>
             </span>
-            <span class="filename">{{ resource.asset.name }}</span>
+            <span class="filename">{{ resource.label }}</span>
+            <span v-if="resource.status" class="media-status">{{ resource.status }}</span>
           </button>
           <button v-if="resource.asset.type !== 'audio' && total" type="button" class="overlay-add" :title="t('canvas.timeline.overlay')" :disabled="busy" @click="editor.append(id, [resource], at)">
             <UIcon name="i-lucide-picture-in-picture-2" />
@@ -324,7 +349,13 @@ function transition(type?: Transition, all = false) {
 .thumb .music-icon { font-size: 26px; }
 .filename { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px; font-weight: 500; }
 .cut-grid .overlay-add, .thumb .add-icon { position: absolute; top: 5px; right: 5px; opacity: 0; }
-.cut-grid button.overlay-add { display: flex; right: auto; left: 5px; width: 26px; height: 26px; background: #111b; }
+.cut-grid button.overlay-add { display: flex; right: auto; top: auto; bottom: calc(100% - 100cqi + 6px); left: 5px; width: 26px; height: 26px; background: #111b; }
+.cut-grid > div { container-type: inline-size; }
+.thumb .version, .thumb .duration { position:absolute; padding:2px 5px; background:#090b10bf; color:white; font:500 11px/1.3 system-ui; border-radius:5px; font-variant-numeric:tabular-nums; }
+.thumb .version { top:6px; left:6px; }
+.thumb .duration { bottom:6px; right:6px; }
+.media-status { color:var(--st-muted); font-size:11px; margin:-6px 4px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+[data-skimming] .play-icon { visibility:hidden; }
 .thumb .add-icon { font-size: 22px; }
 .cut-grid > div:is(:hover,:focus-within) :is(.add-icon,.overlay-add) { opacity: 1; }
 .cut-grid > div:is(:hover,:focus-within) .thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff70; }

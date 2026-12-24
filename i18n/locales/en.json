@@ -3697,6 +3697,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "Sync asset name",
+      "synced": "Asset name updated",
+      "syncFailed": "Could not sync. Try again.",
+      "used": "In timeline",
+      "back": "Back to all",
+      "group": "Group by source node",
+      "count": "{n} versions",
+      "compare": "Compare",
+      "choose": "Select only this",
+      "replay": "Replay together",
+      "syncHint": "Rename this asset to “{name}”? Other canvases using it will also see the new name."
+    },
     "deliveryConfirming": "Checking generation status",
     "billingPending": "{n} points held, awaiting settlement",
     "billingRefunded": "{n} points refunded",
@@ -3722,6 +3735,10 @@
       "reset": "Reset",
       "addTitle": "Add text at playhead",
       "marker": "Mark clip",
+      "previousFrame": "Previous frame",
+      "nextFrame": "Next frame",
+      "previousCut": "Previous cut",
+      "nextCut": "Next cut",
       "markerHint": "Toggle marker at playhead",
       "fit": "Fit",
       "fullscreen": "Full screen",
@@ -6250,6 +6267,7 @@
       "missingReferences": "Skipping {n} unavailable references for this generation. Upload or select them again.",
       "pickerHint": "You can also choose from generation history or uploads.",
       "unassigned": "No project",
+      "currentProject": "This project",
       "projects": "All projects",
       "newest": "Newest first",
       "oldest": "Oldest first",

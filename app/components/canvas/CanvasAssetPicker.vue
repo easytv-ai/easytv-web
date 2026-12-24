@@ -7,9 +7,14 @@ import { useAssetPickerSelection } from '~/composables/useAssetPickerSelection'
 import { assetFilters, assetInProjectTrash, assetSourceTabs, defaultAssetSource, ownsAsset, type AssetSourceTab } from '~/utils/asset-library'
 import { formatAssetDuration } from '~/utils/asset-format'
 import assetApi from '~/api/asset'
+import AssetProjectSelect from './AssetProjectSelect.vue'
 import StudioSelect from '~/components/studio/StudioSelect.vue'
 import type { Asset, AssetType } from '~/types/creative'
 import { resolveMediaUrl } from '~/utils/media'
+import { MEDIA_NAMES } from '~/composables/useCanvasMediaNames'
+import { versionTag, assetBaseName, versionedName } from '~/utils/canvas-media-name'
+import { nodeCandidateTime } from '~/utils/canvas-node-history'
+import { vMediaHover } from '~/utils/media-hover'
 
 const { t } = useI18n()
 const canvasSource = useCanvasAssetSource()
@@ -19,13 +24,15 @@ const localePath = useLocalePath()
 const { state: confirmState } = useConfirm()
 
 /**
- * 画布资产入口与资产页共用首个标签，其他附件选择器默认展示已收录素材。
+ * 项目内选择素材时优先展示本项目的生成历史。
  * - accept 限定可选类型
  * - 点卡片多选，确定后提交；删除需二次确认；放大看原图/视频/音频
  */
 const props = withDefaults(defineProps<{
   open: boolean
   canvas?: boolean
+  projectId?: number
+  projectName?: string
   title?: string
   accept?: AssetType[]
   single?: boolean
@@ -63,8 +70,14 @@ watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
 const { user } = useAuth()
 const { teamId, canGenerate } = useWorkspace()
-const initialSource = computed(() => props.canvas ? defaultAssetSource : 'library')
+const canvasProject = inject<Ref<number> | null>('assetPickerProjectId', null)
+const currentProject = computed(() => props.projectId || canvasProject?.value || undefined)
+const initialSource = computed(() => props.canvas || currentProject.value ? defaultAssetSource : 'library')
 const sourceFilter = ref<AssetSourceTab>(initialSource.value)
+const projectMenuOpen = ref(false)
+const projectChoice = ref(currentProject.value ?? -1)
+// project_id=0 专指未关联项目。全部资产要省略这个参数。
+const project = computed(() => projectChoice.value > 0 ? projectChoice.value : undefined)
 const { remove, removeLabel, removing } = useAssetRemoval(() => props.open && !workspaceChanged.value ? sourceFilter.value : null)
 const typeFilter = ref<AssetType | ''>('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -74,10 +87,53 @@ const pageSize = ref<(typeof PAGE_SIZE_OPTIONS)[number]>(15)
 const page = ref(1)
 const total = ref(0)
 const assets = ref<Asset[]>([])
+const currentProjectName = computed(() => assets.value.find(item =>
+  currentProject.value && (item.origin_project_id || item.project_id) === currentProject.value && item.origin_project_name,
+)?.origin_project_name)
 const loading = ref(false)
 const jumpPage = ref('1')
 const selection = useAssetPickerSelection(() => props.single)
 const { selected, preview, selectionOrder, isPicked, togglePick } = selection
+const names = inject(MEDIA_NAMES, null)
+const grouped = ref(true)
+const group = ref<Asset>()
+let groupPage = 1
+const comparing = ref(false)
+const comparable = computed(() => selected.value.filter(item => item.type === 'video' || item.type === 'image'))
+const compareBox = ref<HTMLElement>()
+
+function displayName(item: Asset) {
+  return names?.assetName(item) || assetBaseName(item)
+}
+function assetHint(item: Asset) {
+  return [...new Set([versionedName(displayName(item), item.node_version), item.name, item.original_name].filter(Boolean))].join(' · ')
+}
+function assetStatus(item: Asset) {
+  return [
+    (item.version_count || 0) > 1 && versionTag(item.node_version),
+    names?.index.value.unique.has(item.id) && t('canvas.candidates.current'),
+    names?.index.value.used.has(item.id) && t('canvas.naming.used'),
+    nodeCandidateTime(item.created_at),
+  ].filter(Boolean).join(' · ')
+}
+function changeGroup(item?: Asset) {
+  if (item) groupPage = page.value
+  group.value = item
+  page.value = item ? 1 : groupPage
+  assets.value = []
+  void load()
+}
+function comparePlay() {
+  for (const video of compareBox.value?.querySelectorAll('video') || []) {
+    video.currentTime = 0
+    video.muted = true
+    void video.play().catch(() => {})
+  }
+}
+function choose(item: Asset) {
+  selected.value = [item]
+  comparing.value = false
+}
 let keywordTimer: number | undefined
 let seq = 0
 
@@ -143,7 +199,10 @@ async function load() {
     const res = await assetApi.list({
       page: page.value,
       page_size: pageSize.value,
-      ...assetFilters(sourceFilter.value, type, q),
+      ...assetFilters(sourceFilter.value, type, q, project.value),
+      group_versions: props.canvas && sourceFilter.value === 'generated' && grouped.value && !group.value ? 1 : undefined,
+      versions_of: group.value?.id,
+      alias_ids: q ? names?.aliasIDs(q) || undefined : undefined,
     })
     if (current !== seq || !workspaceCurrent())
       return
@@ -157,7 +216,7 @@ async function load() {
     const rows = res.data.items ?? []
     assets.value = type ? rows : rows.filter(item => props.accept.includes(item.type))
     if (preview.value) preview.value = assets.value.find(item => item.id === preview.value?.id) ?? null
-    if (props.canvas && body.value)
+    if (body.value)
       body.value.scrollTop = 0
     total.value = res.data.total
     loadedPage = requested
@@ -214,10 +273,7 @@ function onJumpKey(event: KeyboardEvent) {
 
 async function confirmPick() {
   if (picking.value || removing.value || uploading.value) return
-  if (!selected.value.length) {
-    emit('close')
-    return
-  }
+  if (!selected.value.length) return
   const { valid } = capture()
   const items = [...selected.value]
   if (!valid()) return
@@ -316,10 +372,14 @@ async function onFilesChosen(event: Event) {
       togglePick(uploaded)
     page.value = 1
     jumpPage.value = '1'
-    if (sourceFilter.value !== 'upload')
-      sourceFilter.value = 'upload'
-    else
-      await load()
+    // 在其他项目中浏览不会改变上传归属，上传后回到实际目标。
+    const target = uploaded.project_id === currentProject.value && uploaded.project_id ? uploaded.project_id : -1
+    const refresh = projectChoice.value === target && sourceFilter.value === 'upload' && !keyword.value && !typeFilter.value
+    projectChoice.value = target
+    keyword.value = ''
+    typeFilter.value = ''
+    sourceFilter.value = 'upload'
+    if (refresh) await load()
   }
   finally {
     if (request.valid()) uploading.value = false
@@ -331,6 +391,10 @@ async function removeAsset(item: Asset) {
   if (!result) return
   // 并发删除返回 missing 时该行也不能继续被选中；结果不明时由刷新确认列表。
   selection.discard(item.id)
+  if (group.value?.id === item.id) {
+    changeGroup()
+    return
+  }
   if (result.complete) assets.value = assets.value.filter(row => row.id !== item.id)
   await load()
 }
@@ -342,6 +406,14 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || confirmState.value.open)
     return
   event.stopPropagation()
+  if (projectMenuOpen.value) {
+    projectMenuOpen.value = false
+    return
+  }
+  if (comparing.value) {
+    comparing.value = false
+    return
+  }
   if (preview.value) {
     preview.value = null
     return
@@ -371,6 +443,9 @@ watch([() => props.open, teamId, () => user.value?.id, canGenerate], () => {
 }, { flush: 'sync' })
 
 watch(() => props.open, (open) => {
+  comparing.value = false
+  group.value = undefined
+  projectMenuOpen.value = false
   if (!open) {
     seq++
     clearTimeout(keywordTimer)
@@ -385,20 +460,28 @@ watch(() => props.open, (open) => {
     return
   }
   keyword.value = ''
+  projectChoice.value = currentProject.value ?? -1
   sourceFilter.value = initialSource.value
   typeFilter.value = ''
   pageSize.value = 15
   selection.reset()
 }, { immediate: true })
 
-watch([() => props.open, typeFilter, sourceFilter, keyword, teamId, () => user.value?.id], ([open, type, source, , team, account], [wasOpen, oldType, oldSource, , oldTeam, oldAccount]) => {
+watch(currentProject, (id, previous) => {
+  if (previous) selection.reset()
+  if (previous || projectChoice.value === -1) projectChoice.value = id ?? -1
+})
+
+watch([() => props.open, typeFilter, sourceFilter, keyword, teamId, () => user.value?.id, project], ([open, type, source, , team, account, scope], [wasOpen, oldType, oldSource, , oldTeam, oldAccount, oldScope]) => {
   clearTimeout(keywordTimer)
   if (!open || props.autoUpload || workspaceChanged.value) return
+  group.value = undefined
+  comparing.value = false
   page.value = 1
   jumpPage.value = '1'
   const changedSpace = team !== oldTeam || account !== oldAccount
   if (changedSpace) selection.reset()
-  if (!wasOpen || changedSpace || type !== oldType || source !== oldSource) {
+  if (!wasOpen || changedSpace || type !== oldType || source !== oldSource || scope !== oldScope) {
     // 切换来源时立即清空旧结果，避免加载中或请求失败后显示其他来源的素材。
     assets.value = []
     total.value = 0
@@ -406,6 +489,7 @@ watch([() => props.open, typeFilter, sourceFilter, keyword, teamId, () => user.v
     void load()
   }
   else {
+    seq++
     keywordTimer = window.setTimeout(() => void load(), 320)
   }
 }, { immediate: true })
@@ -420,23 +504,23 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <input ref="fileInput" type="file" :accept="acceptAttr" hidden @change="onFilesChosen">
-    <div v-if="open && !autoUpload" class="studio-modal-mask asset-picker-mask" :class="{ 'is-canvas': canvas }" @click.self="emit('close')" @pointerdown.stop @keydown.stop>
+    <div v-if="open && !autoUpload" class="studio-modal-mask asset-picker-mask is-canvas" @click.self="emit('close')" @pointerdown.stop @keydown.stop>
       <div class="studio-modal asset-picker" role="dialog" aria-modal="true" aria-labelledby="asset-picker-title">
-        <header v-if="!canvas" class="asset-picker__head">
-          <div>
-            <h2 id="asset-picker-title">{{ title || t('从资产库选择') }}</h2>
-            <p>{{ t(uploadSource ? 'assets.library.attachmentHint' : 'assets.library.pickerHint') }}</p>
-          </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
-            <UIcon name="i-lucide-x" class="size-4" />
-          </button>
-        </header>
-
-        <div :class="canvas ? 'picker-toolbar' : 'asset-picker__bar'">
-          <h2 v-if="canvas" id="asset-picker-title" class="picker-title">
+        <header class="picker-toolbar">
+          <h2 id="asset-picker-title" class="picker-title">
             <UIcon name="i-lucide-images" class="size-5 shrink-0" />
             <span>{{ title || t('从资产库选择') }}</span>
           </h2>
+          <div class="picker-scope">
+            <AssetProjectSelect
+              v-model="projectChoice"
+              v-model:open="projectMenuOpen"
+              class="picker-project"
+              :current="currentProject"
+              :current-name="projectName || currentProjectName"
+              :workspace-current="workspaceCurrent"
+            />
+          </div>
           <div class="picker-filters">
             <div class="asset-picker__tabs picker-sources">
               <button
@@ -459,29 +543,49 @@ onUnmounted(() => {
                 :class="{ 'is-on': typeFilter === tab.value }"
                 @click="typeFilter = tab.value"
               >
-                <UIcon v-if="canvas" :name="tab.value ? typeIcon[tab.value] : 'i-lucide-layout-grid'" class="size-3.5" />
+                <UIcon :name="tab.value ? typeIcon[tab.value] : 'i-lucide-layout-grid'" class="size-3.5" />
                 {{ tab.label }}
               </button>
             </div>
+            <button
+              v-if="canvas && sourceFilter === 'generated' && !group"
+              type="button"
+              class="group-toggle"
+              :aria-label="t('canvas.naming.group')"
+              :title="t('canvas.naming.group')"
+              :aria-pressed="grouped"
+              @click="grouped = !grouped; groupPage = 1; changeGroup()"
+            >
+              <UIcon name="i-lucide-layers" class="size-4" />
+              <span>{{ t('canvas.naming.group') }}</span>
+              <UIcon v-if="grouped" name="i-lucide-check" class="size-3.5" />
+            </button>
           </div>
           <label class="projects-search asset-picker__search">
             <UIcon name="i-lucide-search" class="size-4" />
             <input v-model="keyword" type="search" autocomplete="off" :placeholder="t('搜索资产')" :aria-label="t('搜索资产')">
           </label>
           <NuxtLink :to="localePath({ path: '/assets', query: { source: sourceFilter } })" target="_blank" class="asset-picker__manage" :aria-label="t('管理资产')" :title="t('管理资产')">
-            <UIcon :name="canvas ? 'i-lucide-external-link' : 'i-lucide-library'" class="size-4" />
+            <UIcon name="i-lucide-external-link" class="size-4" />
             <span>{{ t('管理资产') }}</span>
           </NuxtLink>
           <button type="button" class="asset-picker__upload" :disabled="uploading" :aria-label="uploading ? t('上传中…') : t('上传')" @click="pickFiles">
             <UIcon name="i-lucide-upload" class="size-4" />
             <span>{{ uploading ? t('上传中…') : t('上传') }}</span>
           </button>
-          <button v-if="canvas" type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
+          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
           </button>
-        </div>
+        </header>
+        <p v-if="uploadSource" class="picker-note">{{ t('assets.library.attachmentHint') }}</p>
 
         <div ref="body" class="asset-picker__body" :aria-busy="loading">
+          <div v-if="group" class="version-tools">
+            <button type="button" @click="changeGroup()">
+              <UIcon name="i-lucide-arrow-left" />{{ t('canvas.naming.back') }}
+            </button>
+            <strong class="truncate">{{ group.node_name || displayName(group) }}</strong>
+          </div>
           <div v-if="busy" class="asset-picker__grid" role="status" aria-busy="true">
             <div v-for="n in pageSize" :key="n" class="asset-picker__item asset-picker__item--skeleton" aria-hidden="true">
               <USkeleton class="asset-picker__thumb" />
@@ -509,6 +613,9 @@ onUnmounted(() => {
             </template>
             <strong v-else-if="sourceFilter === 'generated'">{{ t('assets.library.noGenerated') }}</strong>
             <strong v-else>{{ t('assets.library.empty') }}</strong>
+            <button v-if="project" type="button" class="asset-picker__cta" @click="projectChoice = -1">
+              {{ t('全部资产') }}<UIcon name="i-lucide-arrow-right" class="size-4" />
+            </button>
             <button v-if="sourceFilter === 'upload' && !keyword.trim() && !typeFilter" type="button" class="asset-picker__cta" :disabled="uploading" @click="pickFiles">
               <UIcon name="i-lucide-upload" class="size-4" />
               {{ uploading ? t('上传中…') : t('上传素材') }}
@@ -517,22 +624,26 @@ onUnmounted(() => {
           <div v-else class="asset-picker__grid">
             <div
               v-for="item in assets"
+              v-media-hover="item.type === 'video' ? resolveMediaUrl(item.url) : ''"
               :key="item.id"
               class="asset-picker__item"
               :class="{ 'is-on': isPicked(item.id) }"
-              :title="item.name"
+              :title="assetHint(item)"
               @click="togglePick(item)"
             >
-              <button type="button" class="picker-toggle" :aria-label="item.name" :aria-pressed="isPicked(item.id)" @click.stop="togglePick(item)" />
+              <button type="button" class="picker-toggle" :aria-label="assetHint(item)" :aria-pressed="isPicked(item.id)" @click.stop="togglePick(item)" />
               <div class="asset-picker__thumb">
                 <img v-if="item.type === 'image'" :src="resolveMediaUrl(item.url)" :alt="item.name" loading="lazy">
                 <img v-else-if="item.type === 'video' && item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy">
                 <video v-else-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" muted preload="metadata" />
                 <UIcon v-else :name="item.type === 'audio' ? 'i-lucide-music' : 'i-lucide-file'" class="size-8" />
-                <i v-if="!canvas">{{ TYPE_LABEL[item.type] }}</i>
+                <button v-if="canvas && (item.version_count || 0) > 1" type="button" class="version-mark version-stack" @click.stop="changeGroup(item)">
+                  <UIcon name="i-lucide-layers" />{{ t('canvas.naming.count', { n: item.version_count }) }}
+                </button>
+                <span v-else-if="canvas && item.node_version" class="version-mark">{{ versionTag(item.node_version) }}</span>
                 <em v-if="formatAssetDuration(item.duration)" class="asset-picker__time">{{ formatAssetDuration(item.duration) }}</em>
                 <span class="asset-picker__check" :class="{ 'is-on': isPicked(item.id) }">
-                  <template v-if="canvas">{{ selectionOrder.get(item.id) }}</template>
+                  <template v-if="!single">{{ selectionOrder.get(item.id) }}</template>
                   <UIcon v-else-if="isPicked(item.id)" name="i-lucide-check" class="size-3.5" />
                 </span>
                 <span class="asset-picker__actions">
@@ -550,8 +661,11 @@ onUnmounted(() => {
                 </span>
               </div>
               <span class="asset-picker__name">
-                <UIcon v-if="canvas" :name="typeIcon[item.type]" class="size-3.5 shrink-0" />
-                <span>{{ item.name }}</span>
+                <UIcon v-if="!pinnedType" :name="typeIcon[item.type]" class="size-3.5 shrink-0" />
+                <span>{{ (item.version_count || 0) > 1 && item.name_manual ? item.node_name || displayName(item) : displayName(item) }}</span>
+              </span>
+              <span v-if="canvas || (!project && item.origin_project_name)" class="version-detail truncate">
+                {{ [!project && item.origin_project_name, canvas && assetStatus(item)].filter(Boolean).join(' · ') }}
               </span>
             </div>
           </div>
@@ -560,7 +674,10 @@ onUnmounted(() => {
         <footer class="asset-picker__pager">
           <div class="picker-selection">
             <span class="asset-picker__count" aria-live="polite">{{ t('已选 {n}', { n: selected.length }) }}</span>
-            <button v-if="canvas && selected.length" type="button" :aria-label="t('canvas.styleLibrary.deselect')" :title="t('canvas.styleLibrary.deselect')" @click="selected = []">
+            <button v-if="canvas && comparable.length >= 2 && comparable.length <= 4" type="button" class="compare-action" @click="comparing = true">
+              <UIcon name="i-lucide-columns-2" />{{ t('canvas.naming.compare') }}
+            </button>
+            <button v-if="selected.length" type="button" :aria-label="t('canvas.styleLibrary.deselect')" :title="t('canvas.styleLibrary.deselect')" @click="selected = []">
               <UIcon name="i-lucide-x" class="size-3.5" />
             </button>
           </div>
@@ -603,15 +720,29 @@ onUnmounted(() => {
                 @keydown="onJumpKey"
               >
               <span>{{ t('页') }}</span>
-              <span v-if="canvas" class="picker-position">/ {{ pageCount }}</span>
+              <span class="picker-position">/ {{ pageCount }}</span>
             </label>
           </div>
-          <button type="button" class="asset-picker__ok" :disabled="picking || removing || uploading" @click="confirmPick">
+          <button type="button" class="asset-picker__ok" :disabled="!selected.length || picking || removing || uploading" @click="confirmPick">
             {{ t('确定') }}
           </button>
         </footer>
       </div>
 
+      <div v-if="comparing" ref="compareBox" class="asset-picker__preview comparison" @click.self="comparing = false" @pointerdown.stop>
+        <button type="button" class="asset-picker__preview-x" :aria-label="t('关闭')" @click="comparing = false"><UIcon name="i-lucide-x" /></button>
+        <div class="compare-grid">
+          <figure v-for="item in comparable" :key="item.id">
+            <video v-if="item.type === 'video'" :src="resolveMediaUrl(item.url)" muted playsinline controls preload="metadata" />
+            <img v-else :src="resolveMediaUrl(item.url)" :alt="displayName(item)">
+            <figcaption>
+              <span class="truncate">{{ versionedName(displayName(item), item.node_version) }}</span>
+              <button type="button" @click="choose(item)">{{ t('canvas.naming.choose') }}</button>
+            </figcaption>
+          </figure>
+        </div>
+        <button v-if="comparable.some(row => row.type === 'video')" type="button" @click="comparePlay">{{ t('canvas.naming.replay') }}</button>
+      </div>
       <div v-if="preview" class="asset-picker__preview" @click.self="preview = null" @pointerdown.stop>
         <button type="button" class="asset-picker__preview-x" :aria-label="t('关闭')" @click="preview = null">
           <UIcon name="i-lucide-x" class="size-5" />
@@ -625,17 +756,46 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.picker-filters, .picker-selection { display: contents; }
-.asset-picker__bar { flex-wrap: wrap; }
+.version-tools, .version-tools button, .version-mark, .comparison figcaption { display:flex; align-items:center; gap:6px; }
+.version-tools { margin-bottom:14px; gap:12px; }
+.version-tools button, .comparison button:not(.asset-picker__preview-x) { padding:6px 10px; border-radius:8px; background:var(--st-hover); flex:none; font-size:12px; cursor:pointer; }
+.group-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  height: 34px;
+  padding-inline: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--st-text-soft);
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+}
+.group-toggle:hover, .group-toggle[aria-pressed=true] {
+  color: var(--st-text);
+  background: var(--st-hover);
+}
+.version-mark { position:absolute; z-index:2; top:7px; right:7px; background:#0c1015c9; color:white; border-radius:7px; padding:3px 6px; font-size:11px; font-variant-numeric:tabular-nums; }
+.version-stack { cursor:pointer; min-height:28px; }
+.version-stack:hover, .version-stack:focus-visible { background:var(--st-on); color:var(--st-on-text); }
+.version-detail { font-size:11px; color:var(--st-muted); margin-top:-5px; line-height:16px; }
+.picker-selection button.compare-action { display:inline-flex; align-items:center; gap:4px; width:auto; padding:0 8px; white-space:nowrap; }
+.comparison { display:flex; flex-direction:column; gap:16px; color:white; overflow:auto; }
+.comparison button:not(.asset-picker__preview-x) { background:#f7f7f7; color:#181818; }
+.compare-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(94vw,1200px); gap:14px; }
+.compare-grid figure { margin:0; min-width:0; }
+.compare-grid :is(img,video) { width:100%; height:30vh; max-width:100%; object-fit:contain; background:black; border-radius:10px; }
+.comparison figcaption { justify-content:space-between; margin-top:6px; }
+@media (max-width:640px) {
+  .comparison { justify-content:flex-start; padding:48px 12px; }
+  .compare-grid { grid-template-columns:1fr; }
+}
 .asset-picker__tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .asset-picker__tabs button { flex: none; white-space: nowrap; }
-.asset-picker__search { flex-basis: 128px; }
-@media (max-width: 720px) {
-  .asset-picker__tabs button { padding-inline: 10px; }
-  .asset-picker__search { flex-basis: 100%; }
-}
-
-/* 画布：标题行放搜索和主操作，第二行区分来源和媒体类型。 */
+.asset-picker__ok:disabled { opacity: .4; cursor: default; }
+.picker-note { margin: 12px var(--gutter) 0; color: var(--st-text-soft); font-size: 12px; }
 .asset-picker-mask.is-canvas {
   --gutter: clamp(14px, 2.2vw, 26px);
   padding: 12px;
@@ -654,13 +814,23 @@ onUnmounted(() => {
 
 .picker-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 28%) repeat(3, auto);
+  grid-template-columns: minmax(0, 1fr) minmax(156px, 22%) minmax(160px, 27%) repeat(3, auto);
   align-items: center;
-  gap: 16px 10px;
+  gap: 8px 10px;
   padding: 20px var(--gutter) 0;
   border-bottom: 1px solid var(--st-border);
 }
 
+.picker-toolbar .picker-scope {
+  min-width: 0;
+  --ui-bg: var(--st-pop);
+  --ui-bg-elevated: var(--st-hover);
+  --ui-bg-accented: var(--st-border);
+  --ui-border: var(--st-border);
+  --ui-text: var(--st-text);
+  --ui-text-highlighted: var(--st-text);
+  --ui-text-dimmed: var(--st-text-soft);
+}
 .picker-toolbar .picker-title {
   display: flex;
   align-items: center;
@@ -873,10 +1043,17 @@ onUnmounted(() => {
   .picker-position { display: block; font-variant-numeric: tabular-nums; }
 }
 
-@media (max-width: 760px) {
-  .picker-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 32%) repeat(3, auto); gap: 10px 6px; padding-top: 12px; }
+@media (max-width: 920px) {
+  .group-toggle > span:not(.iconify) { display: none; }
+  .picker-toolbar .picker-filters { gap: 8px; }
   .picker-toolbar .asset-picker__manage { padding-inline: 10px; }
   .picker-toolbar .asset-picker__manage span:last-child { display: none; }
+}
+@media (max-width: 760px) {
+  .picker-toolbar { grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 10px 6px; padding-top: 12px; }
+  .picker-toolbar .picker-filters { grid-row: 3; }
+  .picker-toolbar .picker-scope { grid-row: 2; grid-column: 1 / -1; width: 42%; justify-self: start; }
+  .picker-toolbar .asset-picker__search { grid-row: 2; grid-column: 1 / -1; justify-self: end; width: 56%; }
   .picker-toolbar .picker-sources { gap: 16px; }
   .picker-toolbar .picker-types button { padding-inline: 8px; }
   .picker-toolbar .picker-types .iconify { display: none; }
@@ -888,13 +1065,14 @@ onUnmounted(() => {
   .picker-toolbar .picker-title { font-size: 16px; gap: 6px; }
   .picker-toolbar .asset-picker__upload { padding-inline: 10px; }
   .picker-toolbar .asset-picker__upload span:last-child { display: none; }
-  .picker-toolbar .asset-picker__search { grid-column: 1 / -1; grid-row: 2; }
   .picker-toolbar .asset-picker__search input { font-size: 16px; }
-  .picker-toolbar .picker-filters { grid-row: 3; flex-direction: column; gap: 8px; }
+  .picker-toolbar .picker-filters { grid-row: 3; flex-wrap: wrap; }
+  .picker-toolbar .picker-sources { flex: none; }
   .picker-toolbar .picker-sources, .picker-toolbar .picker-types { width: 100%; max-width: 100%; }
   .picker-toolbar .picker-sources { justify-content: space-between; gap: 12px; }
   .picker-toolbar .picker-sources button { height: 32px; font-size: 13px; }
-  .picker-toolbar .picker-types { margin-bottom: 12px; }
+  .picker-toolbar .picker-types { flex: 1; margin-bottom: 12px; }
+  .group-toggle { margin-bottom: 12px; margin-inline-start: auto; }
   .picker-toolbar .picker-types button { flex: 1 0 auto; justify-content: center; }
   .is-canvas .asset-picker__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .is-canvas .asset-picker__body { padding-block: 14px; }

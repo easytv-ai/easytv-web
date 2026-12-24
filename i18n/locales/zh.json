@@ -1478,6 +1478,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "同步到资产名称",
+      "synced": "资产名称已同步",
+      "syncFailed": "同步失败，请重试",
+      "used": "已剪入",
+      "back": "返回全部",
+      "group": "按来源节点分组",
+      "count": "{n} 个版本",
+      "compare": "对比",
+      "choose": "只选这版",
+      "replay": "同步重播",
+      "syncHint": "将资产名改为「{name}」？其他引用此资产的画布也会看到新名称。"
+    },
     "deliveryConfirming": "正在确认生成结果",
     "billingPending": "预扣 {n} 积分，待结算",
     "billingRefunded": "已退 {n} 积分",
@@ -1503,6 +1516,10 @@
       "reset": "重置",
       "addTitle": "在播放头添加文本",
       "marker": "标注剪辑",
+      "previousFrame": "上一帧",
+      "nextFrame": "下一帧",
+      "previousCut": "上一个剪辑点",
+      "nextCut": "下一个剪辑点",
       "markerHint": "在播放头添加或移除标记",
       "fit": "适应",
       "fullscreen": "全屏预览",
@@ -3838,6 +3855,7 @@
       "missingReferences": "有 {n} 个参考素材不可用，本次生成将跳过。请重新上传或选择素材。",
       "pickerHint": "可切换到生成历史或上传记录。",
       "unassigned": "未关联项目",
+      "currentProject": "本项目",
       "projects": "全部项目",
       "newest": "最新优先",
       "oldest": "最早优先",

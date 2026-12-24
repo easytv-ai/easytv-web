@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { MEDIA_NAMES } from '~/composables/useCanvasMediaNames'
+import { versionTag } from '~/utils/canvas-media-name'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import {
@@ -32,6 +34,7 @@ import CanvasTimeline from '~/components/canvas/CanvasTimeline.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
 import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
+import { groupTitleColor } from '~/utils/canvas-group'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
 import { CANVAS_RETRY_BLOCK_KEY } from '~/utils/canvas-run-queue'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
@@ -341,6 +344,26 @@ const tagIcon = computed(() => {
     return 'i-lucide-layers'
   return canvasNodeIcon(props.data.kind)
 })
+const mediaNames = inject(MEDIA_NAMES, null)
+const mediaInfo = computed(() => mediaNames?.cache.get(props.data.assetId || 0))
+const syncing = ref(false)
+const nameToast = useToast()
+const { confirm: confirmUploadName } = useConfirm()
+async function syncUploadName() {
+  const title = props.data.title?.trim()
+  if (!title || !props.data.assetId || writeFrozen.value || syncing.value) return
+  syncing.value = true
+  try {
+    const id = props.data.assetId
+    if (!await confirmUploadName({ message: t('canvas.naming.syncHint', { name: title }), confirmText: t('canvas.naming.sync') })
+      || id !== props.data.assetId || title !== props.data.title?.trim() || writeFrozen.value) return
+    const ok = await mediaNames?.sync(id, title)
+    nameToast.add({ title: t(ok ? 'canvas.naming.synced' : 'canvas.naming.syncFailed'), color: ok ? 'success' : 'error' })
+  }
+  finally {
+    syncing.value = false
+  }
+}
 const baseTagText = computed(() => {
   if (props.data.kind === 'timeline')
     return props.data.label
@@ -366,14 +389,20 @@ const baseTagText = computed(() => {
     return props.data.label || t(props.data.tag || '')
   if (props.data.tag === '图片高清')
     return props.data.label || t('图片高清')
+  const mediaName = mediaNames?.base(props.id, props.data)
+  if (mediaName) return mediaName
   if (props.data.tag && (props.data.tag !== '片段重拍' || isRetake.value))
     return t(props.data.tag)
   return kindLabel.value ? `${t(kindLabel.value)}${kindNo.value || ''}` : ''
 })
 const tagText = computed(() => props.data.title?.trim() || baseTagText.value)
+const tagColor = computed(() => props.parentNodeId
+  ? groupTitleColor(findNode(props.parentNodeId)?.data?.color)
+  : undefined)
 const TITLE_MAX = 40
 const titleEditing = ref(false)
 const titleDraft = ref('')
+let initialTitle = ''
 const titleInput = ref<HTMLInputElement | null>(null)
 const renameTargetId = inject(CANVAS_RENAME_KEY, null)
 
@@ -381,6 +410,7 @@ function startTitleEdit() {
   if (writeFrozen.value || titleEditing.value)
     return
   titleDraft.value = isStage.value ? tagText.value : (props.data.title?.trim() || props.data.label)
+  initialTitle = titleDraft.value
   titleEditing.value = true
   nextTick(() => {
     titleInput.value?.focus()
@@ -392,6 +422,9 @@ function commitTitle() {
   if (!titleEditing.value)
     return
   titleEditing.value = false
+  // 资产原名可能超过输入上限，未编辑就失焦时保留自动命名。
+  if (titleDraft.value === initialTitle || writeFrozen.value)
+    return
   const name = titleDraft.value.trim().slice(0, TITLE_MAX)
   const fallback = isStage.value ? baseTagText.value : props.data.label
   const next = !name || name === fallback ? '' : name
@@ -973,12 +1006,13 @@ onMounted(() => {
       <UIcon name="i-lucide-message-square" class="size-3" />
       {{ commentCount }}
     </button>
-    <p v-if="isStage && !isFramePull" class="cnode__tag">
+    <p v-if="isStage && !isFramePull" class="cnode__tag" :style="{ color: tagColor }">
       <span
         class="cnode__tag-name nodrag nopan nowheel"
         :class="{ 'is-editing': titleEditing }"
-        :title="titleEditing ? undefined : t('canvas.shared.dblClickRename')"
+        :title="titleEditing ? undefined : tagText + ' · ' + t('canvas.shared.dblClickRename')"
         @pointerdown.stop
+        @click.stop
         @dblclick.stop.prevent="startTitleEdit"
       >
         <UIcon :name="tagIcon" class="size-3.5" />
@@ -990,12 +1024,20 @@ onMounted(() => {
           :maxlength="TITLE_MAX"
           :aria-label="t('名称')"
           @pointerdown.stop
+          @dblclick.stop
           @keydown.enter.prevent="commitTitle"
           @keydown.esc.stop.prevent="cancelTitleEdit"
           @blur="commitTitle"
         >
-        <template v-else>{{ tagText }}</template>
+        <span v-else class="truncate">{{ tagText }}</span>
+        <small v-if="mediaInfo?.node_version && !titleEditing" class="shrink-0 text-xs">{{ versionTag(mediaInfo.node_version) }}</small>
       </span>
+      <button
+        v-if="selected && !titleEditing && !writeFrozen && data.title && mediaNames?.canSync(data.assetId) && mediaInfo?.name !== data.title"
+        type="button" class="nodrag nopan pointer-events-auto inline-flex shrink-0 cursor-pointer items-center"
+        :disabled="syncing" :title="t('canvas.naming.sync')" :aria-label="t('canvas.naming.sync')"
+        @pointerdown.stop @click.stop="syncUploadName"
+      ><UIcon name="i-lucide-cloud-upload" class="size-4" /></button>
       <span v-if="data.kind === 'video' && data.videoMode === 'talking'" class="cnode__tag-talking">
         <UIcon name="i-lucide-mic" class="size-3" />
         {{ t('口播') }}
@@ -1387,6 +1429,7 @@ onMounted(() => {
           class="nodrag nopan nowheel"
           :title="titleEditing ? undefined : t('canvas.shared.dblClickRename')"
           @pointerdown.stop
+          @click.stop
           @dblclick.stop.prevent="startTitleEdit"
         >
           <input
@@ -1397,6 +1440,7 @@ onMounted(() => {
             :maxlength="TITLE_MAX"
             :aria-label="t('名称')"
             @pointerdown.stop
+            @dblclick.stop
             @keydown.enter.prevent="commitTitle"
             @keydown.esc.stop.prevent="cancelTitleEdit"
             @blur="commitTitle"

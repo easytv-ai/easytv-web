@@ -13,6 +13,7 @@ import { generationSnapshot, type InputSnapshot } from '~/utils/canvas-upstream'
 import type { GeneratePayload, GenerationModel, GenerationTask, TaskInput, TaskType } from '~/types/creative'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import type { Ref } from 'vue'
+import type { useCanvasMediaNames } from './useCanvasMediaNames'
 
 /** 本会话已提醒过「近期失败多」的模型，切画布也不重复提醒 */
 const warnedModels = new Set<string>()
@@ -39,6 +40,7 @@ type TaskRequest = {
  * 画布生成：拼 inputs、提交任务、批量出图。
  */
 export function useCanvasGenerate(opts: {
+  names?: ReturnType<typeof useCanvasMediaNames>
   selected: Ref<CanvasFlowNode | null>
   inspectorRef: Ref<{ generatePayload?: () => GeneratePayload, subjectRefCount?: number, videoMode?: string } | null>
   canvasId: () => number
@@ -77,6 +79,7 @@ export function useCanvasGenerate(opts: {
   dropNode: (id: string) => void
 }) {
   const canvasSource = useCanvasAssetSource(opts.canvasId)
+  const names = opts.names
   const { peek: peekModelDetail, load: loadModelDetail } = useGenerationModelDetail()
   const generationModels = useState<GenerationModel[]>('generation-models', () => [])
   function upstreamOf(id: string) {
@@ -184,6 +187,7 @@ export function useCanvasGenerate(opts: {
       inputs: req.inputs,
       canvas_id: opts.canvasId() || undefined,
       node_id: node.id,
+      node_name: isContentNode(node) ? node.data.mediaName : undefined,
       subject_ids: req.subjectIds.length ? req.subjectIds : undefined,
       subject_versions: req.subjectIds.length && req.subjectVersions && Object.keys(req.subjectVersions).length ? req.subjectVersions : undefined,
       subject_looks: req.subjectIds.length && req.subjectLooks && Object.keys(req.subjectLooks).length ? req.subjectLooks : undefined,
@@ -395,6 +399,13 @@ export function useCanvasGenerate(opts: {
       voice: plan.voice,
     }
     // 把这次用的模型与档位记回节点：之后再点开还是这套，批量的副本也一起带上，不是空节点
+    if (names && plan.type !== 'text') {
+      const suggested = names.suggest(settings, upstreamOf(node.id), node.data.prompt || plan.prompt)
+      if (suggested) {
+        settings.mediaName = suggested
+        node.data.mediaName = suggested
+      }
+    }
     Object.assign(node.data, patch)
 
     if (plan.ratio) {

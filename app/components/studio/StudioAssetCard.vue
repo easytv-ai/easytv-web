@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Asset } from '~/types/creative'
+import { vMediaHover } from '~/utils/media-hover'
+import { mediaStem, versionTag } from '~/utils/canvas-media-name'
 import { resolveMediaUrl } from '~/utils/media'
 import { formatAssetDuration, formatAssetSize } from '~/utils/asset-format'
 import { assetCategories, assetInProjectTrash } from '~/utils/asset-library'
@@ -101,7 +103,7 @@ const actions = computed(() => {
 
 <template>
   <article class="asset-tile" :class="{ 'as-row': list, 'is-picked': selected, 'show-pick': selecting, 'is-open': opened }">
-    <div class="asset-art">
+    <div v-media-hover="!expired && item.type === 'video' ? resolveMediaUrl(item.url) : ''" class="asset-art">
       <span v-if="expired" class="asset-fallback"><UIcon name="i-lucide-clock-alert" class="size-7" /></span>
       <button v-else type="button" class="asset-open" :aria-label="item.name" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">
         <img v-if="!broken && cover && (item.type === 'image' || item.type === 'video')" :src="cover" loading="lazy" decoding="async" alt="" @error="broken = true">
@@ -110,6 +112,7 @@ const actions = computed(() => {
           <UIcon :name="item.type === 'image' ? 'i-lucide-image-off' : icon" class="size-9" />
         </span>
         <span v-if="!list" class="asset-mark" :title="kind">
+          <span v-if="item.node_version">{{ versionTag(item.node_version) }}</span>
           <UIcon :name="icon" class="size-3.5" />
           <span v-if="duration">{{ duration }}</span>
           <span v-else-if="item.width && item.height">{{ item.width }} × {{ item.height }}</span>
@@ -126,7 +129,7 @@ const actions = computed(() => {
     </button>
     <div class="asset-info">
       <span v-if="expired" class="asset-name">{{ item.name }}</span>
-      <button v-else class="asset-name" type="button" :title="item.name" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">{{ item.name }}</button>
+      <button v-else class="asset-name" type="button" :title="[item.name, item.original_name].filter(Boolean).join(' · ')" :aria-pressed="selecting ? selected : undefined" @click="selecting ? emit('select') : emit('preview')">{{ mediaStem(item.name) }}</button>
       <p>
         <span v-if="status" :class="{ 'text-warning': item.retention_status === 'expiring' }">
           {{ status }}

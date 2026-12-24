@@ -123,6 +123,19 @@ export function groupFill(color?: string) {
   return color?.toLowerCase() === LIGHT_GROUP_COLOR ? 'var(--st-group-light)' : color
 }
 
+/** 子节点标题画在分组底色上。按相对亮度选对比度更高的黑/白字，未分组时沿用主题。 */
+export function groupTitleColor(color?: string) {
+  if (!color || !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color))
+    return undefined
+  const hex = color.length === 4 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1)
+  function linear(offset: number) {
+    const c = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4)
+  return luminance < 0.179 ? '#fff' : '#000'
+}
+
 export function nodeSize(node: CanvasFlowNode) {
   const dim = (node as { dimensions?: { width?: number, height?: number } }).dimensions
   const stage = isContentNode(node) ? canvasStageSize(node.data.kind) : null

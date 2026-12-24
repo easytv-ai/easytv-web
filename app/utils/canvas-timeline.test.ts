@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameMarks, previewRuns, roughCut } from './canvas-timeline'
+import { frameMarks, previewRuns, roughCut, stepTimeline, timelineClock } from './canvas-timeline'
 import { arrangeClips, captionLayers, cutClip, fitLayers, layerRows, rulerMarks, sceneArgs, sceneTimes, scorePlan, shotStats, timelineArgs, timelineMedia, transitionDuration, trimClip, type EditClip, type EditLayer } from './canvas-timeline'
 import { renderScore } from './canvas-agent-score'
 import { sanitizeGraphForSave } from './canvas-graph-save'
@@ -11,6 +11,35 @@ const clip: EditClip = {
 }
 
 describe('画布智能剪辑', () => {
+  it('按 30 fps 逐帧定位并保留切点，避免百分秒舍入导致回退一帧', () => {
+    const track = arrangeClips([clip])
+    let at = 0
+    for (let i = 1; i <= 31; i++) {
+      at = stepTimeline(track, at, 1)
+      expect(at).toBe(i / 30)
+    }
+    expect(timelineClock(at, true)).toBe('00:01:01')
+    expect(timelineClock(60 - 1 / 30, true)).toBe('00:59:29')
+    const parts = cutClip(clip, [at])!
+    expect(parts[0]!.end).toBe(clip.start + at)
+    expect(parts[1]!.start).toBe(parts[0]!.end)
+    expect(stepTimeline(track, at, -1)).toBe(1)
+    expect(stepTimeline(track, 0, -1)).toBe(0)
+    expect(stepTimeline(track, track.total, 1)).toBe(track.total)
+    expect(cutClip({ ...clip, end: 2.6 }, [0.3])).toHaveLength(2)
+  })
+
+  it('按剪辑点跳转，支持非整帧的素材边界和首尾', () => {
+    const track = arrangeClips([{ ...clip, end: 3.22 }, clip])
+    const cut = track.items[0]!.until
+    expect(stepTimeline(track, 0, 1, true)).toBe(cut)
+    expect(stepTimeline(track, cut, 1, true)).toBe(track.total)
+    expect(stepTimeline(track, track.total, -1, true)).toBe(cut)
+    expect(stepTimeline(track, cut, -1, true)).toBe(0)
+    expect(stepTimeline(track, cut, 1)).toBe(37 / 30)
+    expect(stepTimeline(track, cut, -1)).toBe(36 / 30)
+  })
+
   it('连续分割不换播放器，预加载跳过连续段直达下个素材', () => {
     const parts = cutClip(clip, [1, 2])!
     const next = { ...clip, url: '/upload/b.mp4', start: 7, end: 10 }

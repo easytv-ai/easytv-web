@@ -3658,6 +3658,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "素材名に反映",
+      "synced": "素材名を更新しました",
+      "syncFailed": "同期できませんでした。再試行してください",
+      "used": "配置済み",
+      "back": "一覧に戻る",
+      "group": "元のノード別にまとめる",
+      "count": "{n} バージョン",
+      "compare": "比較",
+      "choose": "この版のみ選択",
+      "replay": "同時に再生",
+      "syncHint": "素材名を「{name}」に変更しますか？この素材を使う他のキャンバスにも反映されます。"
+    },
     "deliveryConfirming": "生成結果を確認中",
     "billingPending": "{n} ポイント仮押さえ中（精算待ち）",
     "billingRefunded": "{n} ポイント返還済み",
@@ -3683,6 +3696,10 @@
       "reset": "リセット",
       "addTitle": "再生位置にテキストを追加",
       "marker": "マーカー",
+      "previousFrame": "前のフレーム",
+      "nextFrame": "次のフレーム",
+      "previousCut": "前のカット",
+      "nextCut": "次のカット",
       "markerHint": "再生位置にマーカーを追加・削除",
       "fit": "フィット",
       "fullscreen": "全画面",
@@ -6089,6 +6106,7 @@
       "missingReferences": "利用できない参照素材 {n} 件は今回の生成でスキップします。再アップロードするか、選び直してください。",
       "pickerHint": "生成履歴やアップロードからも選べます。",
       "unassigned": "プロジェクト未設定",
+      "currentProject": "このプロジェクト",
       "projects": "すべてのプロジェクト",
       "newest": "新しい順",
       "oldest": "古い順",

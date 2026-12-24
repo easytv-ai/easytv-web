@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProjectCover } from '~/composables/useProjectCover'
 import { useProjectMove } from '~/composables/useProjectMove'
 import projectApi from '~/api/project'
 import { useProjectTrash } from '~/composables/useProjectTrash'
@@ -38,6 +39,7 @@ const menuFor = ref<number | null>(null)
 const preview = ref<Project | null>(null)
 const previewPos = ref({ centerY: 0, left: 0 })
 let hideTimer = 0
+const { coverTarget, canChangeCover, saveCover } = useProjectCover(projects)
 const { movingId, moveWithPreview } = useProjectMove()
 const renameOpen = ref(false)
 const renameTarget = ref<Project | null>(null)
@@ -400,6 +402,10 @@ function onPageVisible() {
               <UIcon name="i-lucide-book-open" class="size-4" />
               {{ t('剧集设定') }}
             </button>
+            <button v-if="canChangeCover(item)" type="button" @click="coverTarget = item; menuFor = null">
+              <UIcon name="i-lucide-image" class="size-4" />
+              {{ t('更换封面') }}
+            </button>
             <button v-if="canRenameProject(item)" type="button" @click="openRename(item)">
               <UIcon name="i-lucide-pencil" class="size-4" />
               {{ t('重命名') }}
@@ -421,6 +427,14 @@ function onPageVisible() {
       </button>
     </template>
     </div>
+
+    <LazyProjectCoverPicker
+      v-if="coverTarget"
+      :project-id="coverTarget.id"
+      :name="coverTarget.name"
+      :save="saveCover"
+      @close="coverTarget = null"
+    />
 
     <Teleport to="body">
       <div

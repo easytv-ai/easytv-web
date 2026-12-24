@@ -17,6 +17,9 @@ export type AssetRetentionPolicy = {
 export type AssetUploadTarget = { canvasId?: number, projectId?: number, libraryCategory?: AssetLibraryCategory }
 export type AssetSort = 'newest' | 'oldest' | 'largest' | 'smallest'
 export type AssetQuery = PageQuery & {
+  group_versions?: 1
+  versions_of?: number
+  alias_ids?: string
   type?: AssetType
   project_id?: number
   project_state?: 'trashed'
@@ -41,6 +44,10 @@ type AssetRemovalResult = FileCleanupResult & { removed: number[], missing: numb
 
 /** 资产：API.md 2.1 */
 export const assetApi = {
+  names(ids: number[]) {
+    return http.post('/user/asset/names', { ids }) as Promise<ApiResponse<import('~/utils/canvas-media-name').NamedMedia[]>>
+  },
+
   previewCleanup(beforeId: number): Promise<ApiResponse<{ items: CleanupItem[], next_before_id: number, retention_policy?: CleanupDays }>> {
     return http.get('/user/asset/cleanup-preview', { filters: cleanupFilters.join(','), before_id: beforeId })
   },

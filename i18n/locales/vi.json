@@ -3657,6 +3657,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "Đồng bộ tên tài sản",
+      "synced": "Đã cập nhật tên",
+      "syncFailed": "Đồng bộ thất bại. Hãy thử lại.",
+      "used": "Đã dùng",
+      "back": "Quay lại",
+      "group": "Nhóm theo nút nguồn",
+      "count": "{n} phiên bản",
+      "compare": "So sánh",
+      "choose": "Chỉ chọn bản này",
+      "replay": "Phát lại cùng lúc",
+      "syncHint": "Đổi tên tài sản thành “{name}”? Các bảng vẽ khác dùng tài sản này cũng sẽ thấy tên mới."
+    },
     "deliveryConfirming": "Đang kiểm tra kết quả tạo",
     "billingPending": "Tạm giữ {n} điểm, chờ quyết toán",
     "billingRefunded": "Đã hoàn {n} điểm",
@@ -3682,6 +3695,10 @@
       "reset": "Đặt lại",
       "addTitle": "Thêm chữ tại đầu phát",
       "marker": "Đánh dấu",
+      "previousFrame": "Khung hình trước",
+      "nextFrame": "Khung hình tiếp theo",
+      "previousCut": "Điểm cắt trước",
+      "nextCut": "Điểm cắt tiếp theo",
       "markerHint": "Thêm hoặc bỏ dấu tại đầu phát",
       "fit": "Vừa khung",
       "fullscreen": "Toàn màn hình",
@@ -6088,6 +6105,7 @@
       "missingReferences": "Sẽ bỏ qua {n} tư liệu tham chiếu không khả dụng trong lần tạo này. Hãy tải lên hoặc chọn lại.",
       "pickerHint": "Bạn cũng có thể chọn từ lịch sử tạo hoặc nội dung đã tải lên.",
       "unassigned": "Chưa gắn dự án",
+      "currentProject": "Dự án này",
       "projects": "Tất cả dự án",
       "newest": "Mới nhất trước",
       "oldest": "Cũ nhất trước",

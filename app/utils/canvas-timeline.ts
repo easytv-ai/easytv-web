@@ -1,10 +1,11 @@
 import { viralCuesFromSrt } from './canvas-viral-audio'
 import { newClipId } from './timeline'
 import type { ScoreMood } from './canvas-agent-score'
-import { SPLIT_MIN_PART, splitRanges } from './canvas-video-merge'
+import { SPLIT_MIN_PART, splitTimeRanges } from './canvas-video-merge'
 
 /** Timeline entries are snapshots. Cutting a clip never mutates its source node or file. */
 export type EditClip = {
+  sourceNodeId?: string
   kind: 'image' | 'video'
   transition?: { type: Transition, duration: number }
   volume?: number
@@ -32,24 +33,25 @@ export type Sound = LayerTime & {
   duration: number
   name: string
   volume: number
-  source: { url: string, assetId?: number } | { mood: ScoreMood, lengths: number[] }
+  source: { url: string, assetId?: number, sourceNodeId?: string } | { mood: ScoreMood, lengths: number[] }
 }
 export type Overlay = LayerTime & { kind: 'overlay', clip: EditClip, x: number, y: number, size: number, volume: number }
 export type EditLayer = Caption | Sound | Overlay
 
 /** A separate list for reusing source media from a cut, including direct imports. */
 export function timelineMedia(clips: EditClip[], layers: EditLayer[]) {
-  const items = new Map<string, { id?: number, type: 'image' | 'video' | 'audio', url: string, name: string }>()
+  const items = new Map<string | number, { id?: number, type: 'image' | 'video' | 'audio', url: string, name: string, sourceNodeId?: string }>()
   function add(clip: EditClip) {
-    if (!items.has(clip.url))
-      items.set(clip.url, { id: clip.assetId, type: clip.kind, url: clip.url, name: clip.name })
+    const key = clip.assetId || clip.url
+    if (!items.has(key))
+      items.set(key, { id: clip.assetId, type: clip.kind, url: clip.url, name: clip.name, sourceNodeId: clip.sourceNodeId })
   }
   clips.forEach(add)
   for (const layer of layers) {
     if (layer.kind === 'overlay')
       add(layer.clip)
-    if (layer.kind === 'sound' && 'url' in layer.source && !items.has(layer.source.url))
-      items.set(layer.source.url, { id: layer.source.assetId, type: 'audio', url: layer.source.url, name: layer.name })
+    if (layer.kind === 'sound' && 'url' in layer.source && !items.has(layer.source.assetId || layer.source.url))
+      items.set(layer.source.assetId || layer.source.url, { id: layer.source.assetId, type: 'audio', url: layer.source.url, name: layer.name, sourceNodeId: layer.source.sourceNodeId })
   }
   return Array.from(items.values(), asset => ({ nodeId: '', asset }))
 }
@@ -189,11 +191,31 @@ export function rulerMarks(total: number, width: number) {
   return Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step)
 }
 
+const FPS = 30
+
+export function timelineClock(seconds: number, frames = false) {
+  const count = Math.max(0, Math.floor(seconds * FPS + 1e-7))
+  const whole = Math.floor(count / FPS)
+  const parts = [Math.floor(whole / 60), whole % 60]
+  if (frames) parts.push(count % FPS)
+  return parts.map(n => String(n).padStart(2, '0')).join(':')
+}
+
+export function stepTimeline(track: ReturnType<typeof arrangeClips>, time: number, direction: -1 | 1, byCut = false) {
+  if (byCut) {
+    if (direction < 0)
+      return track.items.findLast(item => item.offset < time - 1e-7)?.offset ?? 0
+    return track.items.find(item => item.until > time + 1e-7)?.until ?? track.total
+  }
+  const frame = direction < 0 ? Math.ceil(time * FPS - 1e-7) - 1 : Math.floor(time * FPS + 1e-7) + 1
+  return Math.max(0, Math.min(track.total, frame / FPS))
+}
+
 // Keep frame ticks aligned to the 30 fps output as the timeline zoom changes.
 export function frameMarks(seconds: number, width: number) {
-  const step = [1, 2, 5, 10, 15].find(frames => width * frames >= seconds * 30 * 60)
+  const step = [1, 2, 5, 10, 15].find(frames => width * frames >= seconds * FPS * 60)
   if (!step) return rulerMarks(seconds, width)
-  return Array.from({ length: Math.floor(seconds * 30 / step) + 1 }, (_, i) => i * step / 30)
+  return Array.from({ length: Math.floor(seconds * FPS / step) + 1 }, (_, i) => i * step / FPS)
 }
 
 export function roughCut(clip: EditClip, cuts: number[]) {
@@ -209,7 +231,7 @@ export function clipLight(clip: EditClip) {
 
 export function cutClip(clip: EditClip, seconds: number[]) {
   const length = clip.end - clip.start
-  const ranges = splitRanges(seconds.map(s => s / length), length)
+  const ranges = splitTimeRanges(seconds, length)
   return ranges?.map(({ start, end }) => ({
     ...clip,
     transition: end === length ? clip.transition : undefined,

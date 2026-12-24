@@ -29,6 +29,8 @@ import CanvasInspector from '~/components/canvas/CanvasInspector.vue'
 import type { StylePreset } from '~/components/canvas/CanvasStyleEditModal.vue'
 import styleApi from '~/api/style'
 import assetApi from '~/api/asset'
+import { useCanvasMediaNames } from '~/composables/useCanvasMediaNames'
+import { versionedName } from '~/utils/canvas-media-name'
 import subjectApi from '~/api/subject'
 import { IMAGE_EDIT_PROMPTS, compositeMarkImage, cropImageFraction } from '~/utils/canvas-image-edit'
 import {
@@ -367,6 +369,7 @@ const markModalRef = ref<{ confirm: () => void } | null>(null)
 const props = withDefaults(defineProps<{
   /** 当前画布 id（已保存过才有），生成任务会挂到该画布 */
   canvasId?: number
+  projectId?: number
   /** 新画布进入时自动创建一个文本节点并填入该内容（Agent 页跳转） */
   initialPrompt?: string
   /** 只读（队友的画布）：锁定画布、不能加节点 / 右键菜单 / 快捷键编辑 */
@@ -2025,6 +2028,7 @@ const renameTargetId = ref('')
 provide(CANVAS_RENAME_KEY, renameTargetId)
 
 const { teamId: workspaceTeamId } = useWorkspace()
+const mediaNames = useCanvasMediaNames(nodes, () => props.canvasId, () => workspaceTeamId.value, () => !props.readonly && !canvasLocked.value)
 
 const {
   canPaste,
@@ -2816,7 +2820,7 @@ function briefVideoSources(cut?: BriefComposeOpts['cut']): ComposeSource[] {
       id: node.id,
       assetId: Number(node.data.assetId),
       url: nodeMediaUrl(node),
-      label: node.data.label || node.id,
+      label: shownNodeName(node),
       x: abs.x,
       y: abs.y,
       w: size.w,
@@ -3097,7 +3101,7 @@ function pickAssetFromChat(autoUpload = false, kind?: 'image' | 'video') {
 function shownNodeName(node: CanvasFlowNode) {
   if (!isContentNode(node))
     return node.id
-  const name = canvasNodeShownName(node.data, canvasNodeView.value.kindNo[node.id] || 0, t)
+  const name = node.data.title?.trim() || mediaNames.base(node.id, node.data) || canvasNodeShownName(node.data, canvasNodeView.value.kindNo[node.id] || 0, t)
   return name || node.id
 }
 
@@ -3940,7 +3944,7 @@ function openPanorama() {
   if (!target)
     return
   panoSrc.value = target.url
-  panoTitle.value = target.node.data.label
+  panoTitle.value = shownNodeName(target.node)
   panoOpen.value = true
 }
 
@@ -3964,7 +3968,7 @@ function onNodeMenuPublish() {
   nodeMenu.value = null
   if (!node || !isContentNode(node) || !node.data.assetId)
     return
-  publishTarget.value = { id: node.data.assetId, name: node.data.label, url: node.data.content }
+  publishTarget.value = { id: node.data.assetId, name: shownNodeName(node), url: node.data.content }
 }
 
 function onNodeMenuRemove() {
@@ -4117,7 +4121,7 @@ const montageSources = computed<MontageSource[]>(() => {
       id: node.id,
       assetId: Number(node.data.assetId),
       url: nodeImageUrl(node),
-      label: node.data.label || node.id,
+      label: shownNodeName(node),
       x: abs.x,
       y: abs.y,
       w: size.w,
@@ -4138,7 +4142,7 @@ const composeSources = computed<ComposeSource[]>(() => {
       id: node.id,
       assetId: Number(node.data.assetId),
       url: nodeMediaUrl(node),
-      label: node.data.label || node.id,
+      label: shownNodeName(node),
       x: abs.x,
       y: abs.y,
       w: size.w,
@@ -4183,7 +4187,7 @@ const composeAudioSources = computed(() => {
     out.push({
       id: node.id,
       assetId,
-      label: node.data.label || node.id,
+      label: shownNodeName(node),
       preferred: isPreferredComposeBgm(node.data.params),
     })
   }
@@ -4280,7 +4284,7 @@ const boardPickItems = computed(() => {
       continue
     items.push({
       id: node.id,
-      label: node.data.label || t('节点'),
+      label: shownNodeName(node),
       url: resolveMediaUrl(raw),
       kind,
     })
@@ -4551,7 +4555,7 @@ const inspectorRefs = computed<RefCandidate[]>(() => {
   const items: Array<{ name: string, kind: RefCandidate['kind'], url?: string }> = []
   for (const item of canvasConnectedRefs(node.id, node.data.kind, edges.value, refPeer)) {
     const src = findNode(item.id) as CanvasFlowNode | undefined
-    const name = src && isContentNode(src) ? String(src.data.label || '') : ''
+    const name = src && isContentNode(src) ? shownNodeName(src) : ''
     items.push({ name, kind: item.kind, url: item.kind === 'image' ? item.url : undefined })
   }
   for (const item of uploadedRefList(node.data)) {
@@ -6071,7 +6075,7 @@ async function downloadMediaNode() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = mediaDownloadName(String(node.data.label || 'media'), href, blob.type)
+    a.download = mediaDownloadName(versionedName(shownNodeName(node), mediaNames.cache.get(node.data.assetId || 0)?.node_version), href, blob.type)
     a.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1500)
     notify(t('已开始下载'))
@@ -6846,6 +6850,7 @@ const { running: mergeRunning, mergeClips: mergeSelectedVideos } = useCanvasVide
 })
 
 const timeline = useCanvasTimeline({
+  names: mediaNames,
   subtitles: () => composeSubtitleSources.value.map(source => ({ ...source, content: String(findNode(source.id)?.data.content || '') })),
   transcribe: (id, index) => void onTranscribe(id, index),
   media: () => nodes.value.filter(isContentNode).filter(node => !node.hidden && !nodeLocked(node)
@@ -8090,7 +8095,10 @@ async function startViralFromChat(req: ViralChatRequest): Promise<ViralChatOutco
 defineExpose({ getGraph, loadGraph, flushMergeUploads, hasBlobMedia, replaceBlobMedia, addNodeAtCenter, startTimeline, insertSubjectNode, insertTextNode, insertImageNodes, insertAudioNodes, insertVideoNodes, resetBriefPlaced, generateBriefPlaced, generateFromChat, trackChatMedia, estimateBriefPlaced, placeBriefVideos, composeBrief, composeAudioSources, pickAssetFromChat, addAssetNodeAtCenter, selectionLabels, assistContext, assistMediaNodes, estimateProduction, readProductionNode, submitProductionNode, waitProductionNode, citedNode, applyAssistChanges, generatePlacedMedia, undoAssistChanges, openStyleLibrary, refreshRunQueue, locateNode, commentNodeHint, prepareViralRemake, openRemakeAsset, remakeUploading, startViralFromChat })
 
 function commentNodeHint(nodeId: string) {
-  return canvasCommentNodeHint(nodes.value, nodeId, t)
+  const hint = canvasCommentNodeHint(nodes.value, nodeId, t)
+  const node = findNode(nodeId) as CanvasFlowNode | undefined
+  if (hint && isContentNode(node)) hint.title = node.data.title?.trim() || mediaNames.base(nodeId, node.data) || hint.title
+  return hint
 }
 
 /** 我的风格：新建 / 编辑都走同一个弹窗，风格库留在底下，保存后只刷新「我的」列表 */
@@ -8535,6 +8543,7 @@ const {
   submitting: generating,
   pendingCopies,
 } = useCanvasGenerate({
+  names: mediaNames,
   runEpoch: () => localRunEpoch,
   mediaDuration: id => Number(mediaSeconds.value[`asset:${id}`]) || 0,
   selected,
@@ -8676,7 +8685,7 @@ const rerollContext = computed<RerollContext | null>(() => {
 
 const rerollLabel = computed(() => {
   const node = rerollAsk.value ? findNode(rerollAsk.value.nodeId) as CanvasFlowNode | undefined : undefined
-  return node && isContentNode(node) ? String(node.data.label || '') : ''
+  return node && isContentNode(node) ? shownNodeName(node) : ''
 })
 
 function closeRerollAsk() {
@@ -10303,6 +10312,7 @@ async function stopFollowing() {
 
     <CanvasAssetPicker
       canvas
+      :project-id="projectId"
       :open="picker.open"
       :title="picker.title"
       :accept="picker.accept"

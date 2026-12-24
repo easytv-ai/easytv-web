@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import { vMediaHover } from '~/utils/media-hover'
+import { MEDIA_NAMES } from '~/composables/useCanvasMediaNames'
+import { versionTag } from '~/utils/canvas-media-name'
+import { formatAssetDuration } from '~/utils/asset-format'
+
+const names = inject(MEDIA_NAMES, null)
+function details(id: string) {
+  const item = names?.cache.get(names.byNode.value.get(id)?.assetId || 0)
+  return item && [versionTag(item.node_version), formatAssetDuration(item.duration)].filter(Boolean).join(' · ')
+}
 const { t } = useI18n()
 
 export type BoardPickItem = {
@@ -58,6 +68,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           <div v-else class="asset-picker__grid">
             <button
               v-for="item in items"
+              v-media-hover="item.kind === 'video' ? item.url : ''"
               :key="item.id"
               type="button"
               class="asset-picker__item"
@@ -68,6 +79,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
                 <img v-if="item.kind === 'image'" :src="item.url" :alt="item.label" loading="lazy">
                 <video v-else-if="item.kind === 'video'" :src="item.url" muted preload="metadata" />
                 <UIcon v-else name="i-lucide-music" class="size-8" />
+                <em v-if="details(item.id)" class="asset-picker__time">{{ details(item.id) }}</em>
               </span>
               <span class="asset-picker__name">{{ item.label }}</span>
             </button>

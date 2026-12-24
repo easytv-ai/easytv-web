@@ -142,6 +142,7 @@ function onResize(event: PointerEvent, corner: Corner) {
       :class="{ 'is-editing': nameEditing }"
       :title="nameEditing ? undefined : t('canvas.shared.dblClickRename')"
       @pointerdown.stop
+      @click.stop
       @dblclick.stop.prevent="startGroupRename"
     >
       <UIcon v-if="groupLocked" name="i-lucide-lock" class="size-3" />
@@ -153,6 +154,7 @@ function onResize(event: PointerEvent, corner: Corner) {
         :maxlength="NAME_MAX"
         :aria-label="t('canvas.groupNode.groupName')"
         @pointerdown.stop
+        @dblclick.stop
         @keydown.enter.prevent="commitGroupRename"
         @keydown.esc.stop.prevent="cancelGroupRename"
         @blur="commitGroupRename"

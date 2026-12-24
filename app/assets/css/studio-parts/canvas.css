@@ -1778,7 +1778,15 @@ html.dark .canvas-sel-layer__box {
   to { transform: rotate(360deg); }
 }
 
+/* 标题随节点缩放，工具条在屏幕坐标系中。两者共用标题上沿，留出双击热区和间距。 */
+.cnode__tag,
 .canvas-selbar {
+  --cnode-tag-size: clamp(13px, calc(14px / var(--canvas-zoom, 1)), 18px);
+  --cnode-tag-offset: calc(var(--cnode-tag-size) + 8px);
+}
+
+.canvas-selbar {
+  --selbar-lift: max(20px, calc((var(--cnode-tag-offset) + 3px) * var(--canvas-zoom, 1) + 9px));
   position: absolute;
   left: 50%;
   top: 0;
@@ -1791,7 +1799,7 @@ html.dark .canvas-sel-layer__box {
   background: var(--st-float);
   border: 1px solid var(--st-float-border);
   box-shadow: var(--st-shadow);
-  transform: translate(-50%, calc(-100% - 16px));
+  transform: translate(-50%, calc(-100% - var(--selbar-lift)));
   pointer-events: auto;
 }
 
@@ -1799,16 +1807,6 @@ html.dark .canvas-sel-layer__box {
 .canvas-selbar.is-write-blocked .canvas-selbar__cols {
   pointer-events: none;
   opacity: 0.45;
-}
-
-.canvas-selbar.is-text,
-.canvas-selbar.is-image {
-  transform: translate(-50%, calc(-100% - 28px));
-}
-
-/* 组名画在组框上方 22px（随缩放）。工具条要再抬过这一行，不然解组、重命名会压住左上角的名字 */
-.canvas-selbar.is-group {
-  transform: translate(-50%, calc(-100% - var(--selbar-lift, 36px)));
 }
 
 .canvas-selbar > button,
@@ -4316,9 +4314,8 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
 }
 
 .cnode__tag {
-  --cnode-tag-size: clamp(13px, calc(14px / var(--canvas-zoom, 1)), 18px);
   position: absolute;
-  top: calc((var(--cnode-tag-size) + 8px) * -1);
+  top: calc(-1 * var(--cnode-tag-offset));
   left: 2px;
   right: 2px;
   display: flex;
@@ -4374,8 +4371,24 @@ html.dark .canvas-ctx button.is-danger:hover:not(:disabled) {
   cursor: text;
 }
 
-.cnode__tag-name:hover {
-  color: var(--st-text);
+.canvas-workspace .cnode__tag-name {
+  margin: -3px -4px;
+  padding: 3px 4px;
+  border-radius: 5px;
+}
+
+.canvas-workspace .cnode__tag-name > :not(input) {
+  pointer-events: none;
+}
+
+.canvas-workspace .cnode__tag-name:hover,
+.cnode__tag-name.is-editing {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.cnode__tag-name .cnode__title-input {
+  color: inherit;
+  border-color: currentColor;
 }
 
 .cnode__tag-name.is-editing,

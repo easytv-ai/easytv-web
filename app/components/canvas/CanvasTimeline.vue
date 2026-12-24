@@ -6,7 +6,7 @@ import CanvasTimelinePanel from './CanvasTimelinePanel.vue'
 import CanvasTimelineLayer from './CanvasTimelineLayer.vue'
 import CanvasTimelineStrip from './CanvasTimelineStrip.vue'
 import { TIMELINE_KEY, type TimelineResource } from '~/composables/useCanvasTimeline'
-import { arrangeClips, clipLight, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, previewRuns, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
+import { arrangeClips, clipLight, timelineClock as clock, stepTimeline, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, previewRuns, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
 import { SPLIT_MIN_PART } from '~/utils/canvas-video-merge'
 import { resolveMediaUrl } from '~/utils/media'
 
@@ -104,7 +104,7 @@ async function detach() {
     const { start, end, url, assetId, name, volume } = item.clip
     const layer: EditLayer = {
       kind: 'sound', id: newClipId(), at: item.offset, start, duration: end - start, length: end - start,
-      source: { url, assetId }, name, volume: volume ?? 1,
+      source: { url, assetId, sourceNodeId: item.clip.sourceNodeId }, name, volume: volume ?? 1,
     }
     editor.change(props.id, props.clips.map((c, i) => i === item.index ? { ...c, volume: 0 } : c), [...props.layers, layer])
   }
@@ -131,10 +131,17 @@ const trimDrag = ref<{
   original: EditClip
   draft: EditClip
 }>()
-const clock = (seconds: number) => {
-  const value = Math.max(0, Math.floor(seconds))
-  return [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, '0')).join(':')
-}
+// 缩放前记录播放头在视口中的位置，避免放大后需要重新寻找剪辑点。
+watch(zoom, async () => {
+  const el = rail.value
+  const scroll = el?.parentElement
+  if (!el || !scroll || !expanded.value || !track.value.total) return
+  const ratio = time.value / track.value.total
+  const x = el.offsetLeft + el.clientWidth * ratio - scroll.scrollLeft
+  const anchor = x >= el.offsetLeft && x <= scroll.clientWidth ? x : scroll.clientWidth / 2
+  await nextTick()
+  scroll.scrollLeft = el.offsetLeft + el.clientWidth * ratio - anchor
+})
 
 const panel = ref('media')
 const stats = shallowReactive(new WeakMap<EditClip, ShotStats>())
@@ -503,13 +510,35 @@ function tick(now: number) {
     return
   }
   time.value = Math.max(item.offset, next)
+  revealHead()
+  frame = requestAnimationFrame(tick)
+}
+
+function revealHead() {
   if (head.value && rail.value) {
     const scroll = rail.value.parentElement!
     const x = head.value.offsetLeft + rail.value.offsetLeft
-    if (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth)
+    if (x < scroll.scrollLeft + rail.value.offsetLeft || x > scroll.scrollLeft + scroll.clientWidth - 20)
       scroll.scrollLeft = x - scroll.clientWidth / 3
   }
-  frame = requestAnimationFrame(tick)
+}
+
+function navigate(seconds: number) {
+  clearPick()
+  void seek(seconds)
+  nextTick(revealHead)
+  focusDock()
+}
+
+function step(direction: -1 | 1, byCut = false) {
+  navigate(stepTimeline(track.value, time.value, direction, byCut))
+}
+
+function split() {
+  if (!cuts.value || busy.value) return
+  clearPick()
+  replace(cuts.value, time.value)
+  focusDock()
 }
 
 function toggle() {
@@ -520,9 +549,10 @@ function toggle() {
 }
 
 watch(() => props.clips, () => void seek(time.value))
-watch(active, () => {
+watch(active, (open) => {
   expanded.value = false
   void seek(0)
+  if (open) nextTick(focusDock)
 })
 watch(hover, () => {
   if (!playing.value)
@@ -723,8 +753,25 @@ function keydown(event: KeyboardEvent) {
       editor.active.value = ''
     return
   }
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || trimDrag.value)
+  if (trimDrag.value || layerDrag.value || (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, [role=listbox], [role=combobox]'))))
     return
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && !menu.value && clip.value) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      step(event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey)
+      return
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      navigate(event.key === 'Home' ? 0 : track.value.total)
+      return
+    }
+    if (event.key.toLowerCase() === 's' && !event.shiftKey) {
+      event.preventDefault()
+      if (!event.repeat) split()
+      return
+    }
+  }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     if (!event.repeat) removePicked()
@@ -820,7 +867,7 @@ function keydown(event: KeyboardEvent) {
               <button type="button" :title="t('canvas.timeline.remove')" @click="removePicked"><UIcon name="i-lucide-trash-2" /></button>
             </div>
             <div v-else-if="clip" class="cut-details">
-              <strong v-if="clip">{{ clip.name }}</strong>
+              <strong v-if="clip">{{ editor.names.clip(clip) }}</strong>
               <template v-if="current && clip">
                 <label v-if="clip.kind === 'video'">
                   {{ t('canvas.timeline.in') }}
@@ -877,7 +924,7 @@ function keydown(event: KeyboardEvent) {
           >
             <UIcon name="i-lucide-trash-2" />
           </button>
-          <button type="button" :disabled="!cuts || busy" :title="t('canvas.timeline.split')" @click="cuts && replace(cuts, time)">
+          <button type="button" :disabled="!cuts || busy" :title="t('canvas.timeline.split') + ' (S)'" aria-keyshortcuts="S" @click="split">
             <UIcon name="i-lucide-square-split-horizontal" />
           </button>
           <button type="button" :disabled="clip?.kind !== 'video' || busy" :title="t('canvas.timeline.smart')" @click="smartCut()">
@@ -894,12 +941,22 @@ function keydown(event: KeyboardEvent) {
           </template>
         </div>
         <div class="cut-transport">
-          {{ clock(time) }}
-          <button type="button" :disabled="!clip" :title="t(playing ? 'canvas.timeline.pause' : '播放')" @click="toggle">
+          <time :class="{ skimming: hover !== undefined }">{{ clock(shownTime, true) }}</time>
+          <button
+            v-if="expanded" type="button" class="frame-step" :disabled="!clip || time <= 0"
+            :title="t('canvas.timeline.previousFrame') + ' (←) · ' + t('canvas.timeline.previousCut') + ' (Shift + ←)'"
+            aria-keyshortcuts="ArrowLeft Shift+ArrowLeft" @click="step(-1, $event.shiftKey)"
+          ><UIcon name="i-lucide-step-back" /></button>
+          <button type="button" :disabled="!clip" :title="t(playing ? 'canvas.timeline.pause' : '播放') + ' (Space)'" @click="toggle">
             <i v-if="expanded && !playing" class="play-triangle" aria-hidden="true" />
             <UIcon v-else :name="playing ? 'i-lucide-pause' : 'i-lucide-play'" />
           </button>
-          <span>{{ clock(track.total) }}</span>
+          <button
+            v-if="expanded" type="button" class="frame-step" :disabled="!clip || time >= track.total"
+            :title="t('canvas.timeline.nextFrame') + ' (→) · ' + t('canvas.timeline.nextCut') + ' (Shift + →)'"
+            aria-keyshortcuts="ArrowRight Shift+ArrowRight" @click="step(1, $event.shiftKey)"
+          ><UIcon name="i-lucide-step-forward" /></button>
+          <span>{{ clock(track.total, true) }}</span>
         </div>
         <div class="cut-actions">
           <template v-if="expanded">
@@ -929,7 +986,7 @@ function keydown(event: KeyboardEvent) {
         <div ref="rail" class="cut-rail" :style="railSize" @pointermove="skim" @pointerleave="hover = undefined">
           <div v-if="expanded" class="marker-line" @pointermove.stop>
             <button type="button" :disabled="!clip" :title="t('canvas.timeline.markerHint')" @click="mark"><UIcon name="i-lucide-circle-plus" /></button>
-            <button v-for="n in markers" :key="n" type="button" class="flag" :style="{ left: n / span * 100 + '%' }" :title="clock(n)" @click="seek(n)">
+            <button v-for="n in markers" :key="n" type="button" class="flag" :style="{ left: n / span * 100 + '%' }" :title="clock(n, true)" @click="navigate(n)">
               <UIcon name="i-lucide-bookmark" />
             </button>
           </div>
@@ -951,7 +1008,7 @@ function keydown(event: KeyboardEvent) {
                   @contextmenu.stop.prevent="selectLayer(layer.id); showMenu($event)"
                 >
                   <UIcon :name="layer.kind === 'caption' ? 'i-lucide-captions' : layer.kind === 'overlay' ? 'i-lucide-layers' : 'i-lucide-music'" />
-                  <span>{{ layer.kind === 'caption' ? layer.text : layer.kind === 'overlay' ? layer.clip.name : layer.name }}</span>
+                  <span>{{ layer.kind === 'caption' ? layer.text : layer.kind === 'overlay' ? editor.names.clip(layer.clip) : 'url' in layer.source ? editor.names.clip({ ...layer.source, name: layer.name }) : layer.name }}</span>
                 </button>
               </div>
             </template>
@@ -984,7 +1041,8 @@ function keydown(event: KeyboardEvent) {
                   :aria-pressed="pickedIndex === item.index"
                   :class="{ selected: pickedIndex === item.index }"
                   :style="clipStyle(item)"
-                  :aria-label="item.clip.name"
+                  :aria-label="editor.names.clip(item.clip)"
+                  :title="editor.names.clip(item.clip) + ' · ' + clock(item.length, true)"
                   @dragstart="dragging = item.index"
                   @dragend="dragging = undefined; dropOver = false"
                   @drop.prevent="dragging !== undefined && move(dragging, item.index)"
@@ -994,6 +1052,9 @@ function keydown(event: KeyboardEvent) {
                 >
                   <CanvasTimelineStrip :clip="item.clip" @ready="stripReady" @measured="(source, info) => stats.set(source, info)" />
                   <span v-if="trimDrag?.index === item.index" class="cut-duration">{{ (trimDrag.draft.end - trimDrag.draft.start).toFixed(2) }}s</span>
+                  <span v-else-if="expanded && (pickedIndex === item.index || item.length * width / span >= 110)" class="cut-duration clip-info">
+                    {{ clock(item.length, true) }} · {{ editor.names.clip(item.clip) }}
+                  </span>
                   <span
                     v-for="edge in (['start', 'end'] as const)"
                     :key="edge"
@@ -1017,7 +1078,7 @@ function keydown(event: KeyboardEvent) {
           </div>
           <div v-if="hover !== undefined && track.total" class="cut-hover" :style="{ left: hover / track.total * 100 + '%' }" />
           <div ref="head" class="cut-head" :style="{ left: (track.total ? time / track.total * 100 : 0) + '%' }" @pointerdown="scrub" @pointermove="scrub">
-            <b :style="expanded && time === 0 ? { transform: 'none' } : undefined">{{ clock(time) }}</b>
+            <b :style="{ transform: time === 0 ? 'none' : time >= track.total ? 'translateX(-100%)' : undefined }">{{ clock(time, true) }}</b>
           </div>
         </div>
       </div>
@@ -1052,7 +1113,7 @@ function keydown(event: KeyboardEvent) {
     <div v-if="clips.length" class="node-reel">
       <button
         v-for="item in track.items" :key="item.index" type="button"
-        :style="{ width: item.length / track.total * 100 + '%' }" :aria-label="item.clip.name"
+        :style="{ width: item.length / track.total * 100 + '%' }" :aria-label="editor.names.clip(item.clip)"
         @click.stop="openNodeTrack(item.index)" @contextmenu.stop.prevent="openNodeTrack(item.index, $event)"
       >
         <CanvasTimelineStrip :clip="item.clip" :node-fraction="item.length / track.total" @ready="stripReady" />
@@ -1077,7 +1138,7 @@ function keydown(event: KeyboardEvent) {
             @loadeddata="mediaReady" @seeked="mediaReady" @canplay="mediaReady" @playing="mediaReady" @error="i ? prepareNext() : playbackError()"
           />
           <img
-            v-else :src="resolveMediaUrl(shot.clip.url)" :alt="shot.clip.name" draggable="false"
+            v-else :src="resolveMediaUrl(shot.clip.url)" :alt="editor.names.clip(shot.clip)" draggable="false"
             :style="{ ...pictureStyle(shot.clip), opacity: i ? incoming?.inner : undefined }"
             @load="i && prepareNext()" @error="i ? prepareNext() : playbackError()"
           >
@@ -1190,8 +1251,12 @@ function keydown(event: KeyboardEvent) {
 .cut-actions strong { padding: 3px 7px; max-width: 106px; text-overflow: ellipsis; overflow: hidden; border-radius: 5px; background: var(--st-hover); color: var(--st-text-soft); }
 .cut-actions i { height: 13px; width: 1px; background: var(--st-border); margin: 0 4px; }
 .cut-dock :deep(.iconify) { font-size: 16px; flex-shrink: 0; }
-.cut-transport { gap: 13px; font-size: 14px; font-weight: 600; }
-.cut-transport span { color: var(--st-muted); }
+.cut-transport { gap: 6px; font-size: 13px; font-weight: 600; }
+.cut-transport time.skimming { color: var(--st-accent); }
+.cut-transport button.frame-step { padding-inline: 5px; color: var(--st-text); }
+.cut-transport button.frame-step :deep(.iconify) { font-size: 16px; }
+.cut-dock button:focus-visible { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.cut-transport > span { color: var(--st-muted); }
 .cut-transport button :deep(.iconify) { color: inherit; font-size: 20px; }
 .cut-resize { position: absolute; inset: 0 0 auto; height: 6px; cursor: ns-resize; touch-action: none; }
 .cut-dock.expanded {
@@ -1271,11 +1336,11 @@ function keydown(event: KeyboardEvent) {
 .expanded :deep(.studio-select.bare .studio-select__trigger) { background: transparent; border-color: transparent; padding-inline: 3px; gap: 4px; }
 .expanded :deep(.studio-select .studio-select__chevron) { width: 12px; height: 12px; }
 .expanded :deep(.studio-select .studio-select__trigger:focus-visible) { outline: 1px solid #00c4de; }
-@container (max-width: 1110px) {
+@container (max-width: 1220px) {
   .expanded .cut-caption { display: none; }
   .expanded .cut-actions { gap: 2px; }
 }
-@container (max-width: 850px) {
+@container (max-width: 950px) {
   .expanded .cut-actions button { padding-inline: 4px; }
   .expanded .cut-actions i { display: none; }
   .expanded .cut-actions input { width: 48px; }
@@ -1327,6 +1392,7 @@ function keydown(event: KeyboardEvent) {
 .cut-track button { flex: none; min-width: 0; }
 .cut-track button.selected { border-color: #00bddd; }
 .cut-duration { position: absolute; top: 1px; left: 5px; max-width: min(75%, 220px); text-overflow: ellipsis; overflow: hidden; padding: 2px 6px; border-radius: 4px; font-size: 10px; background: #101218be; color: white; pointer-events: none; }
+.clip-info { top: auto; bottom: 3px; left: 11px; max-width: calc(100% - 22px); }
 .cut-handle { position: absolute; top: 0; bottom: 0; width: min(10px, 30%); cursor: ew-resize; touch-action: none; opacity: 0; background: #00bddd; }
 .cut-handle::before { content: ''; position: absolute; top: 30%; bottom: 30%; left: 40%; width: 2px; border-radius: 2px; background: #07344c; }
 .cut-handle.start { left: 0; }
@@ -1341,6 +1407,11 @@ function keydown(event: KeyboardEvent) {
 }
 @container (max-width: 930px) {
   .cut-caption, .cut-actions strong { display: none; }
+}
+@container (max-width: 760px) {
+  .cut-dock.expanded .cut-controls { height: auto; flex-wrap: wrap; gap: 0; }
+  .expanded .cut-actions { flex: none; }
+  .expanded .cut-transport { width: 100%; justify-content: center; order: -1; }
 }
 @container (max-width: 600px) {
 

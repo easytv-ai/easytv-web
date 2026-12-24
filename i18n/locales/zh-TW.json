@@ -3659,6 +3659,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "同步至資產名稱",
+      "synced": "已同步資產名稱",
+      "syncFailed": "同步失敗，請重試",
+      "used": "已剪入",
+      "back": "返回全部",
+      "group": "依來源節點分組",
+      "count": "{n} 個版本",
+      "compare": "比較",
+      "choose": "只選此版",
+      "replay": "同步重播",
+      "syncHint": "將資產名稱改為「{name}」？其他引用此資產的畫布也會看到新名稱。"
+    },
     "deliveryConfirming": "正在確認生成結果",
     "billingPending": "預扣 {n} 積分，待結算",
     "billingRefunded": "已退 {n} 積分",
@@ -3684,6 +3697,10 @@
       "reset": "重設",
       "addTitle": "在播放頭新增文字",
       "marker": "標註剪輯",
+      "previousFrame": "上一幀",
+      "nextFrame": "下一幀",
+      "previousCut": "上一個剪輯點",
+      "nextCut": "下一個剪輯點",
       "markerHint": "在播放頭新增或移除標記",
       "fit": "適應",
       "fullscreen": "全螢幕預覽",
@@ -6090,6 +6107,7 @@
       "missingReferences": "有 {n} 個參考素材無法使用，本次生成將略過。請重新上傳或選擇素材。",
       "pickerHint": "可切換至生成歷史或上傳記錄。",
       "unassigned": "未關聯專案",
+      "currentProject": "本專案",
       "projects": "全部專案",
       "newest": "最新優先",
       "oldest": "最早優先",

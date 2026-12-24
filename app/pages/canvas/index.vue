@@ -174,6 +174,8 @@ const savedName = ref(nameHint)
 const canvasId = ref(Number(route.query.id) || 0)
 const projectIdHint = Number(route.query.project_id) || 0
 const boundProjectId = ref(projectIdHint)
+// 画布内的风格、发布等子弹窗也使用当前项目筛选素材。
+provide('assetPickerProjectId', boundProjectId)
 /** 第一次保存时挂到这个项目。「创建新项目」后清掉，避免新画布还写回刚才的项目 */
 let attachProjectId = projectIdHint
 /** 侧栏「我的项目」只在进站时拉一次。新建项目后通知它重拉 */
@@ -1738,7 +1740,7 @@ function onResizeStart(event: PointerEvent) {
         @close="closeSpine"
       />
       <ClientOnly>
-        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :agent-queue="chat?.agentQueue" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @chat-task="onChatTask" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
+        <CanvasWorkspace ref="workspace" :canvas-id="canvasId" :project-id="boundProjectId" :agent-queue="chat?.agentQueue" :chat-insets="chatInsets" :initial-prompt="initialPrompt" :readonly="readonly" :request-save="save" :chat-style-id="chat?.activeStyleId || 0" :chat-style-name="chat?.activeStyleName || ''" :inert="spineOpen" @change="markDirty" @history="openHistory" @comment="openComments" @assist="onWorkspaceAssist" @chat-task="onChatTask" @open-director="onOpenDirector" @chat-assets="onChatAssets" @chat-style="onChatStyle" @skill-start="onSkillStart" @peer-saved="onPeerSaved" />
         <template #fallback>
           <div class="canvas-editor__stage" />
         </template>

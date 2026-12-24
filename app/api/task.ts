@@ -24,6 +24,7 @@ export const taskApi = {
     inputs?: TaskInput[]
     canvas_id?: number
     node_id?: string
+    node_name?: string
     project_id?: number
     /** 使用的技能（API.md 1.6）：type=text 时服务端注入该技能的执行契约，并给作者记分成 */
     skill_id?: number

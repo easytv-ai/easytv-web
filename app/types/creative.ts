@@ -142,7 +142,18 @@ export type ClonePreview = {
 
 export type AssetLibraryCategory = 'character' | 'scene' | 'prop' | 'style' | 'video' | 'audio' | 'other'
 
-export type Asset = {
+export type AssetNameInfo = {
+  original_name?: string
+  name_manual?: boolean
+  node_canvas_id?: number
+  node_key?: string
+  node_version?: number
+  node_name?: string
+  node_base?: string
+  version_count?: number
+}
+
+export type Asset = AssetNameInfo & {
   id: number
   user_id: number
   project_id: number
@@ -1444,6 +1455,9 @@ export type ShotReviewStatus = 'approved' | 'rejected' | 'clear'
 
 /** 某节点生成成功过的产物（镜头候选，API.md 12.1） */
 export type NodeCandidate = {
+  name?: string
+  node_version?: number
+  name_manual?: boolean
   task_id: number
   node_id: string
   asset_id: number

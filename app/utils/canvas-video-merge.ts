@@ -37,11 +37,16 @@ export type MergeVideoErrorCode = 'browser' | 'load' | 'fetch' | 'read' | 'encod
 
 /** 比例分割点（0~1）换成首尾相接的秒区间。不合法时返回 null */
 export function splitRanges(ratios: number[], duration: number, minPart = SPLIT_MIN_PART) {
-  if (!(duration > minPart * 2))
+  const seconds = ratios.map(value => Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * duration * 100) / 100)
+  return splitTimeRanges(seconds, duration, minPart)
+}
+
+// 时间线的切点已经是秒值，保留逐帧定位的精度。
+export function splitTimeRanges(seconds: number[], duration: number, minPart = SPLIT_MIN_PART) {
+  if (!(duration >= minPart * 2 - 1e-9))
     return null
-  const cuts = ratios
-    .map(value => Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * duration * 100) / 100)
-    .filter(value => value >= minPart && value <= duration - minPart)
+  const cuts = seconds
+    .filter(value => value >= minPart - 1e-9 && value <= duration - minPart + 1e-9)
     .sort((left, right) => left - right)
   const kept: number[] = []
   for (const cut of cuts) {

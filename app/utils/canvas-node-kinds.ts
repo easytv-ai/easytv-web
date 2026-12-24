@@ -69,6 +69,8 @@ export type CanvasNodeData = {
   tag?: string
   /** 用户改过的左上角名称。有值时盖过「图片16」这类自动编号，清空后回到自动编号 */
   title?: string
+  /** 生成时确定的短名称。内部 label 仍用于分镜、运镜等业务逻辑。 */
+  mediaName?: string
   /** 音色 / 角色 / 场景参考 */
   voiceAssetId?: number
   voiceUrl?: string
@@ -944,6 +946,8 @@ function commentNodeTitle(
   data: Partial<CanvasNodeData>,
   tr: (key: string) => string,
 ) {
+  if (data.title?.trim()) return data.title.trim()
+  if (data.mediaName && !data.tag) return data.mediaName
   if (isHdNode(data))
     return hdNodeTag(data.hdParams?.resolution)
   if (isRetakeInProgress(data)) {

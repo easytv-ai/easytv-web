@@ -3657,6 +3657,19 @@
     }
   },
   "canvas": {
+    "naming": {
+      "sync": "Synchroniser le nom",
+      "synced": "Nom mis à jour",
+      "syncFailed": "Échec de la synchronisation. Réessayez.",
+      "used": "Au montage",
+      "back": "Retour",
+      "group": "Grouper par nœud source",
+      "count": "{n} versions",
+      "compare": "Comparer",
+      "choose": "Choisir celle-ci",
+      "replay": "Relire ensemble",
+      "syncHint": "Renommer en « {name} » ? Le nouveau nom apparaîtra dans les autres canevas qui utilisent cette ressource."
+    },
     "deliveryConfirming": "Vérification de la génération",
     "billingPending": "{n} points réservés, facturation en attente",
     "billingRefunded": "{n} points remboursés",
@@ -3682,6 +3695,10 @@
       "reset": "Réinitialiser",
       "addTitle": "Ajouter du texte au curseur",
       "marker": "Marquer",
+      "previousFrame": "Image précédente",
+      "nextFrame": "Image suivante",
+      "previousCut": "Coupe précédente",
+      "nextCut": "Coupe suivante",
       "markerHint": "Ajouter ou retirer un repère au curseur",
       "fit": "Ajuster",
       "fullscreen": "Plein écran",
@@ -6088,6 +6105,7 @@
       "missingReferences": "Cette génération ignorera {n} références indisponibles. Importez-les ou sélectionnez-les à nouveau.",
       "pickerHint": "Vous pouvez aussi choisir dans l’historique de génération ou les importations.",
       "unassigned": "Sans projet",
+      "currentProject": "Ce projet",
       "projects": "Tous les projets",
       "newest": "Plus récents d’abord",
       "oldest": "Plus anciens d’abord",

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { NodeCandidate } from '~/types/creative'
+import { MEDIA_NAMES } from '~/composables/useCanvasMediaNames'
+import { mediaStem, versionTag } from '~/utils/canvas-media-name'
+import { vMediaHover } from '~/utils/media-hover'
 import { resolveMediaUrl } from '~/utils/media'
 import { ossImageDisplayUrl } from '~/utils/canvas-video-frame'
 import {
@@ -29,6 +32,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const names = inject(MEDIA_NAMES, null)
+function candidateName(item: NodeCandidate) {
+  const title = !item.name_manual && names?.byNode.value.get(item.node_id)?.title?.trim()
+  return (title || mediaStem(item.name || '').replace(/ · V\d+$/, '')) || modelDisplayName(item.model) || t('canvas.candidates.unknownModel')
+}
 // 候选记录只有模型标识，展示名从模型清单查
 const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 const open = ref(false)
@@ -103,6 +111,7 @@ onUnmounted(() => {
       </p>
       <button
         v-for="item in items"
+        v-media-hover="mediaKind(item) === 'video' ? resolveMediaUrl(item.url) : ''"
         :key="item.task_id || item.asset_id || item.url"
         type="button"
         class="canvas-candidates__row"
@@ -118,11 +127,12 @@ onUnmounted(() => {
           <i v-if="mediaKind(item) !== 'image' && nodeCandidateDuration(item.duration)">{{ nodeCandidateDuration(item.duration) }}</i>
         </span>
         <span class="canvas-candidates__meta">
-          <strong>{{ modelDisplayName(item.model) || t('canvas.candidates.unknownModel') }}</strong>
-          <em>{{ nodeCandidateTime(item.created_at) }}</em>
+          <strong>{{ [versionTag(item.node_version), candidateName(item)].filter(Boolean).join(' · ') }}</strong>
+          <em>{{ nodeCandidateTime(item.created_at) }} · {{ modelDisplayName(item.model) }}</em>
         </span>
         <span class="canvas-candidates__tags">
           <i v-if="isCurrent(item)" class="is-current">{{ t('canvas.candidates.current') }}</i>
+          <i v-if="names?.index.value.used.has(item.asset_id)">{{ t('canvas.naming.used') }}</i>
           <i v-if="isRejectedNodeCandidate(item)" class="is-rejected">{{ t('canvas.candidates.rejected') }}</i>
         </span>
       </button>
@@ -243,6 +253,9 @@ onUnmounted(() => {
 }
 
 .canvas-candidates__meta em {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--st-muted);
   font-size: 11px;
   font-style: normal;
