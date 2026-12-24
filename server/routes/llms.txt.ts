@@ -26,12 +26,15 @@ export default defineEventHandler(async (event) => {
 
   return `# EasyTV
 
-> EasyTV 是 AI 视频创作平台：在自由画布上组合文本、图片、视频、音频节点，调用大模型生成成片，并发布到首页信息流。
+> EasyTV 是面向专业创作者与团队的 AI 视频创作画布：在节点式自由画布上编排文本、图片、视频、音频，配合主体库保持角色一致、3D 导演台控制机位、时间线完成剪辑，从分镜到成片一条工作流走完；也支持一句话成片和一键做同款，成片发布后其他人可以复用同一套流程。
 
 ## 主要页面
 
-- 首页: ${siteUrl}/
-- 精选成片: ${siteUrl}/studio
+- 首页（创作入口与精选成片）: ${siteUrl}/
+- 探索（创作者最新发布的 AI 视频）: ${siteUrl}/explore
+- 榜单（作品榜、作者榜、技能榜）: ${siteUrl}/rank
+- 技能库（可复用的创作流程 Skill）: ${siteUrl}/skills
+- 提示词库（公开的图片与视频提示词）: ${siteUrl}/prompts
 - 一句话成片: ${siteUrl}/create
 - 定价（会员与积分）: ${siteUrl}/pricing
 - 创作指南（教程、小技巧、案例拆解）: ${siteUrl}/guides

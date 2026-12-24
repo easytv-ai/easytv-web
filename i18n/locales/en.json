@@ -1,7 +1,36 @@
 {
   "meta": {
-    "description": "EasyAPI is an AI LLM API gateway: call GPT, Claude, Gemini, Qwen, DeepSeek and 300+ models with one API key. OpenAI-compatible, lower prices, reliable routing.",
-    "keywords": "AI API gateway,LLM API,API relay,GPT API,Claude API,Gemini API,DeepSeek API,OpenAI-compatible API,EasyAPI"
+    "description": "EasyTV is a professional AI video canvas for creators and teams. Arrange text, image, video and audio nodes on a free-form canvas, keep characters consistent with the subject library, set camera angles in the 3D Director desk and finish the cut on the timeline: one workflow from storyboard to final video. One-prompt videos and one-click remix are built in.",
+    "keywords": "EasyTV,AI video canvas,node-based canvas,infinite canvas,AI video workflow,AI video creation,AI short drama production,AI storyboard,character consistency,AI ad video,marketing video,text to video,remix video"
+  },
+  "seo": {
+    "home": {
+      "title": "EasyTV - Professional AI Video Canvas: Node-Based Workflows for Short Dramas, Ads and Marketing Videos",
+      "description": "EasyTV is a professional AI video canvas for creators and teams. Arrange text, image, video and audio nodes on a free-form canvas, keep characters consistent with the subject library, set camera angles in the 3D Director desk and finish the cut on the timeline: one workflow from storyboard to final video. One-prompt videos and one-click remix are built in."
+    },
+    "explore": {
+      "title": "Explore AI Videos",
+      "description": "Browse the latest AI videos from EasyTV creators: short dramas, product videos, marketing clips and creative shorts. Filter by category and remix the ones you like."
+    },
+    "rank": {
+      "title": "AI Video Rankings: Top Works, Creators and Skills",
+      "description": "EasyTV rankings of works, creators and Skills. See what people are making with AI video this week."
+    },
+    "skills": {
+      "title": "Skill Library: Reusable AI Video Workflows",
+      "description": "The EasyTV Skill library collects workflows shared by creators. Each Skill packages prompts, models and steps so you can generate videos in the same style."
+    },
+    "prompts": {
+      "title": "AI Video Prompt Library",
+      "description": "The EasyTV public prompt library: image and video prompts shared by creators. Copy them, or take them to the canvas and generate."
+    },
+    "create": {
+      "title": "One-Prompt Video: Turn an Idea into an AI Video",
+      "description": "Describe your idea in one sentence and EasyTV breaks it into shots and generates a finished video. Good for short drama scenes, product videos and marketing clips."
+    },
+    "pricing": {
+      "title": "Pricing: Membership and Points"
+    }
   },
   "lang": {
     "menuAria": "Choose interface language"

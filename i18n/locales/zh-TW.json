@@ -1,7 +1,36 @@
 {
   "meta": {
-    "description": "EasyAPI 是 AI 大模型 API 中轉站：一個 API Key 穩定呼叫 GPT、Claude、Gemini、Qwen、DeepSeek 等 300+ 模型，OpenAI 相容介面，價格更低。",
-    "keywords": "AI API中轉,API中轉站,大模型API,GPT API,Claude API,Gemini API,DeepSeek API,OpenAI相容介面,EasyAPI"
+    "description": "EasyTV 是面向專業創作者與團隊的 AI 影片創作畫布：在節點式自由畫布上編排文字、圖片、影片、音訊，搭配主體庫維持角色一致、3D 導演台控制機位、時間軸完成剪輯，從分鏡到成片一條工作流走完；也支援一句話成片和一鍵做同款。",
+    "keywords": "EasyTV,AI影片畫布,節點畫布,無限畫布,AI影片工作流,AI影片創作,AI短劇製作,AI分鏡,角色一致性,AI廣告影片,行銷影片,一句話成片,做同款"
+  },
+  "seo": {
+    "home": {
+      "title": "EasyTV - 專業 AI 影片創作畫布｜節點式工作流生成短劇、廣告與行銷影片",
+      "description": "EasyTV 是面向專業創作者與團隊的 AI 影片創作畫布：在節點式自由畫布上編排文字、圖片、影片、音訊，搭配主體庫維持角色一致、3D 導演台控制機位、時間軸完成剪輯，從分鏡到成片一條工作流走完；也支援一句話成片和一鍵做同款。"
+    },
+    "explore": {
+      "title": "探索 AI 影片作品",
+      "description": "瀏覽 EasyTV 創作者最新發布的 AI 影片：短劇、帶貨、行銷和創意短片，依分類篩選，看到喜歡的就做同款。"
+    },
+    "rank": {
+      "title": "AI 影片榜單：作品榜、作者榜、技能榜",
+      "description": "EasyTV 作品榜、作者榜與技能榜，看看這週大家在用 AI 創作什麼影片。"
+    },
+    "skills": {
+      "title": "技能庫：可重複使用的 AI 影片創作流程",
+      "description": "EasyTV 技能庫收錄創作者分享的 Skill：把提示詞、模型和步驟打包成可重複使用的創作流程，選一個就能生成同風格的影片。"
+    },
+    "prompts": {
+      "title": "AI 影片提示詞庫",
+      "description": "EasyTV 公共提示詞庫：創作者公開的圖片與影片提示詞，可以直接複製，或帶到畫布裡生成。"
+    },
+    "create": {
+      "title": "一句話成片：輸入想法生成 AI 影片",
+      "description": "在 EasyTV 輸入一句話描述想法，自動拆解鏡頭並生成成片，適合短劇片段、帶貨和行銷影片。"
+    },
+    "pricing": {
+      "title": "定價：會員與點數"
+    }
   },
   "lang": {
     "menuAria": "選擇介面語言"

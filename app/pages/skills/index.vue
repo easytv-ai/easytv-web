@@ -24,7 +24,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead(() => ({ title: t('技能库') }))
+usePageSeo('skills')
 
 const toast = useToast()
 const { confirm } = useConfirm()

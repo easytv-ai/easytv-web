@@ -27,7 +27,7 @@ definePageMeta({
   keepalive: false,
 })
 
-useHead({ title: () => t('create.studio.workspace') })
+usePageSeo('create')
 
 const route = useRoute()
 const router = useRouter()

@@ -12,7 +12,51 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead(() => ({ title: t('首页') }))
+usePageSeo('home', { bare: true })
+
+const runtime = useRuntimeConfig().public
+const siteName = String(runtime.siteName || 'EasyTV')
+const siteUrl = String(runtime.siteUrl ?? '').replace(/\/$/, '')
+const { locale: seoLocale, locales: seoLocales } = useI18n()
+
+/** 首页结构化数据：站点、运营方、应用本身，供搜索引擎与 AI 摘要识别「EasyTV 是什么」 */
+useHead({
+  script: [{
+    type: 'application/ld+json',
+    innerHTML: () => {
+      const home = `${siteUrl}${localePath('/')}`
+      const logo = `${siteUrl}/images/og-image.png`
+      const language = seoLocales.value.find(item => item.code === seoLocale.value)?.language || 'zh-CN'
+      const organization = { '@type': 'Organization', '@id': `${siteUrl}/#organization`, 'name': siteName, 'url': siteUrl, 'logo': { '@type': 'ImageObject', 'url': logo } }
+      return JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          organization,
+          {
+            '@type': 'WebSite',
+            '@id': `${siteUrl}/#website`,
+            'name': siteName,
+            'url': home,
+            'description': t('seo.home.description'),
+            'inLanguage': language,
+            'publisher': { '@id': organization['@id'] },
+          },
+          {
+            '@type': 'WebApplication',
+            'name': siteName,
+            'url': home,
+            'description': t('seo.home.description'),
+            'applicationCategory': 'MultimediaApplication',
+            'operatingSystem': 'Web',
+            'inLanguage': language,
+            'image': logo,
+            'publisher': { '@id': organization['@id'] },
+          },
+        ],
+      })
+    },
+  }],
+})
 
 const route = useRoute()
 const localePath = useLocalePath()

@@ -1,7 +1,36 @@
 {
   "meta": {
-    "description": "EasyAPI est une passerelle API pour LLM : appelez GPT, Claude, Gemini, Qwen, DeepSeek et plus de 300 modèles avec une seule clé API. Compatible OpenAI, prix réduits, routage fiable.",
-    "keywords": "passerelle API IA,API LLM,GPT API,Claude API,Gemini API,DeepSeek API,API compatible OpenAI,EasyAPI"
+    "description": "EasyTV est un canevas vidéo IA professionnel pour les créateurs et les équipes. Agencez des nœuds texte, image, vidéo et audio sur un canevas libre, gardez des personnages cohérents grâce à la bibliothèque de sujets, réglez les angles de caméra dans le plateau de réalisation 3D et terminez le montage sur la timeline : un seul workflow du storyboard à la vidéo finale. La vidéo en une phrase et la reprise en un clic sont incluses.",
+    "keywords": "EasyTV,canevas vidéo IA,canevas de nœuds,canevas infini,workflow vidéo IA,création vidéo IA,production de mini-séries IA,storyboard IA,cohérence des personnages,publicité vidéo IA,vidéo marketing,texte en vidéo,remix vidéo"
+  },
+  "seo": {
+    "home": {
+      "title": "EasyTV - Canevas vidéo IA professionnel : workflows en nœuds pour mini-séries, publicités et vidéos marketing",
+      "description": "EasyTV est un canevas vidéo IA professionnel pour les créateurs et les équipes. Agencez des nœuds texte, image, vidéo et audio sur un canevas libre, gardez des personnages cohérents grâce à la bibliothèque de sujets, réglez les angles de caméra dans le plateau de réalisation 3D et terminez le montage sur la timeline : un seul workflow du storyboard à la vidéo finale. La vidéo en une phrase et la reprise en un clic sont incluses."
+    },
+    "explore": {
+      "title": "Explorer les vidéos IA",
+      "description": "Parcourez les dernières vidéos IA des créateurs EasyTV : mini-séries, vidéos produit, clips marketing et courts créatifs. Filtrez par catégorie et reprenez celles qui vous plaisent."
+    },
+    "rank": {
+      "title": "Classements vidéo IA : œuvres, créateurs et Skills",
+      "description": "Les classements EasyTV des œuvres, des créateurs et des Skills. Découvrez ce que la communauté crée en vidéo IA cette semaine."
+    },
+    "skills": {
+      "title": "Bibliothèque de Skills : workflows vidéo IA réutilisables",
+      "description": "La bibliothèque de Skills EasyTV rassemble les workflows partagés par les créateurs. Chaque Skill regroupe prompts, modèles et étapes pour générer des vidéos dans le même style."
+    },
+    "prompts": {
+      "title": "Bibliothèque de prompts vidéo IA",
+      "description": "La bibliothèque publique de prompts EasyTV : des prompts image et vidéo partagés par les créateurs, à copier ou à envoyer sur le canevas."
+    },
+    "create": {
+      "title": "Vidéo en une phrase : transformez une idée en vidéo IA",
+      "description": "Décrivez votre idée en une phrase : EasyTV la découpe en plans et génère la vidéo finale. Idéal pour les scènes de mini-série, les vidéos produit et les clips marketing."
+    },
+    "pricing": {
+      "title": "Tarifs : abonnements et points"
+    }
   },
   "lang": {
     "menuAria": "Choisir la langue de l’interface"

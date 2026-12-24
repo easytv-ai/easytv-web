@@ -8,12 +8,8 @@ definePageMeta({
   layout: 'studio',
 })
 
-useSeoMeta({
-  description: t('EasyTV 会员与积分定价：入门、创作、专业、旗舰四档会员每月到账积分，视频模型按会员价结算；积分包 30 天到 2 年有效。'),
-})
-
-useHead({
-  title: t('定价'),
+usePageSeo('pricing', {
+  description: () => t('EasyTV 会员与积分定价：入门、创作、专业、旗舰四档会员每月到账积分，视频模型按会员价结算；积分包 30 天到 2 年有效。'),
 })
 
 const route = useRoute()

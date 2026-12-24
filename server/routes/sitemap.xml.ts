@@ -9,8 +9,12 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;')
 }
 
-/** 公开页：首页、一句话成片、定价、创作指南、法律页；指南文章读仓库内正文；作品播放页从 API 动态取（最多 500 条） */
-const PUBLIC_PATHS = ['/', '/studio', '/create', '/pricing', '/guides', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
+/**
+ * 公开页：首页、探索、榜单、技能库、提示词库、一句话成片、定价、活动、创作指南、法律页；
+ * 指南文章读仓库内正文；作品播放页从 API 动态取（最多 500 条）。
+ * 需要登录的页面（如 /studio）不放进来。
+ */
+const PUBLIC_PATHS = ['/', '/explore', '/rank', '/skills', '/prompts', '/create', '/pricing', '/campaign', '/guides', '/legal/terms', '/legal/privacy', '/legal/ai-guidelines']
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()

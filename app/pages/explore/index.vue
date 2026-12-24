@@ -8,7 +8,7 @@ definePageMeta({
   keepalive: true,
 })
 
-useHead(() => ({ title: t('探索') }))
+usePageSeo('explore')
 </script>
 
 <template>

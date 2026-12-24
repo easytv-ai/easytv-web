@@ -98,6 +98,8 @@ useHead({
 })
 
 useSeoMeta({
+  // 需要登录的页面对访客只渲染外壳，不让搜索引擎收录
+  robots: () => routeNeedsAuth() ? 'noindex, nofollow' : undefined,
   ogSiteName: siteName,
   ogType: 'website',
   ogDescription: description,

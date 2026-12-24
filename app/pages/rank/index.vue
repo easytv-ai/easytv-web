@@ -14,8 +14,7 @@ definePageMeta({ layout: 'studio', keepalive: true })
 const { t, locale } = useI18n()
 const { exploreTabs } = useStudioNav()
 const localePath = useLocalePath()
-useHead(() => ({ title: t('榜单') }))
-useSeoMeta({ description: t('EasyTV 作品榜、作者榜与技能榜，看看这周大家在创作什么') })
+usePageSeo('rank')
 
 const tabs = [
   { id: 'works', title: '作品榜', label: '作品' },

@@ -1,7 +1,36 @@
 {
   "meta": {
-    "description": "EasyAPI là cổng trung chuyển API AI: gọi GPT, Claude, Gemini, Qwen, DeepSeek và hơn 300 mô hình với một API key. Tương thích OpenAI, giá thấp hơn, định tuyến ổn định.",
-    "keywords": "cổng API AI,LLM API,GPT API,Claude API,Gemini API,DeepSeek API,API tương thích OpenAI,EasyAPI"
+    "description": "EasyTV là canvas sáng tạo video AI chuyên nghiệp dành cho nhà sáng tạo và đội nhóm. Sắp xếp các nút văn bản, hình ảnh, video và âm thanh trên canvas tự do, giữ nhân vật nhất quán bằng thư viện chủ thể, chọn góc máy trong bàn đạo diễn 3D và hoàn thiện bản dựng trên timeline: một quy trình từ phân cảnh đến video hoàn chỉnh. Có sẵn tạo video từ một câu và làm video tương tự chỉ với một cú nhấp.",
+    "keywords": "EasyTV,canvas video AI,canvas dạng nút,canvas vô hạn,quy trình video AI,sáng tạo video AI,sản xuất phim ngắn AI,phân cảnh AI,nhất quán nhân vật,video quảng cáo AI,video marketing,văn bản thành video,làm video tương tự"
+  },
+  "seo": {
+    "home": {
+      "title": "EasyTV - Canvas video AI chuyên nghiệp: quy trình dạng nút cho phim ngắn, quảng cáo và video marketing",
+      "description": "EasyTV là canvas sáng tạo video AI chuyên nghiệp dành cho nhà sáng tạo và đội nhóm. Sắp xếp các nút văn bản, hình ảnh, video và âm thanh trên canvas tự do, giữ nhân vật nhất quán bằng thư viện chủ thể, chọn góc máy trong bàn đạo diễn 3D và hoàn thiện bản dựng trên timeline: một quy trình từ phân cảnh đến video hoàn chỉnh. Có sẵn tạo video từ một câu và làm video tương tự chỉ với một cú nhấp."
+    },
+    "explore": {
+      "title": "Khám phá video AI",
+      "description": "Xem các video AI mới nhất từ nhà sáng tạo EasyTV: phim ngắn, video bán hàng, marketing và phim sáng tạo. Lọc theo danh mục và làm tương tự những video bạn thích."
+    },
+    "rank": {
+      "title": "Bảng xếp hạng video AI: tác phẩm, tác giả và Skill",
+      "description": "Bảng xếp hạng tác phẩm, tác giả và Skill trên EasyTV. Xem tuần này mọi người đang tạo video AI gì."
+    },
+    "skills": {
+      "title": "Thư viện Skill: quy trình tạo video AI dùng lại được",
+      "description": "Thư viện Skill của EasyTV tập hợp các quy trình do nhà sáng tạo chia sẻ. Mỗi Skill gói sẵn prompt, mô hình và các bước để bạn tạo video cùng phong cách."
+    },
+    "prompts": {
+      "title": "Thư viện prompt video AI",
+      "description": "Thư viện prompt công khai của EasyTV: prompt hình ảnh và video do nhà sáng tạo chia sẻ. Sao chép hoặc mang vào canvas để tạo."
+    },
+    "create": {
+      "title": "Một câu thành video: biến ý tưởng thành video AI",
+      "description": "Mô tả ý tưởng trong một câu, EasyTV tự chia cảnh và tạo video hoàn chỉnh. Phù hợp cho cảnh phim ngắn, video bán hàng và video marketing."
+    },
+    "pricing": {
+      "title": "Bảng giá: gói hội viên và điểm"
+    }
   },
   "lang": {
     "menuAria": "Chọn ngôn ngữ giao diện"

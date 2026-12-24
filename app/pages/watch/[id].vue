@@ -73,10 +73,45 @@ useSeoMeta({
     : t('EasyTV 精选成片'))),
   ogType: 'video.other',
   ogTitle: computed(() => current.value?.title || t('成片')),
+  twitterTitle: computed(() => current.value?.title || t('成片')),
   ogDescription: computed(() => current.value?.description || ''),
   ogImage: computed(() => current.value?.cover_url ? absolute(current.value.cover_url) : `${siteUrl}/images/og-image.png`),
   ogUrl: computed(() => current.value ? `${siteUrl}${localePath(`/watch/${current.value.id}`)}` : siteUrl),
   twitterCard: 'summary_large_image',
+})
+
+/** 视频结构化数据：搜索结果里的视频卡片需要名称、封面、发布时间三项齐全才生效 */
+const videoJsonLd = computed(() => {
+  const work = current.value
+  if (!work || !work.cover_url || !work.published_at)
+    return ''
+  const author = work.author?.nickname || t('创作者')
+  const data: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    'name': work.title,
+    'description': work.description || t('{author} 在 EasyTV 创作的 AI 视频《{title}》', { author, title: work.title }),
+    'thumbnailUrl': absolute(work.cover_url),
+    'uploadDate': new Date(work.published_at * 1000).toISOString(),
+    // 视频地址可能带时效签名，这里只给播放页地址
+    'embedUrl': `${siteUrl}${localePath(`/watch/${work.id}`)}`,
+    'author': {
+      '@type': 'Person',
+      'name': author,
+      ...(work.author?.id ? { url: `${siteUrl}${localePath(`/author/${work.author.id}`)}` } : {}),
+    },
+    'interactionStatistic': {
+      '@type': 'InteractionCounter',
+      'interactionType': { '@type': 'WatchAction' },
+      'userInteractionCount': work.view_count || 0,
+    },
+  }
+  if (work.duration > 0)
+    data.duration = `PT${Math.round(work.duration)}S`
+  return JSON.stringify(data)
+})
+useHead({
+  script: computed(() => videoJsonLd.value ? [{ type: 'application/ld+json', innerHTML: videoJsonLd.value }] : []),
 })
 
 const videoRef = ref<HTMLVideoElement | null>(null)
