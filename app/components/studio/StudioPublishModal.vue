@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import campaignApi from '~/api/campaign'
+import assetApi from '~/api/asset'
 import StudioWorkVisibility from '~/components/studio/StudioWorkVisibility.vue'
 import workApi from '~/api/work'
 import type { Asset, Work } from '~/types/creative'
@@ -10,12 +11,15 @@ import { WORK_REGIONS, workFeedLang, workRegionCode } from '~/utils/work-lang'
 
 const { t, locale } = useI18n()
 
+type PublishVideo = { id: number, name: string, url: string, cover_url?: string }
+
 /**
- * 从视频资产发布作品（POST /user/work）。入口：资产页「发布为作品」、画布视频节点右键「发布为作品」。
+ * 从视频资产发布作品（POST /user/work）。
+ * 入口：画布顶栏「发布作品」（弹窗内上传或从资产库选视频）、资产页「发布为作品」、创作台成片。
  */
 const props = defineProps<{
   open: boolean
-  asset: { id: number, name: string, url: string, cover_url?: string } | null
+  asset: PublishVideo | null
   projectId?: number
   /** 从画布发布时传入。仅明确公开过程或开放做同款时，观众才可查看画布。 */
   canvasId?: number
@@ -30,12 +34,36 @@ const toast = useToast()
 const localePath = useLocalePath()
 const { openSettings } = useSettingsModal()
 const submitting = ref(false)
+const uploading = ref(false)
+const uploadPercent = ref(0)
+const dragging = ref(false)
 const pickerOpen = ref(false)
+const videoPickerOpen = ref(false)
+const videoInput = ref<HTMLInputElement | null>(null)
+const video = ref<PublishVideo | null>(null)
+/** 画布顶栏打开时没有预选成片，弹窗里上传或从资产库选视频 */
+const allowPickVideo = computed(() => !props.asset)
+const busy = computed(() => submitting.value || uploading.value)
 const { names: categories, load: loadCategories } = useContentCategories('work')
 const form = reactive({ title: '', description: '', category: '', cover: '', coverId: undefined as number | undefined, visibility: 'video' as WorkVisibility, region: workFeedLang(locale.value) })
 const error = ref('')
 const coverFrame = ref<{ width: number, height: number } | null>(null)
 const { running: runningCampaign, loadList: loadCampaigns } = useCampaign()
+
+function titleFromName(name: string) {
+  const base = name.replace(/\.[a-z0-9]+$/i, '')
+  return base && !/^GT\d+/.test(base) ? base : ''
+}
+
+function isVideoFile(file: File) {
+  return file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)
+}
+
+function setVideo(asset: PublishVideo) {
+  video.value = { id: asset.id, name: asset.name, url: asset.url, cover_url: asset.cover_url }
+  if (!form.title.trim())
+    form.title = titleFromName(asset.name || '')
+}
 
 /** 封面框跟着原图比例走，最长边 220，避免竖图被塞进横框裁掉两边 */
 function onCoverLoad(event: Event) {
@@ -56,8 +84,11 @@ watch(() => props.open, async (open, _previous, onCleanup) => {
     return
   let closed = false
   onCleanup(() => { closed = true })
-  const base = (props.asset?.name || '').replace(/\.[a-z0-9]+$/i, '')
-  form.title = base && !/^GT\d+/.test(base) ? base : ''
+  video.value = props.asset ? { ...props.asset } : null
+  uploading.value = false
+  uploadPercent.value = 0
+  dragging.value = false
+  form.title = titleFromName(props.asset?.name || '')
   form.description = ''
   form.category = ''
   form.cover = ''
@@ -105,8 +136,76 @@ function onCoverPicked(assets: Asset[]) {
   form.coverId = asset.id
 }
 
+function onVideoPicked(assets: Asset[]) {
+  const asset = assets.find(item => item.type === 'video')
+  if (!asset) {
+    error.value = t('只支持视频文件')
+    return
+  }
+  videoPickerOpen.value = false
+  error.value = ''
+  setVideo(asset)
+}
+
+function pickVideoFile() {
+  if (busy.value)
+    return
+  videoInput.value?.click()
+}
+
+function onVideoFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file)
+    void uploadVideoFile(file)
+}
+
+function onVideoDrop(event: DragEvent) {
+  dragging.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file)
+    void uploadVideoFile(file)
+}
+
+async function uploadVideoFile(file: File) {
+  if (busy.value)
+    return
+  if (!isVideoFile(file)) {
+    error.value = t('只支持视频文件')
+    return
+  }
+  uploading.value = true
+  uploadPercent.value = 0
+  error.value = ''
+  try {
+    const res = await assetApi.upload(
+      file,
+      props.canvasId ? { canvasId: props.canvasId } : undefined,
+      'upload',
+      undefined,
+      (percent) => { uploadPercent.value = percent },
+    )
+    if (!res?.success || !res.data) {
+      error.value = res?.message || t('上传失败，请稍后重试')
+      return
+    }
+    if (res.data.type !== 'video') {
+      error.value = t('只支持视频文件')
+      return
+    }
+    setVideo(res.data)
+  }
+  catch {
+    error.value = t('上传失败，请稍后重试')
+  }
+  finally {
+    uploading.value = false
+  }
+}
+
 async function submit() {
-  if (submitting.value || !props.asset || !form.category)
+  if (busy.value || !video.value || !form.category)
     return
   const title = form.title.trim()
   if (!title) {
@@ -120,7 +219,7 @@ async function submit() {
       title,
       description: form.description.trim(),
       category: form.category,
-      asset_id: props.asset.id,
+      asset_id: video.value.id,
       project_id: props.projectId || undefined,
       canvas_id: props.canvasId || undefined,
       cover_url: form.cover.trim() || undefined,
@@ -187,20 +286,59 @@ async function submit() {
 <template>
   <Teleport to="body">
     <!-- 只允许右上角叉号和「取消」关闭。点遮罩、按 Esc、在里面按下再滑出去松手，都会误关正在填的表单 -->
-    <div v-if="open && asset" class="studio-modal-mask" @pointerdown.stop @click.stop>
+    <div v-if="open" class="studio-modal-mask" @pointerdown.stop @click.stop>
       <div class="studio-modal publish-modal publish-modal--fit" role="dialog" aria-modal="true" aria-labelledby="publish-title">
         <header class="asset-picker__head">
           <div>
-            <h2 id="publish-title">{{ t('发布为作品') }}</h2>
+            <h2 id="publish-title">{{ t('发布作品') }}</h2>
             <p>{{ t('发布后出现在首页「精选成片」，可随时下架') }}</p>
           </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
+          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="busy" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
           </button>
         </header>
 
         <div class="publish-modal__body">
-          <video class="publish-stage" :src="resolveMediaUrl(asset.url)" :poster="form.cover ? resolveMediaUrl(form.cover) : (asset.cover_url ? resolveMediaUrl(asset.cover_url) : undefined)" controls muted playsinline preload="metadata" />
+          <div v-if="video" class="publish-stage-wrap">
+            <video class="publish-stage" :src="resolveMediaUrl(video.url)" :poster="form.cover ? resolveMediaUrl(form.cover) : (video.cover_url ? resolveMediaUrl(video.cover_url) : undefined)" controls muted playsinline preload="metadata" />
+            <button
+              v-if="allowPickVideo"
+              type="button"
+              class="publish-stage-replace"
+              :disabled="busy"
+              @click="pickVideoFile"
+            >
+              {{ t('更换视频') }}
+            </button>
+          </div>
+          <div
+            v-else
+            class="publish-drop"
+            :class="{ 'is-drag': dragging, 'is-busy': uploading }"
+            role="button"
+            tabindex="0"
+            :aria-label="t('点击或拖入成片视频')"
+            @click="pickVideoFile"
+            @keydown.enter.prevent="pickVideoFile"
+            @dragenter.prevent="dragging = true"
+            @dragover.prevent="dragging = true"
+            @dragleave.prevent="dragging = false"
+            @drop.prevent="onVideoDrop"
+          >
+            <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-upload'" class="size-7" :class="{ 'animate-spin': uploading }" />
+            <em>{{ uploading ? t('上传中…') : t('点击或拖入成片视频') }}</em>
+            <small v-if="uploading && uploadPercent">{{ uploadPercent }}%</small>
+            <button
+              v-else
+              type="button"
+              class="publish-drop__lib"
+              :disabled="busy"
+              @click.stop="videoPickerOpen = true"
+            >
+              {{ t('从资产库选择') }}
+            </button>
+          </div>
+          <input ref="videoInput" type="file" accept="video/*" hidden @change="onVideoFile">
           <div class="publish-modal__form">
             <label class="publish-field">
               <span>{{ t('标题') }} <i>*</i></span>
@@ -254,7 +392,7 @@ async function submit() {
                   class="publish-cover__shot"
                   :style="coverFrame ? { width: `${coverFrame.width}px`, height: `${coverFrame.height}px` } : undefined"
                   :aria-label="form.cover ? t('更换封面') : t('从资产库选择')"
-                  :disabled="submitting"
+                  :disabled="busy"
                   @click="pickerOpen = true"
                 >
                   <img v-if="form.cover" :src="resolveMediaUrl(form.cover)" alt="" @load="onCoverLoad">
@@ -265,7 +403,7 @@ async function submit() {
                   type="button"
                   class="publish-cover__x"
                   :aria-label="t('清除')"
-                  :disabled="submitting"
+                  :disabled="busy"
                   @click="form.cover = ''; form.coverId = undefined; coverFrame = null"
                 >
                   <UIcon name="i-lucide-x" class="size-3.5" />
@@ -278,8 +416,8 @@ async function submit() {
         </div>
 
         <footer class="publish-modal__foot">
-          <button type="button" class="plan-btn plan-btn--ghost" :disabled="submitting" @click="emit('close')">{{ t('取消') }}</button>
-          <button type="button" class="plan-btn plan-btn--solid" :disabled="submitting || !form.category" @click="submit">
+          <button type="button" class="plan-btn plan-btn--ghost" :disabled="busy" @click="emit('close')">{{ t('取消') }}</button>
+          <button type="button" class="plan-btn plan-btn--solid" :disabled="busy || !form.category || !video" @click="submit">
             {{ submitting ? t('发布中…') : t('发布') }}
           </button>
         </footer>
@@ -294,6 +432,16 @@ async function submit() {
       :accept="['image']"
       @close="pickerOpen = false"
       @pick="onCoverPicked"
+    />
+    <CanvasAssetPicker
+      :open="videoPickerOpen"
+      :title="t('选择视频')"
+      :canvas="Boolean(canvasId)"
+      upload-source="upload"
+      single
+      :accept="['video']"
+      @close="videoPickerOpen = false"
+      @pick="onVideoPicked"
     />
   </Teleport>
 </template>

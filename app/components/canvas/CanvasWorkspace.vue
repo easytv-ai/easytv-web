@@ -266,7 +266,6 @@ const CanvasFlipModal = lazyOverlay(() => import('~/components/canvas/CanvasFlip
 const CanvasTextPickModal = lazyOverlay(() => import('~/components/canvas/CanvasTextPickModal.vue'))
 const CanvasHelpModal = lazyOverlay(() => import('~/components/canvas/CanvasHelpModal.vue'))
 const StudioAssetSaveModal = lazyOverlay(() => import('~/components/studio/StudioAssetSaveModal.vue'))
-const StudioPublishModal = lazyOverlay(() => import('~/components/studio/StudioPublishModal.vue'))
 const CanvasWorkflowPanel = lazyOverlay(() => import('~/components/canvas/CanvasWorkflowPanel.vue'))
 const CanvasMatrixPanel = lazyOverlay(() => import('~/components/canvas/CanvasMatrixPanel.vue'))
 const CanvasRunQueuePanel = lazyOverlay(() => import('~/components/canvas/CanvasRunQueuePanel.vue'))
@@ -3972,8 +3971,6 @@ watch([workspaceTeamId, () => props.canvasId, () => props.readonly, practiceLock
   assetSaveTarget.value = null
 })
 
-/** 视频节点且内容来自资产（上传/生成产物）时可直接发布 */
-const publishTarget = ref<{ id: number, name: string, url: string } | null>(null)
 /** 组折叠成叠卡时按位置取首张当封面，所以「设为组封面」= 把它排到组内第一位 */
 const coverTarget = computed(() => {
   const node = selected.value
@@ -4031,19 +4028,6 @@ function onNodeMenuSetCover() {
   const rest = target.kids.filter(item => item.id !== target.node.id)
   layoutGroupChildren(target.group, [target.node, ...rest], target.group.data.layout)
   pushHistory()
-}
-
-const canPublishSelected = computed(() => {
-  const node = selected.value
-  return Boolean(node && isContentNode(node) && (node.data.kind === 'video' || node.data.kind === 'director') && node.data.assetId && node.data.content)
-})
-
-function onNodeMenuPublish() {
-  const node = selected.value
-  nodeMenu.value = null
-  if (!node || !isContentNode(node) || !node.data.assetId)
-    return
-  publishTarget.value = { id: node.data.assetId, name: shownNodeName(node), url: node.data.content }
 }
 
 function onNodeMenuRemove() {
@@ -10449,7 +10433,6 @@ async function stopFollowing() {
       :y="nodeMenu.y"
       :is-mac="isMac"
       :save-destination="nodeMenuAsset ? (workspaceTeamId ? 'team' : 'personal') : undefined"
-      :can-publish="canPublishSelected"
       :can-retake="canRetake"
       :retake-reason="retakeReason"
       :can-extend="canVideoOps"
@@ -10465,7 +10448,6 @@ async function stopFollowing() {
       @duplicate="onNodeMenuDuplicate"
       @remove="onNodeMenuRemove"
       @save-asset="onNodeMenuSaveAsset"
-      @publish="onNodeMenuPublish"
       @retake="onNodeMenuRetake"
       @extend="onNodeMenuExtend"
       @upscale="onNodeMenuUpscale"
@@ -10525,14 +10507,6 @@ async function stopFollowing() {
       :asset-id="assetSaveTarget.id"
       :expected-url="assetSaveTarget.url"
       @close="assetSaveTarget = null"
-    />
-
-    <StudioPublishModal
-      v-if="publishTarget"
-      :open="!!publishTarget"
-      :canvas-id="props.canvasId"
-      :asset="publishTarget"
-      @close="publishTarget = null"
     />
 
     <svg

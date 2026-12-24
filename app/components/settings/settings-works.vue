@@ -69,7 +69,7 @@ function setStatus(value: WorkStatus | '') {
 
 const worksFiltered = computed(() => Boolean(keyword.value.trim() || statusFilter.value !== ''))
 const worksEmptyTitle = computed(() => worksFiltered.value ? t('account.work.emptyFiltered') : t('还没有发布过作品'))
-const worksEmptyHint = computed(() => worksFiltered.value ? '' : t('在资产页或画布视频节点上选择「发布为作品」。'))
+const worksEmptyHint = computed(() => worksFiltered.value ? '' : t('在画布顶栏点「发布作品」，上传视频即可。'))
 
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
@@ -272,7 +272,7 @@ onUnmounted(() => {
           :title="worksEmptyTitle"
           :description="worksEmptyHint"
         >
-          <NuxtLink v-if="!worksFiltered" :to="localePath('/assets')" class="plan-btn plan-btn--solid">{{ t('去资产页') }}</NuxtLink>
+          <NuxtLink v-if="!worksFiltered" :to="localePath('/canvas')" class="plan-btn plan-btn--solid">{{ t('去画布发布') }}</NuxtLink>
         </StudioEmpty>
       </template>
       <ul class="work-list">

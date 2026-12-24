@@ -1179,6 +1179,7 @@ async function saveAsSkill() {
 
 // ---- 只读分享 ----
 const shareOpen = ref(false)
+const publishOpen = ref(false)
 
 async function openShare() {
   if (blockedByPractice())
@@ -1189,6 +1190,14 @@ async function openShare() {
       return
   }
   shareOpen.value = true
+}
+
+async function openPublish() {
+  if (blockedByPractice())
+    return
+  if (!canvasId.value)
+    await save(true)
+  publishOpen.value = true
 }
 
 // ---- 版本历史 ----
@@ -1243,6 +1252,7 @@ function resetToNewProject() {
   canvasOpenComments.value = 0
   canvasCommentMarks.value = {}
   shareOpen.value = false
+  publishOpen.value = false
   historyOpen.value = false
   skillEditorOpen.value = false
   conflictOpen.value = false
@@ -1683,6 +1693,17 @@ function onResizeStart(event: PointerEvent) {
           Agent
           <span class="canvas-tip canvas-tip--down">{{ t('打开对话') }}</span>
         </button>
+        <button
+          v-if="!readonly && !practiceSession.active"
+          type="button"
+          class="canvas-editor__publish"
+          :disabled="loading || booting"
+          :aria-label="t('发布作品')"
+          @click="openPublish"
+        >
+          <UIcon name="i-lucide-send" class="size-4" />
+          {{ t('发布作品') }}
+        </button>
         <div class="canvas-editor__tools">
           <div id="canvas-faces-slot" class="canvas-faces-slot" />
           <template v-if="!readonly">
@@ -1814,6 +1835,13 @@ function onResizeStart(event: PointerEvent) {
     </Transition>
     <ClientOnly>
       <CanvasShareModal :open="shareOpen" :canvas-id="canvasId" @close="shareOpen = false" />
+      <StudioPublishModal
+        :open="publishOpen"
+        :asset="null"
+        :project-id="boundProjectId || undefined"
+        :canvas-id="canvasId || undefined"
+        @close="publishOpen = false"
+      />
       <CanvasLibtvImport
         v-if="devLibtv && CanvasLibtvImport"
         :open="libtvOpen"

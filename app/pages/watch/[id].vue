@@ -80,7 +80,7 @@ useSeoMeta({
 })
 
 const videoRef = ref<HTMLVideoElement | null>(null)
-/** 点过播放后才揭开封面。没播之前一直显示作者选的封面，不用视频首帧顶掉。 */
+/** 播过之后才出进度条和清晰度。封面不盖在视频上，直接看成片。 */
 const played = ref(false)
 const railRef = ref<HTMLElement | null>(null)
 const playing = ref(false)
@@ -175,7 +175,6 @@ watch(videoRef, (video, _, onCleanup) => {
     quality.value = { options: [], selected: 0 }
   })
 }, { flush: 'post' })
-const poster = computed(() => resolveMediaUrl(current.value?.cover_url))
 
 function formatDate(ts: number) {
   if (!ts)
@@ -672,7 +671,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
         @playing="playing = played = true"
         @pause="playing = false"
         playsinline
-        :preload="poster ? 'metadata' : 'auto'"
+        preload="auto"
         @click="togglePlay"
         @timeupdate="onTimeUpdate"
         @loadedmetadata="onLoaded"
@@ -680,14 +679,6 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
         @progress="onBufferProgress"
         @ended="playing = false"
       />
-      
-      <img
-        v-if="current && poster"
-        class="watch-poster"
-        :class="{ 'is-off': played }"
-        :src="poster"
-        alt=""
-      >
 
       <div v-if="current && !playing" class="watch-hero">
         <button type="button" class="watch-play" :aria-label="t('播放')" @click="togglePlay">

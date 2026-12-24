@@ -14,7 +14,7 @@ function renderMenu(saveDestination?: 'personal' | 'team', deleteOnly = false) {
     setup: () => ({
       x: 0, y: 0, locked: false, deleteOnly, saveDestination, cmd: 'Ctrl+',
       canViewPano: false, canSetCover: false, hasVideoOps: false, canRetake: false,
-      canExtend: false, canUpscale: false, canPublish: false, t: (key: string) => key,
+      canExtend: false, canUpscale: false, t: (key: string) => key,
     }),
   }))
 }
@@ -35,6 +35,23 @@ describe('画布保存到资产库', () => {
     expect(workspace).toContain(':asset-id="assetSaveTarget.id"')
     expect(workspace).toContain(':expected-url="assetSaveTarget.url"')
   })
+})
+
+it('画布从顶栏发布作品，弹窗里上传视频，不再从节点右键发布', () => {
+  const page = readFileSync('app/pages/canvas/index.vue', 'utf8')
+  const modal = readFileSync('app/components/studio/StudioPublishModal.vue', 'utf8')
+  const workspace = readFileSync('app/components/canvas/CanvasWorkspace.vue', 'utf8')
+  expect(page).toContain("t('发布作品')")
+  expect(page).toContain('openPublish')
+  expect(page).toContain('<StudioPublishModal')
+  expect(page).toContain(':asset="null"')
+  expect(modal).toContain('accept="video/*"')
+  expect(modal).toContain("t('点击或拖入成片视频')")
+  expect(modal).toContain('upload-source="upload"')
+  expect(modal).toContain('upload-source="cover"')
+  expect(menu).not.toContain('发布为作品')
+  expect(workspace).not.toContain('onNodeMenuPublish')
+  expect(workspace).not.toContain('StudioPublishModal')
 })
 
 it('技能内容编辑器是目录 + SKILL.md 双栏', () => {

@@ -6,8 +6,6 @@ const props = withDefaults(defineProps<{
   y: number
   isMac?: boolean
   saveDestination?: 'personal' | 'team'
-  /** 选中的是带视频资产的节点时可发布为作品 */
-  canPublish?: boolean
   /** 已完成的视频节点可重拍 / 续写 / 超分（API.md 10.3） */
   canRetake?: boolean
   canExtend?: boolean
@@ -24,7 +22,6 @@ const props = withDefaults(defineProps<{
   retakeReason?: string
 }>(), {
   isMac: false,
-  canPublish: false,
   canRetake: false,
   canExtend: false,
   canUpscale: false,
@@ -40,7 +37,6 @@ const emit = defineEmits<{
   duplicate: []
   remove: []
   'save-asset': []
-  publish: []
   retake: []
   extend: []
   upscale: []
@@ -161,12 +157,6 @@ const cmd = computed(() => props.isMac ? '⌘' : 'Ctrl+')
       <span>
         <UIcon name="i-lucide-folder-plus" class="size-4" />
         {{ saveDestination === 'team' ? t('assets.library.saveTeam') : t('assets.library.savePersonal') }}
-      </span>
-    </button>
-    <button v-if="canPublish" type="button" @click="emit('publish')">
-      <span>
-        <UIcon name="i-lucide-send" class="size-4" />
-        {{ t('发布为作品') }}
       </span>
     </button>
     <i class="canvas-ctx__line" />

@@ -2703,14 +2703,14 @@ html.is-switching-space .studio-content > :not(.space-switch-veil) {
 }
 
 .show-card__text strong {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
   color: var(--st-text);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .show-card__text span {
@@ -3281,7 +3281,7 @@ html:not(.dark) .home-board--item {
   .show-card__meta { align-items: center; gap: 10px; padding: 12px 1px 0; }
   .show-card__avatar { width: 34px; height: 34px; background: var(--st-hover); color: var(--st-text-soft); }
   .show-card__text { flex: 1; gap: 3px; }
-  .show-card__text strong { font-size: 16px; overflow-wrap: anywhere; text-wrap: balance; }
+  .show-card__text strong { font-size: 16px; }
   .show-card__text > * { max-width: 100%; min-width: 0; }
   .show-card__text a:focus-visible { text-decoration: underline; }
   .show-card__author-link { color: var(--st-text-soft); }

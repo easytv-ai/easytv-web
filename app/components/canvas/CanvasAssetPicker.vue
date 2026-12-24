@@ -38,8 +38,8 @@ const props = withDefaults(defineProps<{
   single?: boolean
   /** 打开即弹系统文件选择框 */
   autoUpload?: boolean
-  /** 只用于此处新上传的业务附件。选择已有素材不会改变它的来源和用途。 */
-  uploadSource?: 'cover' | 'skill_video'
+  /** 只用于此处新上传的业务附件。选择已有素材不会改变它的来源和用途。upload 走普通上传记录（发布成片）。 */
+  uploadSource?: 'cover' | 'skill_video' | 'upload'
 }>(), {
   title: '',
   accept: () => ['image', 'video', 'audio'],

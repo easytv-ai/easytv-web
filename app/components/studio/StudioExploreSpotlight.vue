@@ -116,8 +116,9 @@ watch(() => props.rows, () => { selected.value = 0 })
   font-size: clamp(28px, 2.65vw, 44px);
   line-height: 1.24;
   font-weight: 750;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  text-wrap: pretty;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
