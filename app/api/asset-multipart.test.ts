@@ -13,6 +13,7 @@ class Upload {
   open = vi.fn()
   setRequestHeader = vi.fn()
   onload = () => {}
+  onerror = () => {}
 
   send(blob: Blob) {
     if (put(this, blob) === false)
@@ -142,6 +143,17 @@ describe('OSS 分片上传', () => {
       { session_id: 'session', part_number: 3 },
     ])
     expect(put.mock.calls.map(([xhr]) => xhr.open.mock.calls[0][1])).toEqual(['first', 'expired', 'renewed'])
+  })
+
+  it('OSS 连续网络错误提示检查访问来源，保留续传键，不提交合并或回退重传', async () => {
+    put.mockImplementation((xhr: Upload) => {
+      xhr.onerror()
+      return false
+    })
+    expect(await send('network')).toMatchObject({ success: false, message: expect.stringContaining('跨域') })
+    expect([...store.values()]).toEqual(['network'])
+    expect(api.post.mock.calls.some(([url]) => url.endsWith('/complete'))).toBe(false)
+    expect(fallback).not.toHaveBeenCalled()
   })
 
   it('上次合并响应丢失后，重选同一文件复用请求键，内容不同的同名文件分开处理', async () => {

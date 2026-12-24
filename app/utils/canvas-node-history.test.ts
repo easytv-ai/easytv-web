@@ -42,6 +42,9 @@ describe('节点历史结果', () => {
   })
 
   it('切回某条：改 content / assetId，任务状态指回那条成功任务', () => {
+    const node = { inputSnapshot: { prompt: '另一条任务' } }
+    Object.assign(node, nodeCandidatePatch(cand()))
+    expect(node.inputSnapshot).toBeUndefined()
     expect(nodeCandidatePatch(cand({ task_id: 7, asset_id: 21, url: ' https://cdn.example/v.mp4 ' }))).toEqual({
       content: 'https://cdn.example/v.mp4',
       assetId: 21,

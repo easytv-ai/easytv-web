@@ -47,6 +47,7 @@ const props = withDefaults(defineProps<{
   total?: number
   /** retake 变体：上次圈选的区间（0–1）。没有则打开时落在第一段 */
   initialRange?: { start: number, end: number } | null
+  initialSettings?: { model?: string, params?: Record<string, unknown> } | null
 }>(), {
   prompt: '',
   models: () => [],
@@ -57,6 +58,7 @@ const props = withDefaults(defineProps<{
   variant: 'extend',
   total: 5,
   initialRange: null,
+  initialSettings: null,
 })
 
 const emit = defineEmits<{
@@ -386,8 +388,9 @@ function snapRetakeWindow(mode: 'move' | 'start' | 'end' | 'fit', lengthSeconds?
   })
   start.value = snapped.start
   end.value = snapped.end
-  if (snapped.seconds > 0 && mode !== 'move')
-    seconds.value = snapped.seconds
+  // 选区不能超过原片，但模型可以生成更长的片段。仅拖动边界时按新选区更新生成档位。
+  if (snapped.seconds > 0 && (mode === 'start' || mode === 'end'))
+    seconds.value = retakeOutputSeconds(snapped.seconds, retakeDurations.value)
 }
 
 function clampRange(nextStart: number, nextEnd: number) {
@@ -582,25 +585,23 @@ watch(() => [props.open, props.src] as const, ([open, src], prev) => {
   // 视频延长写的是「接下来发生什么」，不能把上一条成片的提示词带进来，否则模型会重拍同一镜
   if (!prev?.[0]) {
     prompt.value = type.value === 'extend' ? '' : (props.prompt || '')
-    secondsTouched.value = false
-    ratioTouched.value = false
-    resolution.value = '720P'
-    ratio.value = '9:16'
+    const saved = isRetake.value ? props.initialSettings : null
+    const params = saved?.params
+    secondsTouched.value = Number(params?.duration) > 0
+    seconds.value = secondsTouched.value ? Number(params?.duration) : 5
+    ratioTouched.value = !!params?.ratio
+    ratio.value = String(params?.ratio || (isRetake.value ? '9:16' : '智能'))
+    resolution.value = String(params?.resolution || (isRetake.value ? '720P' : '720p'))
+    audio.value = params?.audio !== false
+    modelId.value = saved?.model || props.models[0]?.id || ''
+    clearStyle()
+    cameraMoves.value = []
+    videoFormat.value = 'mp4'
+    count.value = 1
   }
-  modelId.value = props.models[0]?.id || ''
   pickListedModel()
   playing.value = false
   muted.value = false
-  clearStyle()
-  cameraMoves.value = []
-  if (!isRetake.value) {
-    seconds.value = 5
-    resolution.value = '720p'
-    ratio.value = '智能'
-  }
-  videoFormat.value = 'mp4'
-  audio.value = true
-  count.value = 1
   popover.value = ''
   syncRetakeOutput()
   void captureFrames(src)

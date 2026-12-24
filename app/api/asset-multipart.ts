@@ -51,7 +51,7 @@ async function resumeSlot(file: File, context: string) {
 
 function putPart(url: string, blob: Blob, progress: (loaded: number) => void, signal?: AbortSignal) {
   // 不经 http 封装，避免把站点的登录信息发送到 OSS。由浏览器根据 Blob 设置 Content-Length。
-  return new Promise<boolean>((resolve) => {
+  return new Promise<'ok' | 'network' | 'failed'>((resolve) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', url)
     xhr.timeout = 300_000
@@ -59,12 +59,13 @@ function putPart(url: string, blob: Blob, progress: (loaded: number) => void, si
     xhr.upload.onprogress = event => progress(event.loaded)
     const cancel = () => xhr.abort()
     signal?.addEventListener('abort', cancel, { once: true })
-    const finish = (ok: boolean) => {
+    const finish = (result: 'ok' | 'network' | 'failed') => {
       signal?.removeEventListener('abort', cancel)
-      resolve(ok)
+      resolve(result)
     }
-    xhr.onload = () => finish(xhr.status === 200)
-    xhr.onerror = xhr.onabort = xhr.ontimeout = () => finish(false)
+    xhr.onload = () => finish(xhr.status === 200 ? 'ok' : 'failed')
+    xhr.onerror = () => finish('network')
+    xhr.onabort = xhr.ontimeout = () => finish('failed')
     xhr.send(blob)
   })
 }
@@ -78,6 +79,7 @@ async function sendParts(file: File, session: Session, owner: string, progress?:
   const loaded = new Map<number, number>()
   let total = 0
   let failed = false
+  let unreachable = false
   function report(number: number, bytes: number) {
     const previous = loaded.get(number) || 0
     if (failed || bytes <= previous)
@@ -120,10 +122,13 @@ async function sendParts(file: File, session: Session, owner: string, progress?:
       const url = !attempt && signed ? signed : (await sign(number))?.url
       if (!url || !valid())
         break
-      if (await putPart(url, blob, bytes => report(number, bytes), signal)) {
+      const result = await putPart(url, blob, bytes => report(number, bytes), signal)
+      if (result === 'ok') {
         report(number, blob.size)
         return
       }
+      if (attempt === 2 && result === 'network')
+        unreachable = true
     }
     failed = true
   }
@@ -151,7 +156,7 @@ async function sendParts(file: File, session: Session, owner: string, progress?:
     }
     await Promise.all([worker(), worker(), worker()])
   }
-  return valid()
+  return unreachable ? 'network' : valid()
 }
 
 type InitResult = ApiResponse<Session> & { statusCode?: number, transportError?: string }
@@ -285,8 +290,12 @@ export async function uploadMultipart(file: File, mime: string, form: FormData, 
           clearKey = Boolean(abort?.success)
           return interrupted
         }
-        if (!sent || workspace() !== owner)
+        if (!sent || workspace() !== owner || signal?.aborted)
           return interrupted
+        if (sent === 'network') {
+          const message = tryUseNuxtApp()?.$i18n?.t('assets.storageUnavailable') || '无法连接视频存储服务，请检查网络和当前网址的跨域设置。'
+          return { success: false, message }
+        }
       }
       result = await completeMultipart(session, init, owner, interrupted, signal)
     }

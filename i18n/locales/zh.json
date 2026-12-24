@@ -2459,7 +2459,7 @@
     "inspector": {
       "noLastFrame": "不支持尾帧",
       "noFirstFrame": "不支持首帧",
-      "useAsFirstFrame": "以当前图为首帧",
+      "removeImagesForText": "请先移除图片，再切换到文生视频",
       "presetNameRequired": "先写一个预设名称",
       "extendNeedsVideo": "先接一段视频，再续写",
       "omniAudioOnly": "全能参考不能只有音频，再接一张图或一段视频",
@@ -2895,6 +2895,12 @@
       "storyboard": "故事板"
     },
     "player": {
+      "smooth": "流畅",
+      "hd": "高清",
+      "fullHd": "超清",
+      "original": "原画质",
+      "preview": "预览",
+      "previewHint": "高清播放暂不可用，已切换到预览视频",
       "rate": "{n}x"
     }
   },
@@ -3689,6 +3695,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "无法连接视频存储服务，请检查网络和当前网址的跨域设置。",
     "uploadInterrupted": "上传中断，请重新选择同一文件继续上传",
     "subject": {
       "detail": "主体详情",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameMarks, roughCut } from './canvas-timeline'
+import { frameMarks, previewRuns, roughCut } from './canvas-timeline'
 import { arrangeClips, captionLayers, cutClip, fitLayers, layerRows, rulerMarks, sceneArgs, sceneTimes, scorePlan, shotStats, timelineArgs, timelineMedia, transitionDuration, trimClip, type EditClip, type EditLayer } from './canvas-timeline'
 import { renderScore } from './canvas-agent-score'
 import { sanitizeGraphForSave } from './canvas-graph-save'
@@ -11,6 +11,29 @@ const clip: EditClip = {
 }
 
 describe('画布智能剪辑', () => {
+  it('连续分割不换播放器，预加载跳过连续段直达下个素材', () => {
+    const parts = cutClip(clip, [1, 2])!
+    const next = { ...clip, url: '/upload/b.mp4', start: 7, end: 10 }
+    const runs = previewRuns([...parts, next])
+    expect(runs.map(run => run.after)).toEqual([3, 3, 3, 4])
+    expect(runs[0]!.key).toBe(runs[2]!.key)
+    expect(runs[2]!.key).not.toBe(runs[3]!.key)
+  })
+
+  it('跳剪、重复片段、图片和显式转场都需要独立准备下一帧', () => {
+    const next = { ...clip, start: 7, end: 10 }
+    for (const pair of [
+      [clip, { ...next, start: 7.2 }],
+      [clip, clip],
+      [clip, { ...next, kind: 'image' }],
+      [{ ...clip, transition: { type: 'fade', duration: 0.5 } }, next],
+    ] satisfies EditClip[][]) {
+      const runs = previewRuns(pair)
+      expect(runs[0]!.after).toBe(1)
+      expect(runs[0]!.key).not.toBe(runs[1]!.key)
+    }
+  })
+
   it('按输出帧率生成刻度，粗剪保持素材入点并按镜头居中截取', () => {
     expect(frameMarks(2, 1140).slice(0, 4)).toEqual([0, 5 / 30, 10 / 30, 0.5])
     expect(frameMarks(30, 1100)).toEqual(rulerMarks(30, 1100))

@@ -6,7 +6,7 @@ import CanvasTimelinePanel from './CanvasTimelinePanel.vue'
 import CanvasTimelineLayer from './CanvasTimelineLayer.vue'
 import CanvasTimelineStrip from './CanvasTimelineStrip.vue'
 import { TIMELINE_KEY, type TimelineResource } from '~/composables/useCanvasTimeline'
-import { arrangeClips, clipLight, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
+import { arrangeClips, clipLight, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, previewRuns, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
 import { SPLIT_MIN_PART } from '~/utils/canvas-video-merge'
 import { resolveMediaUrl } from '~/utils/media'
 
@@ -15,7 +15,10 @@ const { t } = useI18n()
 const editor = inject(TIMELINE_KEY)!
 const { host, running, canUndo, canRedo } = editor
 const active = computed(() => editor.active.value === props.id)
-const video = ref<HTMLVideoElement>()
+const output = ref<HTMLElement>()
+const waiting = ref(false)
+const nextReady = ref(false)
+const nextFailed = ref(false)
 const still = ref<HTMLCanvasElement>()
 const holding = ref(false)
 const loadingPicture = ref(true)
@@ -36,6 +39,13 @@ const clip = computed(() => current.value?.clip)
 const preview = computed(() => hover.value === undefined ? current.value
   : track.value.items.find(item => item.until > hover.value!) ?? current.value)
 const picture = computed(() => preview.value?.clip)
+const runs = computed(() => previewRuns(props.clips))
+const run = computed(() => preview.value && runs.value[preview.value.index])
+const upcoming = computed(() => {
+  if (!run.value || !active.value || (hover.value !== undefined && !picture.value?.transition)) return
+  return track.value.items[run.value.after]
+})
+const shots = computed(() => upcoming.value ? [preview.value!, upcoming.value] : preview.value ? [preview.value] : [])
 const cuts = computed(() => clip.value?.kind === 'video' && current.value && cutClip(clip.value, [time.value - current.value.offset]))
 const dragging = ref<number>()
 const draggedResource = shallowRef<TimelineResource>()
@@ -137,7 +147,7 @@ const layerDrag = ref<{ id: string, x: number, at: number, start: number, length
 const shownTime = computed(() => hover.value ?? time.value)
 const incoming = computed(() => {
   const item = preview.value
-  if (!item?.clip.transition) return
+  if (!item?.clip.transition || !nextReady.value) return
   const next = track.value.items[item.index + 1]?.clip
   const duration = transitionDuration(item.clip, next)
   if (!duration || !next || shownTime.value < item.until - duration) return
@@ -150,7 +160,7 @@ const incoming = computed(() => {
   }
   const flash = type === 'fadeblack' || type === 'fadewhite'
   return {
-    next, opacity: flash ? Math.min(1, p * 2) : type === 'fade' ? p : 1,
+    opacity: flash ? Math.min(1, p * 2) : type === 'fade' ? p : 1,
     clipPath: type in masks ? 'inset(' + masks[type as keyof typeof masks] + ')' : '',
     background: type === 'fadewhite' ? 'white' : 'black',
     inner: flash ? Math.max(0, 2 * p - 1) : 1,
@@ -333,10 +343,15 @@ watch(() => props.layers, (layers, before) => {
 let frame = 0
 let lastTick = 0
 let revision = 0
+function currentVideo() {
+  return output.value?.querySelector<HTMLVideoElement>('.main-shot > video') ?? undefined
+}
+
 function pause() {
   revision++
   playing.value = false
-  video.value?.pause()
+  waiting.value = false
+  currentVideo()?.pause()
   cancelAnimationFrame(frame)
 }
 
@@ -361,9 +376,14 @@ function holdFrame(previous?: HTMLVideoElement) {
   holding.value = true
 }
 
-watch(() => picture.value?.url, () => {
+watch(() => run.value?.key, () => {
+  // During playback the incoming element already has its first frame.
+  if (playing.value) {
+    loadingPicture.value = holding.value = false
+    return
+  }
   loadingPicture.value = true
-  if (picture.value?.kind === 'video') holdFrame(video.value)
+  if (picture.value?.kind === 'video') holdFrame(currentVideo())
   else holding.value = false
 })
 
@@ -371,22 +391,51 @@ function stripReady(clip: EditClip) {
   if (loadingPicture.value && clip === picture.value) holdFrame()
 }
 
-function frameReady(event: Event) {
-  const player = video.value
-  if (player && player === event.target && !player.seeking && player.readyState >= 2) {
+function frameReady(player: HTMLVideoElement) {
+  if (!player.seeking && player.readyState >= 2) {
     loadingPicture.value = false
     holding.value = false
   }
 }
 
+function prepareNext() {
+  const media = output.value?.querySelector<HTMLVideoElement | HTMLImageElement>('.incoming > :is(video, img)')
+  nextReady.value = false
+  nextFailed.value = false
+  if (!media || !upcoming.value) return
+  if (media instanceof HTMLImageElement) {
+    nextReady.value = media.complete && media.naturalWidth > 0
+    nextFailed.value = media.complete && !media.naturalWidth
+    return
+  }
+  nextFailed.value = !!media.error
+  const target = upcoming.value.clip.start
+  if (media.readyState >= 1 && Math.abs(media.currentTime - target) >= 0.001)
+    media.currentTime = target
+  nextReady.value = !media.seeking && media.readyState >= 2
+}
+// A backwards scrub can turn the previous main player into the standby.
+watch(upcoming, prepareNext, { flush: 'post' })
+
+function mediaReady(event: Event) {
+  const player = currentVideo()
+  if (player && player === event.target) {
+    if (event.type === 'loadedmetadata') syncVideo()
+    else frameReady(player)
+  }
+  else prepareNext()
+}
+
 function syncVideo() {
-  const player = video.value
+  const player = currentVideo()
   const item = preview.value
   if (!item || !player || player.readyState < 1)
     return
   const target = Math.min(item.clip.end - 0.001, item.clip.start + shownTime.value - item.offset)
-  if ((player.seeking || player.readyState >= 2) && Math.abs(player.currentTime - target) < 0.001)
+  if (Math.abs(player.currentTime - target) < 0.001) {
+    frameReady(player)
     return
+  }
   player.currentTime = target
 }
 
@@ -402,8 +451,12 @@ async function seek(seconds: number, play = false) {
   if (!play || !active.value)
     return
   playing.value = true
+  await playCurrent(version)
+}
+
+async function playCurrent(version: number) {
   try {
-    await video.value?.play()
+    await currentVideo()?.play()
     if (version === revision) {
       lastTick = performance.now()
       frame = requestAnimationFrame(tick)
@@ -425,11 +478,28 @@ function tick(now: number) {
   const item = current.value
   if (!playing.value || !item)
     return
-  const player = video.value
+  const player = currentVideo()
   const next = player ? item.offset + player.currentTime - item.clip.start : time.value + (now - lastTick) / 1000
   lastTick = now
-  if (player?.ended || next >= item.until) {
-    void seek(item.until, item.until < track.value.total)
+  const boundary = upcoming.value?.offset ?? track.value.total
+  if (waiting.value || player?.ended || next >= boundary) {
+    if (!upcoming.value) {
+      void seek(track.value.total)
+      return
+    }
+    player?.pause()
+    if (nextFailed.value) return playbackError()
+    if (!nextReady.value) {
+      waiting.value = true
+      frame = requestAnimationFrame(tick)
+      return
+    }
+    waiting.value = false
+    time.value = boundary
+    const version = revision
+    nextTick(() => {
+      if (version === revision) void playCurrent(version)
+    })
     return
   }
   time.value = Math.max(item.offset, next)
@@ -550,8 +620,9 @@ function dragTrim(event: PointerEvent) {
   const delta = (event.clientX - drag.x) / drag.scale
   const value = Math.round((drag.original[drag.edge] + delta) * 100) / 100
   drag.draft = trimClip(drag.original, drag.edge, value)
-  if (video.value && video.value.readyState >= 1)
-    video.value.currentTime = Math.max(0, drag.draft[drag.edge] - (drag.edge === 'end' ? 0.001 : 0))
+  const player = currentVideo()
+  if (player && player.readyState >= 1)
+    player.currentTime = Math.max(0, drag.draft[drag.edge] - (drag.edge === 'end' ? 0.001 : 0))
 }
 
 function finishTrim(commit: boolean) {
@@ -991,21 +1062,28 @@ function keydown(event: KeyboardEvent) {
   </div>
   <Teleport :disabled="!screen" :to="screen || 'body'">
     <div class="cut-preview" :class="{ filled: picture, 'with-film': !active, pending: picture?.kind === 'video' && loadingPicture && !holding }">
-      <div v-if="picture" class="output-frame">
-        <video
-          v-if="picture.kind === 'video'" :key="picture.url" ref="video"
-          :src="resolveMediaUrl(picture.url)" :muted="muted || picture.muted" :style="pictureStyle(picture)" :volume="picture.volume ?? 1"
-          playsinline :preload="active ? 'auto' : 'metadata'" @loadedmetadata="syncVideo"
-          @loadeddata="frameReady" @seeked="frameReady" @canplay="frameReady" @playing="frameReady" @error="playbackError"
-        />
-        <img v-else :style="pictureStyle(picture)" :src="resolveMediaUrl(picture.url)" :alt="picture.name" draggable="false">
+      <div v-if="picture" ref="output" class="output-frame">
         <canvas v-show="holding" ref="still" class="cut-still" :style="pictureStyle(picture)" aria-hidden="true" />
-        <div v-if="incoming" class="incoming" :style="{ opacity: incoming.opacity, background: incoming.background, clipPath: incoming.clipPath }">
-          <video v-if="incoming.next.kind === 'video'" :style="{ ...pictureStyle(incoming.next), opacity: incoming.inner }" :src="resolveMediaUrl(incoming.next.url) + '#t=' + (incoming.next.start + 0.001)" muted playsinline preload="auto" />
-          <img v-else :style="{ ...pictureStyle(incoming.next), opacity: incoming.inner }" :src="resolveMediaUrl(incoming.next.url)" alt="">
+        <div
+          v-for="(shot, i) in shots" :key="runs[shot.index]!.key"
+          :class="i ? 'incoming' : 'main-shot'"
+          :style="i ? { opacity: incoming?.opacity ?? 0, background: incoming?.background, clipPath: incoming?.clipPath } : { opacity: holding ? 0 : undefined }"
+        >
+          <video
+            v-if="shot.clip.kind === 'video'"
+            :src="resolveMediaUrl(shot.clip.url)" :muted="!!i || muted || !!shot.clip.muted" :volume="shot.clip.volume ?? 1"
+            :style="{ ...pictureStyle(shot.clip), opacity: i ? incoming?.inner : undefined }"
+            playsinline :preload="active ? 'auto' : 'metadata'" @loadedmetadata="mediaReady"
+            @loadeddata="mediaReady" @seeked="mediaReady" @canplay="mediaReady" @playing="mediaReady" @error="i ? prepareNext() : playbackError()"
+          />
+          <img
+            v-else :src="resolveMediaUrl(shot.clip.url)" :alt="shot.clip.name" draggable="false"
+            :style="{ ...pictureStyle(shot.clip), opacity: i ? incoming?.inner : undefined }"
+            @load="i && prepareNext()" @error="i ? prepareNext() : playbackError()"
+          >
         </div>
         <CanvasTimelineLayer
-          v-for="layer in visibleLayers" :key="layer.id" :layer="layer" :playing="playing" :muted="muted" :time="shownTime"
+          v-for="layer in visibleLayers" :key="layer.id" :layer="layer" :playing="playing && !waiting" :muted="muted" :time="shownTime"
         />
       </div>
       <template v-else-if="!screen">
@@ -1055,10 +1133,10 @@ function keydown(event: KeyboardEvent) {
 }
 .cut-preview.filled { background: var(--color-black); container-type: size; }
 .cut-preview.pending { background: var(--st-hover); }
-.cut-preview.pending .output-frame > video { opacity: 0; }
+.cut-preview.pending .main-shot { opacity: 0; }
 .output-frame { position: relative; width: min(100cqw, 177.77778cqh); aspect-ratio: 16/9; overflow: hidden; pointer-events: none; }
 .cut-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--color-black); }
-.incoming { position: absolute; inset: 0; }
+.main-shot, .incoming { position: absolute; inset: 0; }
 .cut-lane { position: relative; height: 32px; background: var(--st-hover); border-radius: 6px; margin-bottom: 5px; }
 .cut-lane button { position: absolute; height: 100%; color: #fff; justify-content: flex-start; border-radius: 5px; cursor: grab; overflow: hidden; touch-action: none; padding: 0 6px; }
 .cut-lane button span { text-overflow: ellipsis; overflow: hidden; }

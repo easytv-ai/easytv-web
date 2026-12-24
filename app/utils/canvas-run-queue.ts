@@ -1,4 +1,5 @@
 import type { GenerationTask, TaskStatus, TaskType } from '~/types/creative'
+import type { InjectionKey } from 'vue'
 
 /**
  * 画布「运行队列」面板的纯逻辑：分组 / 排序 / 进度 / 点数 / 可点的动作 / 能不能定位到节点。
@@ -31,6 +32,22 @@ export type RunQueueLocate = { ok: true } | { ok: false, reason: string }
 
 /** 能接的既有端点：cancel=进行中可取消，retry=失败 / 已取消可重试，null=没有可点的动作 */
 export type RunQueueAction = 'cancel' | 'retry' | null
+
+type TaskMedia = Pick<GenerationTask, 'result_expired' | 'result_removed'>
+
+export function taskRetryBlock(task: TaskMedia) {
+  if (task.result_removed)
+    return 'assets.lifecycle.removed'
+  if (task.result_expired)
+    return 'assets.lifecycle.expired'
+  return ''
+}
+
+export function canRetry(task: TaskMedia & Pick<GenerationTask, 'status'>) {
+  return (task.status === 'failed' || task.status === 'cancelled') && !taskRetryBlock(task)
+}
+
+export const CANVAS_RETRY_BLOCK_KEY: InjectionKey<ReadonlyMap<number, string>> = Symbol('canvas-retry-block')
 
 /** 进行中 = 排队 + 生成中（API.md：active=1 只看这两种） */
 export function isRunQueueActive(status: TaskStatus) {
@@ -162,12 +179,10 @@ export function taskCancelable(status: TaskStatus, type?: TaskType): boolean {
  * 进行中的文本任务 → `POST /user/task/:id/cancel`；失败 / 已取消 → `POST /user/task/:id/retry`。
  * 图片 / 视频 / 音频进行中没有取消。成功的不给「重新生成」：那是画布节点上的动作。
  */
-export function runQueueAction(status: TaskStatus, type?: TaskType): RunQueueAction {
-  if (isRunQueueActive(status))
-    return taskCancelable(status, type) ? 'cancel' : null
-  if (status === 'failed' || status === 'cancelled')
-    return 'retry'
-  return null
+export function runQueueAction(task: Pick<GenerationTask, 'status' | 'type'> & TaskMedia): RunQueueAction {
+  if (taskCancelable(task.status, task.type))
+    return 'cancel'
+  return canRetry(task) ? 'retry' : null
 }
 
 /**

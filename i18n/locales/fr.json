@@ -4638,7 +4638,7 @@
     "inspector": {
       "noLastFrame": "Image de fin non prise en charge",
       "noFirstFrame": "Image de début non prise en charge",
-      "useAsFirstFrame": "Utiliser l'image actuelle comme image de début",
+      "removeImagesForText": "Retirez les images pour passer du texte à la vidéo",
       "presetNameRequired": "Saisissez d'abord un nom de préréglage",
       "extendNeedsVideo": "Connectez d'abord une vidéo, puis prolongez-la",
       "omniAudioOnly": "La référence universelle ne peut pas contenir que de l'audio. Ajoutez une image ou une vidéo",
@@ -5074,6 +5074,12 @@
       "storyboard": "Storyboard"
     },
     "player": {
+      "smooth": "SD",
+      "hd": "HD",
+      "fullHd": "Full HD",
+      "original": "Originale",
+      "preview": "Aperçu",
+      "previewHint": "Lecture HD indisponible. Lecture de l’aperçu.",
       "rate": "{n}x"
     }
   },
@@ -5939,6 +5945,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "Impossible de joindre le stockage vidéo. Vérifiez votre connexion et les règles CORS du site.",
     "uploadInterrupted": "Envoi interrompu. Sélectionnez le même fichier pour reprendre.",
     "subject": {
       "detail": "Détails du sujet",

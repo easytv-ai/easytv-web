@@ -301,6 +301,8 @@ export type GenerationModelDetail = GenerationModel & {
   supported_endpoint_types?: string[]
   params?: Record<string, GenerationModelParamGroup>
   gateway_available?: boolean
+  detail_source?: string
+  params_source?: string
   pricing_version?: string
 }
 

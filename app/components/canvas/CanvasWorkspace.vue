@@ -96,7 +96,7 @@ import { composeRetakePrompt } from '~/utils/canvas-extend-studio'
 import { clipStripMetrics } from '~/utils/canvas-strip-keys'
 import { addNodeDataPatch, buildAssistNodes, orderAssistChanges, updatePromptPatch, type AssistChange, type AssistNodeSummary, type CitedNode } from '~/utils/canvas-assist'
 import { CANVAS_STALE_KEY, computeStaleMap, hashSignature, snapshotNodeInput, type InputSnapshot } from '~/utils/canvas-upstream'
-import { pickNodeParams } from '~/utils/canvas-node-params'
+import { nodeGeneratePatch, nodeRatio, pickNodeParams } from '~/utils/canvas-node-params'
 import { splitAssistChangesByLock } from '~/utils/canvas-assist-lock'
 import type { AgentMediaNode, AgentReferences } from '~/utils/canvas-assist'
 import { agentReferenceTargets } from '~/utils/canvas-agent-media'
@@ -151,7 +151,7 @@ import {
   canvasWheelZoomDelta,
   clampCanvasZoom,
 } from '~/utils/canvas-wheel-zoom'
-import { runQueueBadge } from '~/utils/canvas-run-queue'
+import { CANVAS_RETRY_BLOCK_KEY, runQueueBadge } from '~/utils/canvas-run-queue'
 import { agentTaskQuestion } from '~/utils/canvas-chat-text-run'
 import { canvasMediaFilesFromDataTransfer } from '~/utils/canvas-drop-files'
 import { canvasRefSupport, canvasThumbIssue, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
@@ -2784,7 +2784,7 @@ function placeBriefVideos(only?: string[]) {
     const seconds = Number((node.data.params as { duration?: number } | undefined)?.duration)
       || Number(String(node.data.prompt || '').match(/约(\d+)秒/)?.[1])
       || 4
-    const ratio = typeof node.data.params?.ratio === 'string' ? node.data.params.ratio : '9:16'
+    const ratio = nodeRatio(node.data.params) || '9:16'
     const prompt = String(node.data.prompt || '')
       .replace('分镜静帧，单镜头画面', '把这一镜做成视频，单镜头，动作连贯')
       .replace('生成图片的风格', '生成视频的风格')
@@ -2824,7 +2824,7 @@ function briefVideoSources(cut?: BriefComposeOpts['cut']): ComposeSource[] {
       duration: composeClipDuration(node.data.params),
       trimIn: Number(node.data.trimIn) || 0,
       trimOut: Number(node.data.trimOut) || 0,
-      ratio: typeof node.data.params?.ratio === 'string' ? node.data.params.ratio : undefined,
+      ratio: nodeRatio(node.data.params),
     }
   })
   return cut ? sources : composeOrder(sources)
@@ -3420,7 +3420,7 @@ function readProductionNode(id: string): ProductionNode | null {
   })
   return {
     id, label: data.label || shownNodeName(node), model, kind, prompt, parents,
-    specs: [data.params?.ratio, data.params?.resolution, data.params?.duration && String(data.params.duration) + 's'].filter(Boolean).join(' · '),
+    specs: [nodeRatio(data.params), data.params?.resolution, data.params?.duration && String(data.params.duration) + 's'].filter(Boolean).join(' · '),
     priced: generationModels.value.some(row => row.model === model && row.priced),
     taskId: Number(data.taskId) || 0, assetId: Number(data.assetId) || 0,
     taskStatus: data.taskStatus, stale: !!staleMap.value[id],
@@ -4146,7 +4146,7 @@ const composeSources = computed<ComposeSource[]>(() => {
       duration: composeClipDuration(node.data.params),
       trimIn: Number(node.data.trimIn) || 0,
       trimOut: Number(node.data.trimOut) || 0,
-      ratio: typeof node.data.params?.ratio === 'string' ? node.data.params.ratio : undefined,
+      ratio: nodeRatio(node.data.params),
     }
   }))
 })
@@ -4290,7 +4290,11 @@ const boardPickItems = computed(() => {
 
 type RefMediaKind = 'image' | 'video' | 'audio'
 
-function refModeFor(node: CanvasFlowNode & { data: CanvasNodeData }) {
+function refModeFor(node: CanvasFlowNode & { data: CanvasNodeData }, kind: RefMediaKind) {
+  // 自动选中的帧模式继续按图片总数判断，分次连线和一次多选使用同一上限。
+  const { videoMode, autoVideoMode, lastUrl } = node.data
+  if (kind === 'image' && autoVideoMode && autoVideoMode === videoMode && !lastUrl)
+    return 't2v'
   return node.data.kind === 'image' ? 'imageRef' : String(node.data.videoMode || 'reference')
 }
 
@@ -4347,7 +4351,7 @@ function refKindCount(node: CanvasFlowNode & { data: CanvasNodeData }, kind: Ref
 
 function refAddIssue(node: CanvasFlowNode & { data: CanvasNodeData }, kind: RefMediaKind, extra = 0) {
   return canvasThumbIssue({
-    mode: refModeFor(node),
+    mode: refModeFor(node, kind),
     kind,
     index: refKindCount(node, kind) + extra,
     support: refSupportFor(node),
@@ -6561,13 +6565,19 @@ function onInspectorModel(model: string) {
 }
 
 /** 视频生成模式记在节点 data.videoMode 上，重新选中或刷新后面板仍是原来的模式 */
-function onInspectorVideoMode(mode: NonNullable<import('~/utils/canvas-node-kinds').CanvasNodeData['videoMode']>) {
+function onInspectorVideoMode(mode: NonNullable<CanvasNodeData['videoMode']>, automatic = false) {
   if (selectionWriteBlocked())
     return
   const node = selected.value
   if (!node || !isContentNode(node))
     return
-  updateNodeData(node.id, { videoMode: mode })
+  const params = node.data.params
+  updateNodeData(node.id, {
+    videoMode: mode,
+    autoVideoMode: automatic ? mode : undefined,
+    // 已生成过的节点还保存着上次的 mode，估价和批量生成会读它。口播由提交时按素材决定。
+    ...(params?.mode && mode !== 'talking' ? { params: { ...params, mode } } : {}),
+  })
   notifyChange()
 }
 
@@ -7181,11 +7191,22 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
   const ratio = typeof payload?.params?.ratio === 'string' ? payload.params.ratio.trim() : ''
   const audio = typeof payload?.params?.audio === 'boolean' ? payload.params.audio : undefined
   // 报价和下面真正提交的参数同一份：分辨率、有声、参考视频（就是圈出来的这一段）都影响扣点
-  const quoteParams = { duration: span, ...(resolution ? { resolution } : {}), ...(audio !== undefined ? { audio } : {}) }
-  if (!await gateSpend(estimateSpend(model, quoteParams, 1, [{ role: 'reference_video', duration: inputSeconds }])))
+  const taskParams = {
+    mode: 'reference' as const,
+    duration: span,
+    count: 1,
+    ...(resolution ? { resolution } : {}),
+    ...(ratio && ratio !== '智能' ? { ratio } : {}),
+    ...(audio !== undefined ? { audio } : {}),
+  }
+  if (!await gateSpend(estimateSpend(model, taskParams, 1, [{ role: 'reference_video', duration: inputSeconds }])))
     return
   // 裁参考片段和上传都在创建任务之前。先转起来，避免节点先播着原片干等。
-  updateNodeData(node.id, { taskStatus: 'pending', taskProgress: 0, taskError: '' })
+  updateNodeData(node.id, {
+    ...nodeGeneratePatch(model, taskParams),
+    videoMode: taskParams.mode,
+    taskStatus: 'pending', taskProgress: 0, taskError: '',
+  })
   const clearRetakePending = () => {
     updateNodeData(node.id, { taskStatus: '', taskProgress: 0, retakeStitch: undefined })
   }
@@ -7248,14 +7269,7 @@ async function submitRetakeSegmentOnce(node: CanvasFlowNode & { data: CanvasNode
     type: 'video',
     model,
     prompt,
-    params: {
-      mode: 'reference',
-      duration: span,
-      count: 1,
-      ...(resolution ? { resolution } : {}),
-      ...(ratio && ratio !== '智能' ? { ratio } : {}),
-      ...(audio !== undefined ? { audio } : {}),
-    },
+    params: taskParams,
     inputs: [{ asset_id: videoId, role: 'reference_video' }],
     canvas_id: props.canvasId || undefined,
     node_id: node.id,
@@ -8963,9 +8977,16 @@ const runQueue = useCanvasRunQueue({
   refreshWallet,
   refreshActivity: () => refreshActivity(),
   pollTask,
-  applyTaskToNode,
+  canRetryNode: (id, taskId) => nodeTaskView(id)?.taskId === taskId && !idLocked(id) && !practiceLocked.value,
+  applyTaskToNode: (id, task, retryOf) => {
+    // 队列可重试同一节点更早的任务，当前快照只属于当前任务。
+    if (retryOf && nodeTaskView(id)?.taskId !== retryOf)
+      updateNodeData(id, { inputSnapshot: undefined })
+    applyTaskToNode(id, task)
+  },
   confirm: options => confirm(options),
 })
+provide(CANVAS_RETRY_BLOCK_KEY, runQueue.retryBlocks)
 const runQueueActive = computed(() => runQueue.activeCount.value + pendingCount.value + localStops.value.reduce((n, item) => n + item.count, 0))
 /** 画布内刚提交了任务就查一次队列（提交路径见上面的 pollTask，对话栏走 refreshRunQueue） */
 runQueueNotify.submitted = () => { void runQueue.noteSubmitted() }
@@ -9000,7 +9021,7 @@ function refreshRunQueue() {
 }
 
 /** 队列「重试」会真提交任务：跟练期间只读。取消不封——在飞的任务不可能是跟练产生的（回放不挂真任务 id） */
-function onRunQueueRetry(task: GenerationTask) {
+function onRunQueueRetry(task: GenerationTask | Pick<GenerationTask, 'id' | 'node_id'>) {
   if (practiceBlocked() || idLocked(task.node_id))
     return
   void runQueue.retryTask(task)
@@ -9012,7 +9033,7 @@ watch(canvasTaskRetry, (payload) => {
   if (!payload)
     return
   canvasTaskRetry.value = null
-  onRunQueueRetry({ id: payload.taskId, node_id: payload.nodeId } as GenerationTask)
+  onRunQueueRetry({ id: payload.taskId, node_id: payload.nodeId })
 })
 /** 把折叠在分组里的分组逐层展开：不然「居中」到的是一个看不见的节点 */
 function expandRunQueueAncestors(nodeId: string) {
@@ -9399,6 +9420,7 @@ const {
   pendingExtensions,
   extendStudioTotal,
   extendStudioRange,
+  extendStudioSettings,
   openExtendStudio,
   pickExtendStudioRefs,
   onExtendStudioSubmit,
@@ -9845,7 +9867,8 @@ async function stopFollowing() {
       :camera-move="selected && isContentNode(selected) ? selected.data.cameraMove || '' : ''"
       :mark-elements="selected && isContentNode(selected) ? selected.data.markElements ?? [] : []"
       :retake-clip="retakeClip"
-      :video-mode="selected && isContentNode(selected) ? selected.data.videoMode || 'reference' : 'reference'"
+      :video-mode="selected && isContentNode(selected) ? selected.data.videoMode || String(selected.data.params?.mode || 'reference') : 'reference'"
+      :auto-video-mode="selected && isContentNode(selected) ? selected.data.autoVideoMode : undefined"
       :talking="selected && isContentNode(selected) ? selected.data.talking ?? null : null"
       :model="selected && isContentNode(selected) ? selected.data.model || '' : ''"
       :params="selected && isContentNode(selected) ? selected.data.params ?? null : null"
@@ -10370,6 +10393,7 @@ async function stopFollowing() {
       :fallback-duration="stripAssetDuration"
       :total="extendStudioTotal"
       :initial-range="extendStudioRange"
+      :initial-settings="extendStudioSettings"
       @close="extendStudioOpen = false"
       @open-style="openStyleLibrary('extend')"
       @pick-refs="pickExtendStudioRefs"

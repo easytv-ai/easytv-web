@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from './canvas-image-spec'
 
 describe('canvasImageSpec', () => {
+  it('Gemini 的清晰度与计费档一致，0.5K 仅限方图', () => {
+    const sizes = ['512x512', '1024x1024', '2048x2048', '4096x4096', '1792x1024', '2560x1440', '3840x2160']
+    const frame = canvasImageFrame({ params: { image: { properties: { size: { enum: sizes } } } } })
+    expect(frame.claritiesFor?.('1:1')).toEqual(['0.5K', '1K', '2K', '4K'])
+    expect(frame.claritiesFor?.('16:9')).toEqual(['1K', '2K', '4K'])
+    expect(frame.sizeFor('1:1', '0.5K')).toBe('512x512')
+    expect(frame.sizeFor('16:9', '4K')).toBe('3840x2160')
+    expect(frame.sizeFor('16:9', '2K')).toBe('2560x1440')
+  })
+
+  it('GPT Image 2.5 的自定义尺寸两边都是 16 的倍数', () => {
+    const frame = canvasImageFrame({ model: 'gpt-image-2.5-flare', params: { image: { properties: {
+      size: { type: 'string', description: '1024x1024 to 3840x2160' },
+    } } } })
+    for (const ratio of frame.ratios) {
+      for (const tier of frame.clarities)
+        expect(frame.sizeFor(ratio, tier).split('x').every(n => Number(n) % 16 === 0)).toBe(true)
+    }
+  })
+
   it('详情没有图片参数时沿用检查器原来的画质和比例', () => {
     expect(canvasImageSpec(null).declared).toBe(false)
     expect(canvasImageSpec({ params: { image: { properties: { prompt: { type: 'string' }, stream: { type: 'boolean' } } } } }).declared).toBe(false)

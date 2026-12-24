@@ -401,6 +401,49 @@ export function canvasVideoModes(input: {
   return modes
 }
 
+/** 从文生视频添加普通图片时，优先用帧槽。图片多于帧槽时优先选能容纳它们的参考模式。 */
+function canvasVideoImageMode(support: CanvasRefSupport, count: number): CanvasVideoModeId {
+  if (!support.known || count < 1)
+    return 't2v'
+  const modes = canvasVideoModes({ support })
+  const frame = modes.find(id => id === 'i2v' || id === 'fl2v')
+  const capacity = frame === 'fl2v' ? 2 : frame ? 1 : 0
+  if (frame && count <= capacity)
+    return frame
+  if (support.roles.has('reference_image') && (support.maxCount.reference_image ?? Infinity) > capacity)
+    return modes.includes('imageRef') ? 'imageRef' : 'reference'
+  return frame ?? 't2v'
+}
+
+/** 只跟随普通图片。手动选的模式、独立尾帧和混合参考不能因移除首图而被重置。 */
+export function canvasVideoSelection(input: {
+  current: CanvasVideoModeId
+  automatic?: string
+  modes: readonly CanvasVideoModeId[]
+  support: CanvasRefSupport
+  media: readonly { key: string, kind: string }[]
+}): { mode: CanvasVideoModeId, automatic: boolean } {
+  const { current, automatic, modes, support, media } = input
+  const base = canvasActiveVideoMode(current, modes) as CanvasVideoModeId
+  if (!support.known) {
+    const mode = current === 'fl2v' || current === 'i2v' ? current : base
+    return { mode, automatic: false }
+  }
+  if (base !== 't2v' && automatic !== current)
+    return { mode: base, automatic: false }
+  if (media.some(item => item.key === 'last') && modes.includes('fl2v'))
+    return { mode: 'fl2v', automatic: true }
+  const count = media.filter(item => item.kind === 'image' && item.key !== 'last').length
+  if (media.some(item => item.kind !== 'image')) {
+    if (count && modes.includes('reference') && support.roles.has('reference_image'))
+      return { mode: 'reference', automatic: false }
+    if (!count)
+      return { mode: base, automatic: false }
+  }
+  const mode = canvasVideoImageMode(support, count)
+  return { mode, automatic: mode !== 't2v' }
+}
+
 const ALWAYS_KEEP = new Set(['mask', 'voice', 'style', 'character', 'scene'])
 
 /** 当前模式真正会提交的素材角色。没列入的模式不裁。首尾帧仍保留 reference，导演台预演控制图走这条。 */
@@ -482,7 +525,9 @@ export function canvasThumbIssue(input: {
   const key = String(input.key || '')
   if (key === 'voice' || key === 'style' || key === 'cast' || key === 'set')
     return ''
-  const { mode, kind, index, support } = input
+  const { kind, index, support } = input
+  // 未传 key 时是在上传、资产选择和连线前校验，按添加后的目标模式计算容量。
+  const mode = !key && input.mode === 't2v' && kind === 'image' ? canvasVideoImageMode(support, index + 1) : input.mode
   const over = (role: CanvasRefRole, noun: string) => {
     const max = support.maxCount[role]
     if (max != null && index >= max)
@@ -490,13 +535,8 @@ export function canvasThumbIssue(input: {
     return ''
   }
   if (mode === 't2v') {
-    if (kind === 'image') {
-      if (!support.roles.has('first_frame'))
-        return '当前模型不支持首帧'
-      if (index > 0)
-        return '文生视频只用一张图当首帧'
-      return ''
-    }
+    if (kind === 'image')
+      return 'canvas.workspace.modelNoRefImage'
     return kind === 'video' ? '文生视频不收参考视频' : '文生视频不收参考音频'
   }
   if (mode === 'i2v') {

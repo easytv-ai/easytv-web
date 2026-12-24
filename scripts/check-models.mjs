@@ -14,7 +14,8 @@ registerHooks({
   },
 })
 const { canvasVideoSpec } = await import('../app/utils/canvas-video-spec.ts')
-const { effectiveUnitPrice, estimateImagePoints, priceFactorOf, estimateTaskPoints, smartDurationSeconds } = await import('../app/utils/model-price.ts')
+const { canvasImageFrame, canvasImageSpec } = await import('../app/utils/canvas-image-spec.ts')
+const { effectiveUnitPrice, estimateImagePoints, priceFactorOf, estimateTaskPoints, smartDurationSeconds, normalizePriceImageTier } = await import('../app/utils/model-price.ts')
 const base = (process.argv[2] || 'http://127.0.0.1:8383').replace(/\/$/, '')
 async function read(path) {
   const res = await fetch(base + path, { headers: { 'Accept-Language': 'zh-CN' }, signal: AbortSignal.timeout(20000) })
@@ -94,6 +95,37 @@ for (const m of list) {
     const { image_output_tier: sizes = {}, image_quality: grades = {} } = d.price_factors || {}
     checkOrder(m.model, ['0.5K', '1K', '2K', '4K'].filter(k => k in sizes), sizes)
     checkOrder(m.model, ['low', 'medium', 'high', 'xhigh', 'max'].filter(k => k in grades), grades)
+    const frame = canvasImageFrame(d)
+    const fields = canvasImageSpec(d).fields
+    const qualities = fields.find(f => f.name === 'quality')?.options || []
+    if (!d.gateway_available || !fields.length || !frame.active)
+      errors.push(m.model + ' 缺少可用图片详情或尺寸')
+    for (const grade of Object.keys(grades)) {
+      if (!qualities.includes(grade))
+        errors.push(m.model + ' 缺少已定价画质 ' + grade)
+    }
+    const tiers = new Set()
+    for (const ratio of frame.ratios) {
+      const available = frame.claritiesFor?.(ratio) ?? frame.clarities
+      for (const clarity of available.length ? available : ['']) {
+        const size = frame.sizeFor(ratio, clarity)
+        const tier = normalizePriceImageTier(size)
+        tiers.add(tier)
+        if (!size || (Object.keys(sizes).length && (!sizes[tier] || (clarity && clarity !== tier))))
+          errors.push(m.model + ' 尺寸与计价档不匹配 ' + ratio + ' ' + clarity + ' ' + size)
+        for (const quality of qualities.length ? qualities : ['']) {
+          for (const member of [false, true]) {
+            for (const images of d.image_input === 'none' ? [0] : [0, 1, 4])
+              samples.push({ member, images, quality, clarity, size, points: estimateImagePoints(d, member, { size, clarity, quality }, images) })
+          }
+        }
+      }
+    }
+    for (const tier of Object.keys(sizes)) {
+      if (!tiers.has(tier))
+        errors.push(m.model + ' 缺少已定价尺寸 ' + tier)
+    }
+    console.log(m.model, '详情', d.detail_source || 'gateway', '参数', d.params_source || 'gateway', '画布报价样本', samples.length)
   }
   for (const member of [false, true]) {
     const unit = effectiveUnitPrice(d, member)

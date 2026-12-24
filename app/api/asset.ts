@@ -2,6 +2,7 @@ import http from '~/api/http'
 import { fileHeaderBase64, putDirectParts, DIRECT_UPLOAD_THRESHOLD } from '~/utils/asset-direct-upload'
 import { multipartMime, uploadMultipart } from '~/api/asset-multipart'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
+import { canvasMediaKindFromFile } from '~/utils/canvas-drop-files'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLibraryCategory } from '~/types/creative'
 
 export type AssetUploadSource = 'upload' | 'media' | 'avatar' | 'auxiliary' | 'cover' | 'skill_video' | 'compose'
@@ -170,7 +171,9 @@ async function uploadDirect(
     return { success: false, message: '直传凭证无效' }
   try {
     await putDirectParts(file, partSize, parts, onProgress)
-    const done = await http.post('/user/asset/upload/complete', { ticket })
+    // 旧版直传的视频也要从 OSS 读回并校验整份文件，和断点续传预留相同的等待时间。
+    const options = canvasMediaKindFromFile(file) === 'video' ? { timeout: 13 * 60_000 } : undefined
+    const done = await http.post('/user/asset/upload/complete', { ticket }, undefined, undefined, options)
     if (done?.success)
       onProgress?.(100)
     return done

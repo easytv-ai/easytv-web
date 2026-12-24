@@ -38,7 +38,8 @@ const PAGE_SIZE = 20
 const list = ref<WorkComment[]>([])
 const total = ref(0)
 const page = ref(1)
-const loading = ref(false)
+// 内嵌评论在客户端首次挂载时加载，服务端首屏也保留相同的加载状态。
+const loading = ref(Boolean(active.value && props.workId))
 const loadingMore = ref(false)
 const failed = ref(false)
 const posting = ref(false)

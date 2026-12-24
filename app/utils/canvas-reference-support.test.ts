@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canvasActiveVideoMode, canvasModeLimitText, canvasRefInputAllowed, canvasRefSupport, canvasThumbIssue, canvasVideoModes, filterCanvasModeInputs, filterUnsupportedRefInputs, firstFrameExcludedRoles } from './canvas-reference-support'
+import { canvasActiveVideoMode, canvasModeLimitText, canvasRefInputAllowed, canvasRefSupport, canvasThumbIssue, canvasVideoModes, canvasVideoSelection, filterCanvasModeInputs, filterUnsupportedRefInputs, firstFrameExcludedRoles, type CanvasRefSupport, type CanvasVideoModeId } from './canvas-reference-support'
 
 describe('canvasRefSupport', () => {
   it('Kling 只有首尾帧和参考图时，参考视频不支持', () => {
@@ -323,6 +323,48 @@ describe('canvasVideoModes', () => {
   })
 })
 
+describe('canvasVideoSelection', () => {
+  const first: CanvasRefSupport = { known: true, roles: new Set(['first_frame']), maxCount: {} }
+  const refs: CanvasRefSupport = { known: true, roles: new Set(['reference_image']), maxCount: { reference_image: 2 } }
+  const wan = canvasRefSupport(wanDetail())
+  const image = { kind: 'image', key: 'upload:a' }
+  const linked = { kind: 'image', key: 'edge:b' }
+  function select(support: CanvasRefSupport, media: typeof image[], current: CanvasVideoModeId = 't2v', automatic?: string) {
+    return canvasVideoSelection({ current, automatic, modes: canvasVideoModes({ support, nativeAudio: true }), support, media })
+  }
+
+  it('上传和连线按模型帧槽切换，只有参考图时也能添加', () => {
+    expect(select(first, [])).toEqual({ mode: 't2v', automatic: false })
+    expect(select(first, [image])).toEqual({ mode: 'i2v', automatic: true })
+    expect(select(wan, [linked])).toEqual({ mode: 'fl2v', automatic: true })
+    expect(select(wan, [linked, image]).mode).toBe('fl2v')
+    expect(select(wan, [linked, image, image]).mode).toBe('reference')
+    expect(select(refs, [image]).mode).toBe('imageRef')
+    expect(select({ ...refs, roles: new Set(['reference_image', 'reference_video']) }, [image]).mode).toBe('reference')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 0, support: refs })).toBe('')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 2, support: refs })).toBe('参考图最多 2 个')
+  })
+
+  it('移除图片只还原自动选择，保留手动选择、单独尾帧和口播', () => {
+    expect(select(first, [], 'i2v', 'i2v').mode).toBe('t2v')
+    expect(select(first, [], 'i2v').mode).toBe('i2v')
+    expect(select(wan, [{ ...image, key: 'last' }], 'fl2v', 'fl2v').mode).toBe('fl2v')
+    expect(select(wan, [image], 'reference').mode).toBe('reference')
+    expect(select(wan, [image], 'talking').mode).toBe('talking')
+    expect(select(refs, [image], 'fl2v', 'fl2v').mode).toBe('imageRef')
+  })
+
+  it('模型详情待加载时保留帧模式，纯文生模型拒收图片', () => {
+    const pending = canvasRefSupport({ kind: 'video' })
+    expect(select(pending, [image], 'fl2v').mode).toBe('fl2v')
+    expect(select(pending, [image]).mode).toBe('t2v')
+    const text: CanvasRefSupport = { known: true, roles: new Set(), maxCount: {} }
+    expect(select(text, [image]).mode).toBe('t2v')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 0, support: text })).toBe('canvas.workspace.modelNoRefImage')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 1, support: first })).toBe('图生视频只吃一张图')
+  })
+})
+
 describe('canvas mode associations', () => {
   it('全能参考按上限裁掉多出来的图和视频，首尾帧模式丢掉参考视频', () => {
     const support = canvasRefSupport(wanDetail())
@@ -347,10 +389,11 @@ describe('canvas mode associations', () => {
     expect(frames.map(item => item.role)).toEqual(['first_frame', 'last_frame'])
   })
 
-  it('文生视频只留第一张能当首帧的图，图生视频多出来的图打叉', () => {
+  it('从文生视频选多张图按目标模式校验，视频仍按原模式限制', () => {
     const support = canvasRefSupport(wanDetail())
     expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 0, support })).toBe('')
-    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 1, support })).toBe('文生视频只用一张图当首帧')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 1, support })).toBe('')
+    expect(canvasThumbIssue({ mode: 't2v', kind: 'image', index: 10, support })).toBe('参考图最多 10 个')
     expect(canvasThumbIssue({ mode: 't2v', kind: 'video', index: 0, support })).toBe('文生视频不收参考视频')
     expect(canvasThumbIssue({ mode: 'imageRef', kind: 'video', index: 0, support: canvasRefSupport({
       kind: 'video',

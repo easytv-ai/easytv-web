@@ -4638,7 +4638,7 @@
     "inspector": {
       "noLastFrame": "Không hỗ trợ khung hình cuối",
       "noFirstFrame": "Không hỗ trợ khung hình đầu",
-      "useAsFirstFrame": "Dùng ảnh hiện tại làm khung hình đầu",
+      "removeImagesForText": "Gỡ ảnh để chuyển sang tạo video từ văn bản",
       "presetNameRequired": "Hãy nhập tên thiết lập sẵn trước",
       "extendNeedsVideo": "Hãy nối một video trước rồi mới viết tiếp",
       "omniAudioOnly": "Tham chiếu đa năng không thể chỉ có âm thanh. Hãy nối thêm một ảnh hoặc một video",
@@ -5074,6 +5074,12 @@
       "storyboard": "Bảng phân cảnh"
     },
     "player": {
+      "smooth": "SD",
+      "hd": "HD",
+      "fullHd": "Full HD",
+      "original": "Gốc",
+      "preview": "Xem thử",
+      "previewHint": "Không thể phát HD. Đang phát bản xem trước.",
       "rate": "{n}x"
     }
   },
@@ -5939,6 +5945,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "Không thể kết nối với kho video. Kiểm tra mạng và cấu hình CORS của trang này.",
     "uploadInterrupted": "Tải lên bị gián đoạn. Chọn lại cùng tệp để tiếp tục.",
     "subject": {
       "detail": "Chi tiết chủ thể",

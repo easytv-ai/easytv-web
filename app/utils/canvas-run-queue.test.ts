@@ -191,19 +191,24 @@ describe('runQueueError', () => {
 
 describe('runQueueAction', () => {
   it('文本任务进行中可取消，失败 / 取消可重试，成功没有动作', () => {
-    expect(runQueueAction('pending', 'text')).toBe('cancel')
-    expect(runQueueAction('running', 'text')).toBe('cancel')
-    expect(runQueueAction('failed')).toBe('retry')
-    expect(runQueueAction('cancelled')).toBe('retry')
-    expect(runQueueAction('succeeded')).toBeNull()
+    expect(runQueueAction(task({ status: 'pending', type: 'text' }))).toBe('cancel')
+    expect(runQueueAction(task({ status: 'running', type: 'text' }))).toBe('cancel')
+    expect(runQueueAction(task({ status: 'failed' }))).toBe('retry')
+    expect(runQueueAction(task({ status: 'cancelled' }))).toBe('retry')
+    expect(runQueueAction(task({ status: 'succeeded' }))).toBeNull()
   })
 
   it('图片 / 视频 / 音频提交后不能取消', () => {
-    expect(runQueueAction('pending', 'video')).toBeNull()
-    expect(runQueueAction('running', 'video')).toBeNull()
-    expect(runQueueAction('running', 'image')).toBeNull()
-    expect(runQueueAction('pending', 'audio')).toBeNull()
-    expect(runQueueAction('failed', 'video')).toBe('retry')
+    expect(runQueueAction(task({ status: 'pending', type: 'video' }))).toBeNull()
+    expect(runQueueAction(task({ status: 'running', type: 'video' }))).toBeNull()
+    expect(runQueueAction(task({ status: 'running', type: 'image' }))).toBeNull()
+    expect(runQueueAction(task({ status: 'pending', type: 'audio' }))).toBeNull()
+    expect(runQueueAction(task({ status: 'failed', type: 'video' }))).toBe('retry')
+  })
+
+  it.each(['failed', 'cancelled'] as const)('%s 任务素材已过期或移除时没有重试动作', (status) => {
+    expect(runQueueAction(task({ status, type: 'video', result_expired: true }))).toBeNull()
+    expect(runQueueAction(task({ status, type: 'image', result_removed: true }))).toBeNull()
   })
 })
 

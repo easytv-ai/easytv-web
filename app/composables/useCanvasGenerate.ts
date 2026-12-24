@@ -2,6 +2,8 @@ import { absPosition, isContentNode, isGroupNode, nodeSize, type CanvasFlowNode,
 import { canvasNodeId } from '~/utils/canvas-node-id'
 import { canvasGenerateTaskType, planCanvasGenerate } from '~/utils/canvas-generate-plan'
 import { nodeGeneratePatch } from '~/utils/canvas-node-params'
+import { canvasImageSpec } from '~/utils/canvas-image-spec'
+import { canvasVideoExtraFields } from '~/utils/canvas-video-spec'
 import { canvasNodeTitle, isRetakeInProgress, type CanvasNodeData, type CanvasNodeKind } from '~/utils/canvas-node-kinds'
 import { canvasRefSupport, imageReferenceLimit, videoReferenceIssue } from '~/utils/canvas-reference-support'
 import { checkReferenceImages } from '~/composables/useCanvasReferenceImages'
@@ -122,7 +124,7 @@ export function useCanvasGenerate(opts: {
   const submitting = ref(false)
   const pendingCopies = ref(0)
 
-  function spawnBatchSibling(node: ContentNode, index: number) {
+  function spawnBatchSibling(node: ContentNode, index: number, settings = node.data) {
     const size = nodeSize(node)
     const abs = absPosition(node, opts.nodes.value)
     opts.counts[node.data.kind] += 1
@@ -138,12 +140,13 @@ export function useCanvasGenerate(opts: {
         height: `${size.h}px`,
       },
       data: {
-        ...node.data,
-        refItems: node.data.refItems?.map(item => ({ ...item })),
-        subjectIds: node.data.subjectIds ? [...node.data.subjectIds] : undefined,
-        subjectVersions: node.data.subjectVersions ? { ...node.data.subjectVersions } : undefined,
-        subjectLooks: node.data.subjectLooks ? { ...node.data.subjectLooks } : undefined,
-        camera: node.data.camera ? { ...node.data.camera } : undefined,
+        ...settings,
+        params: settings.params ? { ...settings.params } : undefined,
+        refItems: settings.refItems?.map(item => ({ ...item })),
+        subjectIds: settings.subjectIds ? [...settings.subjectIds] : undefined,
+        subjectVersions: settings.subjectVersions ? { ...settings.subjectVersions } : undefined,
+        subjectLooks: settings.subjectLooks ? { ...settings.subjectLooks } : undefined,
+        camera: settings.camera ? { ...settings.camera } : undefined,
         label: canvasNodeTitle(node.data.kind, opts.counts[node.data.kind], opts.t),
         content: '',
         assetId: undefined,
@@ -277,6 +280,11 @@ export function useCanvasGenerate(opts: {
     if ((type === 'video' || type === 'image') && modelName)
       await loadModelDetail(modelName)
     const support = inputSupport(node, modelName)
+    // 快捷键或旧草稿可能在模型详情返回前就取到了文生视频参数。不能静默丢掉已经挂上的图。
+    if (node.data.kind === 'video' && mode === 't2v' && collectRefImages(node).length) {
+      opts.notify(opts.t('canvas.inspector.removeImagesForText'), 'error')
+      return
+    }
     // 手动生成沿用检查器的筛选。Agent 不得静默丢掉超出模型上限的参考。
     const issue = agent && agentInputIssue(node, support)
     if (issue) {
@@ -309,8 +317,14 @@ export function useCanvasGenerate(opts: {
       return
     }
     // 在校验、扣点确认和请求之前固定输入，多张副本共用同一份，避免等待期间的编辑被算进本次结果。
-    const patch = nodeGeneratePatch(plan.model, plan.params)
-    const snapshot = generationSnapshot({ ...node.data, ...patch }, plan.inputs, mode, support, connectedText)
+    const detail = peekModelDetail(plan.model)
+    const fields = plan.type === 'video' ? canvasVideoExtraFields(detail) : plan.type === 'image' ? canvasImageSpec(detail).fields : []
+    const patch = nodeGeneratePatch(plan.model, plan.params, fields)
+    const settings = { ...node.data, ...patch }
+    // 质检修正词在受理后才写回节点。快照要记本次提交的原词，不能用旧节点或已拼入风格的最终文案。
+    if (agent && payload?.prompt)
+      settings.prompt = payload.prompt
+    const snapshot = generationSnapshot(settings, plan.inputs, mode, support, connectedText)
     for (const notice of plan.notices) {
       if (notice.track)
         opts.track(notice.track.event, notice.track.props)
@@ -399,7 +413,7 @@ export function useCanvasGenerate(opts: {
     const batch: string[] = [node.id]
     for (let i = 1; i < plan.wanted && pendingCopies.value > 0 && epoch === opts.runEpoch(); i++) {
       pendingCopies.value--
-      const sibling = spawnBatchSibling(node, i)
+      const sibling = spawnBatchSibling(node, i, settings)
       if (!await submitNodeTask(sibling, req, snapshot)) {
         opts.dropNode(sibling.id)
         break

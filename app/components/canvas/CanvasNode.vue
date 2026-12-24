@@ -33,6 +33,7 @@ import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
 import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
+import { CANVAS_RETRY_BLOCK_KEY } from '~/utils/canvas-run-queue'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
 import { displayedClickToImage, emptyMarkPick, markDragBox, type CanvasMarkBox, type CanvasMarkPick } from '~/utils/canvas-mark'
 import { CANVAS_NODE_VIEW_KEY, CANVAS_ZOOM_KEY, EMPTY_CANVAS_NODE_VIEW } from '~/utils/canvas-node-view'
@@ -455,8 +456,10 @@ const mediaCommitKind = computed(() => {
   return kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'panorama'
 })
 const canCancelTask = computed(() => taskBusy.value && Number(props.data.taskId) > 0 && !writeFrozen.value && !mediaCommitKind.value)
+const retryBlocks = inject(CANVAS_RETRY_BLOCK_KEY, null)
+const retryBlock = computed(() => retryBlocks?.get(Number(props.data.taskId)))
 const canRetryTask = computed(() =>
-  taskFailed.value && Number(props.data.taskId) > 0 && !writeFrozen.value)
+  taskFailed.value && Number(props.data.taskId) > 0 && !writeFrozen.value && !retryBlock.value)
 
 /** 输入变化提示只在有结果、且不是「生成中 / 失败」时露出来 */
 const staleReason = computed(() => (taskBusy.value || taskFailed.value ? null : canvasStale?.value?.[props.id] ?? null))
@@ -485,7 +488,7 @@ function onRetryTask(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
   const taskId = Number(props.data.taskId)
-  if (!(taskId > 0) || writeFrozen.value)
+  if (!canRetryTask.value)
     return
   canvasTaskRetry.value = { seq: Date.now(), nodeId: props.id, taskId }
 }
@@ -1335,7 +1338,7 @@ onMounted(() => {
         </div>
         <span v-else-if="taskFailed" class="cnode__task is-error" :title="data.taskError">
           <UIcon name="i-lucide-circle-alert" class="size-3.5" />
-          {{ data.taskError || t('生成失败') }}
+          {{ retryBlock ? t(retryBlock) : data.taskError || t('生成失败') }}
           <button
             v-if="canRetryTask"
             type="button"

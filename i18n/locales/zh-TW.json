@@ -4640,7 +4640,7 @@
     "inspector": {
       "noLastFrame": "不支援尾幀",
       "noFirstFrame": "不支援首幀",
-      "useAsFirstFrame": "以目前圖片為首幀",
+      "removeImagesForText": "請先移除圖片，再切換到文字生成影片",
       "presetNameRequired": "先寫一個預設名稱",
       "extendNeedsVideo": "先接一段影片，再續寫",
       "omniAudioOnly": "全能參考不能只有音訊，再接一張圖或一段影片",
@@ -5076,6 +5076,12 @@
       "storyboard": "故事板"
     },
     "player": {
+      "smooth": "流暢",
+      "hd": "高清",
+      "fullHd": "超清",
+      "original": "原畫質",
+      "preview": "預覽",
+      "previewHint": "高畫質播放暫時無法使用，已切換到預覽影片",
       "rate": "{n}x"
     }
   },
@@ -5941,6 +5947,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "無法連線到影片儲存服務，請檢查網路與目前網址的跨來源設定。",
     "uploadInterrupted": "上傳中斷，請重新選擇相同檔案繼續上傳",
     "subject": {
       "detail": "主體詳情",

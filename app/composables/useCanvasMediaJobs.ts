@@ -1,5 +1,6 @@
 import { nextTick, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
+import { nodeGeneratePatch } from '~/utils/canvas-node-params'
 import { cellNodeLayout, fitCellBox } from '~/utils/canvas-grid-split'
 import mediaApi from '~/api/media'
 import type taskApi from '~/api/task'
@@ -513,8 +514,13 @@ export function useCanvasMediaJobs(opts: {
         return null
       }
     }
+    // 图片编辑等派生节点此前只带提示词。首次保存画布前补齐模型和面板规格，保留复刻等入口已有的专用参数。
+    const patch = nodeGeneratePatch(body.model, body.params)
+    if (isContentNode(sibling) && sibling.data.params && patch.params)
+      patch.params = { ...sibling.data.params, ...patch.params }
+    opts.updateNodeData(sibling.id, patch)
     const canvas = opts.canvasId()
-    const res = await canvasSource.task({ ...body, canvas_id: opts.canvasId() || undefined, node_id: sibling.id })
+    const res = await canvasSource.task({ ...body, canvas_id: canvas || undefined, node_id: sibling.id })
     if (canvas !== opts.canvasId())
       return null
     if (!res?.success || !res.data) {

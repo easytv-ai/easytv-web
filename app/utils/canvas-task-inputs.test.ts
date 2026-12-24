@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildCanvasTaskInputs, countUnlinkedCanvasRefs, plannedImageCount, pushCanvasRefImage } from './canvas-task-inputs'
+import { buildCanvasTaskInputs, canvasGenerationInputs, countUnlinkedCanvasRefs, plannedImageCount, pushCanvasRefImage } from './canvas-task-inputs'
+import { canvasVideoModes, canvasVideoSelection, type CanvasRefSupport } from './canvas-reference-support'
 import type { CanvasFlowNode } from './canvas-group'
 import type { CanvasNodeData } from './canvas-node-kinds'
 
@@ -32,6 +33,34 @@ describe('plannedImageCount', () => {
     ] as CanvasFlowNode[]
     expect(plannedImageCount(data, upstream)).toBe(4)
     expect(plannedImageCount(data, upstream.filter(row => row.id !== 'c'))).toBe(3)
+  })
+})
+
+describe('视频节点自动选择的模式与提交素材', () => {
+  const upload = { assetId: 2, url: 'https://example.com/upload.png' }
+  const data = node({ kind: 'video', videoMode: 't2v', refItems: [upload] }).data
+  const linked = { id: 'a', ...node({ assetId: 1, content: 'https://example.com/linked.png' }) } as CanvasFlowNode
+  const support: CanvasRefSupport = { known: true, roles: new Set(['first_frame', 'last_frame', 'reference_image']), maxCount: {} }
+  function submit(model: CanvasRefSupport, upstream: CanvasFlowNode[]) {
+    const media = [...upstream.map(item => ({ key: 'edge:' + item.id, kind: 'image' })), { key: 'upload:' + upload.url, kind: 'image' }]
+    const { mode } = canvasVideoSelection({ current: 't2v', support: model, modes: canvasVideoModes({ support: model }), media })
+    return { mode, inputs: canvasGenerationInputs(data, upstream, mode, model) }
+  }
+
+  it('单张上传当首帧，连线图在上传图前，第二张当尾帧', () => {
+    expect(submit(support, [])).toEqual({ mode: 'fl2v', inputs: [{ asset_id: 2, role: 'first_frame' }] })
+    expect(submit(support, [linked])).toEqual({ mode: 'fl2v', inputs: [
+      { asset_id: 1, role: 'first_frame' }, { asset_id: 2, role: 'last_frame' },
+    ] })
+  })
+
+  it('单首帧和纯参考图模型分别提交对应的角色', () => {
+    expect(submit({ ...support, roles: new Set(['first_frame']) }, [])).toEqual({
+      mode: 'i2v', inputs: [{ asset_id: 2, role: 'first_frame' }],
+    })
+    expect(submit({ ...support, roles: new Set(['reference_image']) }, [])).toEqual({
+      mode: 'imageRef', inputs: [{ asset_id: 2, role: 'reference' }],
+    })
   })
 })
 

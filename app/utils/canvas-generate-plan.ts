@@ -9,6 +9,7 @@ import {
   isPanoramaRatio,
 } from '~/utils/canvas-node-kinds'
 import { expandMarkTokens } from '~/utils/canvas-mark'
+import { nodeRatio } from '~/utils/canvas-node-params'
 import { audioUsesVoice, buildAudioPrompt, parseAudioKind } from '~/utils/canvas-audio'
 import type { GeneratePayload, GenerationModel, TaskInput, TaskType } from '~/types/creative'
 
@@ -216,8 +217,8 @@ export function planCanvasGenerate(input: {
     })
   }
 
-  const ratio = (type === 'image' || type === 'video') && kind !== 'panorama' && typeof params.ratio === 'string'
-    ? params.ratio
+  const ratio = (type === 'image' || type === 'video') && kind !== 'panorama'
+    ? nodeRatio(params)
     : undefined
 
   return {

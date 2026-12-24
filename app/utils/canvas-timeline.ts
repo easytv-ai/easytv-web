@@ -153,6 +153,21 @@ export function arrangeClips(clips: EditClip[]) {
   return { items, total }
 }
 
+// Continuous cuts share a decoder. A transition needs a separate, paused
+// incoming frame even when the two ranges touch in the same source.
+export function previewRuns(clips: EditClip[]) {
+  const runs: { key: string, after: number }[] = []
+  for (const [index, clip] of clips.entries()) {
+    const prev = clips[index - 1]
+    const continuous = prev?.kind === 'video' && clip.kind === 'video' && prev.url === clip.url
+      && Math.abs(prev.end - clip.start) < 0.001 && !transitionDuration(prev, clip)
+    const run = continuous ? runs[index - 1]! : { key: `${index}:${clip.start}:${clip.url}`, after: index }
+    run.after = index + 1
+    runs.push(run)
+  }
+  return runs
+}
+
 export function trimClip(clip: EditClip, edge: 'start' | 'end', value: number): EditClip {
   if (!Number.isFinite(value) || clip.end - clip.start < SPLIT_MIN_PART - 0.001)
     return clip

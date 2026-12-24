@@ -237,7 +237,23 @@ describe('素材上传', () => {
     expect(await result).toEqual({ success: true, data: { id: 9, url: 'https://cdn.example/a.mp4' } })
     expect(fetchMock.mock.calls[2]![0]).toBe('https://example.test/user/asset/upload/complete')
     expect(fetchMock.mock.calls[2]![1].body).toEqual({ ticket: 'ticket-1' })
+    expect(fetchMock.mock.calls[2]![1].timeout).toBe(13 * 60_000)
     expect(progress).toHaveBeenCalledWith(100)
+  })
+
+  it('非视频直传合并保持原来的请求时限', async () => {
+    const audio = new File(['sample'], 'audio.wav', { type: 'audio/wav' })
+    Object.defineProperty(audio, 'size', { value: DIRECT_UPLOAD_THRESHOLD })
+    fetchMock.mockResolvedValueOnce({
+      success: true,
+      data: { ticket: 'ticket-2', part_size: DIRECT_UPLOAD_THRESHOLD, parts: [{ number: 1, url: 'https://oss.test/part1' }] },
+    })
+    const result = assetApi.upload(audio, undefined, undefined, undefined, vi.fn())
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    requests[0]!.onload()
+    await result
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.test/user/asset/upload/complete')
+    expect(fetchMock.mock.calls[1]![1].timeout).toBe(120_000)
   })
 
   it('存储不支持直传时回退到原上传接口', async () => {

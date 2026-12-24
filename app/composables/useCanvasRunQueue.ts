@@ -1,8 +1,8 @@
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import taskApi from '~/api/task'
 import { CANVAS_TASK_POLL_MS } from '~/composables/useCanvasJobPolling'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
-import { RUN_QUEUE_ACTIVE_PAGE_SIZE, RUN_QUEUE_PAGE_SIZE, mergeRunQueueTasks, runQueueActiveCount } from '~/utils/canvas-run-queue'
+import { RUN_QUEUE_ACTIVE_PAGE_SIZE, RUN_QUEUE_PAGE_SIZE, canRetry, mergeRunQueueTasks, runQueueActiveCount, taskRetryBlock } from '~/utils/canvas-run-queue'
 import type { canvasTaskPatch } from '~/utils/canvas-task-apply'
 import type { GenerationTask } from '~/types/creative'
 
@@ -36,10 +36,20 @@ export function useCanvasRunQueue(opts: {
   refreshActivity?: () => void
   /** 重试出来的是新任务：接回画布既有的任务轮询，并写回节点 */
   pollTask?: (nodeId: string, taskId: number) => void
-  applyTaskToNode?: (nodeId: string, task: RunQueueTaskPatch) => void
+  applyTaskToNode?: (nodeId: string, task: RunQueueTaskPatch, retryOf?: number) => void
+  canRetryNode?: (nodeId: string, taskId: number) => boolean
   confirm: RunQueueConfirm
 }) {
   const tasks = ref<GenerationTask[]>([])
+  // 过期是任务级状态。旧任务滑出最近一页后，卡片也不能重新露出重试按钮。
+  const retryBlocks = reactive(new Map<number, string>())
+
+  function rememberBlock(task: GenerationTask) {
+    const reason = taskRetryBlock(task)
+    if (reason)
+      retryBlocks.set(task.id, reason)
+    return reason
+  }
   const loading = ref(false)
   const loaded = ref(false)
   const error = ref('')
@@ -66,6 +76,8 @@ export function useCanvasRunQueue(opts: {
       taskApi.list({ canvas_id: canvasId, page: 1, page_size: RUN_QUEUE_PAGE_SIZE }),
     ])
     const activeOk = Boolean(activeRes?.success && activeRes.data)
+    if (canvasId !== opts.canvasId())
+      return
     const recentOk = Boolean(recentRes?.success && recentRes.data)
     // 进行中那一路没查到就别把「空」当真：会漏行、误停轮询、少算角标
     if (!activeOk) {
@@ -76,6 +88,7 @@ export function useCanvasRunQueue(opts: {
       recentOk ? recentRes?.data?.items ?? [] : [],
       activeRes?.data?.items ?? [],
     ])
+    tasks.value.forEach(rememberBlock)
     // 最近那一路失败只提示一行（面板里的列表还在），别把队列整屏盖掉
     error.value = recentOk ? '' : (recentRes?.message || opts.t('任务加载失败'))
     loaded.value = true
@@ -184,14 +197,41 @@ export function useCanvasRunQueue(opts: {
     }
   }
 
-  async function retryTask(task: GenerationTask): Promise<boolean> {
-    if (busyId.value)
+  async function retryTask(task: GenerationTask | Pick<GenerationTask, 'id' | 'node_id'>): Promise<boolean> {
+    if (busyId.value || !task.id)
       return false
     busyId.value = task.id
+    const canvasId = opts.canvasId()
     try {
+      const blocked = retryBlocks.get(task.id)
+      if (blocked) {
+        opts.notify(opts.t(blocked), 'error')
+        return false
+      }
+      // 失败卡片可能来自很久以前保存的画布，队列只查最近 50 条。点击时再核对，避免逐节点请求。
+      let source = 'status' in task ? task : undefined
+      if (!source) {
+        const detail = await taskApi.get(task.id)
+        if (canvasId !== opts.canvasId())
+          return false
+        if (!detail?.success || detail.data?.id !== task.id) {
+          opts.notify(detail?.message || opts.t('任务加载失败'), 'error')
+          return false
+        }
+        source = detail.data
+      }
+      if (!canRetry(source)) {
+        opts.notify(opts.t(rememberBlock(source) || '重试失败'), 'error')
+        return false
+      }
+      if (!('status' in task) && (source.node_id !== task.node_id || (source.canvas_id && source.canvas_id !== canvasId) || opts.canRetryNode?.(task.node_id, task.id) === false))
+        return false
       const res = await taskApi.retry(task.id)
+      if (canvasId !== opts.canvasId())
+        return false
       if (!res?.success || !res.data) {
         opts.notify(res?.message || opts.t('重试失败'), 'error')
+        void load(true)
         return false
       }
       const fresh = res.data
@@ -202,7 +242,7 @@ export function useCanvasRunQueue(opts: {
       // 重试是「按原参数新建一条」：新任务还在原节点上（controller/task.go 的 RetryMyTask 会照抄 node_id），
       // 挂回节点并交给既有轮询，节点上就能继续看这条的进度
       if (fresh.node_id) {
-        applyPatch(fresh, fresh)
+        opts.applyTaskToNode?.(fresh.node_id, fresh, task.id)
         opts.pollTask?.(fresh.node_id, fresh.id)
       }
       await load(true)
@@ -227,7 +267,11 @@ export function useCanvasRunQueue(opts: {
   // 进画布先查一次：工具条上的角标要有数（之后面板关着就只在有任务在跑时刷新）
   onMounted(() => { void load(true) })
   // 新画布保存后 / 换一张画布：id 一变就重查（未保存时不查接口，面板给提示）
-  watch(() => opts.canvasId(), () => { void load(true) })
+  watch(() => opts.canvasId(), () => {
+    retryBlocks.clear()
+    tasks.value = []
+    void load(true)
+  })
   onScopeDispose(() => {
     polling = false
     stopPoll()
@@ -236,6 +280,7 @@ export function useCanvasRunQueue(opts: {
 
   return {
     tasks,
+    retryBlocks,
     loading,
     loaded,
     error,

@@ -95,6 +95,8 @@ describe('imageChargeFactor', () => {
     expect(imageBillSize('seedream-4', '1024x1024', '2K')).toBe('1024x1024')
     expect(imageBillSize('openai/gpt-image-1', '', '2K')).toBe('')
     expect(imageBillSize('seedream-4', undefined, '1K')).toBe('')
+    expect(imageBillSize('seedream-5.0-lite', undefined, '1K')).toBe('2K')
+    expect(imageBillSize('gemini-3.1-flash-lite-image', undefined, '2K')).toBe('')
     expect(smartDurationSeconds([5, 10, 12])).toBe(12)
     expect(smartDurationSeconds(undefined)).toBe(15)
     expect(normalizePriceImageTier('', 2048, 2048)).toBe('2K')

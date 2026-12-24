@@ -4639,7 +4639,7 @@
     "inspector": {
       "noLastFrame": "終了フレーム非対応",
       "noFirstFrame": "開始フレーム非対応",
-      "useAsFirstFrame": "現在の画像を開始フレームにする",
+      "removeImagesForText": "画像を削除してからテキスト動画生成に切り替えてください",
       "presetNameRequired": "先にプリセット名を入力してください",
       "extendNeedsVideo": "先に動画を接続してから続きを生成してください",
       "omniAudioOnly": "オールインワン参照は音声だけでは使えません。画像か動画も接続してください",
@@ -5075,6 +5075,12 @@
       "storyboard": "ストーリーボード"
     },
     "player": {
+      "smooth": "標準",
+      "hd": "HD",
+      "fullHd": "フルHD",
+      "original": "オリジナル",
+      "preview": "プレビュー",
+      "previewHint": "高画質で再生できないため、プレビューに切り替えました。",
       "rate": "{n}x"
     }
   },
@@ -5940,6 +5946,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "動画ストレージに接続できません。ネットワークとサイトの CORS 設定を確認してください。",
     "uploadInterrupted": "アップロードが中断されました。同じファイルを選択して再開してください。",
     "subject": {
       "detail": "主体の詳細",

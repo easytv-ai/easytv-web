@@ -11,6 +11,7 @@ import {
   runQueueSections,
   runQueueStatusKey,
   runQueueTypeKey,
+  taskRetryBlock,
   type RunQueueAction,
   type RunQueuePoints,
 } from '~/utils/canvas-run-queue'
@@ -87,6 +88,7 @@ type Row = {
 function toRow(task: GenerationTask, active: boolean, nodeIds: Set<string>): Row {
   const verdict = runQueueLocate(task, id => nodeIds.has(id))
   const chat = !!agentTaskQuestion(task)
+  const blocked = taskRetryBlock(task)
   return {
     task,
     active,
@@ -97,8 +99,8 @@ function toRow(task: GenerationTask, active: boolean, nodeIds: Set<string>): Row
     clock: runQueueClock(task.created_at, props.refreshedAt || Date.now()),
     progress: runQueueProgress(task),
     points: runQueuePoints(task),
-    error: runQueueError(task),
-    action: runQueueAction(task.status, task.type),
+    error: blocked ? t(blocked) : runQueueError(task),
+    action: runQueueAction(task),
     canLocate: chat || verdict.ok,
     chat,
     reason: verdict.ok ? '' : t(verdict.reason),

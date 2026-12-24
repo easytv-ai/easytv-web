@@ -1,4 +1,5 @@
 import { isPanoramaRatio, PANORAMA_SIZE } from '~/utils/canvas-node-kinds'
+import { normalizePriceImageTier } from './model-price'
 
 /**
  * 画布图片参数卡：按模型详情 params.image.properties 出控件。
@@ -190,6 +191,7 @@ function sizePresetDefault(options: string[], prop: ParamProp) {
 }
 
 type DetailLike = {
+  model?: string
   params?: Record<string, { properties?: Record<string, unknown> }>
 } | null | undefined
 
@@ -359,6 +361,7 @@ export interface CanvasImageFrame {
   ratios: string[]
   ratioDefault: string
   clarities: string[]
+  claritiesFor?: (ratio: string) => string[]
   clarityDefault: string
   sizeFor: (ratio: string, clarity: string) => string
 }
@@ -419,20 +422,7 @@ function sizeArea(size: string) {
   return w > 0 && h > 0 ? w * h : 0
 }
 
-function clarityOfArea(area: number) {
-  let best: (typeof CLARITY_ORDER)[number] = '1K'
-  let gap = Number.POSITIVE_INFINITY
-  for (const item of CLARITY_ORDER) {
-    const next = Math.abs(Math.log(area) - Math.log(CLARITY_AREA[item]))
-    if (next < gap) {
-      gap = next
-      best = item
-    }
-  }
-  return best
-}
-
-function pixelsForRatio(ratio: string, area: number, bounds: { minArea: number, maxArea: number }) {
+function pixelsForRatio(ratio: string, area: number, bounds: { minArea: number, maxArea: number }, step = 8) {
   const parts = ratioParts(ratio)
   if (!parts)
     return ''
@@ -440,12 +430,12 @@ function pixelsForRatio(ratio: string, area: number, bounds: { minArea: number, 
   const rw = parts.w / parts.h
   let w = Math.sqrt(target * rw)
   let h = Math.sqrt(target / rw)
-  w = Math.max(64, Math.round(w / 8) * 8)
-  h = Math.max(64, Math.round(h / 8) * 8)
+  w = Math.max(64, Math.round(w / step) * step)
+  h = Math.max(64, Math.round(h / step) * step)
   if (w * h > bounds.maxArea) {
     const scale = Math.sqrt(bounds.maxArea / (w * h))
-    w = Math.max(64, Math.floor((w * scale) / 8) * 8)
-    h = Math.max(64, Math.floor((h * scale) / 8) * 8)
+    w = Math.max(64, Math.floor((w * scale) / step) * step)
+    h = Math.max(64, Math.floor((h * scale) / step) * step)
   }
   return `${w}x${h}`
 }
@@ -473,15 +463,20 @@ export function canvasImageFrame(detail: DetailLike): CanvasImageFrame {
     if (!ratios.length)
       return EMPTY_IMAGE_FRAME
     const multi = [...byRatio.values()].some(group => group.length > 1)
-    const clarities = multi
-      ? CLARITY_ORDER.filter(item => listed.some(size => clarityOfArea(sizeArea(size)) === item))
+    // 3840×2160 属于 4K，512×512 属于 0.5K。按实际计费档过滤每个比例的可选项。
+    const tiers = (sizes: string[]) => multi
+      ? ['0.5K', ...CLARITY_ORDER].filter(item => sizes.some(size => normalizePriceImageTier(size) === item))
       : []
+    const clarities = tiers(listed)
     const sizeFor = (ratio: string, clarity: string) => {
       const group = byRatio.get(ratio) || []
       if (!group.length)
         return ''
       if (group.length === 1)
         return group[0] || ''
+      const exact = group.find(size => normalizePriceImageTier(size) === clarity)
+      if (exact)
+        return exact
       const target = CLARITY_AREA[clarity as keyof typeof CLARITY_AREA] || CLARITY_AREA['2K']
       return [...group].sort((a, b) => Math.abs(sizeArea(a) - target) - Math.abs(sizeArea(b) - target))[0] || ''
     }
@@ -490,11 +485,13 @@ export function canvasImageFrame(detail: DetailLike): CanvasImageFrame {
       ratios,
       ratioDefault: ratios.includes('16:9') ? '16:9' : (ratios[0] || '16:9'),
       clarities: [...clarities],
+      claritiesFor: ratio => tiers(byRatio.get(ratio) || []),
       clarityDefault: clarities.includes('2K') ? '2K' : (clarities[0] || ''),
       sizeFor,
     }
   }
   const bounds = areaBounds(prop.description)
+  const step = detail?.model?.startsWith('gpt-image-2.5-') ? 16 : 8
   const clarities = CLARITY_ORDER.filter(item => CLARITY_AREA[item] >= bounds.minArea * 0.98 && CLARITY_AREA[item] <= bounds.maxArea * 1.02)
   const usable = clarities.length ? [...clarities] : ['1K']
   const ratios = IMAGE_FRAME_RATIOS.filter(item => pixelsForRatio(item, CLARITY_AREA['1K'], bounds) !== '')
@@ -502,7 +499,7 @@ export function canvasImageFrame(detail: DetailLike): CanvasImageFrame {
     return EMPTY_IMAGE_FRAME
   const sizeFor = (ratio: string, clarity: string) => {
     const tier = (usable as string[]).includes(clarity) ? clarity : (usable.includes('2K') ? '2K' : usable[0] || '1K')
-    return pixelsForRatio(ratio, CLARITY_AREA[tier as keyof typeof CLARITY_AREA] || CLARITY_AREA['1K'], bounds)
+    return pixelsForRatio(ratio, CLARITY_AREA[tier as keyof typeof CLARITY_AREA] || CLARITY_AREA['1K'], bounds, step)
   }
   return {
     active: true,

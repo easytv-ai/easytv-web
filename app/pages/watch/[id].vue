@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { onClickOutside } from '@vueuse/core'
 import workApi from '~/api/work'
 import type { Work, WorkProcess } from '~/types/creative'
 import { createPageMediaUrls, formatCount } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
 import { workFeedLang } from '~/utils/work-lang'
 import { workPreviewUrl } from '~/utils/work-playback'
-import { createWorkPlayer } from '~/utils/work-player'
+import { createWorkPlayer, qualityName, type WorkQuality } from '~/utils/work-player'
 import { classifyPublicWorkResponse } from '~/utils/watch-load'
 import { useTrack } from '~/composables/useTrack'
 
@@ -122,6 +123,37 @@ watch(current, (work) => {
 }, { immediate: true })
 const videoSrc = computed(() => resolveMediaUrl(workPreviewUrl(current.value)))
 const playlist = computed(() => resolveMediaUrl(current.value?.hls_url))
+const quality = ref<WorkQuality>({ options: [], selected: 0 })
+const qualityRoot = ref<HTMLElement>()
+const qualityButton = ref<HTMLButtonElement>()
+const qualityOpen = ref(false)
+const activeSize = ref(0)
+const qualityOptions = computed(() => {
+  const sizes = quality.value.options
+  const highest = sizes.at(-1) ?? 0
+  return [{ size: 0, label: t('自动') }, ...sizes.map((size) => {
+    const name = qualityName(size, highest)
+    return { size, label: name ? `${size}p ${t(`watch.player.${name}`)}` : `${size}p` }
+  })]
+})
+const qualityLabel = computed(() => qualityOptions.value.find(item => item.size === quality.value.selected)?.label)
+onClickOutside(qualityRoot, () => { qualityOpen.value = false })
+
+function updateActiveSize() {
+  const video = videoRef.value
+  activeSize.value = video ? Math.min(video.videoWidth, video.videoHeight) : 0
+}
+
+function closeQuality() {
+  qualityOpen.value = false
+  qualityButton.value?.focus({ preventScroll: true })
+}
+
+function chooseQuality(size: number) {
+  player?.setQuality(size)
+  closeQuality()
+}
+
 let player: ReturnType<typeof createWorkPlayer> | undefined
 watch(videoRef, (video, _, onCleanup) => {
   if (!video)
@@ -130,10 +162,17 @@ watch(videoRef, (video, _, onCleanup) => {
     playing.value = false
     played.value = false
     notify(t('watch.video.playbackFailed'), 'error')
+  }, (state) => {
+    quality.value = state
+    if (state.options.length < 2)
+      qualityOpen.value = false
   })
   onCleanup(() => {
     player?.destroy()
     player = undefined
+    qualityOpen.value = false
+    activeSize.value = 0
+    quality.value = { options: [], selected: 0 }
   })
 }, { flush: 'post' })
 const poster = computed(() => resolveMediaUrl(current.value?.cover_url))
@@ -229,6 +268,7 @@ function onLoaded() {
   if (!video)
     return
   duration.value = video.duration || 0
+  updateActiveSize()
   video.playbackRate = playbackRate.value
 }
 
@@ -320,8 +360,10 @@ async function toggleFullscreen() {
     return
   if (document.fullscreenElement)
     await document.exitFullscreen()
+  else if (video.parentElement?.requestFullscreen)
+    await video.parentElement.requestFullscreen().catch(() => {})
   else
-    await video.requestFullscreen().catch(() => {})
+    (video as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.()
 }
 
 function openShow(id: number) {
@@ -506,6 +548,12 @@ function onGlobalKeydown(event: KeyboardEvent) {
     return
 
   if (event.key === 'Escape') {
+    if (qualityOpen.value) {
+      closeQuality()
+      return
+    }
+    if (document.fullscreenElement)
+      return
     if (reportOpen.value) {
       if (!reporting.value)
         reportOpen.value = false
@@ -524,7 +572,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (isTypingTarget(event.target))
+  if (isTypingTarget(event.target) || (event.key === ' ' && event.target instanceof HTMLButtonElement))
     return
 
   if (playerOverlayOpen() || !current.value)
@@ -628,6 +676,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
         @click="togglePlay"
         @timeupdate="onTimeUpdate"
         @loadedmetadata="onLoaded"
+        @resize="updateActiveSize"
         @progress="onBufferProgress"
         @ended="playing = false"
       />
@@ -646,7 +695,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
         </button>
       </div>
 
-      <div v-else-if="current" class="watch-controls" :class="{ 'is-on': hover || scrubbing }">
+      <div v-if="current && played" class="watch-controls" :class="{ 'is-on': hover || scrubbing || !playing || qualityOpen }">
         <div
           ref="progressRef"
           class="watch-progress"
@@ -680,6 +729,45 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           </button>
           <span class="watch-controls__time">{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
           <span class="watch-controls__spacer" />
+          <div
+            v-if="quality.options.length > 1"
+            ref="qualityRoot"
+            class="watch-quality"
+            @focusout="$event.relatedTarget && !qualityRoot?.contains($event.relatedTarget as Node) && (qualityOpen = false)"
+          >
+            <button
+              ref="qualityButton"
+              type="button"
+              class="watch-quality__toggle"
+              :aria-label="`${t('清晰度')} · ${qualityLabel}`"
+              :aria-expanded="qualityOpen"
+              :title="t('清晰度')"
+              @click="qualityOpen = !qualityOpen"
+            >
+              <span class="watch-quality__label">{{ qualityLabel }}</span>
+              <span class="watch-quality__compact">{{ quality.selected ? `${quality.selected}p` : t('自动') }}</span>
+              <span v-if="!quality.selected && activeSize" class="watch-quality__active">{{ activeSize }}p</span>
+              <UIcon :name="qualityOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'" class="size-3" />
+            </button>
+            <div v-if="qualityOpen" class="watch-quality__menu" role="group" :aria-label="t('清晰度')">
+              <button
+                v-for="{ size, label } in qualityOptions"
+                :key="size"
+                type="button"
+                :aria-pressed="quality.selected === size"
+                @click="chooseQuality(size)"
+              >
+                {{ label }}
+                <UIcon v-if="quality.selected === size" name="i-lucide-check" class="size-4" />
+              </button>
+            </div>
+          </div>
+          <span v-else-if="quality.preview" class="watch-quality__status" :title="t('watch.player.previewHint')">
+            {{ t('watch.player.preview') }}
+          </span>
+          <span v-else-if="quality.options.length === 1" class="watch-quality__status">
+            {{ quality.options[0] }}p
+          </span>
           <button type="button" class="watch-controls__rate" :aria-label="t('watch.player.rate', { n: playbackRate })" @click="cyclePlaybackRate">
             {{ t('watch.player.rate', { n: playbackRate }) }}
           </button>

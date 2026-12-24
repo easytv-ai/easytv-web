@@ -257,6 +257,8 @@ export function imageBillSize(modelName: string, size: unknown, clarity: unknown
     return explicit
   const level = String(clarity || '').trim().toUpperCase()
   const name = String(modelName || '').toLowerCase().split('/').pop() || ''
+  if (name === 'seedream-5.0-lite')
+    return '2K'
   if (name === 'gemini-3.1-flash-image' && (level === '4K' || level === '0.5K'))
     return level
   if (level !== '2K' || name === 'gemini-3.1-flash-lite-image')

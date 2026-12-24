@@ -1,4 +1,5 @@
 import { isMediaUrl, PLACEHOLDER_VIDEO_URL } from './media'
+import { nodeRatio } from './canvas-node-params'
 
 export type CanvasNodeKind =
   | 'character'
@@ -96,6 +97,8 @@ export type CanvasNodeData = {
   trimOut?: number
   /** 视频节点的生成模式。按模型素材槽出现：文生视频 / 图生视频 / 首尾帧 / 图片参考 / 全能参考 / 视频续写 / 口播 */
   videoMode?: 't2v' | 'i2v' | 'fl2v' | 'imageRef' | 'reference' | 'extend' | 'talking'
+  /** 从文生视频自动选中的模式。手动选模式后清空，避免移除图片时覆盖用户选择。 */
+  autoVideoMode?: CanvasNodeData['videoMode']
   /** 爆款复刻节点的原片资产。再生成时从参考素材计数里排除它 */
   viralSourceAssetId?: number
   /** 复刻时按模型时长限制裁出的参考视频，重生成时仍沿用这一镜的片段。 */
@@ -849,8 +852,8 @@ export function canvasPublicMediaSize(
   const matched = size.toLowerCase().match(/^(\d+)x(\d+)$/)
   if (matched)
     return canvasFitMediaSize(Number(matched[1]), Number(matched[2]))
-  const ratio = typeof params?.ratio === 'string' ? params.ratio : ''
-  if (ratio.trim())
+  const ratio = nodeRatio(params)
+  if (ratio)
     return canvasRatioSize(ratio)
   if (stored && stored.w > 0 && stored.h > 0)
     return { w: Math.round(stored.w), h: Math.round(stored.h) }

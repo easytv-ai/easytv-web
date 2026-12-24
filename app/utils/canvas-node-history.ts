@@ -43,6 +43,8 @@ export function isRejectedNodeCandidate(candidate: Pick<NodeCandidate, 'review'>
 export function nodeCandidatePatch(candidate: Pick<NodeCandidate, 'task_id' | 'asset_id' | 'url'>) {
   const patch: Record<string, unknown> = {
     content: String(candidate.url || '').trim(),
+    // 历史候选没有这次提交的完整输入，不能用上一条成片的快照判定。
+    inputSnapshot: undefined,
     taskStatus: 'succeeded',
     taskProgress: 100,
     taskError: '',

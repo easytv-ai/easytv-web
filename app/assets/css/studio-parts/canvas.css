@@ -9515,6 +9515,7 @@ button.canvas-chat__skill-chip {
 /* ---- 播放器 ---- */
 .watch-stage {
   position: relative;
+  container-type: size;
   display: flex;
   width: 100%;
   min-height: 240px;
@@ -9611,7 +9612,14 @@ button.canvas-chat__skill-chip {
   transition: opacity 0.2s ease;
 }
 
-.watch-controls.is-on {
+.watch-stage:fullscreen {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.watch-controls.is-on,
+.watch-controls:focus-within {
   opacity: 1;
 }
 
@@ -9654,6 +9662,136 @@ button.canvas-chat__skill-chip {
   padding: 0 8px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.watch-quality {
+  position: relative;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.watch-quality__toggle {
+  gap: 5px;
+  padding: 0 8px;
+}
+
+.watch-quality__compact {
+  display: none;
+}
+
+.watch-quality__status {
+  padding: 0 6px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.watch-quality__active {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+}
+
+.watch-quality__menu {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% + 20px);
+  display: grid;
+  width: max-content;
+  min-width: 144px;
+  max-height: calc(100cqh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.32) transparent;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(23, 23, 23, 0.97);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(12px);
+}
+
+.watch-quality__menu button {
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.watch-quality__menu button[aria-pressed="true"],
+.watch-quality__toggle[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+@media (hover: none) {
+  .watch-controls {
+    opacity: 1;
+  }
+}
+
+@container (max-width: 480px) {
+  .watch-controls {
+    padding: 16px 6px 4px;
+  }
+
+  .watch-controls__row {
+    gap: 0;
+  }
+
+  .watch-controls__time {
+    margin-left: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .watch-quality__toggle,
+  .watch-controls__rate {
+    padding: 0 4px;
+  }
+
+  .watch-quality__active,
+  .watch-quality__label {
+    display: none;
+  }
+
+  .watch-quality__compact {
+    display: inline;
+  }
+
+  .watch-quality__menu button {
+    height: 28px;
+  }
+}
+
+/* 矮屏改为两列，给进度条和手指留出空间。 */
+@container (max-height: 284px) {
+  .watch-quality {
+    position: static;
+  }
+
+  .watch-quality__menu {
+    right: 8px;
+    bottom: 56px;
+    z-index: 6;
+    width: min(308px, 100cqw - 16px);
+    max-height: calc(100cqh - 62px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .watch-quality__menu button {
+    height: 29px;
+    gap: 2px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .watch-controls:has(.watch-quality__menu) ~ .watch-back {
+    visibility: hidden;
+  }
 }
 
 /* 进度条：可点击区域 16px 高，可见轨道 3px，悬停 / 拖动时加粗并显示圆点 */

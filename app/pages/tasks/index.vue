@@ -2,7 +2,7 @@
 import taskApi from '~/api/task'
 import type { GenerationTask, TaskStatus, TaskSummary, TaskType } from '~/types/creative'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
-import { taskCancelable } from '~/utils/canvas-run-queue'
+import { canRetry, taskCancelable } from '~/utils/canvas-run-queue'
 
 const { t } = useI18n()
 
@@ -107,10 +107,6 @@ function isActive(item: GenerationTask) {
 
 function canCancel(item: GenerationTask) {
   return taskCancelable(item.status, item.type)
-}
-
-function canRetry(item: GenerationTask) {
-  return !item.result_expired && !item.result_removed && (item.status === 'failed' || item.status === 'cancelled')
 }
 
 function queryParams() {
@@ -265,7 +261,7 @@ async function cancelTask(item: GenerationTask) {
 }
 
 async function retryTask(item: GenerationTask) {
-  if (busy.value)
+  if (busy.value || !canRetry(item))
     return
   busy.value = item.id
   try {

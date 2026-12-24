@@ -4678,7 +4678,7 @@
     "inspector": {
       "noLastFrame": "Last frame not supported",
       "noFirstFrame": "First frame not supported",
-      "useAsFirstFrame": "Use current image as first frame",
+      "removeImagesForText": "Remove the images to switch to Text to Video",
       "presetNameRequired": "Enter a preset name first",
       "extendNeedsVideo": "Connect a video first, then extend it",
       "omniAudioOnly": "Omni reference cannot be audio only. Connect an image or a video as well",
@@ -5114,6 +5114,12 @@
       "storyboard": "Storyboard"
     },
     "player": {
+      "smooth": "SD",
+      "hd": "HD",
+      "fullHd": "Full HD",
+      "original": "Original",
+      "preview": "Preview",
+      "previewHint": "HD playback is unavailable. Playing the preview.",
       "rate": "{n}x"
     }
   },
@@ -6101,6 +6107,7 @@
     }
   },
   "assets": {
+    "storageUnavailable": "Could not reach video storage. Check your connection and the CORS settings for this site.",
     "uploadInterrupted": "Upload interrupted. Select the same file to resume.",
     "subject": {
       "detail": "Subject details",

@@ -4,6 +4,7 @@
  */
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
+import { nodeGeneratePatch } from '~/utils/canvas-node-params'
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
@@ -46,7 +47,7 @@ export function useCanvasVideoOps(opts: {
   generationModels: Ref<GenerationModel[]>
   updateNodeData: (id: string, patch: Partial<CanvasNodeData>) => void
   submitRetakeSegment: (node: ContentNode, payload?: GeneratePayload) => Promise<void>
-  addNode: (kind: 'video', x: number, y: number, parentId?: string | null) => string | null
+  addNode: (kind: 'video', x: number, y: number, parentId?: string | null, patch?: Partial<CanvasNodeData>) => string | null
   submitDerivedTask: (node: CanvasFlowNode, label: string, body: {
     type: 'video'
     model: string
@@ -225,6 +226,13 @@ export function useCanvasVideoOps(opts: {
       start: node.data.retakeParams.start,
       end: node.data.retakeParams.end,
     }
+  })
+
+  const extendStudioSettings = computed(() => {
+    if (!extendStudioRange.value)
+      return null
+    const node = opts.findNode(extendStudioNodeId.value)
+    return isContentNode(node) ? { model: node.data.model, params: node.data.params } : null
   })
 
   /** 再次选中已有的重拍节点时打开弹窗。刚提交产生的那次选中跳过 */
@@ -443,6 +451,17 @@ export function useCanvasVideoOps(opts: {
       if (!valid())
         return
       const box = nodeSize(from)
+      const videoMode = payload.type === 'fl2v' ? 'fl2v' : 'reference'
+      const params: Record<string, unknown> = {
+        mode: videoMode,
+        resolution: payload.resolution,
+        duration: payload.seconds,
+        audio: payload.audio,
+        count: 1,
+        video_format: payload.videoFormat,
+      }
+      if (payload.ratio !== '智能')
+        params.ratio = payload.ratio
       // 后端一次只出一条视频，选了几条就建几个节点、各提交一次
       const copies = Math.max(1, Math.min(4, Math.round(Number(payload.count) || 1)))
       let submitted = 0
@@ -453,7 +472,11 @@ export function useCanvasVideoOps(opts: {
             break
           pendingExtensions.value--
         }
-        const newId = opts.addNode('video', from.position.x + box.w + 80, from.position.y + copy * (box.h + 40), from.parentNode ?? null)
+        const newId = opts.addNode('video', from.position.x + box.w + 80, from.position.y + copy * (box.h + 40), from.parentNode ?? null, {
+          prompt: finalPrompt,
+          videoMode,
+          ...nodeGeneratePatch(payload.model, params),
+        })
         if (!newId) {
           opts.notify(opts.t('提交失败'), 'error')
           break
@@ -466,7 +489,6 @@ export function useCanvasVideoOps(opts: {
           targetHandle: 'in',
           ...opts.defaultEdgeOptions,
         })
-        opts.updateNodeData(newId, { prompt: finalPrompt })
         const inputs: TaskInput[] = []
         if (payload.type === 'extend') {
           inputs.push({ asset_id: extendVideoId, role: 'reference_video' })
@@ -489,16 +511,6 @@ export function useCanvasVideoOps(opts: {
             inputs.push({ asset_id: item.assetId, role })
           }
         }
-        const params: Record<string, unknown> = {
-          mode: payload.type === 'fl2v' ? 'fl2v' : 'reference',
-          resolution: payload.resolution,
-          duration: payload.seconds,
-          audio: payload.audio,
-          count: 1,
-          video_format: payload.videoFormat,
-        }
-        if (payload.ratio !== '智能')
-          params.ratio = payload.ratio
         const created = opts.findNode(newId)
         if (!created)
           break
@@ -590,6 +602,7 @@ export function useCanvasVideoOps(opts: {
     pendingExtensions,
     extendStudioTotal,
     extendStudioRange,
+    extendStudioSettings,
     openExtendStudio,
     pickExtendStudioRefs,
     onExtendStudioSubmit,
