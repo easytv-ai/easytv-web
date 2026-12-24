@@ -14,6 +14,7 @@ import {
 /** 全局登录弹窗：停在当前页，不跳转 /login。 */
 export function useLoginModal() {
   const route = useRoute()
+  const prefillEmail = useState('login-prefill-email', () => '')
   const open = useState(LOGIN_MODAL_OPEN, () => false)
   const redirect = useState<string | null>(LOGIN_MODAL_REDIRECT, () => null)
   const tab = useState<LoginModalTab>(LOGIN_MODAL_TAB, () => 'login')
@@ -22,6 +23,7 @@ export function useLoginModal() {
   const invitePcode = useState(LOGIN_MODAL_PCODE, () => '')
 
   function openLogin(options?: LoginModalOptions) {
+    prefillEmail.value = options?.email ?? ''
     openLoginModalState({
       ...options,
       redirect: options?.redirect ?? route.fullPath,
@@ -29,12 +31,14 @@ export function useLoginModal() {
   }
 
   function closeLogin() {
+    prefillEmail.value = ''
     open.value = false
     resetSessionExpiryRedirectState()
   }
 
   return {
     open,
+    prefillEmail,
     redirect,
     tab,
     inviteRef,

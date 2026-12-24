@@ -334,7 +334,7 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   const raw = Number(params?.duration)
   const seconds = found.type === 'audio'
     ? audioTaskSeconds(params, String(params?.text || ''))
-    : raw === -1 && found.type === 'video' ? smartDurationSeconds(found.durations) : estimateSecondDuration(raw)
+    : raw === -1 && found.type === 'video' ? (found.smart_duration_seconds || smartDurationSeconds(found.durations)) : estimateSecondDuration(raw)
   const hasVideo = inputList.some(item => item.role === 'reference_video')
   const inputSeconds = inputList.reduce((sum, item) => {
     if (item.role !== 'reference_video')
@@ -346,9 +346,8 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
     const cached = assetId > 0 ? Number(mediaSeconds.value[`asset:${assetId}`]) : 0
     return sum + (cached > 0 ? cached : 0)
   }, 0)
-  const hasImage = inputImages > 0 || inputList.some(item => String(item.role || '').trim().toLowerCase() === 'first_frame')
   const hasAudioOut = paramBool(params?.audio) || paramBool(params?.generate_audio)
-  const factor = priceFactorOf(found.price_factors, videoBillResolution(params), hasVideo, seconds, inputSeconds, found.model, hasImage, hasAudioOut)
+  const factor = priceFactorOf(found.price_factors, videoBillResolution(params) || found.default_resolution, hasVideo, seconds, inputSeconds, found.model, inputImages, hasAudioOut)
   return estimateTaskPoints(price, found.unit, count, seconds, factor)
 }
 

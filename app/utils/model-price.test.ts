@@ -30,6 +30,15 @@ describe('estimateUpscalePoints', () => {
 })
 
 describe('price factors', () => {
+  it('视频中的按张附加费不随分辨率放大，互斥的图和视频倍率不叠加', () => {
+    const fixed = { resolution: { '480P': 1, '768P': 10 / 7 }, image_input_ratio: 10 / 7 }
+    expect(estimateTaskPoints(7, 'second', 1, 5, priceFactorOf(fixed, '768P', false, 5, 0, '', 2))).toBe(70)
+    expect(estimateTaskPoints(7, 'second', 1, 5, priceFactorOf(fixed, '480P', false, 5, 0, '', 1))).toBe(45)
+    const exclusive = { video_input_ratio: 0.6, reference_image_add_seconds: 1 / 24, reference_image_without_video: true }
+    expect(priceFactorOf(exclusive, '', true, 5, 3, '', 1)).toBe(0.6)
+    expect(priceFactorOf(exclusive, '', false, 5, 0, '', 1)).toBeCloseTo(1 + 1 / 120)
+  })
+
   const factors = {
     resolution: { '720P': 1, '1080P': 1.5 },
     video_input_ratio: 1.2,

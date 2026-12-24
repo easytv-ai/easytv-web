@@ -49,6 +49,9 @@ type ParamProp = {
 }
 
 type DetailLike = {
+  durations?: number[] | null
+  default_resolution?: string
+  resolutions?: string[] | null
   params?: Record<string, { properties?: Record<string, unknown> }>
 } | null | undefined
 
@@ -78,6 +81,14 @@ function enumStrings(prop: ParamProp | undefined): string[] {
     out.push(value)
   }
   return out
+}
+
+/** 可选档以详情里的后台配置为准，保留网关要求的大小写。未配置时沿用网关枚举。 */
+export function videoResolutionOptions(configured: string[] | null | undefined, declared: string[]): string[] {
+  const allowed = enumStrings({ enum: configured ?? [] })
+  if (!allowed.length)
+    return declared
+  return allowed.map(value => declared.find(item => item.toLowerCase() === value.toLowerCase()) || value)
 }
 
 function defaultIn(options: string[], raw: unknown, fallback: string): string {
@@ -138,8 +149,10 @@ function finiteBound(raw: unknown, fallback: number): number {
 export function canvasVideoSpec(detail: DetailLike): CanvasVideoSpec {
   const properties = videoProperties(detail)
   const ratioEnum = enumStrings(properties?.aspect_ratio || properties?.ratio)
-  const resolutionEnum = enumStrings(properties?.resolution)
+  const resolutionEnum = videoResolutionOptions(detail?.resolutions, enumStrings(properties?.resolution))
   const duration = durationOptions(properties?.duration)
+  if (detail?.durations?.length)
+    duration.values = detail.durations
   const ratiosDeclared = ratioEnum.length > 0
   const resolutionsDeclared = resolutionEnum.length > 0
   const durationsDeclared = duration.values.length > 0 || duration.smart
@@ -163,7 +176,7 @@ export function canvasVideoSpec(detail: DetailLike): CanvasVideoSpec {
     ratioDefault: defaultIn(ratios, properties?.aspect_ratio?.default ?? properties?.ratio?.default, '16:9'),
     ratiosDeclared,
     resolutions,
-    resolutionDefault: defaultIn(resolutions, properties?.resolution?.default, '720P'),
+    resolutionDefault: defaultIn(resolutions, detail?.default_resolution || properties?.resolution?.default, '720P'),
     resolutionsDeclared,
     durations,
     durationDefault,

@@ -16,6 +16,9 @@ const editor = inject(TIMELINE_KEY)!
 const { host, running, canUndo, canRedo } = editor
 const active = computed(() => editor.active.value === props.id)
 const video = ref<HTMLVideoElement>()
+const still = ref<HTMLCanvasElement>()
+const holding = ref(false)
+const loadingPicture = ref(true)
 const playing = ref(false)
 const muted = ref(false)
 const expanded = ref(false)
@@ -337,12 +340,54 @@ function pause() {
   cancelAnimationFrame(frame)
 }
 
+// Prefer a full, uncropped frame of the target cut. Keep the previous visible
+// picture only until the new source has supplied its first frame.
+function holdFrame(previous?: HTMLVideoElement) {
+  const canvas = still.value
+  const item = preview.value
+  if (!canvas || item?.clip.kind !== 'video') return
+  const clip = item.clip
+  const target = clip.start + shownTime.value - item.offset
+  const cached = editor.frames.nearest(resolveMediaUrl(clip.url), clip, target)
+  const source = cached ?? (previous && previous.readyState >= 2 ? previous : undefined)
+  if (!source) return
+  const width = 'videoWidth' in source ? source.videoWidth : source.width
+  const height = 'videoHeight' in source ? source.videoHeight : source.height
+  if (!width || !height) return
+  const scale = Math.min(1, 640 / Math.max(width, height))
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
+  holding.value = true
+}
+
+watch(() => picture.value?.url, () => {
+  loadingPicture.value = true
+  if (picture.value?.kind === 'video') holdFrame(video.value)
+  else holding.value = false
+})
+
+function stripReady(clip: EditClip) {
+  if (loadingPicture.value && clip === picture.value) holdFrame()
+}
+
+function frameReady(event: Event) {
+  const player = video.value
+  if (player && player === event.target && !player.seeking && player.readyState >= 2) {
+    loadingPicture.value = false
+    holding.value = false
+  }
+}
+
 function syncVideo() {
   const player = video.value
   const item = preview.value
   if (!item || !player || player.readyState < 1)
     return
-  player.currentTime = Math.min(item.clip.end - 0.001, item.clip.start + (hover.value ?? time.value) - item.offset)
+  const target = Math.min(item.clip.end - 0.001, item.clip.start + shownTime.value - item.offset)
+  if ((player.seeking || player.readyState >= 2) && Math.abs(player.currentTime - target) < 0.001)
+    return
+  player.currentTime = target
 }
 
 async function seek(seconds: number, play = false) {
@@ -868,7 +913,7 @@ function keydown(event: KeyboardEvent) {
                   :aria-pressed="pickedIndex === item.index"
                   :class="{ selected: pickedIndex === item.index }"
                   :style="clipStyle(item)"
-                  :title="item.clip.name"
+                  :aria-label="item.clip.name"
                   @dragstart="dragging = item.index"
                   @dragend="dragging = undefined; dropOver = false"
                   @drop.prevent="dragging !== undefined && move(dragging, item.index)"
@@ -876,9 +921,8 @@ function keydown(event: KeyboardEvent) {
                   @contextmenu.stop.prevent="pickClip(item.index); showMenu($event)"
                   @dblclick="panel = 'settings'"
                 >
-                  <span aria-hidden="true" class="strip-fallback">{{ item.clip.name }}</span>
-                  <CanvasTimelineStrip :clip="item.clip" @measured="(source, info) => stats.set(source, info)" />
-                  <span class="cut-name">{{ trimDrag?.index === item.index ? (trimDrag.draft.end - trimDrag.draft.start).toFixed(2) + 's' : item.clip.name }}</span>
+                  <CanvasTimelineStrip :clip="item.clip" @ready="stripReady" @measured="(source, info) => stats.set(source, info)" />
+                  <span v-if="trimDrag?.index === item.index" class="cut-duration">{{ (trimDrag.draft.end - trimDrag.draft.start).toFixed(2) }}s</span>
                   <span
                     v-for="edge in (['start', 'end'] as const)"
                     :key="edge"
@@ -937,24 +981,25 @@ function keydown(event: KeyboardEvent) {
     <div v-if="clips.length" class="node-reel">
       <button
         v-for="item in track.items" :key="item.index" type="button"
-        :style="{ width: item.length / track.total * 100 + '%' }" :title="item.clip.name"
+        :style="{ width: item.length / track.total * 100 + '%' }" :aria-label="item.clip.name"
         @click.stop="openNodeTrack(item.index)" @contextmenu.stop.prevent="openNodeTrack(item.index, $event)"
       >
-        <span class="strip-fallback">{{ item.clip.name }}</span>
-        <CanvasTimelineStrip :clip="item.clip" />
+        <CanvasTimelineStrip :clip="item.clip" :node-fraction="item.length / track.total" @ready="stripReady" />
       </button>
     </div>
     <button v-else type="button" class="node-empty"><UIcon name="i-lucide-film" />{{ t('canvas.timeline.empty') }}</button>
   </div>
   <Teleport :disabled="!screen" :to="screen || 'body'">
-    <div class="cut-preview" :class="{ filled: picture, 'with-film': !active }">
+    <div class="cut-preview" :class="{ filled: picture, 'with-film': !active, pending: picture?.kind === 'video' && loadingPicture && !holding }">
       <div v-if="picture" class="output-frame">
         <video
           v-if="picture.kind === 'video'" :key="picture.url" ref="video"
           :src="resolveMediaUrl(picture.url)" :muted="muted || picture.muted" :style="pictureStyle(picture)" :volume="picture.volume ?? 1"
-          playsinline preload="metadata" @loadedmetadata="syncVideo" @error="playbackError"
+          playsinline :preload="active ? 'auto' : 'metadata'" @loadedmetadata="syncVideo"
+          @loadeddata="frameReady" @seeked="frameReady" @canplay="frameReady" @playing="frameReady" @error="playbackError"
         />
         <img v-else :style="pictureStyle(picture)" :src="resolveMediaUrl(picture.url)" :alt="picture.name" draggable="false">
+        <canvas v-show="holding" ref="still" class="cut-still" :style="pictureStyle(picture)" aria-hidden="true" />
         <div v-if="incoming" class="incoming" :style="{ opacity: incoming.opacity, background: incoming.background, clipPath: incoming.clipPath }">
           <video v-if="incoming.next.kind === 'video'" :style="{ ...pictureStyle(incoming.next), opacity: incoming.inner }" :src="resolveMediaUrl(incoming.next.url) + '#t=' + (incoming.next.start + 0.001)" muted playsinline preload="auto" />
           <img v-else :style="{ ...pictureStyle(incoming.next), opacity: incoming.inner }" :src="resolveMediaUrl(incoming.next.url)" alt="">
@@ -991,13 +1036,12 @@ function keydown(event: KeyboardEvent) {
 .node-marks { position: relative; height: 34%; margin-inline: 14px; display: flex; align-items: center; font-variant-numeric: tabular-nums; }
 .node-marks span { position: absolute; transform: translateX(-50%); }
 .node-reel, .node-empty { flex: 1; min-height: 0; display: flex; border-radius: 6px; overflow: hidden; }
-.node-reel button { position: relative; background: var(--st-hover); cursor: pointer; overflow: hidden; border-inline-end: 1px solid var(--st-node); }
+.node-reel { background: var(--st-hover); }
+.node-reel button { position: relative; background: transparent; cursor: pointer; overflow: hidden; }
 .node-reel button:hover::after { content: ''; position: absolute; inset: 0; border: 2px solid #00ccec; border-radius: 5px; }
-.strip-fallback { display: block; padding: 0 6px; font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .node-empty { align-items: center; gap: 6px; width: 100%; border: 1px dashed var(--st-border); padding: 0 8px; text-align: left; cursor: pointer; }
 .cut-dock .remove-clip { flex-shrink: 0; }
 .cut-dock .cut-actions .remove-clip:hover:enabled { color: #ff7777; background: #f5535318; }
-.cut-dock .cut-track button:not(.selected):not(:hover) .cut-name { display: none; }
 .cut-preview {
   position: absolute;
   inset: 0;
@@ -1010,7 +1054,10 @@ function keydown(event: KeyboardEvent) {
   font-size: 12px;
 }
 .cut-preview.filled { background: var(--color-black); container-type: size; }
+.cut-preview.pending { background: var(--st-hover); }
+.cut-preview.pending .output-frame > video { opacity: 0; }
 .output-frame { position: relative; width: min(100cqw, 177.77778cqh); aspect-ratio: 16/9; overflow: hidden; pointer-events: none; }
+.cut-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--color-black); }
 .incoming { position: absolute; inset: 0; }
 .cut-lane { position: relative; height: 32px; background: var(--st-hover); border-radius: 6px; margin-bottom: 5px; }
 .cut-lane button { position: absolute; height: 100%; color: #fff; justify-content: flex-start; border-radius: 5px; cursor: grab; overflow: hidden; touch-action: none; padding: 0 6px; }
@@ -1201,7 +1248,7 @@ function keydown(event: KeyboardEvent) {
 }
 .cut-track button { flex: none; min-width: 0; }
 .cut-track button.selected { border-color: #00bddd; }
-.cut-name { position: absolute; top: 1px; left: 5px; max-width: min(75%, 220px); text-overflow: ellipsis; overflow: hidden; padding: 2px 6px; border-radius: 4px; font-size: 10px; background: #101218be; color: white; pointer-events: none; }
+.cut-duration { position: absolute; top: 1px; left: 5px; max-width: min(75%, 220px); text-overflow: ellipsis; overflow: hidden; padding: 2px 6px; border-radius: 4px; font-size: 10px; background: #101218be; color: white; pointer-events: none; }
 .cut-handle { position: absolute; top: 0; bottom: 0; width: min(10px, 30%); cursor: ew-resize; touch-action: none; opacity: 0; background: #00bddd; }
 .cut-handle::before { content: ''; position: absolute; top: 30%; bottom: 30%; left: 40%; width: 2px; border-radius: 2px; background: #07344c; }
 .cut-handle.start { left: 0; }

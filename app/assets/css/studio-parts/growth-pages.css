@@ -704,7 +704,7 @@ html.dark .canvas-promo__chip {
 
 /* ===== 一句话成片向导（/create）===== */
 .create-page {
-  max-width: var(--st-page-max, 1180px);
+  max-width: var(--st-page-max);
   margin: 0 auto;
   padding: 24px 0 96px;
 }
@@ -729,7 +729,6 @@ html.dark .canvas-promo__chip {
 
 .create-wizard {
   container: story / inline-size;
-  max-width: 1160px;
   padding-block: 0 24px;
   color: var(--st-text);
 }
@@ -975,7 +974,7 @@ html.dark .canvas-promo__chip {
   display: flex;
   flex: 1;
   flex-direction: column;
-  width: min(1160px, 100%);
+  width: 100%;
   min-height: 0;
   align-self: center;
 }
@@ -1047,7 +1046,6 @@ html.dark .canvas-promo__chip {
 
 .create-page:not(.is-dock) .create-body > .create-card {
   width: 100%;
-  max-width: 1160px;
   margin-inline: auto;
 }
 
@@ -1059,7 +1057,7 @@ html.dark .canvas-promo__chip {
 .create-page.is-dock .create-foot {
   align-items: center;
   align-self: center;
-  width: min(1160px, 100%);
+  width: 100%;
   border-top: 1px solid var(--st-border);
   padding-block: 12px 16px;
 }

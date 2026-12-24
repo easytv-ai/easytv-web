@@ -34,7 +34,8 @@ import { useToast } from '#imports'
 const { t, locale } = useI18n()
 
 const isSimplifiedChinese = computed(() => locale.value === 'zh')
-const emailSelected = ref(false)
+const { prefillEmail, inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
+const emailSelected = ref(!!prefillEmail.value)
 const useEmailLogin = computed(() => !isSimplifiedChinese.value || emailSelected.value)
 
 watch(locale, () => {
@@ -59,7 +60,6 @@ const props = withDefaults(
 
 const route = useRoute()
 const localePath = useLocalePath()
-const { inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
 const toast = useToast()
 const { tryLogin, tryPhoneLogin, tryRegister, hydrate, setUser } = useAuth()
 const { persistRedirectFromRoute } = useAuthLoginRedirect()
@@ -202,7 +202,7 @@ async function resolveInviter() {
 const inviteePoints = computed(() => growth.value?.invite_invitee_points || 100)
 
 const loginForm = reactive({
-  account: '',
+  account: prefillEmail.value,
   password: '',
 })
 
@@ -789,15 +789,7 @@ async function onForgotSubmit() {
         <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': isSimplifiedChinese }">
           <form v-if="useEmailLogin" class="xyq-login__credentials" @submit.prevent="onLoginSubmit">
             <p class="xyq-login__label">{{ t('邮箱登录') }}</p>
-            <div class="xyq-field">
-              <input
-                v-model="loginForm.account"
-                class="xyq-input"
-                type="email"
-                autocomplete="email"
-                :placeholder="t('请输入邮箱')"
-              >
-            </div>
+            <AuthEmailInput v-model="loginForm.account" />
             <div class="xyq-field">
               <div class="xyq-input-wrap is-password">
                 <input
@@ -805,7 +797,6 @@ async function onForgotSubmit() {
                   class="xyq-input"
                   :type="passwordVisible.login ? 'text' : 'password'"
                   autocomplete="current-password"
-                  :maxlength="PASSWORD_MAX"
                   :placeholder="t('请输入密码')"
                 >
                 <button
@@ -895,15 +886,7 @@ async function onForgotSubmit() {
           <span>{{ t('auth.invite.by', { name: inviterName, n: inviteePoints }) }}</span>
         </p>
         <form v-if="activeTab === 'register'" @focusin.once="trackRegisterStart('focus')" @submit.prevent="onRegisterSubmit">
-          <div class="xyq-field">
-            <input
-              v-model="registerForm.email"
-              class="xyq-input"
-              type="email"
-              autocomplete="email"
-              :placeholder="t('请输入邮箱')"
-            >
-          </div>
+          <AuthEmailInput v-model="registerForm.email" />
           <div class="xyq-field">
             <div class="xyq-input-wrap">
               <input
@@ -1000,15 +983,7 @@ async function onForgotSubmit() {
         </form>
 
         <form v-if="activeTab === 'forgot'" @submit.prevent="onForgotSubmit">
-          <div class="xyq-field">
-            <input
-              v-model="forgotForm.email"
-              class="xyq-input"
-              type="email"
-              autocomplete="email"
-              :placeholder="t('请输入邮箱')"
-            >
-          </div>
+          <AuthEmailInput v-model="forgotForm.email" />
           <div class="xyq-field">
             <div class="xyq-input-wrap">
               <input

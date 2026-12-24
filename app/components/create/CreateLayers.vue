@@ -6,6 +6,7 @@ import { timelineApi } from '~/api/screenplay'
 import taskApi from '~/api/task'
 import type { BatchAction, BatchItemRequest, CanvasGraph, GenerationBatch, GenerationModel, GenerationTask, ReviewGate, ScreenplayPlan, ShotReview, ShotReviewReason, ShotReviewStatus, TaskInput, TaskType } from '~/types/creative'
 import type { StudioSelectOption } from '~/components/studio/StudioSelect.vue'
+import { PLAN_IMAGE_PARAMS, PLAN_VIDEO_DURATIONS, planVideoOutput } from '~/utils/video-output'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { appendFxPrompt, appendStylePrompt, cameraIdsInPrompt, cameraMoveLabel, expandCameraTokens } from '~/utils/canvas-node-kinds'
 import { expandRefTokens } from '~/utils/canvas-autolink'
@@ -80,7 +81,6 @@ type LayerKey = 'character' | 'shot' | 'video' | 'audio'
 type FlowNode = { id: string, type?: string, position: { x: number, y: number }, data: Record<string, any> }
 
 const RATIOS = new Set(['1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21'])
-const VIDEO_DURATIONS = [5, 10, 15]
 const AUDIO_DURATIONS = [5, 10, 15, 30]
 const POLL_MS = 3000
 
@@ -582,20 +582,12 @@ function aspectRatio() {
   return RATIOS.has(aspect) ? aspect : '16:9'
 }
 
-/** 分辨率：模型声明了就取第一个（列表按运营填写顺序），否则 720P */
-function videoResolution() {
-  const list = props.videoResolutions
-  if (list?.length && !list.includes('720P'))
-    return list[0]!
-  return '720P'
-}
-
 /** 模型声明的档位优先，没声明用通用档位 */
 function durationOptions(type: 'video' | 'audio'): number[] {
   const declared = type === 'video' ? props.videoDurations : props.audioDurations
   if (declared?.length)
     return [...declared].sort((a, b) => a - b)
-  return type === 'video' ? VIDEO_DURATIONS : AUDIO_DURATIONS
+  return type === 'video' ? PLAN_VIDEO_DURATIONS : AUDIO_DURATIONS
 }
 
 function pickDuration(seconds: number, options: number[]) {
@@ -672,12 +664,12 @@ function shotSeconds(node: FlowNode, layer: LayerKey) {
 function buildParams(layer: Layer, node: FlowNode): Record<string, unknown> {
   const params: Record<string, unknown> = { count: 1 }
   if (layer.type === 'image')
-    Object.assign(params, { ratio: aspectRatio(), quality: 'std', clarity: '2K' })
+    Object.assign(params, { ratio: aspectRatio(), ...PLAN_IMAGE_PARAMS })
   // 时长要落在模型支持的档位上：策划案给的秒数（比如 2 秒或 10 秒）不一定被模型接受
   if (layer.type === 'video') {
-    const videoParams: Record<string, unknown> = { mode: 'fl2v', ratio: aspectRatio(), resolution: videoResolution(), duration: resolvedDuration(layer, node) }
-    // 目录里能确认没有原生音频时不传 audio：这类模型收到 generate_audio 会一直失败，换模型才有意义
     const picked = (props.catalog || []).find(item => item.model === modelOf(layer, node))
+    const output = planVideoOutput(picked || { resolutions: props.videoResolutions, durations: props.videoDurations }, resolvedDuration(layer, node))
+    const videoParams: Record<string, unknown> = { mode: 'fl2v', ratio: aspectRatio(), ...output }
     if (!picked || hasNativeAudio(picked))
       videoParams.audio = true
     Object.assign(params, videoParams)

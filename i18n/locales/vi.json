@@ -21,6 +21,7 @@
   "auth": {
     "tabLogin": "Đăng nhập",
     "tabRegister": "Đăng ký",
+    "emailSuggestionsLabel": "Tên miền email gợi ý",
     "passwordLengthHint": "8–20 ký tự",
     "sendCode": "Gửi mã",
     "sendingCode": "Đang gửi…",
@@ -4979,6 +4980,17 @@
     }
   },
   "account": {
+    "password": {
+      "change": "Đổi mật khẩu",
+      "current": "Mật khẩu hiện tại",
+      "next": "Mật khẩu mới",
+      "confirm": "Xác nhận mật khẩu mới",
+      "same": "Mật khẩu mới phải khác mật khẩu hiện tại.",
+      "incorrect": "Mật khẩu hiện tại không đúng.",
+      "failed": "Không thể đổi mật khẩu. Vui lòng thử lại sau.",
+      "success": "Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.",
+      "hint": "Sau khi lưu, bạn cần đăng nhập lại trên tất cả thiết bị."
+    },
     "workflow": {
       "loadFailed": "Không tải được quy trình. Hãy thử lại sau.",
       "deleteTitle": "Xóa quy trình",

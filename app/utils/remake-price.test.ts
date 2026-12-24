@@ -12,7 +12,7 @@ const vision: GenerationModel = {
 }
 const input = {
   video, vision, duration: 6, versions: 1, resolution: '720P',
-  detail: null, hasPictures: false, isMember: false,
+  detail: null, pictureCount: 0, isMember: false,
 }
 
 describe('首页复刻预估积分', () => {
@@ -30,7 +30,7 @@ describe('首页复刻预估积分', () => {
 
   it('会员和促销使用生效单价，指定图片后按参考图倍率计费', () => {
     const promo = { ...video, effective_member_points_per_unit: 1, price_factors: { reference_image_ratio: 1.5 } }
-    expect(estimateRemakePoints({ ...input, video: promo, hasPictures: true, isMember: true }))
+    expect(estimateRemakePoints({ ...input, video: promo, pictureCount: 1, isMember: true }))
       .toEqual({ analysis: 2, generation: 8, total: 10 })
   })
 

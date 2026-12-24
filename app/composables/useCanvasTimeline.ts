@@ -4,6 +4,7 @@ import { canvasNodeMediaUrl } from '~/utils/canvas-refs'
 import { probeMediaDuration } from '~/utils/canvas-video-frame'
 import { isMediaUrl, resolveMediaUrl } from '~/utils/media'
 import { arrangeClips, fitLayers, type EditLayer, type EditClip } from '~/utils/canvas-timeline'
+import { createTimelineFrames } from '~/utils/canvas-timeline-frames'
 import type { Asset } from '~/types/creative'
 import { useCanvasAssetSource } from './useCanvasAssetSource'
 import { newClipId } from '~/utils/timeline'
@@ -139,7 +140,7 @@ export function useCanvasTimeline(opts: {
     nodeId: node.id,
     asset: { id: node.data.assetId, type: node.data.kind, url: canvasNodeMediaUrl(node), name: node.data.title || node.data.label },
   })))
-  const editor = { ...opts, resources, host, editable, active, loading, open, pick, append, fromNodes, change }
+  const editor = { ...opts, frames: createTimelineFrames(), resources, host, editable, active, loading, open, pick, append, fromNodes, change }
   provide(TIMELINE_KEY, editor)
   return editor
 }

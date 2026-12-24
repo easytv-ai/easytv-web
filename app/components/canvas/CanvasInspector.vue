@@ -1105,7 +1105,7 @@ function durationItems(fallback: readonly string[]) {
     return [...fallback]
   return list.map(n => `${n}s`)
 }
-/** 分辨率：参数表有枚举就用枚举原文（1080P 与 1080p 不是同一个值），否则用列表档或通用档 */
+/** 详情已按后台可选档校正网关枚举，详情未到时使用列表档或通用档。 */
 const videoResItems = computed(() => {
   if ((isVideo.value || isDirector.value) && videoSpec.value.resolutionsDeclared)
     return videoSpec.value.resolutions
@@ -1308,12 +1308,14 @@ function takeSpecAdjusted(): NonNullable<GeneratePayload['spec_adjusted']> {
   }
   return out
 }
-watch(videoResItems, (items) => {
-  if (items.length && !items.includes(videoRes.value)) {
-    if (isVideo.value || isDirector.value)
-      noteSpecAdjusted('resolution', videoRes.value, items[0]!)
-    videoRes.value = items[0]!
-  }
+// 工作流或旧节点也可能在详情到达后重新写入已下架的档位。
+watch([videoResItems, videoRes], ([items, value]) => {
+  if (!items.length || items.includes(value))
+    return
+  const match = items.find(item => item.toLowerCase() === value.toLowerCase())
+  if (!match && (isVideo.value || isDirector.value))
+    noteSpecAdjusted('resolution', value, items[0]!)
+  videoRes.value = match || items[0]!
 }, { immediate: true })
 
 const videoDurationItems = computed(() => {
@@ -1324,7 +1326,7 @@ const videoDurationItems = computed(() => {
 const audioDurationItems = computed(() => durationItems(AUDIO_DURATION_ITEMS))
 
 // 换模型后原来的秒数可能不在新列表里，回落到第一档，避免提交一个该模型不支持的时长
-watch(videoDurationItems, (items) => {
+watch([videoDurationItems, videoDuration], ([items]) => {
   if (videoDuration.value === 'auto' && videoSpec.value.smartDuration)
     return
   if (items.length && !items.includes(videoDuration.value)) {
@@ -1486,16 +1488,16 @@ const zapCost = computed<number | string>(() => {
     return estimateImagePoints(m, isMember.value, params, withStyleRefs(inputImages, props.styleRefCount), Number(params.count))
   }
   // 智能时长（-1）服务端按模型最长一档预扣
-  let seconds = videoSeconds.value === -1 ? smartDurationSeconds(m.durations) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
+  let seconds = videoSeconds.value === -1 ? (m.smart_duration_seconds || smartDurationSeconds(m.durations)) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
   if (isAudio.value)
     seconds = audioTaskSeconds(props.params ?? {}, buildAudioPrompt(audioKind.value, props.prompt, audioMood.value))
   const resolution = (isVideo.value || isDirector.value) ? videoRes.value : ''
   const inputSeconds = hasRefVideo.value
     ? props.attachThumbs.reduce((sum, item) => sum + (item.kind === 'video' ? Number(item.duration) || 0 : 0), 0)
     : 0
-  const hasImage = inputImages > 0 || props.attachThumbs.some(item => item.key === 'first')
+  const images = inputImages || Number(props.attachThumbs.some(item => item.key === 'first'))
   const hasAudioOut = isTalkingMode.value || ((isVideo.value || isDirector.value) && videoSpec.value.audio !== 'hide' && audioOn.value)
-  const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model, hasImage, hasAudioOut)
+  const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model, images, hasAudioOut)
   return estimateTaskPoints(unitPrice, m.unit, 1, seconds, factor)
 })
 /** 把「预计扣 {n} 积分」拆开，数字单独占一位，文案本身不跟着卸载 */

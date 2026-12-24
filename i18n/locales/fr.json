@@ -21,6 +21,7 @@
   "auth": {
     "tabLogin": "Connexion",
     "tabRegister": "Inscription",
+    "emailSuggestionsLabel": "Domaines de messagerie suggérés",
     "passwordLengthHint": "8 à 20 caractères",
     "sendCode": "Envoyer le code",
     "sendingCode": "Envoi…",
@@ -4979,6 +4980,17 @@
     }
   },
   "account": {
+    "password": {
+      "change": "Modifier le mot de passe",
+      "current": "Mot de passe actuel",
+      "next": "Nouveau mot de passe",
+      "confirm": "Confirmer le nouveau mot de passe",
+      "same": "Choisissez un mot de passe différent.",
+      "incorrect": "Mot de passe actuel incorrect.",
+      "failed": "Modification impossible. Réessayez plus tard.",
+      "success": "Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.",
+      "hint": "Vous devrez vous reconnecter sur tous vos appareils."
+    },
     "workflow": {
       "loadFailed": "Impossible de charger les workflows. Réessayez plus tard.",
       "deleteTitle": "Supprimer le workflow",

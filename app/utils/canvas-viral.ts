@@ -1,6 +1,6 @@
 import type { BatchItemRequest, GenerationModel, TaskInput } from '~/types/creative'
 import { modelAbilities } from '~/utils/canvas-talking'
-import { durationOptions } from '~/utils/canvas-video-spec'
+import { durationOptions, videoResolutionOptions } from '~/utils/canvas-video-spec'
 import type { videoReferenceLimits } from '~/utils/canvas-reference-support'
 
 /** 参考视频能力位（API.md 23.1 model_price.abilities）：视频模型能接收 reference_video 素材 */
@@ -132,7 +132,7 @@ export const VIRAL_RATIO_CANDIDATES: readonly string[] = RATIO_CANDIDATES
  * 空数组 = 该项没有可选档，悬浮条只留「自动」。
  */
 export function viralParamOptions(
-  detail: { params?: Record<string, { properties?: Record<string, unknown> }> } | null,
+  detail: { durations?: number[] | null, default_resolution?: string, resolutions?: string[] | null, params?: Record<string, { properties?: Record<string, unknown> }> } | null,
   model?: { durations?: number[] | null, resolutions?: string[] | null } | null,
 ): {
   ratios: string[]
@@ -160,10 +160,10 @@ export function viralParamOptions(
     return []
   }
   const declaredRatios = uniqueStrings([...enumOf('aspect_ratio'), ...enumOf('ratio')])
-  const declaredResolutions = enumOf('resolution')
+  const declaredResolutions = videoResolutionOptions(detail?.resolutions, enumOf('resolution'))
   const listedDurations = (model?.durations || []).map(Number).filter(n => n > 0)
   const declared = groups.map(props => durationOptions(props.duration as Parameters<typeof durationOptions>[0]).values).find(list => list.length)
-  const durations = declared || listedDurations
+  const durations = detail?.durations?.length ? detail.durations : declared || listedDurations
   const audio = groups.some(props => 'generate_audio' in props || 'audio' in props)
   const resolutions = declaredResolutions.length
     ? declaredResolutions
@@ -176,7 +176,7 @@ export function viralParamOptions(
     ratiosDeclared: declaredRatios.length > 0,
     resolutionsDeclared: declaredResolutions.length > 0,
     /** 参数表 default。清晰度不传时网关用的就是它，报价和提交都要带上 */
-    resolutionDefault: matchViralOption(propDefault(groups, ['resolution']), resolutions),
+    resolutionDefault: matchViralOption(detail?.default_resolution || propDefault(groups, ['resolution']), resolutions),
     ratioDefault: matchViralOption(propDefault(groups, ['aspect_ratio', 'ratio']), ratios),
     audio,
   }

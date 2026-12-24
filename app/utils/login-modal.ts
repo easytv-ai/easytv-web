@@ -12,6 +12,7 @@ export const LOGIN_MODAL_REQUIRED = 'login-modal-required'
 export type LoginModalTab = 'login' | 'register' | 'forgot'
 
 export interface LoginModalOptions {
+  email?: string
   redirect?: string
   tab?: LoginModalTab
   ref?: string

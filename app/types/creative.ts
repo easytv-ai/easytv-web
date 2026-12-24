@@ -217,6 +217,8 @@ export type GenerationModel = {
   durations?: number[]
   /** 该模型支持的分辨率（如 ["512P","768P","1080P"]）；空数组表示不限 */
   resolutions?: string[]
+  default_resolution?: string
+  smart_duration_seconds?: number
   /**
    * 相对基准单价的倍率（API.md 6.1）。points_per_unit 是 720P（没有则最低档）的价格。
    * resolution 换档时乘，有参考视频再乘 video_input 或 video_input_ratio。
@@ -232,6 +234,7 @@ export type GenerationModel = {
     reference_image_ratio?: number
     /** 大于 0 时，参考图倍率 = (1 + 该值 / 秒数) × reference_image_ratio */
     reference_image_add_seconds?: number
+    reference_image_without_video?: boolean
     /** 输出带音频（params.audio / generate_audio 为真）时再乘的倍率 */
     audio_output_ratio?: number
     /** 输入图相对基准输出价的加法倍率：每张输入图 += 该值 */

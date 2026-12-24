@@ -28,6 +28,7 @@
     "lint": "nuxt prepare && eslint .",
     "typecheck": "nuxt typecheck",
     "check:content": "node scripts/check-content.mjs",
+    "check:models": "node --experimental-strip-types scripts/check-models.mjs",
     "test": "vitest run"
   },
   "dependencies": {

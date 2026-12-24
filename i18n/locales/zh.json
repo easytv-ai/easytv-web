@@ -21,6 +21,7 @@
   "auth": {
     "tabLogin": "登录",
     "tabRegister": "注册",
+    "emailSuggestionsLabel": "常用邮箱后缀",
     "passwordLengthHint": "8-20 位",
     "sendCode": "发送验证码",
     "sendingCode": "发送中…",
@@ -2800,6 +2801,17 @@
     }
   },
   "account": {
+    "password": {
+      "change": "修改密码",
+      "current": "当前密码",
+      "next": "新密码",
+      "confirm": "确认新密码",
+      "same": "新密码不能与当前密码相同",
+      "incorrect": "当前密码不正确",
+      "failed": "修改失败，请稍后重试",
+      "success": "密码已修改，请使用新密码登录",
+      "hint": "保存后，所有设备都需要重新登录。"
+    },
     "workflow": {
       "loadFailed": "工作流加载失败，请稍后重试",
       "deleteTitle": "删除工作流",

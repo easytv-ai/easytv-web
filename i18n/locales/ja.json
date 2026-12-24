@@ -21,6 +21,7 @@
   "auth": {
     "tabLogin": "ログイン",
     "tabRegister": "登録",
+    "emailSuggestionsLabel": "メールドメイン候補",
     "passwordLengthHint": "8〜20文字",
     "sendCode": "コードを送信",
     "sendingCode": "送信中…",
@@ -4980,6 +4981,17 @@
     }
   },
   "account": {
+    "password": {
+      "change": "パスワードを変更",
+      "current": "現在のパスワード",
+      "next": "新しいパスワード",
+      "confirm": "新しいパスワードの確認",
+      "same": "現在とは別のパスワードを入力してください。",
+      "incorrect": "現在のパスワードが正しくありません。",
+      "failed": "変更できませんでした。後でもう一度お試しください。",
+      "success": "変更しました。新しいパスワードでログインしてください。",
+      "hint": "保存するとすべての端末からログアウトします。"
+    },
     "workflow": {
       "loadFailed": "ワークフローを読み込めませんでした。しばらくしてから再試行してください。",
       "deleteTitle": "ワークフローを削除",

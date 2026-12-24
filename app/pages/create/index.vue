@@ -9,7 +9,9 @@ import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, Screen
 import { CREATE_ASPECTS, CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
 import { MergeVideoError, type MergeVideoProgress } from '~/utils/canvas-video-merge'
-import { effectiveUnitPrice, estimateAudioSeconds, estimateSecondDuration, estimateTaskPoints, imageChargeFactor, priceFactorOf } from '~/utils/model-price'
+import { effectiveUnitPrice, estimateAudioSeconds, estimateImagePoints, estimateTaskPoints } from '~/utils/model-price'
+import { frameVideoPoints, PLAN_IMAGE_PARAMS, planVideoOutput } from '~/utils/video-output'
+import { hasNativeAudio } from '~/utils/canvas-talking'
 import { resolveMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
 import { normalizeDialogue, normalizeLangLines, normalizeStates, planForSave } from '~/utils/plan-dialogue'
@@ -372,24 +374,21 @@ function quotePlan(): ScreenplayEstimate | null {
   const video = generationModels.value.find(item => item.model === models.video)
   const audio = generationModels.value.find(item => item.model === models.audio)
   const member = isMember.value
-  const imageUnit = image ? effectiveUnitPrice(image, member) : 0
-  // 向导生图不带参考图 / 尺寸，按 1K 基准档；有 image_output_tier 时仍按其倍率
-  const imageFactor = imageChargeFactor(image?.price_factors, '', 0, 0, 0)
-  const characters = current.characters.length && image
-    ? estimateTaskPoints(imageUnit, image.unit, current.characters.length, 0, imageFactor)
+  const characters = image && current.characters.length
+    ? estimateImagePoints(image, member, PLAN_IMAGE_PARAMS, 0, current.characters.length)
     : 0
-  const shotsImage = current.shots.length && image
-    ? estimateTaskPoints(imageUnit, image.unit, current.shots.length, 0, imageFactor)
+  // 预计角色图都已生成，每镜最多带四张，与分层生成一致。
+  const keys = new Set(current.characters.map(item => item.key))
+  const shotsImage = image
+    ? current.shots.reduce((sum, shot) => {
+        const refs = new Set((shot.characters || []).filter(key => keys.has(key)))
+        return sum + estimateImagePoints(image, member, PLAN_IMAGE_PARAMS, Math.min(4, refs.size))
+      }, 0)
     : 0
   let shotsVideo = 0
   if (video) {
-    const videoUnit = effectiveUnitPrice(video, member)
-    const resolution = modelResolutions('video')[0] || '720P'
-    for (const shot of current.shots) {
-      const seconds = estimateSecondDuration(shot.seconds)
-      const factor = priceFactorOf(video.price_factors, resolution, false, seconds)
-      shotsVideo += estimateTaskPoints(videoUnit, video.unit, 1, seconds, factor)
-    }
+    for (const shot of current.shots)
+      shotsVideo += frameVideoPoints(video, member, planVideoOutput(video, shot.seconds), hasNativeAudio(video))
   }
   // 配音：按秒计费按分段文本估秒，按次计费按段数放大，与服务端 EstimateTaskPoints 一致
   let voice = 0

@@ -8,6 +8,7 @@
  * - 手机号绑定 / 换绑（60s 倒计时验证码）
  * - 协议政策、注销账号入口（退出登录在右上角账号菜单）
  */
+import ProfilePassword from './profile-password.vue'
 import { userManagement } from '~/api/user-management'
 import { userAuth } from '~/api/user-auth'
 import assetApi from '~/api/asset'
@@ -50,6 +51,7 @@ function fmt(ts: number) {
 
 // ===== 账号资料 =====
 const profile = reactive({ nickname: '', mobile: '', username: '', avatar: '' })
+const canChangePassword = ref(false)
 const profileSetting = ref('')
 const nicknameSaving = ref(false)
 const avatarSaving = ref(false)
@@ -66,6 +68,7 @@ async function loadProfile() {
   const data = res?.data ?? {}
   profile.nickname = String(data.nickname ?? user.value?.nickname ?? '')
   profile.username = String(data.username ?? user.value?.username ?? '')
+  canChangePassword.value = profile.username.includes('@') && data.has_password === true && !user.value?.console_access
   profile.mobile = String(data.mobile || (isValidCnMobile(profile.username) ? profile.username : ''))
   profileSetting.value = typeof data.setting === 'string' ? data.setting : JSON.stringify(data.setting ?? {})
   profile.avatar = readSettingAvatar(data.setting, String(data.avatar ?? user.value?.avatar ?? ''))
@@ -387,6 +390,8 @@ function pct(used: number, limit: number) {
         @change="onAvatarChosen"
       >
     </div>
+
+    <ProfilePassword v-if="canChangePassword" :key="profile.username" :email="profile.username" />
 
     <div class="profile-line">
       <span>{{ t('会员') }}</span>

@@ -3,6 +3,7 @@ import { firstFrameExcludedRoles, videoReferenceIssue, videoReferenceLimits } fr
 import { viralEffectiveResolution, viralParamOptions, viralReferenceWindow } from './canvas-viral'
 import { buildCanvasTaskInputs } from './canvas-task-inputs'
 import { canvasVideoSpec } from './canvas-video-spec'
+import { estimateTaskPoints, priceFactorOf } from './model-price'
 
 const detail = { params: { video: { properties: {
   duration: { enum: [-1, 2, 4, 8, 16], description: '输入视频总时长加输出时长不得超过20秒。' },
@@ -14,6 +15,31 @@ const detail = { params: { video: { properties: {
 
 describe('按当前模型约束提交视频', () => {
   const limits = videoReferenceLimits(detail)
+  it('H3 Max 的后台分辨率覆盖网关旧的 2K 枚举和默认值，按实际档位预估', () => {
+    const max = {
+      resolutions: ['480P', '768P'],
+      params: { video: { properties: { resolution: { enum: ['2K', '768P'], default: '2K' } } } },
+    }
+    const spec = canvasVideoSpec(max)
+    expect(spec.resolutions).toEqual(['480P', '768P'])
+    expect(spec.resolutionDefault).toBe('480P')
+    const factors = { resolution: { '480P': 1, '768P': 1.515152 } }
+    expect(spec.resolutions.map(res => estimateTaskPoints(7, 'second', 1, 5, priceFactorOf(factors, res)))).toEqual([35, 54])
+    const options = viralParamOptions(max)
+    expect(options.resolutions).toEqual(spec.resolutions)
+    expect(viralEffectiveResolution('2K', options)).toBe('480P')
+    expect(canvasVideoSpec({ ...max, resolutions: ['768P', '2K'] }).resolutionDefault).toBe('2K')
+  })
+
+  it('后台配置与网关枚举仅大小写不同时保留网关写法和合法默认值', () => {
+    const spec = canvasVideoSpec({
+      resolutions: ['480P', '720P'],
+      params: { video: { properties: { resolution: { enum: ['480p', '720p'], default: '720p' } } } },
+    })
+    expect(spec.resolutions).toEqual(['480p', '720p'])
+    expect(spec.resolutionDefault).toBe('720p')
+  })
+
   it('输出参数使用详情中的档位和大小写，详情没有时才用列表', () => {
     const options = viralParamOptions(detail, { durations: [5, 10], resolutions: ['1080P'] })
     expect(options.durations).toEqual([2, 4, 8, 16])

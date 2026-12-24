@@ -18,11 +18,11 @@ export function estimateRemakePoints(input: {
   vision?: GenerationModel
   detail: GenerationModelDetail | null
   resolution: string
-  hasPictures: boolean
+  pictureCount: number
   localVideo?: boolean
   isMember: boolean
 }) {
-  const { duration, versions, video, vision, detail, resolution, hasPictures, isMember } = input
+  const { duration, versions, video, vision, detail, resolution, pictureCount, isMember } = input
   const analysis = remakeAnalysisPoints(vision, isMember)
   if (!video?.priced || analysis === null || !(duration > 0))
     return null
@@ -30,7 +30,7 @@ export function estimateRemakePoints(input: {
   const { durations, audio } = viralParamOptions(detail, video)
   const limits = videoReferenceLimits(detail)
   // 本地原片默认创意复刻，已有云端素材沿用原片参考。
-  const useSource = !input.localVideo && !hasPictures
+  const useSource = !input.localVideo && !pictureCount
   const limit = viralSegmentLimit(durations, limits, useSource)
   const shots = viralSegments([{ start: 0, end: duration, text: '' }], limit)
   if (!shots.length)
@@ -44,7 +44,7 @@ export function estimateRemakePoints(input: {
     if (useSource && !window)
       return null
     const referenceSeconds = window ? window.end - window.start : 0
-    const factor = priceFactorOf(video.price_factors, resolution, useSource, seconds, referenceSeconds, video.model, hasPictures, hasAudio)
+    const factor = priceFactorOf(video.price_factors, resolution, useSource, seconds, referenceSeconds, video.model, pictureCount, hasAudio)
     generation += estimateTaskPoints(price, video.unit, 1, seconds, factor)
   }
   return { analysis, generation, total: analysis + generation * versions }

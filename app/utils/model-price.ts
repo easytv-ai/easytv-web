@@ -72,6 +72,7 @@ export type PriceFactors = {
   reference_image_ratio?: number
   /** 大于 0 时，参考图倍率 = (1 + 该值 / 秒数) × reference_image_ratio */
   reference_image_add_seconds?: number
+  reference_image_without_video?: boolean
   /** 输出带音频（params.audio / generate_audio 为真）时再乘的倍率 */
   audio_output_ratio?: number
   /** 输入图相对基准输出价的加法倍率：每张输入图 += 该值 */
@@ -140,7 +141,7 @@ function referenceImageFactorOf(factors: PriceFactors, seconds: number): number 
  * video_input_bill_seconds（万相 3.0）改为计费秒数 = 输出秒数 + 参考视频秒数。
  * 有参考图再乘 reference_image_ratio（含 add_seconds），输出带音频再乘 audio_output_ratio。
  */
-export function priceFactorOf(factors: PriceFactors | null | undefined, resolution = '', hasVideoInput = false, durationSeconds = 0, inputSeconds = 0, modelName = '', hasImageInput = false, hasAudioOutput = false): number {
+export function priceFactorOf(factors: PriceFactors | null | undefined, resolution = '', hasVideoInput = false, durationSeconds = 0, inputSeconds = 0, modelName = '', imageInputs: number | boolean = 0, hasAudioOutput = false): number {
   if (!factors && !(hasVideoInput && wanBillsReferenceSeconds(modelName)))
     return 1
   const key = normalizePriceResolution(resolution)
@@ -171,8 +172,12 @@ export function priceFactorOf(factors: PriceFactors | null | undefined, resoluti
       }
     }
   }
-  if (hasImageInput && factors)
+  const images = Number(imageInputs)
+  if (images > 0 && factors && !(hasVideoInput && factors.reference_image_without_video)) {
     mult *= referenceImageFactorOf(factors, durationSeconds)
+    if (durationSeconds > 0 && Number(factors.image_input_ratio) > 0)
+      mult += Number(factors.image_input_ratio) * images / durationSeconds
+  }
   if (hasAudioOutput && factors && Number(factors.audio_output_ratio) > 0)
     mult *= Number(factors.audio_output_ratio)
   return mult > 0 ? mult : 1

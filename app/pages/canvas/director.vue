@@ -10,7 +10,7 @@ import assetApi from '~/api/asset'
 import { batchApi } from '~/api/batch'
 import taskApi from '~/api/task'
 import type { GenerationModel } from '~/types/creative'
-import { effectiveUnitPrice, estimateTaskPoints, priceFactorOf } from '~/utils/model-price'
+import { frameVideoPoints, videoOutput } from '~/utils/video-output'
 import { graphHeavyNames, isDirectorProject, isGraphNearLimit, isGraphOverLimit } from '~/utils/director/persist'
 import type { DirectorProject } from '~/utils/director/schema'
 import { absPosition, defaultGroupColor, isContentNode, nodeSize, type CanvasFlowData, type CanvasFlowNode } from '~/utils/canvas-group'
@@ -68,7 +68,7 @@ function quotePreviewModel(model: string, durationSeconds: number) {
   const found = generationModels.value.find(item => item.model === model)
   if (!found?.priced)
     return 0
-  return estimateTaskPoints(effectiveUnitPrice(found, isMember.value), found.unit, 1, durationSeconds, priceFactorOf(found.price_factors, '1080P', false, durationSeconds))
+  return frameVideoPoints(found, isMember.value, videoOutput(found, durationSeconds, '1080P'), true)
 }
 
 definePageMeta({
@@ -474,7 +474,7 @@ async function onExportPreview(item: {
     item.frames.map(frame => ({ time: frame.time, shotIndex: frame.shotIndex, label: frame.label })),
     item.prompts,
     uploads,
-    { imagesOnly: control, videoModel },
+    { imagesOnly: control, videoModel, modelOptions: generationModels.value.find(row => row.model === videoModel) },
   )
   if (!clip.nodes.length)
     return

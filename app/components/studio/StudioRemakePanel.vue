@@ -70,7 +70,7 @@ const estimate = computed(() => loadingDetail.value ? null : estimateRemakePoint
   detail: detail.value,
   resolution: quality.value,
   localVideo: !!clip.value?.file,
-  hasPictures: kinds.some(kind => pictures.value[kind]),
+  pictureCount: kinds.filter(kind => pictures.value[kind]).length,
   isMember: isMember.value,
 }))
 const priceHint = computed(() => estimate.value

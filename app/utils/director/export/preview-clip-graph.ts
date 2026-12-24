@@ -5,7 +5,8 @@
  *
  * 不渲染、不上传、不提交。上传结果由调用方填进 uploads，这里只抄 url 和 assetId。
  */
-import type { BatchItemRequest } from '~/types/creative'
+import { videoOutput } from '~/utils/video-output'
+import type { BatchItemRequest, GenerationModel } from '~/types/creative'
 import { buildCanvasTaskInputs } from '~/utils/canvas-task-inputs'
 import type { CanvasNodeData } from '~/utils/canvas-node-kinds'
 import type { DirectorCameraShot } from '../schema'
@@ -101,7 +102,7 @@ export function planPreviewClipGraph(
   frames: PreviewFramePlan[],
   prompts: string[] = [],
   uploads: PreviewClipUpload[] = [],
-  options?: { imagesOnly?: boolean, videoModel?: string },
+  options?: { imagesOnly?: boolean, videoModel?: string, modelOptions?: GenerationModel },
 ): PreviewClipGraph {
   const nodes: PreviewClipNode[] = []
   const edges: PreviewClipGraph['edges'] = []
@@ -156,8 +157,7 @@ export function planPreviewClipGraph(
           videoMode: fl2v ? 'fl2v' : 'i2v',
           previewSubmit: 'first-last-prompt',
           params: {
-            duration: clampDuration(last.time - first.time),
-            resolution: '1080P',
+            ...videoOutput(options?.modelOptions, clampDuration(last.time - first.time), '1080P'),
             ratio: '16:9',
           },
         },
