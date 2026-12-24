@@ -9,6 +9,7 @@ import { TIMELINE_KEY, type TimelineResource } from '~/composables/useCanvasTime
 import { arrangeClips, clipLight, timelineClock as clock, stepTimeline, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, previewRuns, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
 import { SPLIT_MIN_PART } from '~/utils/canvas-video-merge'
 import { resolveMediaUrl } from '~/utils/media'
+import type { TimelinePlayback } from '~/utils/canvas-timeline-playback'
 
 const props = defineProps<{ id: string, label: string, clips: EditClip[], layers: EditLayer[] }>()
 const { t } = useI18n()
@@ -23,6 +24,10 @@ const still = ref<HTMLCanvasElement>()
 const holding = ref(false)
 const loadingPicture = ref(true)
 const playing = ref(false)
+const live = ref(false)
+const liveFrame = ref<HTMLCanvasElement>()
+const liveNext = ref<HTMLCanvasElement>()
+const liveTransition = ref(false)
 const muted = ref(false)
 const expanded = ref(false)
 const analyzing = ref(false)
@@ -45,7 +50,7 @@ const upcoming = computed(() => {
   if (!run.value || !active.value || (hover.value !== undefined && !picture.value?.transition)) return
   return track.value.items[run.value.after]
 })
-const shots = computed(() => upcoming.value ? [preview.value!, upcoming.value] : preview.value ? [preview.value] : [])
+const shots = computed(() => live.value ? [] : upcoming.value ? [preview.value!, upcoming.value] : preview.value ? [preview.value] : [])
 const cuts = computed(() => clip.value?.kind === 'video' && current.value && cutClip(clip.value, [time.value - current.value.offset]))
 const dragging = ref<number>()
 const draggedResource = shallowRef<TimelineResource>()
@@ -154,7 +159,7 @@ const layerDrag = ref<{ id: string, x: number, at: number, start: number, length
 const shownTime = computed(() => hover.value ?? time.value)
 const incoming = computed(() => {
   const item = preview.value
-  if (!item?.clip.transition || !nextReady.value) return
+  if (!item?.clip.transition || !(live.value ? liveTransition.value : nextReady.value)) return
   const next = track.value.items[item.index + 1]?.clip
   const duration = transitionDuration(item.clip, next)
   if (!duration || !next || shownTime.value < item.until - duration) return
@@ -350,12 +355,51 @@ watch(() => props.layers, (layers, before) => {
 let frame = 0
 let lastTick = 0
 let revision = 0
+let playback: TimelinePlayback | undefined
+let audio: AudioContext | undefined
+let realtime: Promise<typeof import('~/utils/canvas-timeline-playback')> | undefined
+
+function releasePlayback() {
+  playback?.dispose()
+  playback = undefined
+}
+
+function canPreview() {
+  const item = current.value
+  return active.value && item && time.value < track.value.total && runs.value[item.index]!.after < props.clips.length
+    && props.clips.some(c => c.kind === 'video') && typeof VideoDecoder !== 'undefined'
+    && typeof AudioDecoder !== 'undefined' && typeof AudioContext !== 'undefined'
+}
+
+async function preparePlayback(version: number) {
+  if (playback || !canPreview()) return
+  realtime ??= import('~/utils/canvas-timeline-playback')
+  const { TimelinePlayback } = await realtime
+  if (version !== revision || playback) return
+  playback = new TimelinePlayback(props.clips.map(c => ({ ...c, url: resolveMediaUrl(c.url) })), time.value)
+}
+
+// Warm the current cut while the editor is idle. Avoid decoding each pointer move.
+watch(() => active.value && !playing.value ? [current.value, time.value] : undefined, (position, before, cleanup) => {
+  if (!position || !canPreview()) return
+  const version = revision
+  const timer = window.setTimeout(() => void preparePlayback(version).catch(releasePlayback), before ? 80 : 0)
+  cleanup(() => window.clearTimeout(timer))
+}, { immediate: true, flush: 'post' })
+
+function closePlayback() {
+  releasePlayback()
+  void audio?.close()
+  audio = undefined
+}
+
 function currentVideo() {
   return output.value?.querySelector<HTMLVideoElement>('.main-shot > video') ?? undefined
 }
 
-function pause() {
+function pause(keepPrepared = false) {
   revision++
+  if (!keepPrepared || playing.value) releasePlayback()
   playing.value = false
   waiting.value = false
   currentVideo()?.pause()
@@ -385,7 +429,7 @@ function holdFrame(previous?: HTMLVideoElement) {
 
 watch(() => run.value?.key, () => {
   // During playback the incoming element already has its first frame.
-  if (playing.value) {
+  if (playing.value || live.value) {
     loadingPicture.value = holding.value = false
     return
   }
@@ -447,10 +491,29 @@ function syncVideo() {
 }
 
 async function seek(seconds: number, play = false) {
-  pause()
+  pause(play && playback?.start === seconds)
   hover.value = undefined
   const version = revision
   time.value = Math.max(0, Math.min(seconds, track.value.total))
+  if (!play || !canPreview()) live.value = false
+  if (play && canPreview()) {
+    // Resume the device inside the user gesture, in parallel with fetching the first frames.
+    playing.value = waiting.value = true
+    try {
+      audio ??= new AudioContext({ latencyHint: 'interactive' })
+      await Promise.all([audio.resume(), preparePlayback(version)])
+      if (version !== revision) return
+      if (playback) {
+        tickLive()
+        return
+      }
+    }
+    catch {
+      if (version !== revision) return
+      releasePlayback()
+    }
+    live.value = false
+  }
   await nextTick()
   if (version !== revision || !current.value)
     return
@@ -458,7 +521,42 @@ async function seek(seconds: number, play = false) {
   if (!play || !active.value)
     return
   playing.value = true
+  waiting.value = false
   await playCurrent(version)
+}
+
+function tickLive() {
+  if (!playing.value || !playback || !audio || !liveFrame.value || !liveNext.value) return
+  try {
+    const state = playback.tick(audio, muted.value, liveFrame.value, liveNext.value)
+    if (!state) {
+      void seek(track.value.total)
+      return
+    }
+    waiting.value = state.waiting
+    if (!state.waiting) {
+      live.value = true
+      holding.value = loadingPicture.value = false
+      liveTransition.value = state.incoming
+      time.value = state.time
+      revealHead()
+    }
+    frame = requestAnimationFrame(tickLive)
+  }
+  catch {
+    // Unsupported codec or unreadable cross-origin bytes: resume native playback
+    // from the same timeline position, without silently advancing the next clip.
+    const version = revision
+    releasePlayback()
+    live.value = false
+    waiting.value = true
+    nextTick(() => {
+      if (version !== revision) return
+      syncVideo()
+      waiting.value = false
+      void playCurrent(version)
+    })
+  }
 }
 
 async function playCurrent(version: number) {
@@ -552,15 +650,18 @@ watch(() => props.clips, () => void seek(time.value))
 watch(active, (open) => {
   expanded.value = false
   void seek(0)
+  if (!open) closePlayback()
   if (open) nextTick(focusDock)
 })
 watch(hover, () => {
-  if (!playing.value)
-    syncVideo()
+  if (!playing.value) {
+    live.value = false
+    nextTick(syncVideo)
+  }
 }, { flush: 'post' })
 
 function setExpanded(value: boolean) {
-  pause()
+  pause(true)
   hover.value = undefined
   clearPick()
   exporting.value = false
@@ -595,7 +696,10 @@ function resize(event: PointerEvent) {
   if (el.hasPointerCapture(event.pointerId))
     extraHeight.value = Math.min(window.innerHeight * 0.3, Math.max(0, extraHeight.value + el.getBoundingClientRect().top - event.clientY))
 }
-onBeforeUnmount(pause)
+onBeforeUnmount(() => {
+  pause()
+  closePlayback()
+})
 
 function scrub(event: PointerEvent) {
   const el = event.currentTarget as HTMLElement
@@ -1124,6 +1228,10 @@ function keydown(event: KeyboardEvent) {
   <Teleport :disabled="!screen" :to="screen || 'body'">
     <div class="cut-preview" :class="{ filled: picture, 'with-film': !active, pending: picture?.kind === 'video' && loadingPicture && !holding }">
       <div v-if="picture" ref="output" class="output-frame">
+        <canvas v-show="live" ref="liveFrame" width="1280" height="720" class="cut-still" :style="pictureStyle(picture)" />
+        <div v-show="live && incoming && upcoming" class="live-transition" :style="{ opacity: incoming?.opacity, background: incoming?.background, clipPath: incoming?.clipPath }">
+          <canvas ref="liveNext" width="1280" height="720" :style="{ ...(upcoming && pictureStyle(upcoming.clip)), opacity: incoming?.inner }" />
+        </div>
         <canvas v-show="holding" ref="still" class="cut-still" :style="pictureStyle(picture)" aria-hidden="true" />
         <div
           v-for="(shot, i) in shots" :key="runs[shot.index]!.key"
@@ -1197,7 +1305,8 @@ function keydown(event: KeyboardEvent) {
 .cut-preview.pending .main-shot { opacity: 0; }
 .output-frame { position: relative; width: min(100cqw, 177.77778cqh); aspect-ratio: 16/9; overflow: hidden; pointer-events: none; }
 .cut-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--color-black); }
-.main-shot, .incoming { position: absolute; inset: 0; }
+.main-shot, .incoming, .live-transition { position: absolute; inset: 0; }
+.live-transition canvas { width: 100%; height: 100%; }
 .cut-lane { position: relative; height: 32px; background: var(--st-hover); border-radius: 6px; margin-bottom: 5px; }
 .cut-lane button { position: absolute; height: 100%; color: #fff; justify-content: flex-start; border-radius: 5px; cursor: grab; overflow: hidden; touch-action: none; padding: 0 6px; }
 .cut-lane button span { text-overflow: ellipsis; overflow: hidden; }

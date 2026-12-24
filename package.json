@@ -53,6 +53,7 @@
     "highlight.js": "^11.11.1",
     "hls.js": "^1.7.5",
     "marked": "^17.0.6",
+    "mediabunny": "1.66.8",
     "nuxt": "4.4.5",
     "qrcode": "1.5.4",
     "tailwindcss": "^4.3.0",
