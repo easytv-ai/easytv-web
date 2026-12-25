@@ -1,8 +1,26 @@
-import type { ModelPromoFields } from '~/types/creative'
+import type { GenerationModel, ModelPromoFields } from '~/types/creative'
 
 type PricedModel = ModelPromoFields & {
   points_per_unit: number
   member_points_per_unit: number
+}
+
+/** Token 报价是分项费率，points_per_unit 仅表示预扣上限。 */
+export function tokenRateLabel(model: Pick<GenerationModel, 'token_pricing'>, t: (key: string) => string, full = false) {
+  const q = model.token_pricing
+  const keys = ['p', 'c', 'cr', 'cc', 'cc1h', 'cc12h', 'ai', 'ao', 'img', 'img_o']
+  const lines = (q?.tiers ?? []).slice(0, full ? undefined : 1).map((tier) => {
+    const rates = keys.filter(key => tier.rates[key] != null && (full || ['p', 'c', 'ai', 'ao'].includes(key)))
+      .map(key => `${t('tokenBilling.' + key)} ${tier.rates[key]}`).join(' · ')
+    return full && q && q.tiers.length > 1 ? `${tier.when || t('tokenBilling.other')} → ${rates}` : rates
+  })
+  if (full && q?.peak)
+    lines.push(`${t(q.workday ? 'tokenBilling.workday' : 'tokenBilling.daily')} ${q.peak_hours} ×${q.peak} (UTC+8)`)
+  if (full && q?.audio_exclusive)
+    lines.push(t('tokenBilling.exclusive'))
+  if (full)
+    lines.push(t('tokenBilling.note'))
+  return [t('tokenBilling.unit') + ' (' + t('积分') + ')', ...lines].join(full ? '\n' : ' · ')
 }
 
 function num(value: unknown): number {
@@ -336,6 +354,56 @@ export function paramBool(value: unknown): boolean {
   if (typeof value === 'number')
     return value !== 0
   return false
+}
+
+export function isGenerationModel(row: { type: string, model: string, abilities?: string[] }) {
+  return row.type !== 'audio' || (!row.abilities?.includes('transcribe') && !/realtime|whisper|transcribe|-asr|^asr-/i.test(row.model))
+}
+
+/** 分段任务先合计 Unicode 字符数，单段无音色时服务端直接发送 prompt。 */
+function audioTaskCharacters(params: Record<string, unknown>, prompt: string) {
+  const parts = Array.isArray(params.segments) ? params.segments.filter(seg => typeof seg?.text === 'string' && seg.text.trim()) : []
+  return parts.length > 1 || (parts.length === 1 && String(parts[0].voice || '').trim())
+    ? parts.reduce((sum, seg) => sum + [...seg.text.trim()].length, 0)
+    : [...prompt].length
+}
+
+type FreeModel = Pick<GenerationModel, 'free_enabled' | 'free_quota_unit' | 'free_remaining' | 'free_day' | 'daily_free_quota'>
+
+export function freeRemaining(row: FreeModel) {
+  if (!row.free_enabled)
+    return 0
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+  return row.free_day && row.free_day < today ? row.daily_free_quota ?? 0 : row.free_remaining ?? 0
+}
+
+export function modelFreeCovers(row: FreeModel, params: Record<string, unknown> = {}, prompt = '', count = 1) {
+  if (!row.free_enabled)
+    return false
+  const units = row.free_quota_unit === 'character' ? audioTaskCharacters(params, prompt)
+    : row.free_quota_unit === 'second' ? audioTaskSeconds(params, prompt)
+      : row.free_quota_unit === 'call' ? 1 : 0
+  return units > 0 && units * Math.max(1, count) <= freeRemaining(row)
+}
+
+export function freeQuotaLabel(row: FreeModel, t: (key: string, args?: Record<string, string | number>) => string) {
+  const unit = row.free_quota_unit === 'character' ? 'canvas.media.characters' : row.free_quota_unit === 'second' ? '秒' : '次'
+  return t('canvas.media.freeRemaining', { n: freeRemaining(row), unit: t(unit) })
+}
+
+export function estimateAudioPoints(unitPrice: number, unit: string, params: Record<string, unknown> = {}, prompt = '', count = 1) {
+  if (unit === 'million_chars' || unit === 'million_seconds') {
+    let usage: number
+    if (unit === 'million_chars') {
+      usage = audioTaskCharacters(params, prompt)
+    }
+    else {
+      usage = audioTaskSeconds(params, prompt)
+    }
+    return Math.ceil(unitPrice * usage / 1_000_000) * Math.max(1, Math.floor(count) || 1)
+  }
+  const calls = unit === 'call' && Array.isArray(params.segments) ? Math.max(1, params.segments.length) : 1
+  return estimateTaskPoints(unitPrice, unit, count * calls, audioTaskSeconds(params, prompt))
 }
 
 /** 转写按源时长预扣。语音合成按最终提示词计费，忽略客户端自报的 duration。 */

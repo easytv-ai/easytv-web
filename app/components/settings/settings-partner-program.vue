@@ -32,8 +32,13 @@ function fmt(ts: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** 后端 GrowthPartnerRebateRate 默认值：还没申请时用来展示返佣比例 */
-const PARTNER_DEFAULT_REBATE = 0.15
+const { growth, load: loadConfig } = useStudioAppConfig()
+const rebateTerm = computed(() => {
+  if (!growth.value)
+    return ''
+  const n = growth.value.partner_rebate_months
+  return n > 0 ? t('settings.invite.term', { n }) : t('settings.invite.noTerm')
+})
 const PARTNER_KINDS: { id: PartnerKind, label: string }[] = [
   { id: 'mcn', label: t('MCN 机构') },
   { id: 'school', label: t('培训机构') },
@@ -60,8 +65,8 @@ const partnerForm = reactive<PartnerApplyBody>({ name: '', kind: 'mcn', contact:
 const partnerRow = computed(() => partnerProgram.value?.partner ?? null)
 const partnerStatus = computed(() => partnerRow.value?.status ?? -1)
 const partnerRebatePct = computed(() => {
-  const rate = partnerProgram.value?.rebate_rate || partnerRow.value?.rebate_rate || PARTNER_DEFAULT_REBATE
-  return Math.round(rate * 1000) / 10
+  const rate = partnerProgram.value?.rebate_rate ?? growth.value?.partner_rebate_rate ?? 0
+  return Number((rate * 100).toFixed(4))
 })
 const partnerLink = computed(() => rewritePublicLandingUrl(partnerProgram.value?.link || ''))
 
@@ -296,6 +301,7 @@ function loadPartnerProgramSurface() {
 }
 
 onMounted(() => {
+  void loadConfig(true)
   if (isLoggedIn.value)
     loadPartnerProgramSurface()
 })
@@ -335,8 +341,8 @@ watch(isLoggedIn, (on) => {
         </div>
       </div>
       <ul class="wallet-card__meta invite-rules">
-        <li>{{ t('客户从你的链接注册即绑定归属，30 天内有效') }}</li>
-        <li>{{ t('客户首年内的每笔实付都按比例返佣，退款会冲回') }}</li>
+        <li>{{ t('拿到专属码与推广链接，客户注册即绑定归属') }}</li>
+        <li v-if="rebateTerm">{{ rebateTerm }}</li>
       </ul>
     </section>
 
@@ -536,7 +542,7 @@ watch(isLoggedIn, (on) => {
     <section class="wallet-card">
       <h3>
         {{ t('渠道伙伴') }}
-        <small>{{ t('客户实付按 {pct}% 返佣，首年内有效', { pct: partnerRebatePct }) }}</small>
+        <small v-if="growth">{{ t('客户实付按 {pct}% 返佣，直接入账可提现余额', { pct: partnerRebatePct }) }} · {{ rebateTerm }}</small>
       </h3>
       <p v-if="partnerStatus === 2" class="settings-lead partner-reject">
         {{ t('上次申请未通过') }}<template v-if="partnerRow?.remark">：{{ partnerRow.remark }}</template>

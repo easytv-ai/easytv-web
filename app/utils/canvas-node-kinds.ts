@@ -910,11 +910,6 @@ export function canvasNodeTitle(kind: CanvasNodeKind, index: number, tr: (key: s
   return `${label} ${index}`
 }
 
-/**
- * 模型没给尺寸枚举、但像素范围装得下时，全景用的 2:1 尺寸。
- * 等距柱状投影必须是 2:1；不能对每个模型都写死这一档。
- */
-export const PANORAMA_SIZE = '2048x1024'
 export const PANORAMA_RATIO = 2
 
 /** 判断一张图是不是严格 2:1（允许 1% 误差，避免 2048x1025 这种被卡住） */

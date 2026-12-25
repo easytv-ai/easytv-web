@@ -337,8 +337,7 @@ onBeforeUnmount(cancelPreview)
             >
               <span class="rank-place">{{ String(i + 1).padStart(2, '0') }}</span>
               <span v-if="entry.author" class="rank-avatar">
-                <img v-if="creatorShots[entry.id]?.author?.avatar" :src="resolveMediaUrl(creatorShots[entry.id]?.author?.avatar || '')" alt="">
-                <template v-else>{{ entry.title.slice(0, 1) }}</template>
+                <StudioAvatar :src="entry.author.avatar" :name="entry.title" />
               </span>
               <span v-else class="rank-thumb">
                 <StudioCoverImage

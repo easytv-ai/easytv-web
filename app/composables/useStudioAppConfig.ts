@@ -3,6 +3,9 @@ import { CANVAS_NODE_ITEMS } from '~/utils/canvas-node-kinds'
 
 /** GET /app/config → growth：增长域展示值（礼包、任务、签到、邀请、促销条），见 API.md 7.2 */
 export interface GrowthConfig {
+  transcribe_model: string
+  partner_rebate_rate: number
+  partner_rebate_months: number
   signup_points: number
   signup_valid_days: number
   task_points: Record<string, number>
@@ -56,6 +59,9 @@ export function normalizeGrowth(raw: unknown): GrowthConfig | null {
       taskPoints[k] = num(v)
   }
   return {
+    transcribe_model: String(g.transcribe_model ?? '').trim(),
+    partner_rebate_rate: num(g.partner_rebate_rate),
+    partner_rebate_months: num(g.partner_rebate_months),
     signup_points: num(g.signup_points),
     signup_valid_days: num(g.signup_valid_days),
     task_points: taskPoints,
@@ -98,6 +104,9 @@ let configInflight: Promise<void> | null = null
  * 不叫 useAppConfig：会和 Nuxt 内置同名函数冲突。
  */
 export function useStudioAppConfig() {
+  const clock = useServerClock()
+  const updated = useState('app-config-updated', () => 0)
+  const login = useState('app-login-config', () => ({ password: true, register: true, wechat: false }))
   const director3dEnabled = useState('app-director-3d-enabled', () => true)
   /** 发票入口（设置 · 发票）；后台未开通开票时为 false */
   const invoiceEnabled = useState('app-invoice-enabled', () => false)
@@ -113,9 +122,9 @@ export function useStudioAppConfig() {
   )
 
   async function load(force = false) {
-    if (!import.meta.client)
+    if (import.meta.server)
       return
-    if (loaded.value && !force)
+    if (loaded.value && !force && Date.now() - updated.value < 60_000)
       return
     if (configInflight)
       return configInflight
@@ -125,15 +134,23 @@ export function useStudioAppConfig() {
       try {
         const raw = await appApi.config()
         const data = raw?.data ?? raw ?? {}
-        director3dEnabled.value = data?.director_3d_enabled !== false
+        if (raw?.success === false || !data?.growth)
+          return
+        login.value = {
+          password: data.password_login_enabled !== false,
+          register: data.registration_enabled !== false && data.password_register_enabled !== false,
+          wechat: data.wechat_login_enabled === true,
+        }
+        updated.value = Date.now()
+        director3dEnabled.value = data.director_3d_enabled !== false
         invoiceEnabled.value = data?.invoice_enabled === true
         growth.value = normalizeGrowth(data?.growth)
         // 服务器时间校准本机时钟偏差，倒计时条 / 促销到期判断都用 useServerClock().now()
-        useServerClock().calibrateFromUnix(data?.server_time, startedAt)
+        clock.calibrateFromUnix(data?.server_time, startedAt)
         loaded.value = true
       }
       catch {
-        director3dEnabled.value = true
+        // 临时断网时保留上次成功获取的配置，下次打开时重试。
       }
       finally {
         loading.value = false
@@ -143,5 +160,5 @@ export function useStudioAppConfig() {
     return configInflight
   }
 
-  return { director3dEnabled, invoiceEnabled, growth, canvasNodeItems, loaded, loading, load }
+  return { login, director3dEnabled, invoiceEnabled, growth, canvasNodeItems, loaded, loading, load }
 }

@@ -17,7 +17,7 @@ import {
 import { CANVAS_STORYBOARD_KEY, storyboardExpandPlan, storyboardShotsOf } from '~/utils/canvas-storyboard'
 import { pickImageEditModel, preferredImageModel, shownImageUpscaleModel } from '~/utils/image-input'
 import { hasNativeAudio } from '~/utils/canvas-talking'
-import { audioTaskSeconds, countInputImages, effectiveUnitPrice, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from '~/utils/model-price'
+import { countInputImages, modelFreeCovers, effectiveUnitPrice, estimateAudioPoints, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, estimateUpscalePoints, isGenerationModel, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from '~/utils/model-price'
 import { resolveCatalogModel } from '~/utils/canvas-catalog-model'
 import { defineAsyncComponent } from 'vue'
 import '@vue-flow/core/dist/style.css'
@@ -327,6 +327,8 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   const found = generationModels.value.find(item => item.model === id)
   if (!found?.priced)
     return 0
+  if (modelFreeCovers(found, params, String(params?.text || ''), count))
+    return 0
   const price = effectiveUnitPrice(found, isMember.value)
   if (params?.edit === 'upscale')
     return estimateUpscalePoints(price, Number(params.width), Number(params.height), Number(params.scale), count)
@@ -335,10 +337,10 @@ function estimateSpend(model: string, params?: Record<string, unknown>, count = 
   // 图片（非高清）：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
   if (found.type === 'image')
     return estimateImagePoints(found, isMember.value, params, withStyleRefs(inputImages, inputList.some(item => item.role === 'mask') ? 0 : Number(params?.styleRefCount)), count)
+  if (found.type === 'audio')
+    return estimateAudioPoints(price, found.unit, params, String(params?.text || ''), count)
   const raw = Number(params?.duration)
-  const seconds = found.type === 'audio'
-    ? audioTaskSeconds(params, String(params?.text || ''))
-    : raw === -1 && found.type === 'video' ? (found.smart_duration_seconds || smartDurationSeconds(found.durations)) : estimateSecondDuration(raw)
+  const seconds = raw === -1 && found.type === 'video' ? (found.smart_duration_seconds || smartDurationSeconds(found.durations)) : estimateSecondDuration(raw)
   const hasVideo = inputList.some(item => item.role === 'reference_video')
   const inputSeconds = inputList.reduce((sum, item) => {
     if (item.role !== 'reference_video')
@@ -2489,8 +2491,9 @@ function briefNodesToGenerate(groups?: string[]) {
 }
 
 function preferredAudioModel() {
-  return generationModels.value.find(item => item.type === 'audio' && item.priced)?.model
-    || generationModels.value.find(item => item.type === 'audio')?.model
+  const models = generationModels.value.filter(item => item.type === 'audio' && isGenerationModel(item))
+  return models.find(item => item.priced)?.model
+    || models[0]?.model
     || ''
 }
 
@@ -2748,7 +2751,7 @@ async function generateFromChat(req: ChatMediaGenerateRequest, extra?: ChatMedia
     return { ok: false, error: t('canvas.chat.media.pickModel') }
   await ensureGenerationModels()
   const label = String(req.label || '').trim() || prompt.slice(0, 24)
-  const ratio = String(req.ratio || '').trim() || (req.kind === 'image' ? '1:1' : '16:9')
+  const ratio = String(req.ratio || '').trim()
   const ids = req.kind === 'audio'
     ? insertAudioNodes([{ label, prompt }])
     : req.kind === 'video'
@@ -2757,8 +2760,10 @@ async function generateFromChat(req: ChatMediaGenerateRequest, extra?: ChatMedia
   const node = findNode(ids[0] || '') as CanvasFlowNode | undefined
   if (!node || !isContentNode(node))
     return { ok: false, error: t('没有可以生成的节点') }
-  const params: Record<string, unknown> = { ...(node.data.params || {}) }
-  params.ratio = ratio
+  // 节点布局的默认画幅和时长不作为模型参数提交。
+  const params: Record<string, unknown> = req.kind === 'audio' ? { ...node.data.params } : {}
+  if (ratio)
+    params.ratio = ratio
   if (req.kind === 'video' && req.seconds)
     params.duration = req.seconds
   if (req.resolution)
@@ -6375,7 +6380,7 @@ async function ensureCanvasAudioModel() {
       generationModelsLoaded.value = true
     }
   }
-  return generationModels.value.find(item => item.type === 'audio')?.model || ''
+  return preferredAudioModel()
 }
 
 /** 配乐已经生成过、还没混进去时，再点一次直接混，不再重新生成 */
@@ -10146,6 +10151,7 @@ async function stopFollowing() {
       :source-label="transcribeDialog.sourceLabel"
       :duration="transcribeDialog.duration"
       :models="transcribeModels"
+      :per-call-models="generationModels.filter(item => item.type === 'audio' && item.unit === 'call').map(item => item.model)"
       :estimate="transcribeEstimate"
       @close="transcribeDialog.open = false"
       @confirm="onTranscribeConfirm"

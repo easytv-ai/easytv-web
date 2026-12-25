@@ -59,7 +59,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           <ul v-if="preview.models.length" class="wcp__list">
             <li v-for="m in preview.models" :key="`${m.type}-${m.model}`" :class="{ 'is-bad': !m.available || !m.priced }">
               <strong>{{ shortModelName(m) }}</strong>
-              <small>{{ t('{n} 个节点', { n: m.nodes }) }}<template v-if="m.points_per_unit"> · {{ t('{p} 积分/{unit}', { p: m.points_per_unit, unit: m.unit === 'second' ? t('秒') : m.unit === 'image' ? t('张') : t('次') }) }}</template></small>
+              <small>{{ t('{n} 个节点', { n: m.nodes }) }}<template v-if="m.unit === 'million_tokens'"> · {{ t('tokenBilling.cap', { n: m.points_per_unit }) }}</template><template v-else-if="m.points_per_unit"> · {{ t('{p} 积分/{unit}', { p: m.points_per_unit, unit: m.unit === 'million_chars' ? t('canvas.media.millionChars') : m.unit === 'million_seconds' ? t('canvas.media.millionSeconds') : m.unit === 'second' ? t('秒') : m.unit === 'image' ? t('张') : t('次') }) }}</template></small>
               <em v-for="c in m.changes" :key="c">{{ c }}</em>
             </li>
           </ul>

@@ -26,11 +26,13 @@ export function isDiarizeModel(model: string) {
 }
 
 /**
- * 要不要区分说话人决定用哪个模型：勾了就挑第一个 diarize 模型，没勾优先挑非 diarize 的
- * （diarize 模型通常更贵）；清单为空返回空串，交给后端按设置 / 能力位兜底。
+ * 优先用后台配置且满足要求的模型。未指定或不可用时，勾了就挑第一个 diarize 模型，没勾优先挑非 diarize 的
+ * （diarize 模型通常更贵）；清单为空返回空串，禁止提交。
  */
-export function pickTranscribeModel(models: string[], diarize: boolean) {
-  const list = models.map(item => String(item || '').trim()).filter(Boolean)
+export function pickTranscribeModel(models: string[], diarize: boolean, configured?: string) {
+  const list = models.map(item => String(item || '').trim()).filter(name => name && !/tts|realtime|text-to-speech/i.test(name))
+  if (configured && list.includes(configured) && (!diarize || isDiarizeModel(configured)))
+    return configured
   if (diarize)
     return list.find(isDiarizeModel) || ''
   return list.find(item => !isDiarizeModel(item)) || list[0] || ''

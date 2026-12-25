@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resolveMediaUrl } from '~/utils/media'
+
 import { AUTH_SESSION_COOKIE } from '~/utils/auth-session-cookie'
 import { WORKSPACE_STORAGE_KEY } from '~/utils/workspace'
 import { useStudioNavigation } from '~/composables/useStudioNavigation'
@@ -21,7 +23,7 @@ const repoUrl = String(useRuntimeConfig().public.repoUrl || '').trim()
 const showUser = computed(() => isLoggedIn.value || String(sessionCookie.value ?? '') === '1')
 const switcherOpen = ref(false)
 const nickname = computed(() => String(user.value?.nickname || user.value?.username || t('创作者')))
-const avatar = computed(() => String(user.value?.avatar || ''))
+const avatar = computed(() => resolveMediaUrl(String(user.value?.avatar || '')))
 const initial = computed(() => nickname.value.trim().slice(0, 1).toUpperCase() || 'E')
 const spaceName = computed(() => isTeam.value ? (currentTeam.value?.name || t('团队空间')) : t('个人空间'))
 
@@ -247,7 +249,7 @@ onBeforeUnmount(() => {
       <!-- 切换目标已知：直接画出那个空间。冷刷新进团队、名字还不知道时才用骨架。 -->
       <div v-if="showUser && !teamsSettled && spaceHint" class="studio-space-live">
         <span class="studio-space">
-          <img v-if="spaceHint.id === 0 && spaceHint.avatar" :src="spaceHint.avatar" alt="" class="studio-space__mark">
+          <img v-if="spaceHint.id === 0 && spaceHint.avatar" :src="resolveMediaUrl(spaceHint.avatar)" alt="" class="studio-space__mark">
           <span v-else class="studio-space__mark" :class="{ 'is-team': spaceHint.id > 0 }">{{ spaceHint.letter }}</span>
           <span class="studio-space__meta">
             <b>{{ spaceHint.name }}</b>

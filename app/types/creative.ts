@@ -66,6 +66,7 @@ export type ProjectComment = {
   created_at: number
   updated_at: number
   author_nickname?: string
+  author_avatar?: string
   resolved_by_nickname?: string
 }
 
@@ -209,6 +210,18 @@ export type ModelPromoFields = {
 }
 
 export type GenerationModel = {
+  token_pricing?: {
+    tiers: { when?: string, rates: Record<string, number> }[]
+    peak?: number
+    peak_hours?: string
+    workday?: boolean
+    audio_exclusive?: boolean
+  }
+  free_enabled?: boolean
+  daily_free_quota?: number
+  free_quota_unit?: 'call' | 'character' | 'second'
+  free_remaining?: number
+  free_day?: string
   /** 图生视频首帧需要与输出的像素尺寸完全一致。 */
   frame_match?: number
   provider: string
@@ -218,7 +231,7 @@ export type GenerationModel = {
   /** Lobe 图标名（GET /generation/models 附带；没有则为空，选择器再用首字母） */
   icon?: string
   /** 积分定价（GET /generation/models 附带；priced=false 表示运营未定价，不能下任务） */
-  unit: 'second' | 'image' | 'call' | ''
+  unit: 'second' | 'image' | 'call' | 'million_chars' | 'million_seconds' | 'million_tokens' | ''
   points_per_unit: number
   member_points_per_unit: number
   priced: boolean
@@ -447,6 +460,7 @@ export type GenerationTask = {
   inputs: TaskInput[]
   status: TaskStatus
   delivery_phase?: 'confirming' | 'saving' | ''
+  meter_micros?: number
   billing_pending?: boolean
   refunded_points?: number
   progress: number
@@ -843,6 +857,7 @@ export type CampaignPromoItem = {
 export type AuthorProfile = {
   id: number
   nickname: string
+  avatar?: string
   joined_at: number
   work_count: number
   like_total: number
@@ -866,7 +881,7 @@ export type WorkComment = {
   reply_count: number
   created_at: number
   author?: { id: number, nickname: string, avatar?: string }
-  reply_to?: { id: number, nickname: string }
+  reply_to?: { id: number, nickname: string, avatar?: string }
   /** 列表接口附带的前几条回复 */
   replies?: WorkComment[]
   /** 带登录态时返回：是否本人发表 */
@@ -1006,11 +1021,12 @@ export type BillingCatalog = {
 }
 
 export type ModelPrice = {
+  token_rates?: GenerationModel['token_pricing']
   id: number
   model: string
   type: TaskType
   label: string
-  unit: 'second' | 'image' | 'call'
+  unit: 'second' | 'image' | 'call' | 'million_chars' | 'million_seconds' | 'million_tokens'
   points_per_unit: number
   member_points_per_unit: number
   status: 1 | 2
@@ -1104,6 +1120,7 @@ export type Membership = {
 }
 
 export type Wallet = {
+  token_carry_micros?: number
   balance: number
   frozen: number
   expiring_in_7d: number
@@ -1856,6 +1873,7 @@ export type FollowToggleResult = {
 export type FollowedAuthor = {
   id: number
   nickname: string
+  avatar?: string
   works: number
   followers: number
   is_following: boolean
@@ -1880,6 +1898,7 @@ export type RankWorks = {
 export type RankAuthorItem = {
   user_id: number
   nickname: string
+  avatar?: string
   works: number
   /** 窗口内被赞数 */
   likes: number

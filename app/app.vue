@@ -40,7 +40,17 @@ function syncLoginModal() {
     openLogin({ redirect: route.fullPath })
 }
 
-onMounted(syncLoginModal)
+const { load: refreshConfig } = useStudioAppConfig()
+function refreshVisibleConfig() {
+  if (document.visibilityState === 'visible')
+    void refreshConfig(true)
+}
+onMounted(() => {
+  syncLoginModal()
+  document.addEventListener('visibilitychange', refreshVisibleConfig)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisibleConfig))
+watch(() => route.path, () => { void refreshConfig() })
 watch(() => route.fullPath, () => syncLoginModal())
 
 /** 创作台内部切页：内容区淡入，侧栏和顶栏不动。登录 / 画布等自己关过渡。 */
@@ -59,15 +69,20 @@ const pageCacheLocale = computed(() => {
   return routeName.slice(baseName.length)
 })
 
-router.beforeEach((_to, from) => {
+// 导航确认后再一起更新来源和目标，避免在离开前给当前页增删 Transition，导致它重新挂载。
+router.afterEach((_to, from, failure) => {
+  if (failure)
+    return
   fromLayout.value = from.matched.length ? (from.meta.layout ?? false) : 'studio'
   fromImmersive.value = Boolean(from.meta.immersive)
 })
 const pageTransition = computed(() => {
+  // 与 NuxtPage 同步使用目标路由。useRoute 要等页面挂载才更新，届时再切换过渡会把新页面卸载重挂。
+  const meta = router.currentRoute.value.meta
   // 缓存页再套淡入，语言切换会把 KeepAlive 的页面卸掉，父组件上没有 deactivate。
-  if (route.meta.keepalive || tabSwitch.value || route.meta.pageTransition === false || route.meta.immersive || fromImmersive.value)
+  if (meta.keepalive || tabSwitch.value || meta.pageTransition === false || meta.immersive || fromImmersive.value)
     return false
-  if (route.meta.layout === 'studio' && fromLayout.value === 'studio')
+  if (meta.layout === 'studio' && fromLayout.value === 'studio')
     return { name: 'studio-page' }
   return false
 })

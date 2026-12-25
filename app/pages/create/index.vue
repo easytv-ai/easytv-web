@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tokenRateLabel } from '~/utils/model-price'
 import assetApi from '~/api/asset'
 import canvasApi from '~/api/canvas'
 import projectApi from '~/api/project'
@@ -8,8 +9,8 @@ import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, Screen
 import { CREATE_ASPECTS, CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
 import { MergeVideoError, type MergeVideoProgress } from '~/utils/canvas-video-merge'
-import { effectiveUnitPrice, estimateAudioSeconds, estimateImagePoints, estimateTaskPoints } from '~/utils/model-price'
-import { frameVideoPoints, PLAN_IMAGE_PARAMS, planVideoOutput } from '~/utils/video-output'
+import { effectiveUnitPrice, estimateAudioPoints, estimateImagePoints, isGenerationModel } from '~/utils/model-price'
+import { frameVideoPoints, planVideoOutput } from '~/utils/video-output'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { resolveMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
@@ -299,7 +300,7 @@ async function loadGenerationModels() {
 }
 
 function modelsOf(type: 'image' | 'video' | 'audio') {
-  return generationModels.value.filter(m => m.type === type && m.priced)
+  return generationModels.value.filter(m => m.type === type && m.priced && isGenerationModel(m))
 }
 
 /** 运营配的向导默认模型（GET /app/config → growth.compose_*_model），空串表示没配 */
@@ -345,6 +346,10 @@ function rememberModels() {
 
 function modelLabel(m: GenerationModel) {
   const price = effectiveUnitPrice(m, isMember.value)
+  if (m.unit === 'million_tokens')
+    return `${shortModelName(m)} · ${tokenRateLabel(m, t)} · ${t('tokenBilling.cap', { n: price })}`
+  if (m.unit === 'million_chars' || m.unit === 'million_seconds')
+    return `${shortModelName(m)} · ${t('{n} 积分/{unit}', { n: price, unit: m.unit === 'million_chars' ? t('canvas.media.millionChars') : t('canvas.media.millionSeconds') })}`
   const unit = m.unit === 'second' ? t('积分/秒') : t('积分/次')
   return `${shortModelName(m)} · ${price} ${unit}`
 }
@@ -376,14 +381,14 @@ function quotePlan(): ScreenplayEstimate | null {
   const audio = generationModels.value.find(item => item.model === models.audio)
   const member = isMember.value
   const characters = image && current.characters.length
-    ? estimateImagePoints(image, member, PLAN_IMAGE_PARAMS, 0, current.characters.length)
+    ? estimateImagePoints(image, member, {}, 0, current.characters.length)
     : 0
   // 预计角色图都已生成，每镜最多带四张，与分层生成一致。
   const keys = new Set(current.characters.map(item => item.key))
   const shotsImage = image
     ? current.shots.reduce((sum, shot) => {
         const refs = new Set((shot.characters || []).filter(key => keys.has(key)))
-        return sum + estimateImagePoints(image, member, PLAN_IMAGE_PARAMS, Math.min(4, refs.size))
+        return sum + estimateImagePoints(image, member, {}, Math.min(4, refs.size))
       }, 0)
     : 0
   let shotsVideo = 0
@@ -402,10 +407,7 @@ function quotePlan(): ScreenplayEstimate | null {
         : (shot.line?.trim() ? [{ text: shot.line }] : [])
       if (!segments.length)
         continue
-      if (audio.unit === 'second')
-        voice += estimateTaskPoints(audioUnit, audio.unit, 1, estimateAudioSeconds({ segments }))
-      else
-        voice += estimateTaskPoints(audioUnit, audio.unit, segments.length)
+      voice += estimateAudioPoints(audioUnit, audio.unit, { segments }, segments[0]!.text)
     }
   }
   return {

@@ -30,7 +30,7 @@ const summary = ref<TaskSummary | null>(null)
 const tasks = ref<GenerationTask[]>([])
 const total = ref(0)
 const page = ref(1)
-const loading = ref(false)
+const loading = ref(true)
 const loadingMore = ref(false)
 const loaded = ref(false)
 const failed = ref(false)
@@ -538,7 +538,8 @@ onBeforeUnmount(deactivate)
           </p>
           <div v-if="item.status === 'succeeded' && item.type === 'text' && item.result_text" class="tasks-item__text">
             <ClientOnly>
-              <v-md-preview
+              <component
+                :is="'v-md-preview'"
                 class="tasks-item__md"
                 :class="{ 'is-clamped': expandedText !== item.id }"
                 :text="item.result_text"
@@ -560,6 +561,7 @@ onBeforeUnmount(deactivate)
             <span v-if="item.billing_pending">{{ t('canvas.billingPending', { n: item.points_frozen }) }}</span>
             <span v-else-if="item.status === 'succeeded'">
               {{ t('消耗 {n} 积分', { n: item.cost_points }) }}
+              <template v-if="item.meter_micros"> · {{ t('tokenBilling.usage', { n: item.meter_micros / 1_000_000 }) }}</template>
               <template v-if="item.refunded_points"> · {{ t('canvas.billingRefunded', { n: item.refunded_points }) }}</template>
             </span>
             <span v-else-if="isActive(item)">{{ t('预扣 {n} 积分', { n: item.points_frozen }) }}</span>

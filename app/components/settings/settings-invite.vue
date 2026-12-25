@@ -21,7 +21,7 @@ const { openLogin } = useLoginModal()
 const toast = useToast()
 const { openSettings } = useSettingsModal()
 const { track } = useTrack()
-const { growth } = useStudioAppConfig()
+const { growth, load: loadConfig } = useStudioAppConfig()
 
 function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
@@ -168,12 +168,17 @@ watch(pane, (next) => {
   }
 })
 
-const inviteePoints = computed(() => invite.value?.invitee_points || growth.value?.invite_invitee_points || 0)
+const inviteePoints = computed(() => invite.value?.invitee_points ?? growth.value?.invite_invitee_points ?? 0)
+const inviterPoints = computed(() => invite.value?.inviter_points ?? growth.value?.invite_inviter_points ?? 0)
 const inviteUrl = computed(() => rewritePublicLandingUrl(invite.value?.invite_url || ''))
-const inviteShareText = computed(() => invite.value
-  ? t('我在用 EasyTV 做 AI 视频，用我的链接注册送 {n} 积分：{url}', { n: inviteePoints.value, url: inviteUrl.value })
-  : '')
-const inviteRebatePct = computed(() => Math.round((invite.value?.rebate_rate ?? growth.value?.invite_recharge_rate ?? 0) * 100))
+const inviteShareText = computed(() => inviteePoints.value > 0
+  ? t('settings.invite.shareVideo', { n: inviteePoints.value, url: inviteUrl.value })
+  : inviteUrl.value)
+const inviteRebatePct = computed(() => Number(((invite.value?.rebate_rate ?? growth.value?.invite_recharge_rate ?? 0) * 100).toFixed(4)))
+const rebateCap = computed(() => invite.value?.rebate_cap ?? growth.value?.invite_recharge_cap ?? 0)
+const rebateText = computed(() => rebateCap.value > 0
+  ? t('好友首充按 {pct}% 返积分，累计上限 {n} 积分', { pct: inviteRebatePct.value, n: rebateCap.value })
+  : t('settings.invite.uncapped', { pct: inviteRebatePct.value }))
 
 const INVITE_STATUS_LABEL: Record<InviteRecordStatus, string> = {
   registered: t('已注册'),
@@ -279,6 +284,7 @@ function loadInviteSurfaces() {
 }
 
 onMounted(() => {
+  void loadConfig(true)
   if (isLoggedIn.value)
     loadInviteSurfaces()
 })
@@ -301,9 +307,9 @@ onUnmounted(() => {
       <small>{{ t('settings.invite.lead') }}</small>
     </h3>
     <ul class="wallet-card__meta invite-rules">
-      <li>{{ t('好友注册并完成首条视频，你得 {n} 积分', { n: growth?.invite_inviter_points || 0 }) }}</li>
-      <li>{{ t('好友完成首条视频得 {n} 积分', { n: inviteePoints }) }}</li>
-      <li v-if="inviteRebatePct > 0">{{ t('好友首充按 {pct}% 返积分，累计上限 {n} 积分', { pct: inviteRebatePct, n: growth?.invite_recharge_cap || 0 }) }}</li>
+      <li v-if="inviterPoints > 0">{{ t('好友注册并完成首条视频，你得 {n} 积分', { n: inviterPoints }) }}</li>
+      <li v-if="inviteePoints > 0">{{ t('好友完成首条视频得 {n} 积分', { n: inviteePoints }) }}</li>
+      <li v-if="inviteRebatePct > 0">{{ rebateText }}</li>
     </ul>
     <button type="button" class="plan-btn plan-btn--solid settings-guest-login" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
   </section>
@@ -378,9 +384,9 @@ onUnmounted(() => {
         </div>
       </div>
       <ul class="wallet-card__meta invite-rules">
-        <li>{{ t('好友注册并完成首条视频，你得 {n} 积分', { n: invite.inviter_points }) }}</li>
-        <li>{{ t('好友完成首条视频得 {n} 积分', { n: invite.invitee_points }) }}</li>
-        <li v-if="inviteRebatePct > 0">{{ t('好友首充按 {pct}% 返积分，累计上限 {n} 积分', { pct: inviteRebatePct, n: invite.rebate_cap }) }}</li>
+        <li v-if="inviterPoints > 0">{{ t('好友注册并完成首条视频，你得 {n} 积分', { n: inviterPoints }) }}</li>
+        <li v-if="inviteePoints > 0">{{ t('好友完成首条视频得 {n} 积分', { n: inviteePoints }) }}</li>
+        <li v-if="inviteRebatePct > 0">{{ rebateText }}</li>
         <li>{{ t('settings.invite.pointsOnly') }}</li>
       </ul>
       <p v-if="partnerCash > 0" class="settings-hint invite-partner-cash">

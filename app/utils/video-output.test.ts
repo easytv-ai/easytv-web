@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
 import { canvasVideoSpec } from './canvas-video-spec'
 import { viralParamOptions } from './canvas-viral'
-import { frameVideoPoints, PLAN_IMAGE_PARAMS, planVideoOutput, videoOutput } from './video-output'
+import { frameVideoPoints, planVideoOutput, videoOutput } from './video-output'
 import { estimateImagePoints } from './model-price'
 
 describe('自动选档与报价', () => {
@@ -35,16 +35,16 @@ describe('自动选档与报价', () => {
     expect(plan).toEqual({ resolution: '720P', duration: 4 })
     expect(videoOutput(model, 3, '1080P')).toEqual(plan)
     expect(frameVideoPoints(model, false, plan, true)).toBe(49)
-    expect(planVideoOutput(undefined, 6).duration).toBe(10)
+    expect(planVideoOutput(undefined, 6)).toEqual({ duration: 6, resolution: '' })
     expect(planVideoOutput({ resolutions: ['480P', '768P'] }, 5).resolution).toBe('480P')
   })
 
-  it('向导生图使用实际 2K 尺寸并累计参考图', () => {
+  it('向导未选尺寸时按默认档报价并累计参考图', () => {
     const model = {
       model: 'qwen-image-3.0-pro', points_per_unit: 6, member_points_per_unit: 0,
       price_factors: { image_output_tier: { '1K': 1, '2K': 2.000027 }, image_input_ratio: 0.080014 },
     }
-    expect(estimateImagePoints(model, false, PLAN_IMAGE_PARAMS)).toBe(13)
-    expect(estimateImagePoints(model, false, PLAN_IMAGE_PARAMS, 4)).toBe(14)
+    expect(estimateImagePoints(model, false, {})).toBe(6)
+    expect(estimateImagePoints(model, false, {}, 4)).toBe(8)
   })
 })

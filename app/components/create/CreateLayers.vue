@@ -7,7 +7,7 @@ import { timelineApi } from '~/api/screenplay'
 import taskApi from '~/api/task'
 import type { BatchAction, BatchItemRequest, CanvasGraph, GenerationBatch, GenerationModel, GenerationTask, ReviewGate, ScreenplayPlan, ShotReview, ShotReviewReason, ShotReviewStatus, TaskInput, TaskType } from '~/types/creative'
 import type { StudioSelectOption } from '~/components/studio/StudioSelect.vue'
-import { PLAN_IMAGE_PARAMS, PLAN_VIDEO_DURATIONS, planVideoOutput } from '~/utils/video-output'
+import { planVideoOutput } from '~/utils/video-output'
 import { hasNativeAudio } from '~/utils/canvas-talking'
 import { appendFxPrompt, appendStylePrompt, cameraIdsInPrompt, cameraMoveLabel, expandCameraTokens } from '~/utils/canvas-node-kinds'
 import { expandRefTokens } from '~/utils/canvas-autolink'
@@ -40,7 +40,7 @@ const { t, locale } = useI18n()
 /**
  * 成片向导第 3 步：按层（角色图 → 分镜图 → 镜头视频 → 配音）给 build 出来的画布节点下任务。
  * 任务参数与 CanvasInspector.generatePayload / CanvasWorkspace.onGenerate 保持一致：
- * - 图片 { count, ratio, quality, clarity }
+ * - 图片 { count, ratio }
  * - 视频 { count, mode: 'fl2v', ratio, resolution, duration, audio? }，首帧走 inputs role=first_frame；模型没有原生音频能力时不传 audio
  * - 音频 { count, duration, segments?, voice? }（分段配音见 API.md 25.1）
  * 任务状态与结果（taskId / assetId / content）写回节点 data 后用 PUT /user/canvas/:id 保存，画布打开即可看到结果。
@@ -82,7 +82,6 @@ type LayerKey = 'character' | 'shot' | 'video' | 'audio'
 type FlowNode = { id: string, type?: string, position: { x: number, y: number }, data: Record<string, any> }
 
 const RATIOS = new Set(['1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21'])
-const AUDIO_DURATIONS = [5, 10, 15, 30]
 const POLL_MS = 3000
 
 const toast = useToast()
@@ -583,17 +582,17 @@ function aspectRatio() {
   return RATIOS.has(aspect) ? aspect : '16:9'
 }
 
-/** 模型声明的档位优先，没声明用通用档位 */
+/** 未声明档位时隐藏时长菜单，按分镜时长提交 */
 function durationOptions(type: 'video' | 'audio'): number[] {
   const declared = type === 'video' ? props.videoDurations : props.audioDurations
   if (declared?.length)
     return [...declared].sort((a, b) => a - b)
-  return type === 'video' ? PLAN_VIDEO_DURATIONS : AUDIO_DURATIONS
+  return []
 }
 
 function pickDuration(seconds: number, options: number[]) {
   const s = Math.max(1, Number(seconds) || 0)
-  return options.find(v => v >= s) ?? options[options.length - 1]!
+  return options.find(v => v >= s) ?? options.at(-1) ?? s
 }
 
 function layerDurationType(layer: Layer): 'video' | 'audio' | null {
@@ -665,12 +664,14 @@ function shotSeconds(node: FlowNode, layer: LayerKey) {
 function buildParams(layer: Layer, node: FlowNode): Record<string, unknown> {
   const params: Record<string, unknown> = { count: 1 }
   if (layer.type === 'image')
-    Object.assign(params, { ratio: aspectRatio(), ...PLAN_IMAGE_PARAMS })
+    params.ratio = aspectRatio()
   // 时长要落在模型支持的档位上：策划案给的秒数（比如 2 秒或 10 秒）不一定被模型接受
   if (layer.type === 'video') {
     const picked = (props.catalog || []).find(item => item.model === modelOf(layer, node))
     const output = planVideoOutput(picked || { resolutions: props.videoResolutions, durations: props.videoDurations }, resolvedDuration(layer, node))
-    const videoParams: Record<string, unknown> = { mode: 'fl2v', ratio: aspectRatio(), ...output }
+    const videoParams: Record<string, unknown> = { mode: 'fl2v', ratio: aspectRatio(), duration: output.duration }
+    if (output.resolution)
+      videoParams.resolution = output.resolution
     if (!picked || hasNativeAudio(picked))
       videoParams.audio = true
     Object.assign(params, videoParams)
@@ -1490,7 +1491,7 @@ defineExpose({ reload: load, anyRunning })
                   @update:model-value="onPickModel(layer, $event)"
                 />
                 <StudioSelect
-                  v-if="layer.type === 'video' || layer.type === 'audio'"
+                  v-if="(layer.type === 'video' || layer.type === 'audio') && durationOptions(layer.type).length"
                   class="create-layer__duration"
                   size="compact"
                   :model-value="durationShown(layer)"

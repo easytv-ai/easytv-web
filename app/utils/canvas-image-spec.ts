@@ -1,13 +1,27 @@
-import { isPanoramaRatio, PANORAMA_SIZE } from '~/utils/canvas-node-kinds'
-import { normalizePriceImageTier } from './model-price'
+import { isPanoramaRatio } from '~/utils/canvas-node-kinds'
 
 /**
  * 画布图片参数卡：按模型详情 params.image.properties 出控件。
  * 跟模型广场一样，提示词、参考图、流式和返回格式不进参数区。
- * 详情没有可用字段时 declared 为 false，检查器继续用原来的画质 / 清晰度 / 比例。
+ * 优先使用结构化声明，兼容旧网关只在说明里提供尺寸限制的情况。
  */
 
 export type CanvasImageFieldKind = 'select' | 'boolean' | 'text' | 'number'
+
+export interface ImageSizeSpec {
+  allow_custom?: boolean
+  allow_auto?: boolean
+  separator?: string
+  multiple_of?: number
+  min_width?: number
+  max_width?: number
+  min_height?: number
+  max_height?: number
+  min_pixels?: number
+  max_pixels?: number
+  min_ratio?: number
+  max_ratio?: number
+}
 
 export interface CanvasImageField {
   name: string
@@ -18,16 +32,12 @@ export interface CanvasImageField {
   defaultValue: string | boolean | number
   min?: number
   max?: number
+  sizeSpec?: ImageSizeSpec
 }
 
 export interface CanvasImageSpec {
   declared: boolean
   fields: CanvasImageField[]
-}
-
-export interface CanvasParamEnum {
-  values: string[]
-  defaultValue: string
 }
 
 const IMAGE_KEYS = ['image', 'images', 'image_generation']
@@ -55,6 +65,8 @@ const SKIP = new Set([
 
 const LABEL_KEYS: Record<string, string> = {
   size: '尺寸',
+  clarity: '清晰度',
+  resolution: '分辨率',
   n: '数量',
   quality: '画质',
   background: '背景',
@@ -72,9 +84,6 @@ const LABEL_KEYS: Record<string, string> = {
   prompt_extend: '提示词智能改写',
   prompt_extend_mode: '改写方式',
 }
-
-/** 没给枚举时的常用尺寸，和模型广场 playground 同一套，另加模型允许的 2048 */
-const SIZE_PRESETS = ['1024x1024', '1536x1024', '1024x1536', '2048x2048']
 
 const FIELD_ORDER = [
   'size',
@@ -98,96 +107,43 @@ type ParamProp = {
   min?: unknown
   max?: unknown
   description?: string
+  size_spec?: ImageSizeSpec
+  size_presets?: unknown[]
 }
 
-function sizeCap(description?: string) {
-  const hits = [...String(description || '').matchAll(/(\d+)\s*[xX×*]\s*(\d+)/g)]
-  if (!hits.length)
-    return 0
-  return hits.reduce((cap, item) => Math.max(cap, Number(item[1]), Number(item[2])), 0)
+export function imageSizeParts(value: string) {
+  const match = /^(\d*)[xX*×](\d*)$/.exec(value)
+  return { width: match?.[1] || '', height: match?.[2] || '' }
 }
 
-function normalizeSize(value: string) {
-  return value.trim().replace(/\s+/g, '').replace(/[X×*]/g, 'x')
+export function validCustomSize(value: string, spec: ImageSizeSpec) {
+  if (value === 'auto')
+    return spec.allow_auto === true
+  const parts = imageSizeParts(value)
+  const w = Number(parts.width)
+  const h = Number(parts.height)
+  const within = (n: number, min?: number, max?: number) => (min == null || n >= min) && (max == null || n <= max)
+  return w > 0 && h > 0 && Number.isSafeInteger(w * h)
+    && within(w, spec.min_width, spec.max_width) && within(h, spec.min_height, spec.max_height)
+    && within(w * h, spec.min_pixels, spec.max_pixels) && within(w / h, spec.min_ratio, spec.max_ratio)
+    && (!spec.multiple_of || (w % spec.multiple_of === 0 && h % spec.multiple_of === 0))
 }
 
-/** 参数表没给尺寸枚举时，按说明里的像素上限筛出可选档。没写上限就只用广场那三档。 */
-function sizePresetOptions(prop: ParamProp) {
-  const cap = sizeCap(prop.description)
-  const options = SIZE_PRESETS.filter((item) => {
-    if (!cap)
-      return item !== '2048x2048'
-    const [w = 0, h = 0] = item.split('x').map(Number)
-    return w <= cap && h <= cap
-  })
-  const fallback = normalizeSize(String(prop.default ?? ''))
-  if (/^\d+x\d+$/.test(fallback) && !options.some(item => item.toLowerCase() === fallback.toLowerCase()))
-    options.unshift(fallback)
-  return options.length ? options : ['1024x1024']
+export function isPanoramaSizeText(size: string) {
+  const { width, height } = imageSizeParts(size)
+  return isPanoramaRatio(Number(width), Number(height))
 }
 
-function sizeBounds(description?: string) {
-  const hits = [...String(description || '').matchAll(/(\d+)\s*[xX×*]\s*(\d+)/g)]
-  if (hits.length < 2)
-    return null
-  const boxes = hits.map(item => ({ w: Number(item[1]), h: Number(item[2]) }))
-  const areas = boxes.map(item => item.w * item.h)
-  const edges = boxes.flatMap(item => [item.w, item.h])
-  return {
-    maxEdge: Math.max(...edges),
-    minArea: Math.min(...areas),
-    maxArea: Math.max(...areas),
-  }
-}
-
-function isPanoramaSizeText(size: string) {
-  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
-  return isPanoramaRatio(w, h)
-}
-
-/** 说明里的像素范围是否装得下这个 2:1 尺寸。只有一处举例时不算范围，不凭空补尺寸。 */
-function panoramaSizeFits(size: string, prop: ParamProp) {
-  if (!isPanoramaSizeText(size))
-    return false
-  const bounds = sizeBounds(prop.description)
-  if (!bounds)
-    return false
-  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
-  const area = w * h
-  return w <= bounds.maxEdge && h <= bounds.maxEdge && area >= bounds.minArea && area <= bounds.maxArea
-}
-
-/**
- * 全景可用尺寸。有枚举就只留里面的 2:1；没有枚举时，像素范围装得下才用 2048x1024。
- * 都没有就返回空，调用方不要再写死一个尺寸。
- */
-export function canvasPanoramaSizes(detail: DetailLike): string[] {
-  const prop = propertiesOf(detail, IMAGE_KEYS)?.size
-  if (!prop)
-    return []
-  const listed = enumStrings(prop)
-  if (listed.length) {
+/** 切换模型时保留可用尺寸，不匹配时按面板顺序选第一项。 */
+export function resolveCanvasImageSize(field: CanvasImageField, raw: unknown, panorama = false) {
+  const value = String(raw ?? '').trim()
+  const normalized = value.replace(/(\d)[xX*×](?=\d)/, field.sizeSpec?.separator === '*' ? '$1*' : '$1x')
+  const listed = field.options.find(item => item.toLowerCase() === value.toLowerCase() || item === normalized)
+  if (listed)
     return listed
-      .map(normalizeSize)
-      .filter(isPanoramaSizeText)
-      .sort((a, b) => {
-        const area = (size: string) => size.split('x').map(Number).reduce((w, h) => w * h, 1)
-        return area(b) - area(a)
-      })
-  }
-  return panoramaSizeFits(PANORAMA_SIZE, prop) ? [PANORAMA_SIZE] : []
-}
-
-function sizePresetDefault(options: string[], prop: ParamProp) {
-  const raw = normalizeSize(String(prop.default ?? ''))
-  const hit = options.find(item => item.toLowerCase() === raw.toLowerCase())
-  if (hit)
-    return hit
-  const squares = options.filter((item) => {
-    const [w = 0, h = 0] = item.split('x').map(Number)
-    return w > 0 && w === h
-  })
-  return squares.sort((a, b) => Number(b.split('x')[0]) - Number(a.split('x')[0]))[0] || options[0] || '1024x1024'
+  if (field.sizeSpec?.allow_custom && validCustomSize(value, field.sizeSpec) && (!panorama || isPanoramaSizeText(value)))
+    return normalized
+  return field.options[0] || String(field.defaultValue)
 }
 
 type DetailLike = {
@@ -232,6 +188,67 @@ function fieldLabel(name: string, prop: ParamProp): string {
   return name
 }
 
+// 模型详情会随 Accept-Language 翻译。仅解析尺寸字段中的明确约束，单个示例不代表范围。
+function legacyImageSizeSpec(text: string): ImageSizeSpec {
+  const spec: ImageSizeSpec = {}
+  const area = /(?:像素面[积積]|pixel area|ピクセル面積|surface en pixels|площадь в пикселях|diện tích điểm ảnh)[^\d]{0,20}(\d{2,5})\s*[x*×]\s*(\d{2,5})\s*(?:至|到|~|～|—|–|-|to|から|à|до|đến)\s*(\d{2,5})\s*[x*×]\s*(\d{2,5})/i.exec(text)
+  if (area) {
+    const a = Number(area[1]) * Number(area[2])
+    const b = Number(area[3]) * Number(area[4])
+    spec.min_pixels = Math.min(a, b)
+    spec.max_pixels = Math.max(a, b)
+  }
+  const max = /(?:最大|至多|上限|max(?:imum)?|up to|jusqu'à|максимум|tối đa)\s*(\d{2,5})\s*[x*×]\s*(\d{2,5})/i.exec(text)
+  if (max) {
+    spec.max_width = Number(max[1])
+    spec.max_height = Number(max[2])
+  }
+  const ratio = /(\d{1,3})\s*[:：]\s*(\d{1,3})\s*(?:至|到|~|～|—|–|-|to|and|から|à|до|đến)\s*(\d{1,3})\s*[:：]\s*(\d{1,3})/i.exec(text)
+  if (ratio) {
+    const a = Number(ratio[1]) / Number(ratio[2])
+    const b = Number(ratio[3]) / Number(ratio[4])
+    if (a > 0 && b > 0 && Number.isFinite(a + b)) {
+      spec.min_ratio = Math.min(a, b)
+      spec.max_ratio = Math.max(a, b)
+    }
+  }
+  const step = /(\d{1,4})\s*(?:整除|[的の]?倍[数數]|で割り切れ)|(?:divisible by|multiple of|divisibles? par|кратны|chia hết cho)\s+(\d{1,4})/i.exec(text)
+  if (step)
+    spec.multiple_of = Number(step[1] || step[2])
+  if (Object.keys(spec).length || /任意|自定[义義]|width\s*x\s*height|[宽寬]\s*[x*×]\s*高/i.test(text))
+    spec.allow_custom = true
+  if (/\bauto\b/i.test(text))
+    spec.allow_auto = true
+  return spec
+}
+
+function imageSizeProperty(prop: ParamProp): ParamProp {
+  const text = prop.description || ''
+  const options = enumStrings(prop)
+  const spec = { ...(prop.size_spec ?? legacyImageSizeSpec(text)) }
+  const fallback = String(prop.default ?? '')
+  if (spec.allow_custom == null && !options.length && imageSizeParts(fallback).width)
+    spec.allow_custom = true
+  if (!spec.allow_custom)
+    return prop
+  if (options.includes('auto') || fallback === 'auto')
+    spec.allow_auto = true
+
+  const dimensions = options.filter(value => imageSizeParts(value).width)
+  const labels = options.filter(value => !imageSizeParts(value).width)
+  // 只补明确支持的档位，避免把“不支持 1K/2K”当作可选项。
+  const tiers = /(?:支持|支援|supports?|prend en charge|поддерживаются|hỗ trợ)\s*((?:\d+(?:\.\d+)?K\s*[/、,，]\s*)+\d+(?:\.\d+)?K)/i.exec(text)
+    ?? /((?:\d+(?:\.\d+)?K\s*\/\s*)+\d+(?:\.\d+)?K)[^。]*をサポート/i.exec(text)
+  if (tiers && !/不支持|不支援|not support/i.test(text))
+    labels.push(...tiers[1]!.toUpperCase().split(/\s*[/、,，]\s*/))
+
+  // 与 Playground 一致，网关的显式列表（包括空列表）优先，旧版推荐值须通过模型校验。
+  const bounded = Object.values(spec).some(value => typeof value === 'number' && value > 0)
+  const common = bounded ? ['1024x1024', '1536x1024', '1024x1536', '2048x2048'] : []
+  const presets = prop.size_presets ?? (dimensions.length ? [] : common.map(value => value.replace('x', spec.separator === '*' ? '*' : 'x')))
+  return { ...prop, size_spec: spec, size_presets: presets, enum: [...dimensions, ...labels] }
+}
+
 function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasImageField | null {
   if (skip.has(name))
     return null
@@ -240,6 +257,16 @@ function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasIma
     return null
   const options = enumStrings(prop)
   const label = fieldLabel(name, prop)
+  if (name === 'size' && prop.size_spec?.allow_custom) {
+    const spec = prop.size_spec
+    const presets = enumStrings({ enum: prop.size_presets }).filter(value => validCustomSize(value, spec))
+    const choices = [...new Set([...presets, ...options])]
+    if (spec.allow_auto && !choices.includes('auto'))
+      choices.push('auto')
+    const raw = String(prop.default ?? '').trim()
+    const defaultValue = choices.includes(raw) || validCustomSize(raw, spec) ? raw : choices[0] || ''
+    return { name, kind: 'text', label, options: choices, defaultValue, sizeSpec: spec }
+  }
   if (options.length) {
     const raw = String(prop.default ?? '').trim()
     const hit = options.find(item => item.toLowerCase() === raw.toLowerCase())
@@ -248,7 +275,7 @@ function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasIma
       kind: 'select',
       label,
       options,
-      defaultValue: hit || options[0] || '',
+      defaultValue: hit || '',
     }
   }
   if (type === 'boolean') {
@@ -257,7 +284,7 @@ function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasIma
       kind: 'boolean',
       label,
       options: [],
-      defaultValue: prop.default === true,
+      defaultValue: typeof prop.default === 'boolean' ? prop.default : '',
     }
   }
   if (type === 'integer' || type === 'number') {
@@ -267,12 +294,8 @@ function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasIma
     let value: number | string = ''
     if (hasDefault) {
       value = Number(prop.default)
-      if (!Number.isFinite(value))
-        value = Number.isFinite(min) ? min : 0
-      if (Number.isFinite(min) && value < min)
-        value = min
-      if (Number.isFinite(max) && value > max)
-        value = max
+      if (!Number.isFinite(value) || value < min || value > max)
+        value = ''
     }
     return {
       name,
@@ -282,16 +305,6 @@ function buildField(name: string, prop: ParamProp, skip: Set<string>): CanvasIma
       defaultValue: value,
       min: Number.isFinite(min) ? min : undefined,
       max: Number.isFinite(max) ? max : undefined,
-    }
-  }
-  if (name === 'size') {
-    const presets = sizePresetOptions(prop)
-    return {
-      name,
-      kind: 'select',
-      label,
-      options: presets,
-      defaultValue: sizePresetDefault(presets, prop),
     }
   }
   if (type === 'string' || type === '') {
@@ -314,7 +327,8 @@ export function canvasDynamicFields(detail: DetailLike, keys: string[], skipExtr
   const skip = new Set([...SKIP, ...skipExtra])
   const fields: CanvasImageField[] = []
   for (const [name, prop] of Object.entries(properties)) {
-    const field = buildField(name, prop ?? {}, skip)
+    const property = name === 'size' && keys === IMAGE_KEYS ? imageSizeProperty(prop ?? {}) : prop
+    const field = buildField(name, property ?? {}, skip)
     if (field)
       fields.push(field)
   }
@@ -326,187 +340,45 @@ export function canvasDynamicFields(detail: DetailLike, keys: string[], skipExtr
   return fields
 }
 
-export function canvasImageSpec(detail: DetailLike): CanvasImageSpec {
+export function canvasImageSpec(detail: DetailLike, panorama = false): CanvasImageSpec {
   // n 是接口一次出几张。画布用底栏「生成数量」拆成多次任务，每次只向网关要 1 张。
-  const fields = canvasDynamicFields(detail, IMAGE_KEYS, ['n'])
+  let fields = canvasDynamicFields(detail, IMAGE_KEYS, ['n'])
+  if (panorama) {
+    fields = fields.filter(field => field.name === 'size' || field.name === 'quality')
+    const size = fields.find(field => field.name === 'size')
+    if (size) {
+      size.options = size.options.filter(isPanoramaSizeText)
+      if (size.sizeSpec)
+        size.sizeSpec = { ...size.sizeSpec, allow_auto: false }
+      if (size.kind === 'select' && !size.options.length)
+        fields = fields.filter(field => field !== size)
+      else if (!isPanoramaSizeText(String(size.defaultValue)))
+        size.defaultValue = size.options[0] || ''
+    }
+  }
   return { declared: fields.length > 0, fields }
 }
 
-/** 音频等参数表里的字符串枚举。没有这个字段时返回 null。 */
-export function canvasParamEnum(detail: DetailLike, group: 'audio', name: string): CanvasParamEnum | null {
-  const properties = propertiesOf(detail, group === 'audio' ? AUDIO_KEYS : IMAGE_KEYS)
-  const prop = properties?.[name]
-  const values = enumStrings(prop)
-  if (!values.length)
-    return null
-  const raw = String(prop?.default ?? '').trim()
-  const hit = values.find(item => item.toLowerCase() === raw.toLowerCase())
-  return { values, defaultValue: hit || values[0] || '' }
-}
-
-/**
- * 图片节点的画幅。比例和清晰度拆开：比例决定形状，清晰度决定像素总量。
- * 模型给了 size 才启用；没给就继续用检查器原来的比例 / 画质。
- */
-export const IMAGE_FRAME_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'] as const
-const CLARITY_ORDER = ['1K', '2K', '4K'] as const
-const CLARITY_AREA: Record<(typeof CLARITY_ORDER)[number], number> = {
-  '1K': 1024 * 1024,
-  '2K': 2048 * 2048,
-  '4K': 4096 * 4096,
-}
-
-export interface CanvasImageFrame {
-  active: boolean
-  ratios: string[]
-  ratioDefault: string
-  clarities: string[]
-  claritiesFor?: (ratio: string) => string[]
-  clarityDefault: string
-  sizeFor: (ratio: string, clarity: string) => string
-}
-
-const EMPTY_IMAGE_FRAME: CanvasImageFrame = {
-  active: false,
-  ratios: [],
-  ratioDefault: '16:9',
-  clarities: [],
-  clarityDefault: '',
-  sizeFor: () => '',
-}
-
-function areaBounds(description?: string) {
-  const hits = [...String(description || '').matchAll(/(\d+)\s*[xX×*]\s*(\d+)/g)]
-  if (!hits.length)
-    return { minArea: 512 * 512, maxArea: 2048 * 2048 }
-  const areas = hits.map(item => Number(item[1]) * Number(item[2])).filter(area => area > 0)
-  if (!areas.length)
-    return { minArea: 512 * 512, maxArea: 2048 * 2048 }
-  if (areas.length === 1)
-    return { minArea: Math.min(512 * 512, areas[0]!), maxArea: areas[0]! }
-  return { minArea: Math.min(...areas), maxArea: Math.max(...areas) }
-}
-
-function ratioParts(ratio: string) {
-  const matched = ratio.trim().match(/^(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)$/)
-  if (!matched)
-    return null
-  const w = Number(matched[1])
-  const h = Number(matched[2])
-  if (!w || !h)
-    return null
-  return { w, h }
-}
-
-function nearestFrameRatio(width: number, height: number) {
-  if (!width || !height)
-    return ''
-  const target = width / height
-  let best = ''
-  let bestGap = 0.03
-  for (const item of IMAGE_FRAME_RATIOS) {
-    const parts = ratioParts(item)
-    if (!parts)
+export function canvasFieldParams(fields: CanvasImageField[], values: Record<string, string | boolean | number>) {
+  const params: Record<string, string | boolean | number> = {}
+  for (const field of fields) {
+    const value = values[field.name]
+    if (value === undefined || value === '' || (field.kind === 'select' && !field.options.includes(String(value))))
       continue
-    const gap = Math.abs(parts.w / parts.h - target) / (parts.w / parts.h)
-    if (gap < bestGap) {
-      best = item
-      bestGap = gap
+    if (field.sizeSpec && !field.options.includes(String(value)) && !validCustomSize(String(value), field.sizeSpec))
+      continue
+    if (field.kind === 'number') {
+      const n = Number(value)
+      if (Number.isFinite(n))
+        params[field.name] = n
+    }
+    else {
+      params[field.name] = value
     }
   }
-  return best
+  return params
 }
 
-function sizeArea(size: string) {
-  const [w = 0, h = 0] = normalizeSize(size).split('x').map(Number)
-  return w > 0 && h > 0 ? w * h : 0
-}
-
-function pixelsForRatio(ratio: string, area: number, bounds: { minArea: number, maxArea: number }, step = 8) {
-  const parts = ratioParts(ratio)
-  if (!parts)
-    return ''
-  const target = Math.min(bounds.maxArea, Math.max(bounds.minArea, area))
-  const rw = parts.w / parts.h
-  let w = Math.sqrt(target * rw)
-  let h = Math.sqrt(target / rw)
-  w = Math.max(64, Math.round(w / step) * step)
-  h = Math.max(64, Math.round(h / step) * step)
-  if (w * h > bounds.maxArea) {
-    const scale = Math.sqrt(bounds.maxArea / (w * h))
-    w = Math.max(64, Math.floor((w * scale) / step) * step)
-    h = Math.max(64, Math.floor((h * scale) / step) * step)
-  }
-  return `${w}x${h}`
-}
-
-export function canvasImageFrame(detail: DetailLike): CanvasImageFrame {
-  const prop = propertiesOf(detail, IMAGE_KEYS)?.size
-  if (!prop)
-    return EMPTY_IMAGE_FRAME
-  const listed = enumStrings(prop).map(normalizeSize).filter(size => /^\d+x\d+$/.test(size))
-  if (listed.length) {
-    const byRatio = new Map<string, string[]>()
-    for (const size of listed) {
-      const [w = 0, h = 0] = size.split('x').map(Number)
-      const ratio = nearestFrameRatio(w, h)
-      if (!ratio)
-        continue
-      const group = byRatio.get(ratio) || []
-      group.push(size)
-      byRatio.set(ratio, group)
-    }
-    const ratios = [
-      ...IMAGE_FRAME_RATIOS.filter(item => byRatio.has(item)),
-      ...[...byRatio.keys()].filter(item => !IMAGE_FRAME_RATIOS.includes(item as typeof IMAGE_FRAME_RATIOS[number])),
-    ]
-    if (!ratios.length)
-      return EMPTY_IMAGE_FRAME
-    const multi = [...byRatio.values()].some(group => group.length > 1)
-    // 3840×2160 属于 4K，512×512 属于 0.5K。按实际计费档过滤每个比例的可选项。
-    const tiers = (sizes: string[]) => multi
-      ? ['0.5K', ...CLARITY_ORDER].filter(item => sizes.some(size => normalizePriceImageTier(size) === item))
-      : []
-    const clarities = tiers(listed)
-    const sizeFor = (ratio: string, clarity: string) => {
-      const group = byRatio.get(ratio) || []
-      if (!group.length)
-        return ''
-      if (group.length === 1)
-        return group[0] || ''
-      const exact = group.find(size => normalizePriceImageTier(size) === clarity)
-      if (exact)
-        return exact
-      const target = CLARITY_AREA[clarity as keyof typeof CLARITY_AREA] || CLARITY_AREA['2K']
-      return [...group].sort((a, b) => Math.abs(sizeArea(a) - target) - Math.abs(sizeArea(b) - target))[0] || ''
-    }
-    return {
-      active: true,
-      ratios,
-      ratioDefault: ratios.includes('16:9') ? '16:9' : (ratios[0] || '16:9'),
-      clarities: [...clarities],
-      claritiesFor: ratio => tiers(byRatio.get(ratio) || []),
-      clarityDefault: clarities.includes('2K') ? '2K' : (clarities[0] || ''),
-      sizeFor,
-    }
-  }
-  const bounds = areaBounds(prop.description)
-  const step = detail?.model?.startsWith('gpt-image-2.5-') ? 16 : 8
-  const clarities = CLARITY_ORDER.filter(item => CLARITY_AREA[item] >= bounds.minArea * 0.98 && CLARITY_AREA[item] <= bounds.maxArea * 1.02)
-  const usable = clarities.length ? [...clarities] : ['1K']
-  const ratios = IMAGE_FRAME_RATIOS.filter(item => pixelsForRatio(item, CLARITY_AREA['1K'], bounds) !== '')
-  if (!ratios.length)
-    return EMPTY_IMAGE_FRAME
-  const sizeFor = (ratio: string, clarity: string) => {
-    const tier = (usable as string[]).includes(clarity) ? clarity : (usable.includes('2K') ? '2K' : usable[0] || '1K')
-    return pixelsForRatio(ratio, CLARITY_AREA[tier as keyof typeof CLARITY_AREA] || CLARITY_AREA['1K'], bounds, step)
-  }
-  return {
-    active: true,
-    ratios: [...ratios],
-    ratioDefault: '16:9',
-    clarities: usable,
-    clarityDefault: usable.includes('2K') ? '2K' : (usable[0] || '1K'),
-    sizeFor,
-  }
+export function canvasAudioFields(detail: DetailLike) {
+  return canvasDynamicFields(detail, AUDIO_KEYS)
 }

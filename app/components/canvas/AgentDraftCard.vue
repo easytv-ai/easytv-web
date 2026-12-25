@@ -53,7 +53,7 @@ watch(() => props.draft.items.map(r => r.model), async (names, previous, invalid
   invalidate(() => { alive = false })
   loading.value = true
   try {
-    await prefetch(props.draft.items.filter(row => row.kind === 'video' || (row.kind === 'image' && row.inputs.length)).map(row => row.model))
+    await prefetch(props.draft.items.filter(row => row.kind === 'video' || row.kind === 'image').map(row => row.model))
     if (!alive)
       return
     props.draft.items.forEach((row, i) => {
@@ -85,7 +85,7 @@ const invalid = computed(() => items.value.findIndex((row) => {
   const spec = draftOptions(found, detail)
   const { resolution, ratio, duration } = row.params
   return (!!spec.resolutions.length && !spec.resolutions.some(r => r.toLowerCase() === String(resolution).toLowerCase()))
-    || (!!spec.durations.length && !spec.durations.includes(Number(duration))) || (!!ratio && !spec.ratios.includes(String(ratio)))
+    || (!!spec.durations.length && !spec.durations.includes(Number(duration))) || (!!spec.ratios.length && !!ratio && !spec.ratios.includes(String(ratio)))
 }))
 const overflows = computed(() => items.value.map(row => draftImageOverflow(row, peek(row.model), props.models.find(m => m.model === row.model)?.image_input)))
 const referenceChoices = computed(() => {
@@ -156,7 +156,7 @@ function retry(event: Event) {
           @update:model-value="changeModel"
         />
       </div>
-      <div v-if="active.kind !== 'audio'" class="field">
+      <div v-if="options.ratios.length" class="field">
         <span>{{ tr('ratio') }}</span>
         <StudioSelect
           size="compact" placement="auto"
@@ -165,20 +165,19 @@ function retry(event: Event) {
         />
       </div>
       <template v-if="active.kind === 'video'">
-        <div class="field">
+        <div v-if="options.durations.length" class="field">
           <span>{{ tr('duration') }}</span>
           <StudioSelect
-            v-if="options.durations.length" size="compact" placement="auto"
+            size="compact" placement="auto"
             :model-value="duration" :options="durationOptions" :sr-label="tr('duration')" :disabled="disabled"
             @update:model-value="patch('duration', Number($event))"
           />
-          <span v-else>{{ active.params.duration }}s</span>
         </div>
         <label v-if="options.audio" class="check">
           <input type="checkbox" :checked="Boolean(active.params.audio || active.params.generate_audio)" @change="patch('audio', ($event.target as HTMLInputElement).checked)">
           {{ tr('sound') }}
         </label>
-        <p>{{ tr('quality') }}</p>
+        <p v-if="options.resolutions.length">{{ tr('quality') }}</p>
         <button
           v-for="resolution in options.resolutions" :key="resolution" type="button" class="choice"
           :aria-pressed="resolution.toLowerCase() === String(active.params.resolution).toLowerCase()"
@@ -187,7 +186,6 @@ function retry(event: Event) {
           <span>{{ resolution }} {{ Number.parseInt(resolution) <= 540 ? tr('sample') : Number.parseInt(resolution) >= 1080 ? tr('final') : '' }}</span>
           <span>{{ points(draftPrice(items, active, estimate, resolution)) }}</span>
         </button>
-        <p v-if="!options.resolutions.length">{{ active.params.resolution || tr('default') }}</p>
       </template>
       <template v-if="referenceChoices.length">
         <p>{{ t('canvas.styleEdit.refImages') }}</p>

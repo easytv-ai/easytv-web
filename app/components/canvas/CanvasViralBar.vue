@@ -568,7 +568,7 @@ function onSubmit() {
                 </button>
               </div>
             </div>
-            <div v-if="ratio" class="canvas-viral__field">
+            <div v-if="ratios.length" class="canvas-viral__field">
               <button
                 type="button"
                 class="canvas-viral__field-btn"
@@ -605,7 +605,7 @@ function onSubmit() {
                 </div>
               </div>
             </div>
-            <div v-if="resolutions.length || !specReady" class="canvas-viral__field">
+            <div v-if="resolutions.length" class="canvas-viral__field">
               <button
                 type="button"
                 class="canvas-viral__field-btn"

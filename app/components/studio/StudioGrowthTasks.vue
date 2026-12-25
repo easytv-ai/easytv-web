@@ -11,7 +11,7 @@ const localePath = useLocalePath()
  */
 const { isLoggedIn } = useAuth()
 const { isTeam } = useWorkspace()
-const { tasks, allDone, checkin, todayDone, checkinBusy, checkinPending, loadTasks, loadCheckin, checkinWithToast } = useGrowth()
+const { account, tasks, allDone, checkin, todayDone, checkinBusy, checkinLoading, checkinPending, loadTasks, loadCheckin, checkinWithToast } = useGrowth()
 const { growth, load: loadConfig } = useStudioAppConfig()
 const { openNewProject } = useStudioNav()
 const { openSettings } = useSettingsModal()
@@ -24,8 +24,8 @@ const visible = computed(() => isLoggedIn.value && !isTeam.value && (hasTasks.va
 const total = computed(() => tasks.value?.tasks.length ?? 0)
 const done = computed(() => tasks.value?.done ?? 0)
 const percent = computed(() => total.value ? Math.round((done.value / total.value) * 100) : 0)
-const validDays = computed(() => tasks.value?.valid_days || growth.value?.task_valid_days || 0)
-const checkinPoints = computed(() => checkin.value?.points_today || growth.value?.checkin_points || 0)
+const validDays = computed(() => growth.value?.task_valid_days || tasks.value?.valid_days || 0)
+const checkinPoints = computed(() => checkin.value?.points_today ?? growth.value?.checkin_points ?? 0)
 const fabLabel = computed(() => hasTasks.value ? t('新手任务') : t('每日签到'))
 
 const RING_RADIUS = 25
@@ -63,8 +63,8 @@ function toggle() {
 async function refresh() {
   if (!isLoggedIn.value)
     return
-  void loadCheckin()
-  void loadConfig()
+  void loadCheckin(true)
+  void loadConfig(open.value)
   await loadTasks()
 }
 
@@ -80,15 +80,21 @@ function onKeydown(event: KeyboardEvent) {
 
 watch(open, (value) => {
   if (value)
-    void loadTasks()
+    void refresh()
 })
 
-watch(isLoggedIn, (on) => {
-  if (on)
+watch(account, (id) => {
+  open.value = false
+  if (id)
     void refresh()
-  else
-    open.value = false
 })
+
+function onVisible() {
+  if (document.visibilityState === 'visible')
+    void refresh()
+}
+
+let timer: ReturnType<typeof setInterval> | undefined
 
 /** 旧链接 /studio#tasks：直接展开面板 */
 watch(() => route.hash, (hash) => {
@@ -98,11 +104,18 @@ watch(() => route.hash, (hash) => {
 
 onMounted(() => {
   void refresh()
+  document.addEventListener('visibilitychange', onVisible)
+  timer = setInterval(() => {
+    if (document.visibilityState === 'visible' && isLoggedIn.value)
+      void loadCheckin()
+  }, 30_000)
   document.addEventListener('pointerdown', onPointerDown)
   document.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisible)
   document.removeEventListener('pointerdown', onPointerDown)
   document.removeEventListener('keydown', onKeydown)
 })
@@ -124,11 +137,14 @@ onBeforeUnmount(() => {
 
         <div v-if="hasTasks && tasks" class="growth-tasks__summary">
           <div class="growth-tasks__points">
-            <span>{{ t('已获得') }}</span>
-            <strong>{{ tasks.earned_points.toLocaleString() }}</strong>
+            <span>{{ tasks.rewardsChanged ? t('studio.taskRewards.current') : t('已获得') }}</span>
+            <strong>{{ tasks.completedPoints.toLocaleString() }}</strong>
             <span>/ {{ tasks.total_points.toLocaleString() }} {{ t('积分') }}</span>
           </div>
-          <small v-if="validDays">{{ t('剩余天数有效', { n: validDays }) }}</small>
+          <small v-if="validDays">{{ t('有效期 {n} 天', { n: validDays }) }}</small>
+          <small v-if="tasks.rewardsChanged" class="w-full">
+            {{ t('studio.taskRewards.paid', { n: tasks.earned_points.toLocaleString() }) }}
+          </small>
           <div class="growth-tasks__bar" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100">
             <i :style="{ width: `${percent}%` }" />
           </div>
@@ -146,7 +162,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="growth-tasks__checkin-btn"
-            :disabled="todayDone || checkinBusy"
+            :disabled="todayDone || checkinBusy || checkinLoading"
             @click="onCheckin"
           >
             {{ checkinBusy ? t('签到中…') : todayDone ? t('已签到') : t('签到') }}

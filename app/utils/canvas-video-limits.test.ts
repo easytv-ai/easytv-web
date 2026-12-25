@@ -48,9 +48,9 @@ describe('按当前模型约束提交视频', () => {
     const spec = canvasVideoSpec({ params: { video: { properties: {
       duration: { description: '视频时长（秒）；Seedance 2.5 支持 4–30 或 -1（智能时长）' },
     } } } })
-    expect(spec.durations[0]).toBe(4)
-    expect(spec.durations.at(-1)).toBe(30)
-    expect(spec.smartDuration).toBe(true)
+    // 说明里的数字不是结构化档位。
+    expect(spec.durations).toEqual([])
+    expect(spec.smartDuration).toBe(false)
   })
 
   it('仅在原片超长时裁剪，边界和尾部短镜头都遵守模型要求', () => {

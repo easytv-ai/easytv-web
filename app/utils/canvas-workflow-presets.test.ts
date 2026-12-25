@@ -25,15 +25,6 @@ const SCENARIO_ORDER = ['generic', 'ecom-product', 'local-life', 'course-knowled
 /** 口播配方要能跑，Kling-2.5 必须在生产清单里带 native_audio（配方文案里写明了这个前提） */
 const TALKING_RECIPES = ['local-talking-first-frame', 'local-two-shot-talking', 'course-talking-shorts']
 
-/** 面板与 Inspector 共用的枚举：直接从 CanvasInspector.vue 抽，避免两边各写一份对不上 */
-function inspectorList(name: string): string[] {
-  const src = readFileSync(resolve('app/components/canvas/CanvasInspector.vue'), 'utf8')
-  const match = src.match(new RegExp(`const ${name} = \\[([^\\]]+)\\]`))
-  if (!match)
-    throw new Error(`CanvasInspector.vue 里找不到 ${name}`)
-  return [...match[1]!.matchAll(/'([^']+)'/g)].map(item => item[1]!)
-}
-
 /**
  * 点数口径（与 canvas-workflow-presets.ts 文件头一致）：图片按张、视频按秒。
  * graphPoints 只算落图 graph 里会真花钱的节点（没写模型的图片节点是上传位，不花钱）。
@@ -76,13 +67,11 @@ describe('行业配方库', () => {
     }
   })
 
-  it('平台规格是 Inspector 认的枚举：比例取自 RATIO_ITEMS，分辨率取自 VIDEO_RES_ITEMS', () => {
-    const ratios = new Set(inspectorList('RATIO_ITEMS'))
-    const resolutions = new Set(inspectorList('VIDEO_RES_ITEMS'))
+  it('平台交付规格的比例、分辨率和时长格式有效', () => {
     for (const preset of WORKFLOW_PRESETS) {
       const platform = preset.platform!
-      expect(ratios.has(platform.ratio), `${preset.id} 比例 ${platform.ratio}`).toBe(true)
-      expect(resolutions.has(platform.resolution), `${preset.id} 分辨率 ${platform.resolution}`).toBe(true)
+      expect(platform.ratio, `${preset.id} 比例 ${platform.ratio}`).toMatch(/^\d+:\d+$/)
+      expect(platform.resolution, `${preset.id} 分辨率 ${platform.resolution}`).toMatch(/^\d+[PK]$/i)
       expect(Number.isInteger(platform.durationSeconds), preset.id).toBe(true)
       expect(platform.durationSeconds, preset.id).toBeGreaterThan(0)
     }

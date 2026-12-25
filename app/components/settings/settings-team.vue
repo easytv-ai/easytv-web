@@ -374,11 +374,6 @@ function memberHue(id: number) {
   return MEMBER_HUES[Math.abs(id) % MEMBER_HUES.length]
 }
 
-function memberInitial(name: string) {
-  const text = name.trim()
-  return text ? text.slice(0, 1).toUpperCase() : '?'
-}
-
 function countMarks(limit: number) {
   return limit > 0 && limit <= 16
 }
@@ -607,7 +602,9 @@ watch(pricingOpen, (open, wasOpen) => {
       <p class="team-panel__lead">{{ t('给成员设每月积分上限，用完后成员当月无法再发起生成，每月 1 日自动重置') }}</p>
       <ul class="team-people">
         <li v-for="m in team.members" :key="m.user_id" class="team-person">
-          <span class="team-avatar" :style="{ '--hue': memberHue(m.user_id) }" aria-hidden="true">{{ memberInitial(m.nickname || '') }}</span>
+          <span class="team-avatar" :style="{ '--hue': memberHue(m.user_id) }" aria-hidden="true">
+            <StudioAvatar :src="m.avatar" :name="m.nickname?.toUpperCase()" />
+          </span>
           <div class="team-person__id">
             <strong>{{ m.nickname || `#${m.user_id}` }}</strong>
             <span>{{ fmt(m.joined_at) }} {{ t('加入') }}</span>

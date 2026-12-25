@@ -52,8 +52,7 @@ const lists = { published, likes }
 
 const name = computed(() => profile.value?.nickname || t('创作者'))
 const mine = computed(() => Boolean(profile.value?.mine))
-/** 接口不返回头像，本人主页用登录态里的头像，其余用昵称首字 */
-const avatar = computed(() => mine.value ? resolveMediaUrl(String(user.value?.avatar || '')) : '')
+const avatar = computed(() => (mine.value && user.value?.avatar) ? String(user.value.avatar) : profile.value?.avatar || '')
 /** 关注按钮只对别人的主页显示（后端 mine 为真时隐藏） */
 const canFollow = computed(() => !!profile.value && !mine.value && authorId.value > 0)
 const current = computed(() => lists[tab.value])
@@ -204,11 +203,12 @@ function stopPreview() {
       {{ error }}
     </div>
     <div v-else class="author-layout">
-      <aside class="author-side">
+      <aside class="author-side" :aria-busy="!profile && profileLoading">
         <template v-if="profile">
           <div class="author-side__id">
-            <img v-if="avatar" :src="avatar" :alt="name" class="author-side__avatar" loading="lazy" decoding="async">
-            <span v-else class="author-side__avatar">{{ name.slice(0, 1) }}</span>
+            <span class="author-side__avatar" aria-hidden="true">
+              <StudioAvatar :src="avatar" :name="name" />
+            </span>
             <div class="author-side__name">
               <h1 :title="name">{{ name }}</h1>
               <p>{{ t('{time} 加入 EasyTV', { time: fmtDate(profile.joined_at) }) }}</p>
@@ -258,13 +258,24 @@ function stopPreview() {
             <UIcon name="i-lucide-chevron-right" class="author-side__link-arrow size-4" />
           </button>
         </template>
-        <div v-else-if="profileLoading" class="author-side__id" aria-busy="true">
-          <USkeleton class="size-16 shrink-0 rounded-full" />
-          <div class="author-side__name">
-            <USkeleton class="h-4 w-28" />
-            <USkeleton class="mt-2 h-3 w-24" />
+        <template v-else-if="profileLoading">
+          <div class="author-side__id" aria-hidden="true">
+            <USkeleton class="size-16 shrink-0 rounded-full" />
+            <div class="author-side__name">
+              <USkeleton class="h-4 w-28" />
+              <USkeleton class="mt-2 h-3 w-24" />
+            </div>
           </div>
-        </div>
+          <div class="author-side__stats" aria-hidden="true">
+            <div v-for="n in 4" :key="n" class="author-side__stat">
+              <USkeleton class="my-1 h-4 w-8" />
+              <USkeleton class="my-0.5 h-3.5 w-6" />
+            </div>
+          </div>
+          <div class="author-side__actions" aria-hidden="true">
+            <USkeleton v-for="n in 2" :key="n" class="h-9 w-20 rounded-[10px]" />
+          </div>
+        </template>
       </aside>
 
       <div class="author-main">

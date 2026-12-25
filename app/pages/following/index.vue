@@ -2,7 +2,7 @@
 import followApi from '~/api/follow'
 import { useStudioPaged } from '~/composables/useStudioPaged'
 import type { FollowedAuthor, Work } from '~/types/creative'
-import { formatCount, resolveMediaUrl } from '~/utils/media'
+import { formatCount } from '~/utils/media'
 import FollowingDiscovery from '~/components/studio/FollowingDiscovery.vue'
 
 definePageMeta({
@@ -38,14 +38,6 @@ const { items: creators, total } = authors
 const showRoster = computed(() => authors.busy.value || authors.failed.value || creators.value.length > 0)
 const showDiscovery = computed(() => feed.loaded.value && !works.value.length && !feed.failed.value
   && authors.loaded.value && !authors.failed.value && !feed.loading.value && !authors.loading.value)
-const avatars = computed(() => {
-  const urls = new Map<number, string>()
-  for (const work of works.value) {
-    if (work.author?.avatar)
-      urls.set(work.user_id, resolveMediaUrl(work.author.avatar))
-  }
-  return urls
-})
 
 // 续页失败时暂停自动触底，等用户重试，避免连续请求同一页。
 const moreFailed = ref(false)
@@ -153,8 +145,7 @@ onActivated(() => {
             <div v-for="row in creators" :key="row.id" class="creator">
               <NuxtLink :to="localePath(`/author/${row.id}`)" class="creator-link" :title="t('查看作者主页')">
                 <span class="creator-avatar">
-                  <img v-if="avatars.has(row.id)" :src="avatars.get(row.id)" alt="" loading="lazy">
-                  <template v-else>{{ (row.nickname || '#').slice(0, 1) }}</template>
+                  <StudioAvatar :src="row.avatar" :name="row.nickname || '#'" />
                 </span>
                 <span class="creator-info">
                   <strong>
@@ -312,7 +303,6 @@ onActivated(() => {
   font-size: 16px;
   font-weight: 650;
 }
-.creator-avatar img { border-radius: inherit; width: 100%; height: 100%; object-fit: cover; }
 .creator-info strong { display: flex; gap: 4px; align-items: center; font-size: 14px; font-weight: 630; }
 .creator-info strong > span:first-child, .creator-info small {
   display: block;

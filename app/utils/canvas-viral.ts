@@ -117,9 +117,6 @@ export function viralDuration(sourceSeconds: number, allowedDurations?: number[]
 
 const RATIO_CANDIDATES = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9', '9:21'] as const
 
-/** 详情接口没给比例枚举时的兜底选项 */
-export const VIRAL_RATIO_CANDIDATES: readonly string[] = RATIO_CANDIDATES
-
 /**
  * 悬浮条参数选项：从模型详情（GET /generation/models/detail，API.md 28）的
  * params.video.properties 取 aspect_ratio / resolution 枚举与 duration 区间，
@@ -163,7 +160,7 @@ export function viralParamOptions(
   const resolutions = declaredResolutions.length
     ? declaredResolutions
     : (model?.resolutions || []).map(item => String(item || '').trim().toUpperCase()).filter(Boolean)
-  const ratios = declaredRatios.length ? declaredRatios : [...VIRAL_RATIO_CANDIDATES]
+  const ratios = declaredRatios
   return {
     ratios,
     resolutions,

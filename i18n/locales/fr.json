@@ -1,4 +1,25 @@
 {
+  "tokenBilling": {
+    "unit": "Par million de tokens",
+    "cap": "Réservation de {n} points max.",
+    "p": "Entrée",
+    "c": "Sortie",
+    "cr": "Lecture cache",
+    "cc": "Écriture cache",
+    "cc1h": "Écriture 1h",
+    "cc12h": "Écriture 12h",
+    "ai": "Entrée audio",
+    "ao": "Sortie audio",
+    "img": "Entrée image",
+    "img_o": "Sortie image",
+    "other": "Autres",
+    "workday": "Jours ouvrés",
+    "daily": "Tous les jours",
+    "exclusive": "Texte de sortie gratuit avec sortie audio",
+    "note": "Facturation à l’usage, fractions cumulées par point entier.",
+    "carry": "{n} pt cumulé vers le prochain point",
+    "usage": "Consommation de {n} pt"
+  },
   "meta": {
     "description": "EasyTV est un canevas vidéo IA professionnel pour les créateurs et les équipes. Agencez des nœuds texte, image, vidéo et audio sur un canevas libre, gardez des personnages cohérents grâce à la bibliothèque de sujets, réglez les angles de caméra dans le plateau de réalisation 3D et terminez le montage sur la timeline : un seul workflow du storyboard à la vidéo finale. La vidéo en une phrase et la reprise en un clic sont incluses.",
     "keywords": "EasyTV,canevas vidéo IA,canevas de nœuds,canevas infini,workflow vidéo IA,création vidéo IA,production de mini-séries IA,storyboard IA,cohérence des personnages,publicité vidéo IA,vidéo marketing,texte en vidéo,remix vidéo"
@@ -172,7 +193,9 @@
       "claimFailedHint": "Votre compte a bien été créé. Vous pouvez saisir le code à nouveau sur la page Portefeuille."
     },
     "invite": {
-      "by": "Invitation de {name} : inscrivez-vous et recevez {n} points",
+      "by": "Invitation de {name}. Terminez votre première vidéo pour gagner {n} points.",
+      "closed": "Les inscriptions sont fermées.",
+      "limit": "Limite quotidienne atteinte. Réessayez demain.",
       "someone": "un ami"
     },
     "passwordToggle": {
@@ -4333,6 +4356,11 @@
       "pickHint": "Cliquez sur un objet pour reconnaître son nom et son contour"
     },
     "media": {
+      "characters": "caractères",
+      "millionChars": "million de caractères",
+      "millionSeconds": "million de secondes",
+      "freeRemaining": "Gratuit aujourd’hui · il reste {n} {unit}",
+      "confirmModelCharge": "Le quota gratuit de {model} est insuffisant ou désactivé. Payer jusqu’à {n} points pour cette demande et conserver votre solde gratuit ?",
       "transcribeTruncated": "Seules les {n} premières minutes ont été transcrites",
       "transcribeNoTimestamps": "La passerelle n’a pas renvoyé d’horodatage ; les temps des sous-titres sont répartis également. Merci de vérifier.",
       "noSilence": "Aucune pause détectée",
@@ -4707,6 +4735,9 @@
       "refUnsupportedMixed": "Certaines références ne sont pas prises en charge par le modèle actuel. Elles sont barrées et ne seront pas utilisées à la génération",
       "outputSize": "Sortie",
       "watermark": "Filigrane",
+      "customSize": "Taille personnalisée",
+      "invalidSize": "Saisissez une largeur et une hauteur compatibles avec le modèle.",
+      "sizeMultiple": "Chaque côté doit être un multiple de {n}",
       "noPanoramaSize": "Pas de format 2:1",
       "generateAudio": "Générer l'audio",
       "emptyForAuto": "Vide = automatique",
@@ -4932,6 +4963,13 @@
   },
   "settings": {
     "invite": {
+      "shareVideo": "Inscrivez-vous via mon lien EasyTV et terminez votre première vidéo pour gagner {n} points : {url}",
+      "uncapped": "Recevez {pct} % en points sur le premier paiement de votre filleul, sans plafond.",
+      "term": "Commissions pendant {n} mois après le parrainage. Elles sont annulées en cas de remboursement.",
+      "noTerm": "Commissions sans limite de durée, annulées en cas de remboursement.",
+      "entries": "Au maximum {n} envois par mois",
+      "monthCap": "Au maximum {n} points par mois",
+      "earned": "Gains du mois : {n} points",
       "title": "Parrainage",
       "lead": "Invitez des amis à s’inscrire et à consommer. Vous gagnez des points en continu.",
       "qr": "QR code de parrainage",
@@ -5287,17 +5325,17 @@
   "两段出片；合成退出后自己做": "Faire deux clips ; assembler après la sortie",
   "跟练已经替你布好，先看画布上这一步。这条链两个节点：图片定住画面，视频稍后吃它当首帧。": "The walkthrough has set up this step. Two nodes: the image holds the frame, and the video will use it as the first frame.",
   "跟练已经替你布好，先看画布上这一步。图片已经连上视频：上游那张图就是视频的首帧。": "The walkthrough has set up this step. The image is already wired to the video: that still is the first frame.",
-  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9、2K。": "Cliquez sur « Simuler la génération ». Observez la première image en 16:9 et 2K, créée avec qwen-image-2.0.",
+  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9。": "Cliquez sur « Simuler la génération ». Observez la première image en 16:9, créée avec qwen-image-2.0.",
   "点右下角生成，不扣点。视频用 Kling-2.5、5 秒；第一次先演失败，再点一次就成功。": "Cliquez sur « Simuler la génération ». Regardez un exemple de 5 secondes créé avec Kling-2.5.",
   "退出会还原画布。图定住画面，视频吃上游那张图当首帧。": "Exiting restores the canvas. The image holds the look; the video takes that still as its first frame.",
   "跟练已经替你布好，先看画布上这一步。角色一致靠同一份设定：外貌、发型、服装写进文本节点。": "The walkthrough has set up this step. Consistency comes from one brief: look, hair, and outfit live in the text node.",
   "跟练已经替你布好，先看画布上这一步。主体引用会自动把角色参考图并进任务，再补一段角色描述。": "The walkthrough has set up this step. Subject reference folds the character still into the job and adds a short description.",
-  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16、2K，五官按角色设定锁死。": "Cliquez sur « Simuler la génération ». Vérifiez le visage et la tenue du personnage sur le portrait en 9:16 et 2K.",
+  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16，五官按角色设定锁死。": "Cliquez sur « Simuler la génération ». Vérifiez le visage et la tenue du personnage sur le portrait en 9:16.",
   "跟练已经替你布好，先看画布上这一步。视频节点也引同一个角色主体：两次出片才是同一个人。": "The walkthrough has set up this step. The video node cites the same character, so both clips are the same person.",
   "点右下角生成，不扣点。出片拿定妆图当首帧；第一次点生成会先演失败。": "Cliquez sur « Simuler la génération ». Le portrait sert de première image. Le premier essai simule un échec. Cliquez à nouveau pour réessayer.",
   "退出会还原画布。要点：角色设定落成文本、两次都引同一主体、主体版本别换。": "Exiting restores the canvas. Write the brief as text, cite the same subject twice, and do not switch versions.",
   "跟练已经替你布好，先看画布上这一步。一张场景首帧扇出两条片：近景前推、全景右摇。": "The walkthrough has set up this step. One scene still fans into two clips: a push-in close-up and a right-pan wide.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9、2K；比例与时长落在各自的视频节点上。": "Cliquez sur « Simuler la génération ». Observez la première image en 16:9 et 2K. Le format et la durée se règlent sur chaque nœud vidéo.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9；比例与时长落在各自的视频节点上。": "Cliquez sur « Simuler la génération ». Observez la première image en 16:9. Le format et la durée se règlent sur chaque nœud vidéo.",
   "跟练已经替你布好，先看画布上这一步。运镜是结构、prompt 只写动作：前推已经在节点上选好了。": "The walkthrough has set up this step. Camera moves are structure; the prompt only describes action. Push-in is already set on the node.",
   "跟练已经替你布好，先看画布上这一步。同一张首帧再连一条视频节点，只改运镜与规格。": "The walkthrough has set up this step. The same first frame feeds another video node; only the move and spec change.",
   "点右下角生成，不扣点。两条片各点一次生成：先演一次失败，再点一次就成功。": "Cliquez sur « Simuler la génération ». Testez les deux plans à tour de rôle. Le premier essai simule un échec. Réessayez avant de passer au plan suivant.",
@@ -5311,14 +5349,14 @@
   "点右下角生成，不扣点。两条链各点一次生成：多镜头就是多节点。": "Cliquez sur « Simuler la génération ». Créez une vidéo par plan. Chaque liaison correspond à un plan distinct.",
   "退出会还原画布。要点：一镜一条链、提示词互不串。分镜节点写多镜，生成仍是一镜一条视频。": "Exiting restores the canvas. One chain per shot, prompts stay separate. A storyboard can list many shots; generating still makes one video per shot.",
   "跟练已经替你布好，先看画布上这一步。口播是台词、语气、景别；先放讲师定妆图，竖版留字幕位。": "The walkthrough has set up this step. Talking head is lines, tone, and framing. Place the instructor still first, and leave room for captions in portrait.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16、2K；口播片也吃这张图当首帧。": "Cliquez sur « Simuler la génération ». Observez le portrait du formateur en 9:16 et 2K. Il sert de première image à la vidéo.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16；口播片也吃这张图当首帧。": "Cliquez sur « Simuler la génération ». Observez le portrait du formateur en 9:16. Il sert de première image à la vidéo.",
   "跟练已经替你布好，先看画布上这一步。台词字数就是时长（中文 3.5 字/秒 + 1 秒收尾），自动落档。": "The walkthrough has set up this step. Line length sets duration (about 3.5 Chinese characters per second, plus 1s of tail) and picks a length bucket automatically.",
   "点右下角生成，不扣点。口播要模型带原生出声；这条示例视频本身没有音轨。": "Cliquez sur « Simuler la génération ». Regardez cet exemple muet. Pour une vidéo parlée, choisissez un modèle avec prise en charge native du son.",
   "跟练已经替你布好，先看画布上这一步。音频节点可以生成配乐或音效：选配乐、写提示词后点生成。": "The walkthrough has set up this step. An audio node can make music or SFX: pick a bed, write a prompt, then generate.",
   "点右下角生成，不扣点。这条回放真能听到声音：示例音轨落在音频节点上。": "Cliquez sur « Simuler la génération ». Écoutez la piste donnée en exemple dans le nœud audio.",
   "退出会还原画布。要点：台词定时长、口播要能力位、音频节点承载旁白 / 配乐。": "Exiting restores the canvas. Lines set duration, talking needs a capable model, and the audio node carries voice-over or music.",
   "跟练已经替你布好，先看画布上这一步。规格是纯数据：同一张首帧按 9:16 / 1:1 / 16:9 各出一条片。": "The walkthrough has set up this step. Specs are just data: the same first frame becomes three clips at 9:16, 1:1, and 16:9.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1、2K；卖点大字烧进图里，合成画幅没有 3:4。": "Cliquez sur « Simuler la génération ». Examinez la première image carrée en 2K avec le texte du produit. Le format 3:4 est indisponible pour la composition.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1；卖点大字烧进图里，合成画幅没有 3:4。": "Cliquez sur « Simuler la génération ». Examinez la première image carrée avec le texte du produit. Le format 3:4 est indisponible pour la composition.",
   "跟练已经替你布好，先看画布上这一步。支线一的规格写在节点参数里：9:16、5 秒、1080P。": "The walkthrough has set up this step. Branch one stores 9:16, 5s, 1080P on the node.",
   "跟练已经替你布好，先看画布上这一步。支线二换规格不换首帧：1:1、5 秒、1080P。": "The walkthrough has set up this step. Branch two changes the spec, not the first frame: 1:1, 5s, 1080P.",
   "跟练已经替你布好，先看画布上这一步。支线三 16:9：三条支线都连在同一张首帧上。": "The walkthrough has set up this step. Branch three is 16:9. All three branches share the same first frame.",
@@ -5419,6 +5457,10 @@
     }
   },
   "studio": {
+    "taskRewards": {
+      "current": "Barème actuel",
+      "paid": "Vous avez reçu {n} points selon le barème en vigueur à la fin de chaque tâche."
+    },
     "prompts": {
       "public": "Prompts publics",
       "mine": "Mes prompts",

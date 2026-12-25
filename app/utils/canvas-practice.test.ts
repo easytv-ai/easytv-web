@@ -412,7 +412,7 @@ describe('practiceAutoPreparePlan（进入一步就把到这一步为止欠的�
         kind: 'image-setup',
         nodeKind: 'image',
         model: 'qwen-image-2.0',
-        params: { ratio: '16:9', clarity: '2K', quality: 'std' },
+        params: { ratio: '16:9' },
         prompt: PRACTICE_IMAGE_PROMPT,
       },
     ])
@@ -465,10 +465,10 @@ describe('practiceReadyItems（卡片上「跟练已替你布好这一步」的�
 
   it('setup 类按这一次实际写入的字段拆多行：模型行带参数、主体行带主体名', () => {
     expect(withApplied('image-video-basics', 'run-image')).toEqual([
-      { kind: 'model', value: 'qwen-image-2.0 · 16:9 · 2K · std' },
+      { kind: 'model', value: 'qwen-image-2.0 · 16:9' },
     ])
     expect(withApplied('character-consistency', 'cast-image')).toEqual([
-      { kind: 'model', value: 'qwen-image-2.0 · 9:16 · 2K · std' },
+      { kind: 'model', value: 'qwen-image-2.0 · 9:16' },
       { kind: 'subject', name: '角色' },
     ])
     // 场景课的两条视频各自带场景主体与运镜

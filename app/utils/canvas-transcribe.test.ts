@@ -20,8 +20,21 @@ describe('pickTranscribeModel', () => {
     expect(pickTranscribeModel(models, true)).toBe('gpt-4o-transcribe-diarize')
     expect(pickTranscribeModel(['gpt-4o-mini-transcribe'], true)).toBe('')
   })
-  it('清单为空交给后端兜底', () => {
+  it('忽略错误的合成、实时语音配置', () => {
+    const wrong = ['qwen-audio-3.0-tts-plus', 'qwen-audio-3.0-realtime-plus']
+    expect(pickTranscribeModel(wrong, false)).toBe('')
+    expect(pickTranscribeModel([...wrong, 'whisper-1'], false, wrong[0])).toBe('whisper-1')
+  })
+  it('清单为空时不选择模型', () => {
     expect(pickTranscribeModel([], false)).toBe('')
     expect(isDiarizeModel('GPT-4o-Transcribe-Diarize')).toBe(true)
   })
+})
+
+it('优先选运营指定模型，能力不符或模型不可用时按可选列表回退', () => {
+  const models = ['a', 'b', 'c-diarize', 'd-diarize']
+  expect(pickTranscribeModel(models, false, 'b')).toBe('b')
+  expect(pickTranscribeModel(models, true, 'b')).toBe('c-diarize')
+  expect(pickTranscribeModel(models, true, 'd-diarize')).toBe('d-diarize')
+  expect(pickTranscribeModel(models, false, 'offline')).toBe('a')
 })

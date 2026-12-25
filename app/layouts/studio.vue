@@ -154,6 +154,7 @@ onMounted(() => {
     </ClientOnly>
     <ClientOnly>
       <StudioGrowthTasks />
+      <StudioWelcomeGift />
     </ClientOnly>
   </div>
 </template>

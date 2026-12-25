@@ -13,6 +13,7 @@ export interface SendSmsVerificationParams {
 }
 
 export interface SmsLoginParams {
+  attr?: import('~/utils/attribution').Attribution & { anon_id: string }
   mobile: string
   code: string
 }

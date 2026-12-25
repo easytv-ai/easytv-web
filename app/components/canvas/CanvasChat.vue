@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tokenRateLabel } from '~/utils/model-price'
 import { createSingletonPromise, until } from '@vueuse/core'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { useChatModelMenu } from '~/composables/useChatModelMenu'
@@ -26,8 +27,7 @@ import { glanceVideo } from '~/utils/canvas-video-glance'
 import { SAY_GENERATE_I18N, SAY_HOLD_I18N, citedNodeNames, composerTrigger, foldViralIntake, formatViralChatReply, nextViralAsk, viralAskText, viralIntakeStarted, viralNote, viralRoute, viralUserBody, viralUtteranceMatters, wantsViralGenerate, wantsViralGo, wantsViralHold, replaceComposerToken, type ComposerTrigger, type ViralChatOutcome, type ViralChatRequest } from '~/utils/canvas-chat-compose'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { fillSkillExample, nextSkillSlot, parseSkillExample, skillExampleAssets, skillExampleMirror, slotAtCaret, unwrapSkillExample } from '~/utils/skill-example'
-import { videoOutput } from '~/utils/video-output'
-import { audioTaskSeconds, effectiveUnitPrice, estimateImagePoints, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
+import { effectiveUnitPrice, modelFreeCovers, freeQuotaLabel, freeRemaining, estimateAudioPoints, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf } from '~/utils/model-price'
 import { shortModelName, prettyModelSlug } from '~/utils/model-name'
 import { pickVisionTextModel } from '~/utils/image-input'
 import type { AgentAsk, AgentImage } from '~/utils/canvas-assist'
@@ -36,7 +36,7 @@ import CanvasBoardPicker from './CanvasBoardPicker.vue'
 import AgentProduction from './AgentProduction.vue'
 import AgentDraftCard from './AgentDraftCard.vue'
 import AgentQuestions from './AgentQuestions.vue'
-import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, draftSpecs, draftWithoutSlots, editDraft, fitDraftReferences, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
+import { activeDraftItems, createDraft, draftBudget, draftChanges, draftOptions, draftPrice, draftReferenceIds, draftSpecs, draftWithoutSlots, editDraft, fitDraftReferences, type AgentDraft, type QuestionGroup } from '~/utils/canvas-agent-draft'
 import { canvasRefSupport, imageReferenceLimit } from '~/utils/canvas-reference-support'
 import { pauseProduction, productionQuoteChanged, productionRequest, productionScope, productionSteps, regenerationSteps, resumeProductionSteps, runProduction, wantsProductionResume, type AgentDirection, type ProductionAction, type ProductionStep } from '~/utils/canvas-agent-run'
 import { reviewProductionTask } from '~/utils/canvas-agent-review'
@@ -863,67 +863,7 @@ const modelNote = computed(() => {
     return t('canvas.chat.settings.modelInUse', { name: shortModelName(displayModel.value) })
   return t('canvas.chat.settings.modelManaged')
 })
-/**
- * 比例、时长、分辨率不再在工具栏里选，由对话里的 AI 来问。
- * 模型没写明时，仍用这里记住的值兜底，避免出片缺参数。
- */
-const showRatio = computed(() => {
-  const type = displayModel.value?.type
-  return !agentAutoModel.value && (type === 'text' || type === 'image' || type === 'video')
-})
-const showDuration = computed(() => {
-  const type = displayModel.value?.type
-  return !agentAutoModel.value && (type === 'text' || type === 'video' || type === 'audio')
-})
-const PARAM_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9'] as const
-const GEN_PARAMS_KEY = 'easytv-chat-gen-params'
-const genRatio = ref<(typeof PARAM_RATIOS)[number]>('16:9')
-const genSeconds = ref(15)
-const genResolution = ref('')
-const durationChoices = computed(() => {
-  const list = (displayModel.value?.durations || []).filter(n => n > 0)
-  return list.length ? list : [5, 10, 15]
-})
-const resolutionChoices = computed(() => {
-  const model = displayModel.value
-  if (!model || agentAutoModel.value)
-    return []
-  const list = (model.resolutions || []).map(item => item.trim()).filter(Boolean)
-  if (list.length)
-    return list
-  if (model.type === 'video')
-    return Object.keys(model.price_factors?.resolution || {})
-  return []
-})
-function loadGenParams() {
-  const saved = readStorage<{ ratio?: string, seconds?: number, resolution?: string }>(GEN_PARAMS_KEY, {})
-  if (PARAM_RATIOS.includes(saved.ratio as (typeof PARAM_RATIOS)[number]))
-    genRatio.value = saved.ratio as (typeof PARAM_RATIOS)[number]
-  if (typeof saved.seconds === 'number' && saved.seconds > 0)
-    genSeconds.value = saved.seconds
-  if (saved.resolution)
-    genResolution.value = saved.resolution
-}
-
-function saveGenParams() {
-  writeStorage(GEN_PARAMS_KEY, {
-    ratio: genRatio.value,
-    seconds: genSeconds.value,
-    resolution: genResolution.value,
-  })
-}
-
-function clampGenParams() {
-  if (showDuration.value && !durationChoices.value.includes(genSeconds.value))
-    genSeconds.value = durationChoices.value[durationChoices.value.length - 1] ?? 15
-  const resolutions = resolutionChoices.value
-  if (!resolutions.length) {
-    genResolution.value = ''
-    return
-  }
-  const hit = resolutions.find(item => item.toLowerCase() === genResolution.value.trim().toLowerCase())
-  genResolution.value = hit || resolutions[0]!
-}
+const agentModelDetails = useGenerationModelDetail()
 
 /** 选中的风格只跟请求走，不写进对话气泡 */
 function styleRequestPrefix() {
@@ -985,9 +925,7 @@ function warmModelIcons(type = modelTab.value) {
 watch(displayModel, (model) => {
   if (model?.model && !agentAutoModel.value)
     ensureModelIcon(model.model)
-  clampGenParams()
 })
-watch(agentAutoModel, () => clampGenParams())
 
 /** 文本模型改回自动。已添加的技能留在输入框上。 */
 function enableAgentAuto() {
@@ -1690,7 +1628,7 @@ let runTaskId = 0
 let runAgent = false
 const pendingChatRefs = new Map<number, NonNullable<ChatMediaConfirmCard['refs']>>()
 const pendingBriefBatch = new Map<number, { title: string, models?: BriefMediaModels }>()
-const CHAT_MEDIA_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9']
+
 
 function chatMediaTypeOptions() {
   return [
@@ -1721,11 +1659,18 @@ function chatMediaModelOptions(kind: ChatFreeMediaKind) {
   return briefModelOptions(kind)
 }
 
-function chatMediaRatioOptions(current = '') {
-  const extra = current && !CHAT_MEDIA_RATIOS.includes(current)
-    ? [{ value: current, label: current }]
-    : []
-  return [...extra, ...CHAT_MEDIA_RATIOS.map(ratio => ({ value: ratio, label: ratio }))]
+function chatMediaSpec(card: ChatMediaConfirmCard) {
+  const model = models.value.find(item => item.model === card.model && item.type === card.mediaType)
+  const spec = draftOptions(model, agentModelDetails.peek(card.model))
+  const video = card.mediaType === 'video'
+  const durations = video ? spec.durations : []
+  return {
+    ratios: spec.ratios.map(value => ({ value, label: value })),
+    ratio: spec.ratios.includes(card.ratio || '') ? card.ratio : undefined,
+    durations: durations.map(value => ({ value, label: String(value) + 's' })),
+    seconds: durations.find(value => value === card.seconds) ?? (video ? spec.durationDefault : undefined),
+    resolution: video ? spec.resolutions.find(value => value.toLowerCase() === card.resolution?.toLowerCase()) || spec.resolutionDefault : undefined,
+  }
 }
 /** 本机临时 id（s…）换成服务端 id 之后，还在排队的保存沿用新 id */
 const localToServer = new Map<string, string>()
@@ -4275,6 +4220,8 @@ function seedChatMediaCard(card: ChatMediaConfirmCard) {
   const model = modelForFreeMedia(card.mediaType, card.model)
   if (model && model !== card.model)
     card.model = model
+  if (model && card.mediaType !== 'audio')
+    void agentModelDetails.load(model)
   card.points = quoteChatMediaPoints(card)
   return card
 }
@@ -4286,11 +4233,14 @@ function quoteChatMediaPoints(card: ChatMediaConfirmCard) {
   const references = card.refs?.filter(ref => ref.url.trim()).length || 0
   if (row.type === 'image')
     return estimateImagePoints(row, isMember.value, {}, references)
+  if (row.type === 'audio' && modelFreeCovers(row, {}, styleRequestPrefix() + card.prompt))
+    return 0
   if (row.type === 'audio')
-    return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), row.unit, 1, audioTaskSeconds({}, styleRequestPrefix() + card.prompt))
+    return estimateAudioPoints(effectiveUnitPrice(row, isMember.value), row.unit, {}, styleRequestPrefix() + card.prompt)
   const unit = String(row.unit || '')
-  const { resolution, duration } = videoOutput(row, card.seconds || genSeconds.value, card.resolution || genResolution.value)
-  const factor = priceFactorOf(row.price_factors, resolution, false, duration, 0, row.model, references)
+  const { resolution, seconds } = chatMediaSpec(card)
+  const duration = estimateSecondDuration(seconds || 0)
+  const factor = priceFactorOf(row.price_factors, resolution || '', false, duration, 0, row.model, references)
   return estimateTaskPoints(effectiveUnitPrice(row, isMember.value), unit, 1, duration, factor)
 }
 
@@ -4326,9 +4276,8 @@ function settleDialogueReply(reply: ChatMsg, raw: string, id: number, restored =
     mediaType: action.type,
     prompt: action.prompt,
     model: modelForFreeMedia(action.type, action.model),
-    ratio: action.ratio || (showRatio.value ? genRatio.value : (action.type === 'image' ? '1:1' : '16:9')),
-    seconds: action.type === 'video' ? (action.seconds || genSeconds.value || 5) : undefined,
-    resolution: genResolution.value || undefined,
+    ratio: action.ratio,
+    seconds: action.seconds,
     refs: refs.length ? refs : undefined,
   })
   reply.pending = false
@@ -4359,8 +4308,9 @@ function onChatMediaTypePick(card: ChatMediaConfirmCard, value: string | number)
     return
   card.mediaType = type
   card.model = modelForFreeMedia(type)
-  card.ratio = card.ratio || (type === 'image' ? '1:1' : '16:9')
-  card.seconds = type === 'video' ? (card.seconds || genSeconds.value || 5) : undefined
+  card.ratio = undefined
+  card.seconds = undefined
+  card.resolution = undefined
   seedChatMediaCard(card)
   persistSession()
 }
@@ -4382,14 +4332,11 @@ function onChatMediaRatioPick(card: ChatMediaConfirmCard, value: string | number
   persistSession()
 }
 
-function onChatMediaField(card: ChatMediaConfirmCard, key: 'prompt' | 'seconds', event: Event) {
-  const raw = String((event.target as HTMLInputElement).value || '')
+function onChatMediaField(card: ChatMediaConfirmCard, key: 'prompt' | 'seconds', value: string | number) {
   if (key === 'prompt')
-    card.prompt = raw
-  else {
-    const n = Math.round(Number(raw))
-    card.seconds = Number.isFinite(n) && n > 0 ? Math.min(15, Math.max(1, n)) : 5
-  }
+    card.prompt = String(value)
+  else
+    card.seconds = Number(value)
   seedChatMediaCard(card)
   persistSession()
 }
@@ -4464,17 +4411,15 @@ function runFreeMedia(card: ChatMediaConfirmCard, reply: ChatMsg, id: number) {
   reply.text = thinking ? `${thinking}\n\n${mediaRunningText(kind)}` : mediaRunningText(kind)
   persistSession()
   const body = (styleRequestPrefix() + prompt).trim()
-  const output = kind === 'video'
-    ? videoOutput(models.value.find(item => item.model === model), card.seconds || genSeconds.value, card.resolution || genResolution.value)
-    : undefined
+  const output = chatMediaSpec(card)
   emit('generateMedia', {
     kind,
     subjects: reply.subjects,
     prompt: body,
     model,
-    ratio: card.ratio || (kind === 'image' ? '1:1' : '16:9'),
-    seconds: output?.duration,
-    resolution: output?.resolution,
+    ratio: output.ratio,
+    seconds: output.seconds,
+    resolution: output.resolution,
     label: thinking.slice(0, 24) || prompt.slice(0, 24),
     refs: card.refs,
   }, {
@@ -6001,7 +5946,6 @@ function planPoints(msg: ChatMsg) {
   return msg.plan ? pickedPoints(msg.plan.changes, msg.picked ?? []) + (msg.plan.estimate?.points || 0) : 0
 }
 
-const agentModelDetails = useGenerationModelDetail()
 const agentQueue = shallowRef<{ count: number, stop: () => void }>()
 let productionController: AbortController | null = null
 const producing = ref<number>()
@@ -6702,10 +6646,6 @@ function pickChatModel(model: string) {
     notify(t('canvas.chat.model.switched', { name: shortModelName(found) }))
 }
 
-loadGenParams()
-
-watch([genRatio, genSeconds, genResolution], saveGenParams)
-
 function pickModel(item: GenerationModel) {
   const current = selectedTextModel.value
   if (!agentAutoModel.value && item.model === current) {
@@ -6721,17 +6661,21 @@ function pickModel(item: GenerationModel) {
   popover.value = null
 }
 
-/** 单位文案：积分单价按 second/image/call 三种口径展示 */
-const UNIT_LABEL: Record<string, string> = { second: '秒', image: '张', call: '次' }
+/** 积分单价按模型计价单位展示 */
+const UNIT_LABEL: Record<string, string> = { second: '秒', image: '张', call: '次', million_chars: 'canvas.media.millionChars', million_seconds: 'canvas.media.millionSeconds' }
 
 function priceHint(item: GenerationModel) {
+  if (freeRemaining(item) > 0)
+    return freeQuotaLabel(item, t)
   if (!item.priced)
     return t('未定价')
+  if (item.unit === 'million_tokens')
+    return tokenRateLabel(item, t)
   return t('{n} 积分/{unit}', { n: effectiveUnitPrice(item, isMember.value), unit: t(UNIT_LABEL[item.unit] || '次') })
 }
 
 function promoOf(item: GenerationModel) {
-  return item.priced ? modelPromoDisplay(item, isMember.value) : null
+  return item.priced && item.unit !== 'million_tokens' ? modelPromoDisplay(item, isMember.value) : null
 }
 
 </script>
@@ -7357,11 +7301,11 @@ function promoOf(item: GenerationModel) {
                     @update:model-value="onChatMediaModelPick(item.card, $event)"
                   />
                 </label>
-                <label v-if="item.card.mediaType !== 'audio'" class="canvas-brief__model">
+                <label v-if="chatMediaSpec(item.card).ratios.length" class="canvas-brief__model">
                   <span>{{ t('canvas.chat.media.ratio') }}</span>
                   <StudioSelect
-                    :model-value="item.card.ratio || ''"
-                    :options="chatMediaRatioOptions(item.card.ratio)"
+                    :model-value="chatMediaSpec(item.card).ratio || ''"
+                    :options="chatMediaSpec(item.card).ratios"
                     :sr-label="t('canvas.chat.media.ratio')"
                     :disabled="busy"
                     size="compact"
@@ -7369,17 +7313,17 @@ function promoOf(item: GenerationModel) {
                     @update:model-value="onChatMediaRatioPick(item.card, $event)"
                   />
                 </label>
-                <label v-if="item.card.mediaType === 'video'" class="canvas-brief__model">
+                <label v-if="chatMediaSpec(item.card).durations.length" class="canvas-brief__model">
                   <span>{{ t('canvas.chat.media.seconds') }}</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="15"
-                    :value="item.card.seconds || 5"
+                  <StudioSelect
+                    :model-value="chatMediaSpec(item.card).seconds"
+                    :options="chatMediaSpec(item.card).durations"
+                    :sr-label="t('canvas.chat.media.seconds')"
                     :disabled="busy"
-                    @wheel="holdNumberWheel"
-                    @change="onChatMediaField(item.card, 'seconds', $event)"
-                  >
+                    size="compact"
+                    placement="auto"
+                    @update:model-value="onChatMediaField(item.card, 'seconds', $event)"
+                  />
                 </label>
                 <label class="canvas-brief__model">
                   <span>{{ t('canvas.chat.media.prompt') }}</span>
@@ -7388,10 +7332,10 @@ function promoOf(item: GenerationModel) {
                     rows="3"
                     :value="item.card.prompt"
                     :disabled="busy"
-                    @input="onChatMediaField(item.card, 'prompt', $event)"
+                    @input="onChatMediaField(item.card, 'prompt', ($event.target as HTMLTextAreaElement).value)"
                   />
                 </label>
-                <p v-if="item.card.points" class="canvas-brief__quote">{{ t('canvas.chat.brief.countPoints', { n: item.card.points }) }}</p>
+                <p v-if="quoteChatMediaPoints(item.card)" class="canvas-brief__quote">{{ t('canvas.chat.brief.countPoints', { n: quoteChatMediaPoints(item.card) }) }}</p>
                 <div class="canvas-brief__ops">
                   <button type="button" class="canvas-brief__skip" :disabled="busy" @click="skipChatMedia(item)">
                     {{ t('canvas.chat.media.skip') }}
@@ -7830,7 +7774,7 @@ function promoOf(item: GenerationModel) {
                   type="button"
                   class="canvas-chat__model-row"
                   :class="{ 'is-on': !agentAutoModel && item.model === (pickedModelId || chatModel) }"
-                  :title="shortModelName(item)"
+                  :title="item.unit === 'million_tokens' ? tokenRateLabel(item, t, true) : shortModelName(item)"
                   @click="pickModel(item)"
                 >
                   <CanvasModelIcon :icon="modelIconKey(item)" :fallback="modelMark(item)" />
@@ -7839,6 +7783,7 @@ function promoOf(item: GenerationModel) {
                     <small class="canvas-chat__model-price" :class="{ 'canvas-promo': promoOf(item) }">
                       <s v-if="promoOf(item)">{{ promoOf(item)!.origin }}</s>
                       {{ priceHint(item) }}
+                      <template v-if="item.unit === 'million_tokens' && !freeRemaining(item)"> · {{ t('tokenBilling.cap', { n: effectiveUnitPrice(item, isMember) }) }}</template>
                       <i v-if="promoOf(item)" class="canvas-promo__chip">{{ promoOf(item)!.label || t('促销') }}</i>
                     </small>
                   </span>

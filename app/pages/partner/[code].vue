@@ -18,7 +18,7 @@ definePageMeta({
 const route = useRoute()
 const localePath = useLocalePath()
 const { isLoggedIn, hydrate } = useAuth()
-const { growth, load: loadAppConfig } = useStudioAppConfig()
+const { growth, login, loaded, load: loadAppConfig } = useStudioAppConfig()
 
 const code = computed(() => String(Array.isArray(route.params.code) ? route.params.code[0] : route.params.code ?? '').trim().toUpperCase())
 
@@ -36,6 +36,7 @@ const { data, pending } = await useAsyncData(
     return {
       partner: res.data as PartnerLanding,
       growth: normalizeGrowth(rawConfig?.growth),
+      canRegister: rawConfig?.registration_enabled !== false && rawConfig?.password_register_enabled !== false,
     }
   },
   { watch: [code] },
@@ -45,8 +46,9 @@ const partner = computed(() => data.value?.partner ?? null)
 const name = computed(() => partner.value?.name || t('渠道伙伴'))
 const invalid = computed(() => !pending.value && !partner.value)
 
-const signupPoints = computed(() => data.value?.growth?.signup_points || growth.value?.signup_points || 0)
-const inviteePoints = computed(() => data.value?.growth?.invite_invitee_points || growth.value?.invite_invitee_points || 100)
+const canRegister = computed(() => loaded.value ? login.value.register : data.value?.canRegister === true)
+const currentGrowth = computed(() => growth.value ?? data.value?.growth)
+const signupPoints = computed(() => canRegister.value ? currentGrowth.value?.signup_points ?? 0 : 0)
 
 const { openLogin } = useLoginModal()
 
@@ -80,7 +82,7 @@ onMounted(() => {
   }
   if (partner.value)
     mergeAttribution({ pcode: code.value })
-  void loadAppConfig()
+  void loadAppConfig(true)
 })
 
 watch(isLoggedIn, (on) => {
@@ -116,21 +118,17 @@ watch(isLoggedIn, (on) => {
           <p v-if="partner?.intro" class="invite-hero__intro">{{ partner.intro }}</p>
         </section>
 
-        <section class="invite-gift">
+        <section v-if="signupPoints" class="invite-gift">
           <div v-if="signupPoints" class="invite-gift__item">
             <UIcon name="i-lucide-gift" class="size-5" />
             <span>{{ t('注册即得 {n} 积分新人礼包', { n: signupPoints }) }}</span>
-          </div>
-          <div class="invite-gift__item">
-            <UIcon name="i-lucide-clapperboard" class="size-5" />
-            <span>{{ t('完成首条视频再得 {n} 积分', { n: inviteePoints }) }}</span>
           </div>
         </section>
       </template>
     </main>
 
     <footer v-if="!invalid && partner" class="invite-actions">
-      <button type="button" class="plan-btn plan-btn--solid invite-actions__primary" @click="openPartnerRegister">{{ t('注册开始创作') }}</button>
+      <button v-if="canRegister" type="button" class="plan-btn plan-btn--solid invite-actions__primary" @click="openPartnerRegister">{{ t('注册开始创作') }}</button>
       <button type="button" class="invite-actions__login" @click="openPartnerLogin">{{ t('已有账号，登录') }}</button>
     </footer>
   </div>

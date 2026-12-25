@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resolveMediaUrl } from '~/utils/media'
+
 /**
  * 设置弹窗：右上角账号菜单打开，左侧分组导航 + 右侧标签内容。
  *
@@ -71,7 +73,7 @@ const activeLabel = computed(() => {
 })
 
 const nickname = computed(() => String(user.value?.nickname || user.value?.username || t('创作者')))
-const avatar = computed(() => String(user.value?.avatar || ''))
+const avatar = computed(() => resolveMediaUrl(String(user.value?.avatar || '')))
 const userId = computed(() => Number(user.value?.id ?? 0))
 
 // 面板按标签懒加载：首开只拉当前标签的 chunk

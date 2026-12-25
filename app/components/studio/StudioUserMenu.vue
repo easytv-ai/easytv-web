@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resolveMediaUrl } from '~/utils/media'
+
 /**
  * 右上角头像菜单：账号与工作空间、会员、积分，以及各项设置入口。
  * 语言、主题也收在这里，顶栏只留高频操作。
@@ -53,7 +55,7 @@ onMounted(() => {
 
 const userId = computed(() => Number(user.value?.id ?? 0))
 const nickname = computed(() => String(user.value?.nickname || user.value?.username || t('创作者')))
-const avatar = computed(() => String(user.value?.avatar || ''))
+const avatar = computed(() => resolveMediaUrl(String(user.value?.avatar || '')))
 const initial = computed(() => nickname.value.trim().slice(0, 1).toUpperCase() || 'E')
 
 watch(open, (on) => {

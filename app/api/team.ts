@@ -11,6 +11,7 @@ export type TeamMember = {
   permission?: TeamPermission
   joined_at: number
   nickname: string
+  avatar?: string
   /** 每月积分上限，null / 0 表示不限（API.md 10.5） */
   points_limit: number | null
   /** 当月已用积分 */

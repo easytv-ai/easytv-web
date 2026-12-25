@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationModel } from '~/types/creative'
-import { activeDraftItems, createDraft, draftBudget, draftChanges, draftPrice, draftReferenceIds, draftWithoutSlots, editDraft, fitDraftReferences, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
+import { activeDraftItems, createDraft, draftBudget, draftChanges, draftOptions, draftPrice, draftReferenceIds, draftWithoutSlots, editDraft, fitDraftReferences, groupAnswer, selectDraftModel, supportsDraftInputs } from './canvas-agent-draft'
 import { applyWorkflowGraph } from './canvas-workflow'
 import { fitAgentConnections, rankShotReferences } from './canvas-shot-references'
 import { normalizeAgentAsk, type AssistChange } from './canvas-assist'
@@ -11,6 +11,17 @@ const models = [
   { model: 'v', type: 'video', priced: true, resolutions: ['480P', '720P', '1080P'], durations: [5, 10] },
   { model: 'hd', type: 'video', priced: true, resolutions: ['1080P'], durations: [5] },
 ] as GenerationModel[]
+
+it('草稿和聊天卡片只显示模型参数，不把价格倍率或尺寸转换成选项', () => {
+  const image = models[0]!
+  const size = { enum: ['1024x1024', '4096x4096'] }
+  expect(draftOptions(image, { ...image, params: { image: { properties: { size } } } }).ratios).toEqual([])
+  const aspect_ratio = { enum: ['7:5', 'adaptive'] }
+  expect(draftOptions(image, { ...image, params: { image: { properties: { size, aspect_ratio } } } }).ratios).toEqual(aspect_ratio.enum)
+  const video = { ...models[1]!, resolutions: [], durations: [], price_factors: { resolution: { '720P': 1 } } }
+  expect(draftOptions(video)).toMatchObject({ resolutions: [], durations: [], ratios: [] })
+})
+
 function fixture() {
   const changes: AssistChange[] = [
     { action: 'apply_graph', graph: {

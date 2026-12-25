@@ -4,7 +4,7 @@ import type { ProductionBridge } from './canvas-agent-run'
 import type { CanvasWorkflowGraph } from './canvas-workflow'
 import { agentReferenceTargets } from './canvas-agent-media'
 import { canvasVideoSpec } from './canvas-video-spec'
-import { IMAGE_FRAME_RATIOS } from './canvas-image-spec'
+import { canvasImageSpec } from './canvas-image-spec'
 import { canvasRefSupport, imageReferenceLimit } from './canvas-reference-support'
 import { rankShotReferences, type ShotReference } from './canvas-shot-references'
 
@@ -38,13 +38,16 @@ export function groupAnswer(ask: AgentAsk, group: QuestionGroup) {
 }
 
 export function draftOptions(model?: GenerationModel, detail?: GenerationModelDetail | null) {
-  const spec = canvasVideoSpec(detail)
-  const durations = model?.durations?.filter(x => x > 0) || []
-  const resolutions = model?.resolutions?.filter(Boolean) || []
+  const spec = canvasVideoSpec({ ...model, ...detail })
+  const imageRatio = model?.type === 'image'
+    ? canvasImageSpec(detail).fields.find(field => field.name === 'aspect_ratio' || field.name === 'ratio')
+    : undefined
   return {
-    durations: durations.length ? durations : spec.durationsDeclared ? spec.durations : [],
-    resolutions: resolutions.length ? resolutions : spec.resolutionsDeclared ? spec.resolutions : Object.keys(model?.price_factors?.resolution || {}),
-    ratios: model?.type === 'video' ? spec.ratios : [...IMAGE_FRAME_RATIOS],
+    durations: spec.durations,
+    durationDefault: spec.durationDefault > 0 ? spec.durationDefault : spec.durations[0],
+    resolutions: spec.resolutions,
+    resolutionDefault: spec.resolutionDefault || undefined,
+    ratios: model?.type === 'video' ? spec.ratios : imageRatio?.options || [],
     audio: spec.audio === 'show',
   }
 }
@@ -64,11 +67,11 @@ export function selectDraftModel(item: DraftItem, model: GenerationModel) {
   }
   if (item.kind !== 'video')
     return
-  const options = draftOptions(model)
-  if (!item.params.resolution && options.resolutions.length)
-    item.params.resolution = options.resolutions.find(v => /^720p$/i.test(v)) || options.resolutions[0]
-  if (!item.params.duration)
-    item.params.duration = options.durations.includes(5) ? 5 : options.durations[0] || 5
+  const spec = canvasVideoSpec(model)
+  if (!item.params.resolution && spec.resolutionDefault)
+    item.params.resolution = spec.resolutionDefault
+  if (!item.params.duration && spec.durationDefault)
+    item.params.duration = spec.durationDefault
 }
 
 export function draftImageOverflow(item: DraftItem, detail?: GenerationModelDetail | null, imageInput?: string) {

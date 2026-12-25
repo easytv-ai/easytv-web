@@ -50,8 +50,8 @@ const ugcWorksLoaded = ref(false)
 const ugcForm = reactive<{ platform: UgcPlatform, url: string, work_id: number }>({ platform: 'douyin', url: '', work_id: 0 })
 const ugcSubmitting = ref(false)
 
-const ugcMonthCap = computed(() => ugc.value?.month_cap || growth.value?.ugc_monthly_cap || 0)
-const ugcEntriesCap = computed(() => ugc.value?.month_entries_cap || growth.value?.ugc_monthly_entries || 0)
+const ugcMonthCap = computed(() => ugc.value?.month_cap ?? growth.value?.ugc_monthly_cap ?? 0)
+const ugcEntriesCap = computed(() => ugc.value?.month_entries_cap ?? growth.value?.ugc_monthly_entries ?? 0)
 const ugcMonthPoints = computed(() => ugc.value?.month_points ?? 0)
 const ugcPct = computed(() => pct(ugcMonthPoints.value, ugcMonthCap.value))
 
@@ -76,6 +76,10 @@ const ugcViralLine = computed(() => {
 const ugcCapLine = computed(() => {
   if (!ugcMonthCap.value && !ugcEntriesCap.value)
     return ''
+  if (!ugcMonthCap.value)
+    return t('settings.invite.entries', { n: ugcEntriesCap.value })
+  if (!ugcEntriesCap.value)
+    return t('settings.invite.monthCap', { n: ugcMonthCap.value })
   return ugcText('每月最多提交 {n} 条，返积分上限 {cap} 积分', {
     n: ugcEntriesCap.value,
     cap: ugcMonthCap.value.toLocaleString(),
@@ -227,10 +231,10 @@ watch(isLoggedIn, (on) => {
     <button v-if="!isLoggedIn" type="button" class="plan-btn plan-btn--solid settings-guest-login" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
     <div v-else class="partner-progress">
       <div class="partner-progress__text">
-        <span>{{ ugcMonthLine }}</span>
+        <span>{{ ugcMonthCap ? ugcMonthLine : t('settings.invite.earned', { n: ugcMonthPoints }) }}</span>
         <span v-if="ugcEntriesLine">{{ ugcEntriesLine }}</span>
       </div>
-      <i class="partner-progress__bar"><b :style="{ width: `${ugcPct}%` }" /></i>
+      <i v-if="ugcMonthCap" class="partner-progress__bar"><b :style="{ width: `${ugcPct}%` }" /></i>
     </div>
   </section>
 

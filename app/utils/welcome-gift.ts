@@ -1,7 +1,19 @@
-/** 注册成功后由 LoginRegister 写入 sessionStorage，创作台首页读到即弹「新人红包」并清除 */
-export const WELCOME_GIFT_SESSION_KEY = 'easytv_welcome_gift'
+export interface WelcomeGift {
+  userId: string
+  points: number
+  validDays: number
+}
 
-/** 每个用户只弹一次：localStorage 记录已展示 */
+export function signupGift(userId: unknown, raw: unknown): WelcomeGift | null {
+  if (!userId || !raw || typeof raw !== 'object')
+    return null
+  const gift = raw as Record<string, unknown>
+  const points = Number(gift.points)
+  if (!Number.isSafeInteger(points) || points <= 0)
+    return null
+  return { userId: String(userId), points, validDays: Number(gift.valid_days) || 0 }
+}
+
 export function welcomeGiftShownKey(userId: string) {
   return `easytv_welcome_gift_shown_${userId}`
 }

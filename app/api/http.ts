@@ -1,3 +1,4 @@
+import { withModelQuota } from './model-free'
 import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
 import { authUserHeaders } from '~/utils/auth-user'
 import { getHttpStatusMessage, normalizeFetchErrorBody } from '~/utils/http-status-message'
@@ -119,7 +120,12 @@ export default new class Http {
   }
 
   post(url: string, data?: unknown, headers?: Record<string, string>, params?: Record<string, unknown>, options?: { timeout?: number, signal?: AbortSignal }) {
-    return fetch(url, { method: 'POST', body: data, params, ...options }, headers)
+    const send = (limit?: number) => fetch(url, {
+      method: 'POST', body: data, params: limit === undefined ? params : { ...params, model_point_limit: limit }, ...options,
+    }, headers)
+    if (/^\/user\/(task(?:\/\d+\/(?:retry|cancel))?|media\/jobs|ai-chat|canvas\/\d+\/(?:assist|agent(?:\/\d+\/retry)?))$/.test(url))
+      return withModelQuota(data, send, options?.signal)
+    return send()
   }
 
   submitOperation(url: string, body: unknown, operationId: string, timeout: number) {

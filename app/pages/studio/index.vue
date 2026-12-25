@@ -22,6 +22,5 @@ useHead({
     </div>
 
     <StudioWorkFeed />
-    <StudioWelcomeGift />
   </section>
 </template>

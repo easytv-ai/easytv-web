@@ -28,7 +28,6 @@ import { useTrack } from '~/composables/useTrack'
 import { useAuth, useAuthCountdown } from '~/composables/useAuth'
 import { useAuthLoginRedirect } from '~/composables/useAuthLoginRedirect'
 import { redirectAfterAuthLogin } from '~/composables/usePostLoginRedirect'
-import { WELCOME_GIFT_SESSION_KEY } from '~/utils/welcome-gift'
 import { useToast } from '#imports'
 
 const { t, locale } = useI18n()
@@ -36,7 +35,6 @@ const { t, locale } = useI18n()
 const isSimplifiedChinese = computed(() => locale.value === 'zh')
 const { prefillEmail, inviteRef, inviteAff, invitePcode, open: loginModalOpen, tab: loginModalTab } = useLoginModal()
 const emailSelected = ref(!!prefillEmail.value)
-const useEmailLogin = computed(() => !isSimplifiedChinese.value || emailSelected.value)
 
 watch(locale, () => {
   emailSelected.value = false
@@ -65,7 +63,10 @@ const { tryLogin, tryPhoneLogin, tryRegister, hydrate, setUser } = useAuth()
 const { persistRedirectFromRoute } = useAuthLoginRedirect()
 const isLoggedIn = useState('isLoggedIn', () => false)
 const { track } = useTrack()
-const { growth, load: loadAppConfig } = useStudioAppConfig()
+const { growth, login: loginConfig, load: loadAppConfig } = useStudioAppConfig()
+const useEmailLogin = computed(() => loginConfig.value.password && (!isSimplifiedChinese.value || emailSelected.value))
+const showWechat = computed(() => isSimplifiedChinese.value && loginConfig.value.wechat)
+onMounted(() => { void loadAppConfig(true) })
 
 /** register_start 只报一次：首次聚焦注册表单或首次提交 */
 let registerStarted = false
@@ -162,6 +163,11 @@ watch(() => props.initialTab, (tab) => {
     activeTab.value = tab
 })
 
+watch([activeTab, loginConfig], ([tab, config]) => {
+  if ((tab === 'register' && !config.register) || (tab === 'forgot' && !config.password))
+    activeTab.value = 'login'
+}, { immediate: true })
+
 watch(activeTab, (tab) => {
   if (tab === 'register')
     void resolveInviter()
@@ -199,7 +205,7 @@ async function resolveInviter() {
     inviterName.value = String(res.data.nickname ?? '').trim() || t('auth.invite.someone')
 }
 
-const inviteePoints = computed(() => growth.value?.invite_invitee_points || 100)
+const inviteePoints = computed(() => growth.value?.invite_invitee_points ?? 0)
 
 const loginForm = reactive({
   account: prefillEmail.value,
@@ -654,16 +660,6 @@ async function onLoginSubmit() {
   }
 }
 
-/** 注册成功标记：创作台首页读到后弹一次「新人红包」（StudioWelcomeGift） */
-function markWelcomeGift() {
-  try {
-    sessionStorage.setItem(WELCOME_GIFT_SESSION_KEY, '1')
-  }
-  catch {
-    // 隐私模式等不可用时忽略
-  }
-}
-
 async function onRegisterSubmit() {
   trackRegisterStart('submit')
   if (!validateRegister())
@@ -697,11 +693,10 @@ async function onRegisterSubmit() {
       return
     }
 
-    const loginRes = await tryLogin(email, password)
+    const loginRes = res.signedIn ? { ok: true as const } : await tryLogin(email, password)
     if (loginRes.ok) {
       isLoggedIn.value = true
       tip(t('auth.toast.registerSuccess'), 'success')
-      markWelcomeGift()
       // 领取需在清空表单前进行，且要先让用户看到红包再跳转
       await claimBonusCodeAfterRegister()
       registerForm.email = ''
@@ -786,7 +781,7 @@ async function onForgotSubmit() {
           {{ formLead }}
         </p>
 
-        <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': isSimplifiedChinese }">
+        <div v-if="activeTab === 'login'" class="xyq-login" :class="{ 'is-split': showWechat }">
           <form v-if="useEmailLogin" class="xyq-login__credentials" @submit.prevent="onLoginSubmit">
             <p class="xyq-login__label">{{ t('邮箱登录') }}</p>
             <AuthEmailInput v-model="loginForm.account" />
@@ -817,7 +812,7 @@ async function onForgotSubmit() {
                 <UIcon name="i-lucide-smartphone" class="size-4" />
                 {{ t('手机号登录') }}
               </button>
-              <button type="button" @click="switchTab('register')">{{ t('邮箱注册') }}</button>
+              <button v-if="loginConfig.register" type="button" @click="switchTab('register')">{{ t('邮箱注册') }}</button>
               <button type="button" @click="switchTab('forgot')">{{ t('忘记密码') }}</button>
             </p>
           </form>
@@ -862,14 +857,15 @@ async function onForgotSubmit() {
               {{ loginLoading ? t('登录中…') : t('登录') }}
             </button>
             <p class="xyq-switch xyq-switch--inline">
-              <button type="button" :disabled="loginLoading" @click="emailSelected = true">
+              <button v-if="loginConfig.password" type="button" :disabled="loginLoading" @click="emailSelected = true">
                 <UIcon name="i-lucide-mail" class="size-4" />
                 {{ t('邮箱登录') }}
               </button>
+              <button v-if="!loginConfig.password && loginConfig.register" type="button" @click="switchTab('register')">{{ t('邮箱注册') }}</button>
             </p>
           </form>
-          <span v-if="isSimplifiedChinese" class="xyq-login__divider" aria-hidden="true" />
-          <aside v-if="isSimplifiedChinese" class="xyq-login__qr">
+          <span v-if="showWechat" class="xyq-login__divider" aria-hidden="true" />
+          <aside v-if="showWechat" class="xyq-login__qr">
             <ClientOnly>
               <AuthWeChatQrPanel embedded />
               <template #fallback>
@@ -881,11 +877,11 @@ async function onForgotSubmit() {
           </aside>
         </div>
 
-        <p v-if="activeTab === 'register' && inviterName" class="xyq-invite-line">
+        <p v-if="activeTab === 'register' && inviterName && inviteePoints > 0" class="xyq-invite-line">
           <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
           <span>{{ t('auth.invite.by', { name: inviterName, n: inviteePoints }) }}</span>
         </p>
-        <form v-if="activeTab === 'register'" @focusin.once="trackRegisterStart('focus')" @submit.prevent="onRegisterSubmit">
+        <form v-if="activeTab === 'register' && loginConfig.register" @focusin.once="trackRegisterStart('focus')" @submit.prevent="onRegisterSubmit">
           <AuthEmailInput v-model="registerForm.email" />
           <div class="xyq-field">
             <div class="xyq-input-wrap">

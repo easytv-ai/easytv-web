@@ -1171,9 +1171,9 @@ function viralRequests(plan: ViralPlan, model: GenerationModel, detail: Generati
     const { seconds, window } = viralSegmentTiming(duration, shot, options.durations, limits, video)
     const params = {
       mode, duration: seconds,
-      ...(options.ratiosDeclared || !detail?.params ? { ratio } : {}),
+      ...(options.ratiosDeclared ? { ratio } : {}),
       ...(resolution ? { resolution } : {}),
-      ...(options.audio || !detail?.params ? { audio } : {}),
+      ...(options.audio ? { audio } : {}),
     }
     const relative = (n: number) => Math.max(0, Math.round((n - (window?.start || 0)) * 1000) / 1000)
     const accents = viralAccentTimes(plan.accents, shot)
@@ -2711,7 +2711,7 @@ watch(() => [viralPlan.value?.transcriptId, viralTranscript.value?.taskStatus] a
 const transcribeModels = computed(() => (mediaActions.value.find(item => item.action === 'transcribe')?.models || []).map(String))
 
 function transcribeEstimate(model: string) {
-  return estimateSpend(model || transcribeModels.value[0] || '', { transcribe: true, duration: transcribeDialog.duration })
+  return model ? estimateSpend(model, { transcribe: true, duration: transcribeDialog.duration }) : 0
 }
 
 async function onTranscribe(timelineId?: string, index?: number) {

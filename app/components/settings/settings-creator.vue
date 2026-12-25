@@ -60,7 +60,7 @@ const withdrawLoaded = ref(false)
 const withdrawError = ref('')
 
 const cashAvailable = computed(() => Number(creator.value?.cash_available) || 0)
-const pointsPerYuan = computed(() => Number(creator.value?.points_per_yuan) || 20)
+const pointsPerYuan = computed(() => Number(creator.value?.points_per_yuan) || 0)
 const withdrawHasMore = computed(() => withdraws.value.length < withdrawTotal.value)
 
 async function loadCreator() {
@@ -82,7 +82,7 @@ async function loadCreator() {
 }
 
 /** 分成比例：总览没返回时回落到 /app/config.growth */
-const creatorSharePct = computed(() => Math.round((creator.value?.share_rate || growth.value?.skill_author_share || 0) * 100))
+const creatorSharePct = computed(() => Math.round((creator.value?.share_rate ?? growth.value?.skill_author_share ?? 0) * 100))
 
 /** 技能上架状态（0 私有 1 待审 2 已上架 3 驳回） */
 const SKILL_REVIEW_LABEL: Record<SkillReviewStatus, { label: string, cls: string }> = {
@@ -343,7 +343,7 @@ watch(isLoggedIn, (on) => {
           <button type="button" class="plan-btn plan-btn--ghost" :disabled="exchanging" @click="exchangeOpen = false">{{ t('取消') }}</button>
         </form>
         <p v-if="!withdrawOpen" class="settings-hint">{{ t('兑换后的积分 90 天内有效，本次最多可兑换 {n} 积分', { n: creator.withdrawable }) }}</p>
-        <p class="settings-hint">{{ t('按 {rate} 积分兑换 1 元，本次可提现 {cash}', { rate: pointsPerYuan, cash: money(cashAvailable) }) }}</p>
+        <p v-if="pointsPerYuan > 0" class="settings-hint">{{ t('按 {rate} 积分兑换 1 元，本次可提现 {cash}', { rate: pointsPerYuan, cash: money(cashAvailable) }) }}</p>
         <p v-if="!withdrawOpen" class="settings-hint">{{ t('account.payout.creatorHint') }}</p>
         <button v-if="!withdrawOpen" type="button" class="settings-link" @click="openSettings('partner-program')">{{ t('account.payout.toPartner') }}</button>
         <form v-if="withdrawOpen" class="partner-withdraw" @submit.prevent="submitWithdraw">

@@ -1,63 +1,39 @@
 <script setup lang="ts">
-import { getUserId } from '~/utils/auth-user'
-import { WELCOME_GIFT_SESSION_KEY, welcomeGiftShownKey } from '~/utils/welcome-gift'
+import { type WelcomeGift, welcomeGiftShownKey } from '~/utils/welcome-gift'
 
 const { t } = useI18n()
-
-/**
- * 「新人红包」浮层：注册成功后 LoginRegister 写 sessionStorage 标记，首页首次进入弹一次；
- * 再用 localStorage 按用户 id 记录已展示，保证不会出现第二次。
- */
-const { isLoggedIn } = useAuth()
-const { growth, load: loadConfig } = useStudioAppConfig()
-
+const { user } = useAuth()
+const gift = useState<WelcomeGift | null>('signup-gift', () => null)
+const dock = useGrowthDock()
 const open = ref(false)
-const points = computed(() => growth.value?.signup_points || 0)
-const validDays = computed(() => growth.value?.signup_valid_days || 0)
+const points = computed(() => gift.value?.points ?? 0)
+const validDays = computed(() => gift.value?.validDays ?? 0)
 
-function tryOpen() {
-  if (!import.meta.client || !isLoggedIn.value)
+watch([gift, () => user.value?.id], ([value, id]) => {
+  open.value = false
+  if (!import.meta.client || !value || value.userId !== String(id))
     return
-  let flagged = false
-  try {
-    flagged = sessionStorage.getItem(WELCOME_GIFT_SESSION_KEY) === '1'
-    if (flagged)
-      sessionStorage.removeItem(WELCOME_GIFT_SESSION_KEY)
-  }
-  catch {
-    flagged = false
-  }
-  if (!flagged)
-    return
-  const key = welcomeGiftShownKey(getUserId())
+  const key = welcomeGiftShownKey(value.userId)
   try {
     if (localStorage.getItem(key) === '1')
       return
     localStorage.setItem(key, '1')
   }
   catch {
-    // 存储不可用时仍弹一次
+    // 隐私模式仍可在当前会话中查看。
   }
-  void loadConfig()
   open.value = true
-}
+}, { immediate: true })
 
 function close() {
+  gift.value = null
   open.value = false
 }
 
 function goTasks() {
   close()
-  nextTick(() => {
-    document.getElementById('tasks')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  })
+  dock.value = true
 }
-
-onMounted(tryOpen)
-watch(isLoggedIn, (on) => {
-  if (on)
-    tryOpen()
-})
 </script>
 
 <template>

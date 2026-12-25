@@ -29,15 +29,6 @@ import { talkingDuration } from './canvas-talking'
 import { isUsableWorkflowGraph } from './canvas-workflow'
 import type { LangOption } from '~/types/creative'
 
-/** 面板与 Inspector 共用的枚举：直接从 CanvasInspector.vue 抽，避免两边各写一份对不上 */
-function inspectorList(name: string): string[] {
-  const src = readFileSync('app/components/canvas/CanvasInspector.vue', 'utf8')
-  const match = src.match(new RegExp(`const ${name} = \\[([^\\]]+)\\]`))
-  if (!match)
-    throw new Error(`CanvasInspector.vue 里找不到 ${name}`)
-  return [...match[1]!.matchAll(/'([^']+)'/g)].map(item => item[1]!)
-}
-
 function imageSource(patch: Partial<MatrixSource> = {}): MatrixSource {
   return {
     id: 'image-1',
@@ -80,14 +71,12 @@ function inputsOf(plan: MatrixPlan, ids = plan.versions.map((_, i) => `n${i}`)) 
 }
 
 describe('平台规格库', () => {
-  it('至少覆盖 9:16 竖版与 16:9 横版，比例 / 分辨率都在 Inspector 的枚举里', () => {
-    const ratios = new Set(inspectorList('RATIO_ITEMS'))
-    const resolutions = new Set(inspectorList('VIDEO_RES_ITEMS'))
+  it('至少覆盖 9:16 竖版与 16:9 横版，比例和分辨率格式有效', () => {
     expect(MATRIX_PLATFORMS.map(item => item.id)).toContain('vertical-9x16')
     expect(MATRIX_PLATFORMS.map(item => item.id)).toContain('horizontal-16x9')
     for (const platform of MATRIX_PLATFORMS) {
-      expect(ratios.has(platform.ratio), `${platform.id} 比例 ${platform.ratio}`).toBe(true)
-      expect(resolutions.has(platform.resolution), `${platform.id} 分辨率`).toBe(true)
+      expect(platform.ratio, `${platform.id} 比例 ${platform.ratio}`).toMatch(/^\d+:\d+$/)
+      expect(platform.resolution, `${platform.id} 分辨率`).toMatch(/^\d+[PK]$/i)
       expect(Number.isInteger(platform.durationSeconds), platform.id).toBe(true)
       expect(platform.label.trim(), platform.id).not.toBe('')
       expect(platform.hint.trim(), platform.id).not.toBe('')
@@ -150,6 +139,16 @@ describe('时长档回落', () => {
 })
 
 describe('版本组合', () => {
+  it('源节点没有设置清晰度或画质时，批量出图不补档位', () => {
+    const plan = matrixPlan({
+      source: imageSource({ params: {} }),
+      platforms: [findMatrixPlatform('vertical-9x16')!],
+      langs: [],
+      batchId: 'mx-default',
+    })
+    expect(plan.versions[0]?.params).toEqual({ count: 1, ratio: '9:16' })
+  })
+
   it('图片源：规格 × 语种铺开，参数带比例、沿用清晰度，产物字段清空', () => {
     const plan = matrixPlan({
       source: imageSource(),

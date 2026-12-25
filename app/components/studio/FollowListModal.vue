@@ -106,7 +106,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </template>
             <div class="follow-authors">
               <div v-for="row in list.items.value" :key="row.id" class="follow-author-row">
-                <NuxtLink :to="localePath(`/author/${row.id}`)" class="follow-author-row__avatar" @click="gotoAuthor">{{ (row.nickname || '#').slice(0, 1) }}</NuxtLink>
+                <NuxtLink :to="localePath(`/author/${row.id}`)" class="follow-author-row__avatar" :aria-label="row.nickname || `#${row.id}`" @click="gotoAuthor">
+                  <StudioAvatar :src="row.avatar" :name="row.nickname || '#'" />
+                </NuxtLink>
                 <div class="follow-author-row__main">
                   <NuxtLink :to="localePath(`/author/${row.id}`)" class="follow-author-row__name" @click="gotoAuthor">{{ row.nickname || `#${row.id}` }}</NuxtLink>
                   <small>{{ t('{n} 部作品', { n: row.works }) }} · {{ t('{n} 位粉丝', { n: row.followers }) }}</small>

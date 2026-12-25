@@ -49,7 +49,7 @@ const { items: list, total, loading: fetching, loadingMore, failed, hasMore, rel
     return res.data
   },
 })
-const loading = computed(() => fetching.value || (import.meta.server && active.value && !!props.workId))
+const loading = computed(() => !props.workId || fetching.value || (import.meta.server && active.value))
 const posting = ref(false)
 const deleting = ref<number | null>(null)
 const expanding = ref<number | null>(null)
@@ -266,7 +266,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       >
         <header class="watch-comments__head">
           <div>
-            <h2 id="watch-comments-title">{{ t('评论') }} <small>{{ total }}</small></h2>
+            <h2 id="watch-comments-title">{{ t('评论') }} <small v-if="!loading && !failed">{{ total }}</small></h2>
             <p v-if="!inline">{{ t('聊聊这部作品，或给作者一点建议') }}</p>
           </div>
           <button v-if="!inline" type="button" class="inbox-panel__close" :aria-label="t('关闭')" @click="emit('close')">
@@ -274,8 +274,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           </button>
         </header>
 
-        <div ref="listRef" class="watch-comments__list">
-          <div v-if="loading" class="watch-comments__empty">{{ t('加载中…') }}</div>
+        <div ref="listRef" class="watch-comments__list" :aria-busy="loading">
+          <div v-if="loading" role="status" :aria-label="t('加载中…')">
+            <div v-for="n in 4" :key="n" class="wc-item" aria-hidden="true">
+              <USkeleton class="size-9 rounded-full" />
+              <div class="wc-main">
+                <USkeleton class="h-3.5 w-24" />
+                <USkeleton class="mt-2 h-3.5" :class="n % 2 ? 'w-4/5' : 'w-3/5'" />
+                <USkeleton class="mt-2 h-3 w-16" />
+              </div>
+            </div>
+          </div>
           <div v-else-if="failed && !list.length" class="watch-comments__empty">
             <strong>{{ t('评论加载失败') }}</strong>
             <button type="button" class="wc-more wc-more--page" @click="load()">{{ t('重试') }}</button>
@@ -289,7 +298,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           </div>
           <template v-else>
             <article v-for="item in list" :key="item.id" class="wc-item">
-              <span class="wc-avatar">{{ (item.author?.nickname || '?').slice(0, 1) }}</span>
+              <span class="wc-avatar" aria-hidden="true">
+                <StudioAvatar :src="item.author?.avatar" :name="item.author?.nickname" />
+              </span>
               <div class="wc-main">
                 <div class="wc-head">
                   <strong>{{ item.author?.nickname || t('用户') }}</strong>
@@ -307,7 +318,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
                   <template v-if="isOpen(item.id)">
                     <div class="wc-replies">
                       <article v-for="reply in item.replies" :key="reply.id" class="wc-item wc-item--reply">
-                        <span class="wc-avatar">{{ (reply.author?.nickname || '?').slice(0, 1) }}</span>
+                        <span class="wc-avatar" aria-hidden="true">
+                          <StudioAvatar :src="reply.author?.avatar" :name="reply.author?.nickname" />
+                        </span>
                         <div class="wc-main">
                           <div class="wc-head">
                             <strong>{{ reply.author?.nickname || t('用户') }}</strong>
@@ -371,6 +384,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               <textarea
                 ref="inputRef"
                 v-model="draft"
+                :disabled="!workId"
                 rows="1"
                 maxlength="500"
                 :placeholder="replyTo ? t('写下你的回复…') : t('写下你的评论…')"

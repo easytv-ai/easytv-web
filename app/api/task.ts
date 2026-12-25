@@ -1,4 +1,5 @@
 import http from '~/api/http'
+import { getUserId } from '~/utils/auth-user'
 import type { ApiResponse, GenerationModel, GenerationModelDetail, GenerationTask, PageQuery, Paged, TaskInput, TaskStatus, TaskSummary, TaskType } from '~/types/creative'
 
 // 同一页面的对话栏、检查器和画布会同时取清单。只合并在途请求，刷新仍读取最新定价。
@@ -11,7 +12,7 @@ export const taskApi = {
     const params = view === 'chat' ? { view } : undefined
     if (import.meta.server)
       return http.get('/generation/models', params)
-    const key = view || 'full'
+    const key = getUserId() + ':' + (view || 'full')
     const pending = modelRequests.get(key)
     if (pending)
       return pending

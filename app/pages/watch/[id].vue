@@ -4,6 +4,7 @@ import workApi from '~/api/work'
 import type { Work, WorkProcess } from '~/types/creative'
 import { createPageMediaUrls, formatCount } from '~/utils/media'
 import { getUserId } from '~/utils/auth-user'
+import { AUTH_SESSION_COOKIE, hasAuthSessionMarker } from '~/utils/auth-session-cookie'
 import { workFeedLang } from '~/utils/work-lang'
 import { workPreviewUrl } from '~/utils/work-playback'
 import { createWorkPlayer, qualityName, type WorkQuality } from '~/utils/work-player'
@@ -28,6 +29,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { isLoggedIn, requireLogin } = useRequireLogin()
+const sessionMarker = hasAuthSessionMarker(useCookie(AUTH_SESSION_COOKIE).value)
 const { openLogin } = useLoginModal()
 const { track } = useTrack()
 // 作品过程里的节点只存模型标识；打开「提示词 / 模型」时再拉模型清单换展示名
@@ -35,7 +37,7 @@ const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisp
 
 const workId = computed(() => Number(Array.isArray(route.params.id) ? route.params.id[0] : route.params.id) || 0)
 
-const { data: watchLoad, pending: loading, refresh: refreshWork } = await useAsyncData(
+const { data: watchLoad, status, refresh: refreshWork } = await useAsyncData(
   () => `watch-work-${workId.value}`,
   async () => {
     if (!workId.value)
@@ -43,22 +45,28 @@ const { data: watchLoad, pending: loading, refresh: refreshWork } = await useAsy
     const res = await workApi.detail(workId.value)
     return classifyPublicWorkResponse(res)
   },
-  { watch: [workId] },
+  // 保留直达时的服务端详情，站内跳转先展示播放器布局。响应式 key 已负责换片。
+  { lazy: true },
 )
 
-/** 切下一条时 useAsyncData 会先清空当前详情。画面先留着，新数据到了再换，避免舞台闪成「加载中」。 */
+const loading = computed(() => status.value === 'idle' || status.value === 'pending')
+/** 换片期间保留预览，失败时卸载播放器，避免视频和播放键盖住重试。 */
 const shown = ref<Work | null>(null)
-watch(watchLoad, (load) => {
-  if (load?.state === 'ok' && load.work?.id === workId.value)
+const watchError = computed(() => {
+  if (loading.value)
+    return ''
+  if (watchLoad.value?.state === 'error')
+    return watchLoad.value.message || t('作品加载失败')
+  return status.value === 'error' ? t('作品加载失败') : ''
+})
+watch([watchLoad, watchError], ([load, error]) => {
+  if (error)
+    shown.value = null
+  else if (load?.state === 'ok' && load.work.id === workId.value)
     shown.value = load.work
 }, { immediate: true })
 const current = computed(() => shown.value)
-const watchError = computed(() => {
-  if (loading.value || watchLoad.value?.state !== 'error')
-    return ''
-  return watchLoad.value.message || t('作品加载失败')
-})
-
+const showSkeleton = computed(() => !current.value && !watchError.value)
 
 const { rail, change, updateMetrics } = useWorkChanges()
 
@@ -139,7 +147,7 @@ const canFollowAuthor = computed(() => !!current.value?.user_id && !isMine.value
 
 async function loadAuthorFollow(userId: number) {
   const res = await workApi.author(userId)
-  if (!res?.success || !res.data)
+  if (current.value?.user_id !== userId || !res?.success || !res.data)
     return
   if (res.data.mine)
     return
@@ -152,10 +160,12 @@ function onAuthorFollowChange(following: boolean, followers: number) {
   authorFollowers.value = followers
 }
 
-watch(current, (work) => {
-  if (!import.meta.client || !work?.user_id || String(work.user_id) === getUserId())
+watch(() => current.value?.user_id, (userId) => {
+  authorFollowing.value = false
+  authorFollowers.value = 0
+  if (!import.meta.client || !userId || String(userId) === getUserId())
     return
-  void loadAuthorFollow(work.user_id)
+  void loadAuthorFollow(userId)
 }, { immediate: true })
 const videoSrc = computed(() => resolveMediaUrl(workPreviewUrl(current.value)))
 const playlist = computed(() => resolveMediaUrl(current.value?.hls_url))
@@ -226,14 +236,18 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
 }
 
 let railRequest = 0
+const railLoading = ref(true)
+const showRailSkeleton = computed(() => railLoading.value && !rail.value.length)
 async function loadRail() {
   const request = ++railRequest
   const lang = workFeedLang(locale.value)
-  const res = await workApi.feed({ page: 1, page_size: 30, lang, feed: 'explore' })
+  railLoading.value = true
+  const res = await workApi.feed({ page: 1, page_size: 30, lang, feed: 'explore' }).catch(() => null)
   if (request !== railRequest || workFeedLang(locale.value) !== lang)
     return
+  railLoading.value = false
   if (res?.success && res.data)
-    rail.value = res.data.items
+    rail.value = res.data.items ?? []
 }
 
 watch(current, (work, prev) => {
@@ -247,13 +261,6 @@ watch(current, (work, prev) => {
   duration.value = 0
   buffered.value = 0
 }, { immediate: true })
-
-watch([loading, watchLoad, workId], async ([busy, load, id]) => {
-  if (busy || !id || load?.state !== 'missing')
-    return
-  notify(t('作品不存在或已下架'), 'error')
-  await router.replace(localePath('/studio'))
-})
 
 async function retryWork() {
   if (loading.value)
@@ -713,6 +720,13 @@ watch(locale, () => {
 })
 
 onMounted(() => {
+  // 直达时 SSR 已经拿到结果，不能只等下一次请求变化。
+  watch([loading, watchLoad], ([busy, load]) => {
+    if (!busy && load?.state === 'missing') {
+      notify(t('作品不存在或已下架'), 'error')
+      void router.replace(localePath('/studio'))
+    }
+  }, { immediate: true })
   void loadRail()
   window.addEventListener('keydown', onGlobalKeydown)
 })
@@ -723,6 +737,9 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
   <div class="watch-page">
     <!-- 登录态只在客户端有（localStorage），用 ClientOnly 避免 SSR 与客户端首帧不一致 -->
     <ClientOnly>
+      <template #fallback>
+        <div v-if="!sessionMarker" class="watch-bar" aria-hidden="true" />
+      </template>
       <header v-if="!isLoggedIn" class="watch-bar">
         <div class="watch-bar__auth">
           <button type="button" class="watch-auth-link" @click="openLogin({ tab: 'login' })">{{ t('登录') }}</button>
@@ -732,21 +749,17 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
       </header>
     </ClientOnly>
 
-    <div class="watch-layout">
+    <div class="watch-layout" :class="{ 'is-error': watchError }" :aria-busy="loading">
     <main class="watch-main">
     <div
       class="watch-stage"
       @mouseenter="hover = true"
       @mouseleave="hover = false"
     >
-      <div v-if="!current && loading" class="watch-fallback">
-        <p>{{ t('加载中…') }}</p>
-      </div>
+      <USkeleton v-if="showSkeleton" class="watch-stage__skeleton" role="status" :aria-label="t('加载中…')" />
       <div v-else-if="watchError" class="watch-fallback">
         <p>{{ watchError }}</p>
-        <button type="button" class="watch-btn" :disabled="loading" @click="retryWork">
-          {{ loading ? t('加载中…') : t('重试') }}
-        </button>
+        <button type="button" class="watch-btn" @click="retryWork">{{ t('重试') }}</button>
       </div>
 
       <video
@@ -863,7 +876,17 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
       </button>
     </div>
 
-    <section v-if="current" class="watch-info">
+    <div v-if="showSkeleton" class="watch-info" aria-hidden="true">
+      <div class="watch-info__row">
+        <USkeleton class="h-[27px] w-2/5" />
+        <div class="watch-info__actions">
+          <USkeleton class="h-9 w-16 rounded-full" />
+          <USkeleton v-for="n in 2" :key="n" class="size-9 rounded-full" />
+        </div>
+      </div>
+      <USkeleton class="h-10 w-full rounded-xl" />
+    </div>
+    <section v-else-if="current" class="watch-info">
       <div class="watch-info__row">
         <h1 :title="current.title">{{ current.title }}</h1>
         <div class="watch-info__actions">
@@ -930,10 +953,11 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
       </div>
     </section>
 
-    <section v-if="rail.length" class="watch-rail">
+    <section v-if="rail.length || showRailSkeleton" class="watch-rail" :aria-busy="showRailSkeleton">
       <header class="watch-rail__head">
         <h2>{{ t('精选推荐') }}</h2>
-        <div class="watch-rail__nav">
+        <USkeleton v-if="showRailSkeleton" class="h-7 w-16 rounded-full" aria-hidden="true" />
+        <div v-else class="watch-rail__nav">
           <button type="button" class="watch-rail__arrow" :aria-label="t('上一组')" @click="scrollRail(-1)">
             <UIcon name="i-lucide-chevron-left" class="size-4" />
           </button>
@@ -942,7 +966,10 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           </button>
         </div>
       </header>
-      <div ref="railRef" class="watch-rail__list">
+      <div v-if="showRailSkeleton" class="watch-rail__list" aria-hidden="true" inert>
+        <USkeleton v-for="n in 12" :key="n" class="watch-thumb watch-thumb--skeleton" />
+      </div>
+      <div v-else ref="railRef" class="watch-rail__list">
         <button
           v-for="item in rail"
           :key="item.id"
@@ -959,8 +986,15 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
     </section>
     </main>
 
-    <aside class="watch-side">
-      <div class="watch-side__author">
+    <aside v-if="!watchError" class="watch-side">
+      <div v-if="showSkeleton" class="watch-side__author" aria-hidden="true">
+        <div class="watch-author">
+          <USkeleton class="size-10 rounded-full" />
+          <USkeleton class="h-4 w-24" />
+        </div>
+        <USkeleton class="h-7 w-16 rounded-full" />
+      </div>
+      <div v-else class="watch-side__author">
         <NuxtLink v-if="current?.user_id" :to="localePath(`/author/${current.user_id}`)" class="watch-author">
           <span class="watch-avatar">
             <img v-if="authorAvatar" :src="authorAvatar" alt="">
@@ -984,7 +1018,10 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           />
         </ClientOnly>
       </div>
-      <dl v-if="current" class="watch-side__stats">
+      <div v-if="showSkeleton" class="watch-side__stats" aria-hidden="true">
+        <div v-for="n in 3" :key="n"><USkeleton class="h-11 w-10" /></div>
+      </div>
+      <dl v-else-if="current" class="watch-side__stats">
         <div>
           <dt>{{ t('获赞') }}</dt>
           <dd>{{ formatCount(current.like_count || 0) }}</dd>

@@ -1,28 +1,141 @@
 import { describe, expect, it } from 'vitest'
-import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from './canvas-image-spec'
+import { canvasAudioFields, canvasFieldParams, canvasImageSpec, resolveCanvasImageSize, validCustomSize } from './canvas-image-spec'
 
 describe('canvasImageSpec', () => {
-  it('Gemini 的清晰度与计费档一致，0.5K 仅限方图', () => {
-    const sizes = ['512x512', '1024x1024', '2048x2048', '4096x4096', '1792x1024', '2560x1440', '3840x2160']
-    const frame = canvasImageFrame({ params: { image: { properties: { size: { enum: sizes } } } } })
-    expect(frame.claritiesFor?.('1:1')).toEqual(['0.5K', '1K', '2K', '4K'])
-    expect(frame.claritiesFor?.('16:9')).toEqual(['1K', '2K', '4K'])
-    expect(frame.sizeFor('1:1', '0.5K')).toBe('512x512')
-    expect(frame.sizeFor('16:9', '4K')).toBe('3840x2160')
-    expect(frame.sizeFor('16:9', '2K')).toBe('2560x1440')
+  it.each([
+    '输出分辨率，格式 宽x高（如1024x1024），亦支持 auto；像素面积512x512至2048x2048',
+    'Output resolution in width x height format (e.g. 1024x1024); auto is also supported. Pixel area from 512x512 to 2048x2048',
+  ])('旧版 Qwen 3.0 Pro 详情也显示 Playground 的预设和自定义宽高：%s', (description) => {
+    const size = { type: 'string', description }
+    const { fields } = canvasImageSpec({ model: 'qwen-image-3.0-pro', params: { image: { properties: { size } } } })
+    const field = fields[0]!
+    expect(field.options).toEqual(['1024x1024', '1536x1024', '1024x1536', '2048x2048', 'auto'])
+    expect(field.defaultValue).toBe('1024x1024')
+    expect(field.sizeSpec).toMatchObject({ allow_custom: true, min_pixels: 262144, max_pixels: 4194304 })
+    expect(resolveCanvasImageSize(field, '4096x4096')).toBe('1024x1024')
+    expect(resolveCanvasImageSize(field, '896x1280')).toBe('896x1280')
+    expect(canvasFieldParams(fields, { size: '896x1280' })).toEqual({ size: '896x1280' })
   })
 
-  it('GPT Image 2.5 的自定义尺寸两边都是 16 的倍数', () => {
-    const frame = canvasImageFrame({ model: 'gpt-image-2.5-flare', params: { image: { properties: {
-      size: { type: 'string', description: '1024x1024 to 3840x2160' },
-    } } } })
-    for (const ratio of frame.ratios) {
-      for (const tier of frame.clarities)
-        expect(frame.sizeFor(ratio, tier).split('x').every(n => Number(n) % 16 === 0)).toBe(true)
+  it('Qwen 优先使用网关明确下发的尺寸，含空列表', () => {
+    for (const size_presets of [[], ['832x1216']]) {
+      const size = { size_presets, size_spec: { allow_custom: true } }
+      const { fields } = canvasImageSpec({ model: 'qwen-image-3.0-pro', params: { image: { properties: { size } } } })
+      expect(fields[0]?.options).toEqual(size_presets)
     }
   })
 
-  it('详情没有图片参数时沿用检查器原来的画质和比例', () => {
+  it('切换到固定尺寸模型保留共有值，旧值不支持或为空时提交第一项，优先于模型默认值', () => {
+    const size = { enum: ['auto', '1024x1024', '1536x1024', '1024x1536'], default: '1536x1024' }
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size } } } })
+    const field = fields[0]!
+    expect(resolveCanvasImageSize(field, '1024x1536')).toBe('1024x1536')
+    for (const previous of ['2048x2048', '', undefined]) {
+      const selected = resolveCanvasImageSize(field, previous)
+      expect(selected).toBe('auto')
+      expect(canvasFieldParams(fields, { size: selected })).toEqual({ size: 'auto' })
+    }
+  })
+
+  it('GPT Image 2.5 的尺寸说明不产生比例、清晰度或预设尺寸', () => {
+    const { fields } = canvasImageSpec({ model: 'gpt-image-2.5-flare', params: { image: { properties: {
+      size: { type: 'string', description: '1024x1024 to 3840x2160', default: 'auto' },
+      quality: { enum: ['auto', 'low', 'medium', 'high', 'max'], default: 'auto' },
+    } } } })
+    expect(fields.map(f => f.name)).toEqual(['size', 'quality'])
+    expect(fields[0]).toMatchObject({ kind: 'text', options: [], defaultValue: 'auto' })
+    expect(canvasFieldParams(fields, { size: 'auto', quality: 'max', ratio: '9:16', clarity: '2K' })).toEqual({ size: 'auto', quality: 'max' })
+    expect(canvasFieldParams([], { size: '1536x2736', quality: 'std', clarity: '2K' })).toEqual({})
+  })
+
+  it('Qwen 3.0 与网关共用推荐尺寸，auto 和范围内的自定义宽高可以直接提交', () => {
+    const presets = ['1024x1024', '1536x1024', '1024x1536', '2048x2048']
+    const size = {
+      type: 'string', size_presets: presets,
+      size_spec: { allow_custom: true, allow_auto: true, min_pixels: 262144, max_pixels: 4194304 },
+    }
+    const { fields } = canvasImageSpec({ model: 'qwen-image-3.0-pro', params: { image: { properties: { size } } } })
+    expect(fields).toHaveLength(1)
+    expect(fields[0]).toMatchObject({ defaultValue: presets[0], options: [...presets, 'auto'] })
+    for (const value of [...presets, 'auto', '512x512', '1152x2048'])
+      expect(canvasFieldParams(fields, { size: value })).toEqual({ size: value })
+    for (const value of ['256x256', '2049x2048', '0x2000', 'x1024', '1024x', '1K'])
+      expect(canvasFieldParams(fields, { size: value })).toEqual({})
+  })
+
+  it('旧网关只给自定义范围时过滤推荐值，保留合法默认值并校验边长、比例、步长', () => {
+    const spec = { allow_custom: true, min_width: 480, max_height: 2048, min_ratio: 0.5, max_ratio: 2, multiple_of: 16 }
+    const size = { size_spec: spec, default: '768x1024' }
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size } } } })
+    expect(fields[0]).toMatchObject({ options: ['1024x1024', '1536x1024', '1024x1536', '2048x2048'], defaultValue: '768x1024' })
+    expect(validCustomSize('768x1024', spec)).toBe(true)
+    for (const value of ['auto', '480x1024', '769x1024', '1024x480', '2048x2064', '464x464'])
+      expect(validCustomSize(value, spec)).toBe(false)
+  })
+
+  it('Image 2 共用枚举中的预设，说明中的自定义宽高受倍数和比例限制', () => {
+    const size = {
+      enum: ['auto', '1024x1024', '1536x1024', '1024x1536'],
+      description: '支持任意 WIDTHxHEIGHT（边长需被 16 整除，宽高比 1:3 到 3:1）。',
+    }
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size } } } })
+    const field = fields[0]!
+    expect(field.options).toEqual(['1024x1024', '1536x1024', '1024x1536', 'auto'])
+    expect(field.sizeSpec).toMatchObject({ allow_custom: true, allow_auto: true, multiple_of: 16, min_ratio: 1 / 3, max_ratio: 3 })
+    expect(resolveCanvasImageSize(field, '1536*1024')).toBe('1536x1024')
+    expect(resolveCanvasImageSize(field, '2048x2048')).toBe('2048x2048')
+    expect(resolveCanvasImageSize(field, '2049x2048')).toBe('1024x1024')
+    expect(canvasFieldParams(fields, { size: '4096x1024' })).toEqual({})
+  })
+
+  it.each([
+    '可用 auto、标准尺寸如 1024x1024，或任意 WIDTHxHEIGHT（宽高须被 16 整除、宽高比 1:3 至 3:1，最大 3840x2160）。',
+    'Supports auto or any WIDTHxHEIGHT (width and height divisible by 16, aspect ratio from 1:3 to 3:1, up to 3840x2160).',
+  ])('Image 2.5 从约束生成快捷尺寸并校验最大宽高：%s', (description) => {
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size: { description } } } } })
+    expect(fields[0]?.options).toEqual(['1024x1024', '1536x1024', '1024x1536', '2048x2048', 'auto'])
+    expect(fields[0]?.sizeSpec).toMatchObject({ max_width: 3840, max_height: 2160, multiple_of: 16 })
+    expect(resolveCanvasImageSize(fields[0]!, '3840x2160')).toBe('3840x2160')
+    expect(resolveCanvasImageSize(fields[0]!, '2160x3840')).toBe('1024x1024')
+  })
+
+  it('MiniMax 的文字档位可以提交，明确不支持档位的 Qwen 2.0 仅输入宽高', () => {
+    const size = {
+      size_spec: { allow_custom: true, min_pixels: 655360, max_pixels: 20000000, min_ratio: 0.3333, max_ratio: 3 },
+      default: '2560x1440', description: '支持 1K/2K/4K 与自定义像素宽高。',
+    }
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size } } } })
+    expect(fields[0]?.options).toEqual(['1024x1024', '1536x1024', '1024x1536', '2048x2048', '1K', '2K', '4K'])
+    expect(canvasFieldParams(fields, { size: '4K' })).toEqual({ size: '4K' })
+    const qwen = { default: '2048x2048', description: '只接受完整宽高，不支持 1K/2K/3K/4K 预设档位。' }
+    const field = canvasImageSpec({ params: { image: { properties: { size: qwen } } } }).fields[0]!
+    expect(field.options).toEqual([])
+    expect(field.sizeSpec?.allow_custom).toBe(true)
+    expect(resolveCanvasImageSize(field, '4K')).toBe('2048x2048')
+  })
+
+  it('结构化约束优先，推荐值使用指定分隔符，按模型允许的面积和比例筛选', () => {
+    const size = {
+      description: '支持 auto，最大 512x512',
+      size_spec: { allow_custom: true, separator: '*', max_pixels: 2000000, min_ratio: 1.2, multiple_of: 16 },
+    }
+    const { fields } = canvasImageSpec({ params: { image: { properties: { size } } } })
+    expect(fields[0]?.options).toEqual(['1536*1024'])
+    expect(resolveCanvasImageSize(fields[0]!, '1280x720')).toBe('1280*720')
+  })
+
+  it('不改写尺寸枚举，独立展示网关声明的比例和清晰度', () => {
+    const sizes = ['auto', '1536x2736', '768*1280', '4096x4096']
+    const { fields } = canvasImageSpec({ params: { image: { properties: {
+      size: { enum: sizes }, clarity: { enum: ['original', '3K'], default: 'original' },
+      aspect_ratio: { enum: ['7:5'] }, quality: { enum: ['medium', 'max'] },
+    } } } })
+    expect(fields[0]).toMatchObject({ options: sizes, defaultValue: '' })
+    expect(fields.find(field => field.name === 'clarity')).toMatchObject({ options: ['original', '3K'], defaultValue: 'original' })
+    expect(canvasFieldParams(fields, { clarity: '3K', quality: 'std', aspect_ratio: '7:5', size: '2K' })).toEqual({ clarity: '3K', aspect_ratio: '7:5' })
+  })
+
+  it('详情没有图片参数时不显示画质、清晰度和比例', () => {
     expect(canvasImageSpec(null).declared).toBe(false)
     expect(canvasImageSpec({ params: { image: { properties: { prompt: { type: 'string' }, stream: { type: 'boolean' } } } } }).declared).toBe(false)
   })
@@ -46,17 +159,17 @@ describe('canvasImageSpec', () => {
     })
     expect(spec.declared).toBe(true)
     expect(spec.fields.map(field => field.name)).toEqual(['size', 'output_format', 'sequential_image_generation'])
-    expect(spec.fields[0]).toMatchObject({ kind: 'select', label: '尺寸', defaultValue: '2048x2048', options: ['2048x2048', '1024x1024', '1536x1024', '1024x1536'] })
+    expect(spec.fields[0]).toMatchObject({ kind: 'text', label: '尺寸', defaultValue: '2048x2048', options: [] })
     expect(spec.fields[1]).toMatchObject({ kind: 'select', options: ['jpeg', 'png'], defaultValue: 'jpeg' })
     expect(spec.fields[2]?.defaultValue).toBe('disabled')
   })
 
-  it('Qwen 没给枚举时按说明里的上限出分辨率，默认用最大方图', () => {
+  it('没有枚举、范围或默认值时保留空输入框', () => {
     const spec = canvasImageSpec({
       params: {
         image: {
           properties: {
-            size: { type: 'string', description: 'Output resolution in width x height format (e.g. 1024x1024); auto is also supported. Pixel area from 512x512 to 2048x2048' },
+            size: { type: 'string', description: 'Output resolution (e.g. 1024x1024)' },
             n: { type: 'integer', default: 1, min: 1, max: 6 },
           },
         },
@@ -64,9 +177,9 @@ describe('canvasImageSpec', () => {
     })
     expect(spec.fields.map(field => field.name)).toEqual(['size'])
     expect(spec.fields[0]).toMatchObject({
-      kind: 'select',
-      options: ['1024x1024', '1536x1024', '1024x1536', '2048x2048'],
-      defaultValue: '2048x2048',
+      kind: 'text',
+      options: [],
+      defaultValue: '',
     })
   })
 
@@ -101,87 +214,18 @@ describe('canvasImageSpec', () => {
   })
 })
 
-describe('canvasImageFrame', () => {
-  it('Qwen 用比例和清晰度，2K 的 16:9 落在像素范围里', () => {
-    const frame = canvasImageFrame({
-      params: {
-        image: {
-          properties: {
-            size: { type: 'string', description: 'Pixel area from 512x512 to 2048x2048' },
-          },
-        },
-      },
-    })
-    expect(frame.active).toBe(true)
-    expect(frame.ratios).toEqual(['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'])
-    expect(frame.clarities).toEqual(['1K', '2K'])
-    expect(frame.clarityDefault).toBe('2K')
-    expect(frame.sizeFor('1:1', '2K')).toBe('2048x2048')
-    const wide = frame.sizeFor('16:9', '2K')
-    const [w = 0, h = 0] = wide.split('x').map(Number)
-    expect(w / h).toBeCloseTo(16 / 9, 1)
-    expect(w * h).toBeLessThanOrEqual(2048 * 2048)
-    expect(w * h).toBeGreaterThan(1024 * 1024)
-  })
-
-  it('枚举尺寸只留下对应比例，不再另造清晰度', () => {
-    const frame = canvasImageFrame({
-      params: {
-        image: {
-          properties: {
-            size: { type: 'string', enum: ['1024x1024', '1536x1024', '1024x1536'] },
-          },
-        },
-      },
-    })
-    expect(frame.ratios).toEqual(['1:1', '3:2', '2:3'])
-    expect(frame.clarities).toEqual([])
-    expect(frame.sizeFor('3:2', '2K')).toBe('1536x1024')
-    expect(frame.sizeFor('16:9', '2K')).toBe('')
+describe('全景尺寸', () => {
+  it('只保留网关返回的 2:1 尺寸，支持手填但不从文字范围补值', () => {
+    const sizes = (size: object) => canvasImageSpec({ params: { image: { properties: { size } } } }, true).fields
+    expect(sizes({ type: 'string', description: '512x512 to 2048x2048' })[0]).toMatchObject({ kind: 'text', defaultValue: '' })
+    expect(sizes({ enum: ['1024x1024'] })).toEqual([])
+    expect(sizes({ enum: ['1024x512', '2048x1024', '1024x1024'] })[0]?.options).toEqual(['1024x512', '2048x1024'])
   })
 })
 
-describe('canvasPanoramaSizes', () => {
-  it('Qwen 像素范围装得下时用 2048x1024', () => {
-    expect(canvasPanoramaSizes({
-      params: {
-        image: {
-          properties: {
-            size: { type: 'string', description: 'Pixel area from 512x512 to 2048x2048' },
-          },
-        },
-      },
-    })).toEqual(['2048x1024'])
-  })
-
-  it('枚举里没有 2:1 就不补一个写死的尺寸', () => {
-    expect(canvasPanoramaSizes({
-      params: {
-        image: {
-          properties: {
-            size: { type: 'string', enum: ['1024x1024', '1536x1024', '1024x1536'] },
-          },
-        },
-      },
-    })).toEqual([])
-  })
-
-  it('枚举里的 2:1 按面积从大到小', () => {
-    expect(canvasPanoramaSizes({
-      params: {
-        image: {
-          properties: {
-            size: { type: 'string', enum: ['1024x512', '2048x1024', '1024x1024'] },
-          },
-        },
-      },
-    })).toEqual(['2048x1024', '1024x512'])
-  })
-})
-
-describe('canvasParamEnum', () => {
+describe('canvasAudioFields', () => {
   it('读音频音色枚举和默认值', () => {
-    const spec = canvasParamEnum({
+    const spec = canvasAudioFields({
       params: {
         audio: {
           properties: {
@@ -189,7 +233,7 @@ describe('canvasParamEnum', () => {
           },
         },
       },
-    }, 'audio', 'voice')
-    expect(spec).toEqual({ values: ['longanlingxin', 'longanlufeng'], defaultValue: 'longanlingxin' })
+    })
+    expect(spec[0]).toMatchObject({ name: 'voice', options: ['longanlingxin', 'longanlufeng'], defaultValue: 'longanlingxin' })
   })
 })

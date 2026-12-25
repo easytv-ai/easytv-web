@@ -325,7 +325,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
               class="wc-item pc-item"
               :class="{ 'is-resolved': !!row.item.resolved }"
             >
-              <span class="wc-avatar">{{ authorOf(row.item).slice(0, 1) }}</span>
+              <span class="wc-avatar" aria-hidden="true">
+                <StudioAvatar :src="row.item.author_avatar" :name="authorOf(row.item)" />
+              </span>
               <div class="wc-main">
                 <div class="wc-head">
                   <strong>{{ authorOf(row.item) }}</strong>

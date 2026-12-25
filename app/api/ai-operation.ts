@@ -3,6 +3,7 @@ import { getUserId } from '~/utils/auth-user'
 import { readWorkspaceTeamId } from '~/utils/workspace'
 import { waitForResult } from '~/utils/task-wait'
 import http from './http'
+import { withModelQuota } from './model-free'
 
 type Reply = ApiResponse & { operation_id?: string, code?: string, statusCode?: number, transportError?: string }
 const active = new Map<string, Promise<Reply>>()
@@ -91,7 +92,10 @@ export function submitAI<T>(url: string, body?: unknown, timeout = 300_000): Pro
   const input = JSON.stringify([owner, url, body])
   let request = active.get(input)
   if (!request) {
-    request = run(url, body, owner, input, timeout).finally(() => active.delete(input))
+    request = withModelQuota(body, (limit) => {
+      const target = limit === undefined ? url : url + (url.includes('?') ? '&' : '?') + 'model_point_limit=' + limit
+      return run(target, body, owner, input, timeout)
+    }).finally(() => active.delete(input))
     active.set(input, request)
   }
   return request as Promise<ApiResponse<T>>

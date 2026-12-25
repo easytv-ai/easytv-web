@@ -235,14 +235,14 @@ export function matrixResolution(wanted: string, resolutions?: string[]) {
   }
 }
 
-/** 图片参数：规格给 ratio，其余沿用源节点的档位（没写就用 Inspector 的默认档） */
+/** 图片参数：规格给 ratio，其余沿用源节点的档位（未选择的档位不提交） */
 function imageParams(source: MatrixSource, platform: MatrixPlatform) {
   const base = source.params || {}
   return {
     count: 1,
     ratio: platform.ratio,
-    quality: typeof base.quality === 'string' ? base.quality : 'std',
-    clarity: typeof base.clarity === 'string' ? base.clarity : '2K',
+    ...(base.quality ? { quality: base.quality } : {}),
+    ...(base.clarity ? { clarity: base.clarity } : {}),
   }
 }
 

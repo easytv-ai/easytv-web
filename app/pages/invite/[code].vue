@@ -20,7 +20,7 @@ definePageMeta({
 const route = useRoute()
 const localePath = useLocalePath()
 const { isLoggedIn, hydrate } = useAuth()
-const { growth, load: loadAppConfig } = useStudioAppConfig()
+const { growth, login, loaded, load: loadAppConfig } = useStudioAppConfig()
 
 const code = computed(() => String(Array.isArray(route.params.code) ? route.params.code[0] : route.params.code ?? '').trim().toUpperCase())
 
@@ -47,6 +47,7 @@ const { data, pending } = await useAsyncData(
       profile: profileRes?.success && profileRes.data ? profileRes.data as AuthorProfile : null,
       works: worksRes?.success && worksRes.data ? (worksRes.data.items ?? []).slice(0, WORK_LIMIT) as Work[] : [],
       growth: normalizeGrowth(rawConfig?.growth),
+      canRegister: rawConfig?.registration_enabled !== false && rawConfig?.password_register_enabled !== false,
     }
   },
   { watch: [code] },
@@ -58,8 +59,10 @@ const works = computed(() => data.value?.works ?? [])
 const name = computed(() => invite.value?.nickname || profile.value?.nickname || t('创作者'))
 const invalid = computed(() => !pending.value && !invite.value)
 
-const signupPoints = computed(() => data.value?.growth?.signup_points || growth.value?.signup_points || 0)
-const inviteePoints = computed(() => data.value?.growth?.invite_invitee_points || growth.value?.invite_invitee_points || 100)
+const canRegister = computed(() => loaded.value ? login.value.register : data.value?.canRegister === true)
+const currentGrowth = computed(() => growth.value ?? data.value?.growth)
+const signupPoints = computed(() => canRegister.value ? currentGrowth.value?.signup_points ?? 0 : 0)
+const inviteePoints = computed(() => canRegister.value ? currentGrowth.value?.invite_invitee_points ?? 0 : 0)
 
 const { openLogin } = useLoginModal()
 
@@ -93,7 +96,7 @@ onMounted(() => {
   }
   if (invite.value)
     mergeAttribution({ ref: code.value })
-  void loadAppConfig()
+  void loadAppConfig(true)
 })
 
 watch(isLoggedIn, (on) => {
@@ -136,7 +139,9 @@ function stopPreview(event: MouseEvent) {
 
       <template v-else>
         <section class="invite-hero">
-          <span class="invite-hero__avatar">{{ name.slice(0, 1) }}</span>
+          <span class="invite-hero__avatar" aria-hidden="true">
+            <StudioAvatar :src="profile?.avatar" :name="name" />
+          </span>
           <h1>{{ t('{name} 邀请你加入 EasyTV', { name }) }}</h1>
           <p class="invite-hero__lead">{{ t('用 EasyTV 画布把想法拆成镜头，一键生成图片与视频') }}</p>
           <dl v-if="profile" class="invite-hero__stats">
@@ -146,12 +151,12 @@ function stopPreview(event: MouseEvent) {
           </dl>
         </section>
 
-        <section class="invite-gift">
+        <section v-if="signupPoints || inviteePoints" class="invite-gift">
           <div v-if="signupPoints" class="invite-gift__item">
             <UIcon name="i-lucide-gift" class="size-5" />
             <span>{{ t('注册即得 {n} 积分新人礼包', { n: signupPoints }) }}</span>
           </div>
-          <div class="invite-gift__item">
+          <div v-if="inviteePoints" class="invite-gift__item">
             <UIcon name="i-lucide-clapperboard" class="size-5" />
             <span>{{ t('完成首条视频再得 {n} 积分', { n: inviteePoints }) }}</span>
           </div>
@@ -195,7 +200,7 @@ function stopPreview(event: MouseEvent) {
     </main>
 
     <footer v-if="!invalid && invite" class="invite-actions">
-      <button type="button" class="plan-btn plan-btn--solid invite-actions__primary" @click="openInviteRegister">{{ t('注册领取') }}</button>
+      <button v-if="canRegister" type="button" class="plan-btn plan-btn--solid invite-actions__primary" @click="openInviteRegister">{{ signupPoints ? t('注册领取') : t('注册开始创作') }}</button>
       <button type="button" class="invite-actions__login" @click="openInviteLogin">{{ t('已有账号，登录') }}</button>
     </footer>
   </div>

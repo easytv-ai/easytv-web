@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tokenRateLabel } from '~/utils/model-price'
 import { useVueFlow } from '@vue-flow/core'
 import preferenceApi from '~/api/preference'
 import subjectApi from '~/api/subject'
@@ -8,9 +9,10 @@ import CanvasSubjectPicker from '~/components/canvas/CanvasSubjectPicker.vue'
 import CanvasNodeCandidates from '~/components/canvas/CanvasNodeCandidates.vue'
 import type { GenerationModel, GenerationModelDetail, GeneratePayload, NodeCandidate, Subject } from '~/types/creative'
 import { modelKeepInfo } from '~/utils/canvas-reroll'
-import { audioTaskSeconds, effectiveUnitPrice, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, modelPromoDisplay, priceFactorOf, smartDurationSeconds, withStyleRefs } from '~/utils/model-price'
-import { canvasImageFrame, canvasImageSpec, canvasPanoramaSizes, canvasParamEnum } from '~/utils/canvas-image-spec'
-import { canvasVideoExtraFields, canvasVideoSpec } from '~/utils/canvas-video-spec'
+import { effectiveUnitPrice, modelFreeCovers, freeQuotaLabel, estimateAudioPoints, estimateImagePoints, estimateSecondDuration, estimateTaskPoints, isGenerationModel, modelPromoDisplay, priceFactorOf, smartDurationSeconds, withStyleRefs } from '~/utils/model-price'
+import { canvasAudioFields, canvasFieldParams, canvasImageSpec, isPanoramaSizeText, resolveCanvasImageSize, validCustomSize } from '~/utils/canvas-image-spec'
+import { canvasVideoExtraFields, canvasVideoSpec, resolveCanvasVideoSelection, videoDurationValues } from '~/utils/canvas-video-spec'
+import CanvasImageSize from './CanvasImageSize.vue'
 import { nodeRatio } from '~/utils/canvas-node-params'
 import { canvasModeLimitText, canvasRefSupport, canvasThumbIssue, canvasVideoModes, canvasVideoSelection, videoReferenceIssue, type CanvasRefRole } from '~/utils/canvas-reference-support'
 import { useCanvasReferenceImages } from '~/composables/useCanvasReferenceImages'
@@ -30,7 +32,6 @@ import { useToast } from '#imports'
 import type { TalkingData } from '~/utils/canvas-talking'
 import { buildTalkingPrompt, hasNativeAudio, normalizeTalkingData, TALKING_FRAMINGS, TALKING_PRESET, TALKING_SCRIPT_MAX, TALKING_TONES, talkingDuration, talkingFramingLabel, talkingToneLabel } from '~/utils/canvas-talking'
 import {
-  AUDIO_KIND_DEFAULT_SECONDS,
   AUDIO_KINDS,
   AUDIO_MOODS,
   applyAudioMoodPrompt,
@@ -141,20 +142,7 @@ function normalizeVideoMode(mode: unknown): VideoModeId {
 }
 const EXTRA_THUMB_KEYS = new Set(['style', 'cast', 'set', 'voice'])
 
-const QUALITY_ITEMS = [
-  { id: 'low', label: t('低画质') },
-  { id: 'std', label: t('标准画质') },
-  { id: 'high', label: t('高画质') },
-  { id: 'xhigh', label: 'XHigh' },
-  { id: 'max', label: 'Max' },
-] as const
-
-const CLARITY_ITEMS = ['0.5K', '1K', '2K', '4K'] as const
-const RATIO_ITEMS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'] as const
 const COUNT_ITEMS = [1, 2, 4] as const
-const VIDEO_RES_ITEMS = ['480P', '720P', '1080P'] as const
-const VIDEO_DURATION_ITEMS = ['5s', '10s', '15s'] as const
-const AUDIO_DURATION_ITEMS = ['5s', '10s', '15s', '30s'] as const
 
 function ratioBox(ratio: string) {
   const [rawW, rawH] = ratio.split(':')
@@ -171,7 +159,7 @@ function ratioBox(ratio: string) {
   }
 }
 
-const UNIT_LABEL: Record<string, string> = { second: '秒', image: '张', call: '次' }
+const UNIT_LABEL: Record<string, string> = { second: '秒', image: '张', call: '次', million_chars: 'canvas.media.millionChars', million_seconds: 'canvas.media.millionSeconds' }
 
 type ModelOption = {
   id: string
@@ -204,16 +192,16 @@ function warmModelIcons(rows: readonly { icon?: string }[]) {
 function apiModelsFor(kind: string, only?: (item: GenerationModel) => boolean): ModelOption[] {
   const type = taskTypeOf(kind)
   return generationModels.value
-    .filter(item => item.type === type && (!only || only(item)))
+    .filter(item => item.type === type && isGenerationModel(item) && (!only || only(item)))
     .map((item) => {
       const detail = peekModelDetail(item.model)
       const info = detail?.gateway_available ? detail : null
-      const promo = item.priced ? modelPromoDisplay(item, isMember.value) : null
+      const promo = item.priced && item.unit !== 'million_tokens' ? modelPromoDisplay(item, isMember.value) : null
       const keep = modelKeepInfo(item)
       return {
         id: item.model,
         name: shortModelName(item),
-        desc: info?.description?.trim() || '',
+        desc: item.unit === 'million_tokens' ? tokenRateLabel(item, t, true) : info?.description?.trim() || '',
         vendorInfo: [info?.vendor?.name?.trim(), info?.category?.trim()].filter(Boolean).join(' · '),
         icon: modelIconName(item, detail),
         ...(promo ? { promo: { ...promo, unit: UNIT_LABEL[item.unit] || '次' } } : {}),
@@ -484,12 +472,6 @@ const specMenu = ref(false)
 /** 触发 models 计算属性在详情缓存写入后刷新副文案 */
 const modelDetailTick = ref(0)
 const modelId = ref(defaultModel(props.kind))
-/** data.params 里的枚举值：只认面板上真有的档位，其余（模型乱写的）当没给 */
-function paramEnum<T extends string>(key: string, items: readonly T[], fallback: T): T {
-  const raw = props.params?.[key]
-  const value = typeof raw === 'string' ? raw : ''
-  return (items as readonly string[]).includes(value) ? value as T : fallback
-}
 /** 具体档位由模型声明决定（如 resolution），这里只挡空值，合法性交给下面的 watch */
 function paramText(key: string, fallback: string): string {
   const raw = props.params?.[key]
@@ -504,14 +486,12 @@ function paramSeconds(key: string, fallback: string): string {
     return 'auto'
   return Number.isFinite(n) && n > 0 ? `${n}s` : fallback
 }
-const quality = ref<(typeof QUALITY_ITEMS)[number]['id']>(paramEnum('quality', QUALITY_ITEMS.map(item => item.id), 'std'))
-const clarity = ref<(typeof CLARITY_ITEMS)[number]>(paramEnum('clarity', CLARITY_ITEMS, '2K'))
 const storedRatio = nodeRatio(props.params)
-const ratio = ref(storedRatio && (props.kind !== 'image' || RATIO_ITEMS.some(item => item === storedRatio)) ? storedRatio : '16:9')
+const ratio = ref(storedRatio || '')
 const count = ref<(typeof COUNT_ITEMS)[number]>(1)
-const videoRes = ref<string>(paramText('resolution', '720P'))
-const videoDuration = ref<string>(paramSeconds('duration', '5s'))
-const audioDuration = ref<string>(paramSeconds('duration', '10s'))
+const videoRes = ref<string>(paramText('resolution', ''))
+const videoDuration = ref<string>(paramSeconds('duration', ''))
+const audioDuration = ref<string>(paramSeconds('duration', ''))
 const audioLang = ref(paramText('lang', 'zh'))
 const audioVoice = ref(typeof props.params?.voice === 'string' ? props.params.voice : '')
 const audioOn = ref(typeof props.params?.audio === 'boolean' ? props.params.audio : true)
@@ -648,7 +628,6 @@ const currentModel = computed<ModelOption>(() => {
   return models.value[0] ?? { id: '', name: noModelsText.value.title, desc: noModelsText.value.desc }
 })
 const currentMode = computed(() => VIDEO_MODES.find(item => item.id === activeMode.value) ?? VIDEO_MODES[0]!)
-const qualityLabel = computed(() => qualityItems.value.find(item => item.id === selectedQuality.value)?.label ?? t('标准画质'))
 function ratioLabel(item: string) {
   const key = item.trim().toLowerCase()
   if (key === 'adaptive' || key === 'auto')
@@ -661,33 +640,22 @@ function durationLabel(seconds: number) {
   return `${seconds}s`
 }
 const specSummary = computed(() => {
-  if (isVideo.value || isDirector.value)
-    return `${ratioLabel(ratio.value)} · ${videoRes.value} · ${durationLabel(videoSeconds.value)}`
+  if (isVideo.value || isDirector.value) {
+    return [
+      ratioItems.value.includes(ratio.value) && ratioLabel(ratio.value),
+      videoResItems.value.includes(videoRes.value) && videoRes.value,
+      videoSeconds.value && durationLabel(videoSeconds.value),
+    ].filter(Boolean).join(' · ') || t('canvas.inspector.advanced')
+  }
   if (isAudio.value) {
-    if (audioUsesVoice(audioKind.value))
-      return `${audioDuration.value} · ${langLabel(audioLang.value)}`
     const mood = AUDIO_MOODS.find(item => item.id === audioMood.value)
-    return `${audioDuration.value} · ${mood ? t(`canvas.audio.mood.${mood.id}`) : t(`canvas.audio.kind.${audioKind.value}`)}`
+    const label = audioUsesVoice(audioKind.value) ? langLabel(audioLang.value) : mood ? t(`canvas.audio.mood.${mood.id}`) : t(`canvas.audio.kind.${audioKind.value}`)
+    return [audioDurationItems.value.includes(audioDuration.value) && audioDuration.value, label].filter(Boolean).join(' · ')
   }
-  if (isPanorama.value) {
-    if (!panoramaDetailReady.value)
-      return t('canvas.inspector.size')
-    if (!panoramaSizes.value.length)
-      return t('canvas.inspector.noPanoramaSize')
-    const label = `2:1 · ${panoramaSize.value.replace(/x/i, '×')}`
-    return acceptsImageQuality.value ? `${label} · ${qualityLabel.value}` : label
-  }
-  if (imageFrame.value?.active) {
-    const head = imageFrame.value.clarities.length ? `${ratio.value} · ${clarity.value}` : ratio.value
-    return `${head} · ${count.value}${t('张')}`
-  }
-  if (imageSpec.value.declared) {
-    const { size, aspect_ratio: aspect, ratio: shape } = imageValues.value
-    const head = typeof size === 'string' && size ? size.replace(/x/i, '×') : ratioLabel(String(aspect || shape || '')) || t('canvas.inspector.size')
-    return `${head} · ${count.value}${t('张')}`
-  }
-  const level = acceptsImageQuality.value ? qualityLabel.value : selectedClarity.value
-  return `${ratio.value} · ${level} · ${count.value}${t('张')}`
+  const { size, aspect_ratio: aspect, ratio: shape, clarity, resolution } = imageValues.value
+  if (isPanorama.value)
+    return panoramaNoSize.value ? t('canvas.inspector.noPanoramaSize') : String(size || t('canvas.inspector.size'))
+  return [size, aspect || shape, clarity, resolution, String(count.value) + t('张')].filter(Boolean).join(' · ')
 })
 /** 详情缓存里只有图标时 peek 会返回半截对象，不能拿来计价 */
 function detailHasPricing(detail: GenerationModelDetail | null): detail is GenerationModelDetail {
@@ -702,90 +670,17 @@ const currentApiModel = computed(() => {
     return detail
   return generationModels.value.find(item => item.model === modelId.value) ?? null
 })
-/** 与网关一致，支持 edits 或明确配置画质档的模型可以选择画质。 */
-const acceptsImageQuality = computed(() => currentApiModel.value?.image_input === 'edits' || !!currentApiModel.value?.price_factors?.image_quality)
-const qualityItems = computed(() => QUALITY_ITEMS.filter(item =>
-  (item.id !== 'xhigh' && item.id !== 'max') || currentApiModel.value?.price_factors?.image_quality?.[item.id],
-))
-const selectedQuality = computed(() => qualityItems.value.some(item => item.id === quality.value) ? quality.value : 'std')
-const clarityItems = computed(() => {
-  const name = modelId.value.toLowerCase().split('/').pop()
-  if (name === 'gemini-3.1-flash-lite-image')
-    return ['1K'] as const
-  // 0.5K 的网关降级尺寸为 512×512，只在方图下提供。
-  return CLARITY_ITEMS.filter(item => name === 'gemini-3.1-flash-image'
-    ? item !== '0.5K' || ratio.value === '1:1'
-    : item !== '0.5K' && item !== '4K')
-})
-const selectedClarity = computed(() => clarityItems.value.find(item => item === clarity.value) ?? '1K')
-/** 视频参数卡：详情 params.video.properties 声明了什么就显示什么 */
 const videoSpec = computed(() => {
   void modelDetailTick.value
   const detail = peekModelDetail(modelId.value)
-  return canvasVideoSpec(detail?.params ? detail : null)
+  return canvasVideoSpec(detail?.params ? detail : currentApiModel.value)
 })
-/** 全景只使用当前模型能出的 2:1 尺寸，不再对所有模型写死 2048x1024 */
-const panoramaSizes = computed(() => {
-  if (!isPanorama.value)
-    return []
-  void modelDetailTick.value
-  const detail = peekModelDetail(modelId.value)
-  return canvasPanoramaSizes(detail?.params ? detail : null)
-})
-const panoramaDetailReady = computed(() => {
-  if (!isPanorama.value)
-    return false
-  void modelDetailTick.value
-  return Boolean(peekModelDetail(modelId.value)?.params)
-})
-const panoramaSize = ref(paramText('size', ''))
-watch([panoramaSizes, () => props.params?.size], ([list, stored]) => {
-  if (typeof stored === 'string' && list.includes(stored))
-    panoramaSize.value = stored
-  else if (list.length && !list.includes(panoramaSize.value))
-    panoramaSize.value = list[0] || ''
-}, { immediate: true })
-/** 模型详情已经到了、但给不出 2:1：生成键置灰，避免发出去再被拦住 */
-const panoramaNoSize = computed(() => isPanorama.value && panoramaDetailReady.value && !panoramaSizes.value.length)
-/** 图片参数卡：详情 params.image.properties 声明了可用字段才换掉画质 / 清晰度 / 比例 */
 const imageSpec = computed(() => {
   void modelDetailTick.value
-  const detail = peekModelDetail(modelId.value)
-  return canvasImageSpec(isImage.value && !isPanorama.value && detail?.params ? detail : null)
+  return canvasImageSpec(isImage.value ? peekModelDetail(modelId.value) : null, isPanorama.value)
 })
-/** 图片画幅：比例管形状，清晰度管像素。模型给了 size 才换掉像素下拉。 */
-const imageFrame = computed(() => {
-  if (!isImage.value || isPanorama.value)
-    return null
-  void modelDetailTick.value
-  const detail = peekModelDetail(modelId.value)
-  const frame = canvasImageFrame(detail?.params ? detail : null)
-  return frame.active ? frame : null
-})
-const imageOutputSize = computed(() => imageFrame.value?.sizeFor(ratio.value, clarity.value) || '')
-const frameClarities = computed(() => imageFrame.value?.claritiesFor?.(ratio.value) ?? imageFrame.value?.clarities ?? [])
-watch(frameClarities, (items) => {
-  if (items.length && !items.includes(clarity.value))
-    clarity.value = (items.includes('1K') ? '1K' : items[0]) as typeof clarity.value
-}, { flush: 'sync' })
-watch(imageFrame, (frame) => {
-  if (!frame)
-    return
-  const stored = nodeRatio(props.params) || ''
-  if (frame.ratios.includes(stored))
-    ratio.value = stored
-  else if (!frame.ratios.includes(ratio.value))
-    ratio.value = frame.ratioDefault
-  const storedClarity = typeof props.params?.clarity === 'string' ? props.params.clarity : ''
-  if (frameClarities.value.includes(storedClarity))
-    clarity.value = storedClarity as typeof clarity.value
-  else if (frameClarities.value.includes(frame.clarityDefault) && !frameClarities.value.includes(clarity.value))
-    clarity.value = frame.clarityDefault as typeof clarity.value
-}, { immediate: true })
-const imageExtraFields = computed(() => {
-  const hidden = imageFrame.value ? new Set(['size', 'ratio', 'aspect_ratio']) : new Set<string>()
-  return imageSpec.value.fields.filter(field => !hidden.has(field.name))
-})
+const panoramaNoSize = computed(() => isPanorama.value && modelOptionsReady.value && !imageSpec.value.fields.some(field => field.name === 'size'))
+const panoramaInvalid = computed(() => isPanorama.value && !isPanoramaSizeText(String(imageValues.value.size || '')))
 /** 视频参数卡没画的字段（例如返回尾帧），和图片同一套控件 */
 const videoExtra = computed(() => {
   void modelDetailTick.value
@@ -965,6 +860,24 @@ const modeAside = computed(() => {
 })
 const imageValues = ref<Record<string, string | boolean | number>>({})
 const imageTouched = ref<Record<string, boolean>>({})
+let pendingImageModel = ''
+const imageSizeField = computed(() => imageSpec.value.fields.find(field => field.name === 'size' && (field.sizeSpec || field.kind === 'select')))
+const imageOtherFields = computed(() => imageSpec.value.fields.filter(field => field !== imageSizeField.value))
+const imageSizeValue = computed(() => String(imageValues.value.size ?? ''))
+const invalidSize = computed(() => {
+  const field = imageSizeField.value
+  const value = imageSizeValue.value
+  return !!field?.sizeSpec && !!value && !field.options.includes(value) && !validCustomSize(value, field.sizeSpec)
+})
+function editImageSize(value: string) {
+  imageTouched.value.size = true
+  imageValues.value.size = value
+}
+function commitImageSize(value: string) {
+  editImageSize(value)
+  if (!invalidSize.value && !panoramaInvalid.value)
+    persistImageParam('size', value)
+}
 function imageStored(name: string): unknown {
   if (name === 'aspect_ratio' || name === 'ratio')
     return nodeRatio(props.params)
@@ -975,11 +888,11 @@ function imageStored(name: string): unknown {
 }
 function coerceImageValue(field: { kind: string, options: string[], defaultValue: string | boolean | number, min?: number, max?: number }, raw: unknown): string | boolean | number {
   if (field.kind === 'boolean')
-    return typeof raw === 'boolean' ? raw : Boolean(field.defaultValue)
+    return typeof raw === 'boolean' ? raw : field.defaultValue
   if (field.kind === 'select') {
     const text = String(raw ?? '').trim()
     const hit = field.options.find(item => item.toLowerCase() === text.toLowerCase())
-    return hit || String(field.defaultValue ?? field.options[0] ?? '')
+    return hit || String(field.defaultValue ?? '')
   }
   if (field.kind === 'number') {
     if (raw === '' || raw === undefined || raw === null)
@@ -1017,6 +930,10 @@ function commitVideoExtra(field: Parameters<typeof coerceImageValue>[0] & { name
   const raw = (event.target as HTMLInputElement).value
   setVideoExtra(field.name, raw.trim() === '' ? '' : coerceImageValue(field, raw))
 }
+watch(modelId, () => {
+  imageTouched.value = {}
+  imageValues.value = {}
+})
 watch(imageSpec, (spec) => {
   if (!spec.declared) {
     imageValues.value = {}
@@ -1024,21 +941,33 @@ watch(imageSpec, (spec) => {
   }
   const next: Record<string, string | boolean | number> = {}
   const touched = { ...imageTouched.value }
+  const switched = pendingImageModel === modelId.value && !!pendingImageModel
   for (const field of spec.fields) {
     const fromNode = imageStored(field.name)
     if (fromNode !== undefined)
       touched[field.name] = true
     const raw = touched[field.name] ? (imageValues.value[field.name] ?? fromNode) : fromNode
-    next[field.name] = coerceImageValue(field, raw)
+    if (field === imageSizeField.value) {
+      // 详情缓存刷新时保留输入中的宽高，切换模型时重新校验节点尺寸。
+      next.size = !switched && touched.size && imageValues.value.size !== undefined
+        ? imageValues.value.size
+        : resolveCanvasImageSize(field, switched ? fromNode : raw ?? field.defaultValue, isPanorama.value)
+    }
+    else {
+      next[field.name] = coerceImageValue(field, raw)
+    }
   }
   imageTouched.value = touched
   imageValues.value = next
+  pendingImageModel = ''
+  if (switched && imageSizeField.value && next.size !== undefined)
+    persistImageParam('size', next.size)
 }, { immediate: true })
 const videoExtraValues = ref<Record<string, string | boolean | number>>({})
 const videoExtraTouched = ref<Record<string, boolean>>({})
 /** 用户改过视频规格后，详情缓存再刷不能把档位打回默认 */
 let specDirty = false
-let appliedSpecModel = ''
+let pendingVideoModel = ''
 function setVideoExtra(name: string, value: string | boolean | number) {
   videoExtraTouched.value = { ...videoExtraTouched.value, [name]: true }
   videoExtraValues.value = { ...videoExtraValues.value, [name]: value }
@@ -1062,49 +991,22 @@ watch(videoExtra, (fields) => {
   videoExtraTouched.value = touched
   videoExtraValues.value = next
 }, { immediate: true })
-const audioVoiceEnum = computed(() => {
+const audioVoiceField = computed(() => {
   void modelDetailTick.value
   if (!isAudio.value)
     return null
   const detail = peekModelDetail(modelId.value)
-  return canvasParamEnum(detail?.params ? detail : null, 'audio', 'voice')
+  return canvasAudioFields(detail).find(field => field.name === 'voice')
 })
-const audioVoiceOptions = computed(() => {
-  const values = audioVoiceEnum.value?.values ?? []
-  const current = audioVoice.value.trim()
-  if (current && !values.some(item => item.toLowerCase() === current.toLowerCase()))
-    return [current, ...values]
-  return values
+const audioVoiceOptions = computed(() => audioVoiceField.value?.options || [])
+const selectedVoice = computed(() => {
+  const field = audioVoiceField.value
+  return field ? String(coerceImageValue(field, audioVoice.value)).trim() : ''
 })
 const audioVoiceSelectOptions = computed(() => audioVoiceOptions.value.map(item => ({ value: item, label: item })))
-const ratioItems = computed(() => {
-  if (imageFrame.value?.active)
-    return imageFrame.value.ratios
-  if (isVideo.value || isDirector.value)
-    return videoSpec.value.ratios
-  return [...RATIO_ITEMS]
-})
-const showVideoAudio = computed(() => videoSpec.value.audio !== 'hide')
-
-/**
- * 时长选项：模型声明了 durations 就只给这些秒数（API.md 6.1），否则用通用档位。
- * sora-2 只吃 4/8/12 秒，硬给 10 秒网关会回 400，用户白等一轮再退款。
- */
-function durationItems(fallback: readonly string[]) {
-  const list = currentApiModel.value?.durations
-  if (!list?.length)
-    return [...fallback]
-  return list.map(n => `${n}s`)
-}
-/** 详情已按后台可选档校正网关枚举，详情未到时使用列表档或通用档。 */
-const videoResItems = computed(() => {
-  if ((isVideo.value || isDirector.value) && videoSpec.value.resolutionsDeclared)
-    return videoSpec.value.resolutions
-  const list = currentApiModel.value?.resolutions
-  if (!list?.length)
-    return [...VIDEO_RES_ITEMS]
-  return list
-})
+const ratioItems = computed(() => videoSpec.value.ratios)
+const showVideoAudio = computed(() => videoSpec.value.audio === 'show')
+const videoResItems = computed(() => videoSpec.value.resolutions)
 /**
  * 档位被模型「改掉」的记录（API.md 39.5）：用户选过 / 节点上存着的时长、分辨率，当前模型不支持时会落到第一档。
  * 不静默改：记下从哪档改到哪档，提交时由 planCanvasGenerate 提示一次。
@@ -1144,47 +1046,32 @@ function pickVideoDuration(item: string) {
 function pickRatio(item: string) {
   ratio.value = item
   ratioTouched.value = true
-  if (imageFrame.value?.active)
-    persistImageFrame()
-  else if (isVideo.value || isDirector.value) {
-    specDirty = true
-    persistVideoSpec()
-  }
-  else if (isImage.value && !isPanorama.value)
-    persistRatio()
-}
-function pickClarity(item: string) {
-  if (!imageFrame.value?.clarities.includes(item) && !CLARITY_ITEMS.includes(item as typeof CLARITY_ITEMS[number]))
-    return
-  clarity.value = item as typeof clarity.value
-  if (imageFrame.value?.active)
-    persistImageFrame()
-}
-function persistRatio() {
-  if (writeBlocked.value)
-    return
-  emit('update:params', { ...(props.params || {}), ratio: ratio.value })
+  specDirty = true
+  persistVideoSpec()
 }
 /**
  * 视频规格写回节点。检查器按选中节点卸载重装，只留在面板里的分辨率 / 时长会丢。
  * 接一条参考图就会换选区，所以用户改过的规格必须在节点上。
  */
-function videoSpecParams(): Record<string, unknown> {
+function videoSpecParams(switched = false): Record<string, unknown> {
   const next: Record<string, unknown> = { ...(props.params || {}) }
-  if (ratioTouched.value)
-    next.ratio = ratio.value
-  if (specChosen.resolution && videoRes.value)
-    next.resolution = videoRes.value
-  if (specChosen.duration) {
-    if (videoDuration.value === 'auto')
-      next.duration = -1
-    else {
-      const seconds = Number.parseInt(videoDuration.value)
-      if (seconds > 0)
-        next.duration = seconds
-    }
+  if (switched) {
+    // 节点还会用于批量生成，不能留下新模型没有的旧档位。
+    delete next.aspect_ratio
+    if (!ratioItems.value.length)
+      delete next.ratio
+    if (!videoResItems.value.length)
+      delete next.resolution
+    if (!videoSpec.value.durationsDeclared)
+      delete next.duration
   }
-  if (audioTouched.value && videoSpec.value.audio !== 'hide')
+  if (ratioTouched.value && ratioItems.value.includes(ratio.value))
+    next.ratio = ratio.value
+  if (specChosen.resolution && videoResItems.value.includes(videoRes.value))
+    next.resolution = videoRes.value
+  if (specChosen.duration && videoSeconds.value)
+    next.duration = videoSeconds.value
+  if (audioTouched.value && showVideoAudio.value)
     next.audio = audioOn.value
   if (promptExtendTouched.value && videoSpec.value.promptExtendDeclared)
     next.prompt_extend = promptExtend.value
@@ -1217,10 +1104,10 @@ function sameParams(prev: Record<string, unknown> | null | undefined, next: Reco
   }
   return true
 }
-function persistVideoSpec() {
+function persistVideoSpec(switched = false) {
   if (writeBlocked.value || (!isVideo.value && !isDirector.value))
     return
-  const next = videoSpecParams()
+  const next = videoSpecParams(switched)
   if (sameParams(props.params, next))
     return
   emit('update:params', next)
@@ -1235,17 +1122,6 @@ function persistImageParam(name: string, value: string | boolean | number) {
     delete next[name]
   if (!sameParams(props.params, next))
     emit('update:params', next)
-}
-function persistImageFrame() {
-  if (writeBlocked.value || !imageFrame.value?.active)
-    return
-  const next: Record<string, unknown> = { ...(props.params || {}), ratio: ratio.value }
-  if (imageFrame.value.clarities.length)
-    next.clarity = clarity.value
-  const size = imageFrame.value.sizeFor(ratio.value, clarity.value)
-  if (size)
-    next.size = size
-  emit('update:params', next)
 }
 function setAudio(on: boolean) {
   audioOn.value = on
@@ -1276,12 +1152,9 @@ const videoResOptions = computed(() => videoResItems.value.map(item => ({ value:
 const videoAdvanced = computed(() => (isVideo.value || isDirector.value) && (
   videoSpec.value.promptExtendDeclared || videoSpec.value.watermarkDeclared || videoSpec.value.seedDeclared || videoExtra.value.length > 0
 ))
-const videoDurationOptions = computed(() => {
-  const options = videoDurationItems.value.map(item => ({ value: item, label: item }))
-  if (videoSpec.value.smartDuration)
-    options.unshift({ value: 'auto', label: t('智能') })
-  return options
-})
+const videoDurationOptions = computed(() => videoDurationValues(videoSpec.value).map(value => ({
+  value, label: value === 'auto' ? t('智能') : value,
+})))
 const talkingDurationOptions = computed(() => [
   { value: 'auto', label: `${t('自动')} ${talkingAutoSeconds.value}s` },
   ...videoDurationNumbers.value.map(n => ({ value: String(n), label: `${n}s` })),
@@ -1312,38 +1185,20 @@ function takeSpecAdjusted(): NonNullable<GeneratePayload['spec_adjusted']> {
   }
   return out
 }
-// 详情未到时的通用档不能用来否定已保存的模型专属档位（如 6 秒、智能时长）。
+// 等详情加载完再校验已保存的模型专属档位（如 6 秒、智能时长）。
 const loadedModelId = ref('')
 const modelOptionsReady = computed(() => Boolean(modelId.value)
   && (loadedModelId.value === modelId.value || !!peekModelDetail(modelId.value)?.params))
-watch([videoResItems, videoRes, modelOptionsReady], ([items, value, ready]) => {
-  if (!ready || !items.length || items.includes(value))
-    return
-  const match = items.find(item => item.toLowerCase() === value.toLowerCase())
-  if (!match && (isVideo.value || isDirector.value))
-    noteSpecAdjusted('resolution', value, items[0]!)
-  videoRes.value = match || items[0]!
-}, { immediate: true })
-
-const videoDurationItems = computed(() => {
-  if ((isVideo.value || isDirector.value) && videoSpec.value.durationsDeclared && videoSpec.value.durations.length)
-    return videoSpec.value.durations.map(n => `${n}s`)
-  return durationItems(VIDEO_DURATION_ITEMS)
+const videoDurationItems = computed(() => videoSpec.value.durations.map(n => String(n) + 's'))
+const audioDurationItems = computed(() => {
+  if (!isAudio.value)
+    return []
+  const field = canvasAudioFields(peekModelDetail(modelId.value)).find(item => item.name === 'duration')
+  const listed = currentApiModel.value?.durations
+  const values = listed?.length ? listed : field?.options.length ? field.options.map(Number) : [Number(field?.defaultValue)]
+  return values.filter(n => Number.isFinite(n) && n > 0).map(n => String(n) + 's')
 })
-const audioDurationItems = computed(() => durationItems(AUDIO_DURATION_ITEMS))
 
-// 换模型后原来的秒数可能不在新列表里，回落到第一档，避免提交一个该模型不支持的时长
-watch([videoDurationItems, videoDuration, modelOptionsReady], ([items, , ready]) => {
-  if (!ready)
-    return
-  if (videoDuration.value === 'auto' && videoSpec.value.smartDuration)
-    return
-  if (items.length && !items.includes(videoDuration.value)) {
-    if (isVideo.value || isDirector.value)
-      noteSpecAdjusted('duration', videoDuration.value, items[0]!)
-    videoDuration.value = items[0]!
-  }
-}, { immediate: true })
 watch([audioDurationItems, audioDuration, modelOptionsReady], ([items, , ready]) => {
   if (ready && items.length && !items.includes(audioDuration.value)) {
     if (isAudio.value)
@@ -1352,33 +1207,39 @@ watch([audioDurationItems, audioDuration, modelOptionsReady], ([items, , ready])
   }
 }, { immediate: true })
 
-/** 详情到达后，用户没选过的档位改用模型自己的默认值（万相默认自适应 / 1080P，不是面板的 16:9 / 720P） */
-watch(videoSpec, (spec) => {
-  if (!isVideo.value && !isDirector.value)
+/** 首次打开用本模型默认值，切换时按面板当前值逐项匹配，等详情到齐后一起写回。 */
+watch([videoSpec, modelOptionsReady, ratio, videoRes, videoDuration], ([spec, ready], previous) => {
+  if (!ready || (!isVideo.value && !isDirector.value))
     return
-  const ready = spec.ratiosDeclared || spec.resolutionsDeclared || spec.durationsDeclared
-  // 同一个模型的详情缓存再刷一次（接参考图也会碰到这份缓存）时，不要把用户刚改的档位打回默认
-  if (ready && appliedSpecModel === modelId.value) {
-    if (specDirty)
-      persistVideoSpec()
-    return
+  const switched = pendingVideoModel === modelId.value
+  const next = resolveCanvasVideoSelection(spec, {
+    ratio: switched || ratioTouched.value ? ratio.value : spec.ratioDefault,
+    resolution: switched || specChosen.resolution ? videoRes.value : spec.resolutionDefault,
+    duration: switched || specChosen.duration ? videoDuration.value : spec.durationDefault === -1 ? 'auto' : `${spec.durationDefault}s`,
+  })
+  if (next.resolution && next.resolution.toLowerCase() !== videoRes.value.toLowerCase())
+    noteSpecAdjusted('resolution', videoRes.value, next.resolution)
+  if (next.duration && next.duration !== videoDuration.value)
+    noteSpecAdjusted('duration', videoDuration.value, next.duration)
+  ratio.value = next.ratio
+  videoRes.value = next.resolution
+  videoDuration.value = next.duration
+  if (switched) {
+    pendingVideoModel = ''
+    ratioTouched.value = spec.ratiosDeclared
+    specChosen.resolution = spec.resolutionsDeclared
+    specChosen.duration = spec.durationsDeclared
+    if (isTalkingMode.value && talking.value.duration && !talkingManualSeconds.value)
+      patchTalking({ duration: undefined })
   }
-  if (ready)
-    appliedSpecModel = modelId.value
-  if (spec.ratiosDeclared && (!ratioTouched.value || !spec.ratios.includes(ratio.value)))
-    ratio.value = spec.ratioDefault
-  if (spec.resolutionsDeclared && !specChosen.resolution)
-    videoRes.value = spec.resolutionDefault
-  if (spec.durationsDeclared && !specChosen.duration)
-    videoDuration.value = spec.durationDefault === -1 ? 'auto' : `${spec.durationDefault}s`
   if (spec.audio === 'show' && !audioTouched.value)
     audioOn.value = spec.audioDefault
   if (spec.promptExtendDeclared && !promptExtendTouched.value)
     promptExtend.value = spec.promptExtendDefault
   if (spec.watermarkDeclared && !watermarkTouched.value)
     watermarkOn.value = spec.watermarkDefault
-  if (specDirty)
-    persistVideoSpec()
+  if (switched || (specDirty && spec !== previous[0]))
+    persistVideoSpec(switched)
 }, { immediate: true })
 
 /** 口播配置：以节点 data.talking 为准，改动即时写回节点 */
@@ -1395,7 +1256,7 @@ function onTalkingScript(event: Event) {
   keepCaret(event, value => patchTalking({ script: value.slice(0, TALKING_SCRIPT_MAX) }))
 }
 /** 自动时长档：按台词长度落到当前模型的 durations 档位（API.md 24.9） */
-const talkingAutoSeconds = computed(() => talkingDuration(talking.value.script, currentApiModel.value?.durations ?? null))
+const talkingAutoSeconds = computed(() => talkingDuration(talking.value.script, videoSpec.value.durations))
 const videoDurationNumbers = computed(() => videoDurationItems.value.map(item => Number.parseInt(item)).filter(n => n > 0))
 /** 手动改过的档位仍在当前模型档位里才生效，换模型后档位没了就回到自动 */
 const talkingManualSeconds = computed(() => {
@@ -1405,10 +1266,10 @@ const talkingManualSeconds = computed(() => {
 /** 实际提交的视频秒数：口播按台词档，智能时长是 -1，其余按面板档 */
 const videoSeconds = computed(() => {
   if (isTalkingMode.value)
-    return talkingManualSeconds.value ?? talkingAutoSeconds.value
-  if (videoDuration.value === 'auto')
+    return videoDurationNumbers.value.length ? (talkingManualSeconds.value ?? talkingAutoSeconds.value) : 0
+  if (videoDuration.value === 'auto' && videoSpec.value.smartDuration)
     return -1
-  return Number.parseInt(videoDuration.value) || 0
+  return videoDurationItems.value.includes(videoDuration.value) ? Number.parseInt(videoDuration.value) : 0
 })
 const videoIssues = computed(() => {
   const issues: Record<string, string> = {}
@@ -1429,7 +1290,7 @@ const videoIssues = computed(() => {
   }
   return issues
 })
-const mediaWarning = computed(() => imageWarning.value || Object.values(videoIssues.value)[0] || '')
+const mediaWarning = computed(() => invalidSize.value ? t('canvas.inspector.invalidSize') : imageWarning.value || Object.values(videoIssues.value)[0] || '')
 const talkingNoModel = computed(() => isTalkingMode.value && !models.value.length)
 const talkingScriptEmpty = computed(() => isTalkingMode.value && !talking.value.script.trim())
 
@@ -1489,6 +1350,10 @@ const zapCost = computed<number | string>(() => {
   if (!m.priced)
     return t('未定价')
   // 与服务端 EstimateTaskPoints 一致：促销期内按 effective_* 单价（会员取会员实际价）
+  const quota = generationModels.value.find(item => item.model === m.model) ?? m
+  const prompt = isAudio.value ? buildAudioPrompt(audioKind.value, props.prompt, audioMood.value) : props.prompt
+  if (modelFreeCovers(quota, props.params ?? {}, prompt))
+    return freeQuotaLabel(quota, t)
   const unitPrice = effectiveUnitPrice(m, isMember.value)
   const inputImages = props.attachThumbs.filter(item => item.kind === 'image').length + subjectRefCount.value
   // 图片：输出尺寸档 + 输入图数量，与服务端 ImageChargeFactor 同一口径
@@ -1497,22 +1362,22 @@ const zapCost = computed<number | string>(() => {
     return estimateImagePoints(m, isMember.value, params, withStyleRefs(inputImages, props.styleRefCount), Number(params.count))
   }
   // 智能时长（-1）服务端按模型最长一档预扣
-  let seconds = videoSeconds.value === -1 ? (m.smart_duration_seconds || smartDurationSeconds(m.durations)) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
+  const seconds = videoSeconds.value === -1 ? (m.smart_duration_seconds || smartDurationSeconds(m.durations)) : videoSeconds.value < 1 ? estimateSecondDuration(videoSeconds.value) : videoSeconds.value
   if (isAudio.value)
-    seconds = audioTaskSeconds(props.params ?? {}, buildAudioPrompt(audioKind.value, props.prompt, audioMood.value))
-  const resolution = (isVideo.value || isDirector.value) ? videoRes.value : ''
+    return estimateAudioPoints(unitPrice, m.unit, props.params ?? {}, prompt)
+  const resolution = (isVideo.value || isDirector.value) && videoResItems.value.includes(videoRes.value) ? videoRes.value : ''
   const inputSeconds = hasRefVideo.value
     ? props.attachThumbs.reduce((sum, item) => sum + (item.kind === 'video' ? Number(item.duration) || 0 : 0), 0)
     : 0
   const images = inputImages || Number(props.attachThumbs.some(item => item.key === 'first'))
-  const hasAudioOut = isTalkingMode.value || ((isVideo.value || isDirector.value) && videoSpec.value.audio !== 'hide' && audioOn.value)
+  const hasAudioOut = isTalkingMode.value || ((isVideo.value || isDirector.value) && showVideoAudio.value && audioOn.value)
   const factor = priceFactorOf(m.price_factors, resolution, hasRefVideo.value, seconds, inputSeconds, m.model, images, hasAudioOut)
   return estimateTaskPoints(unitPrice, m.unit, 1, seconds, factor)
 })
 /** 把「预计扣 {n} 积分」拆开，数字单独占一位，文案本身不跟着卸载 */
 const COST_SLOT = '\uE000'
 const costPhrase = computed(() => {
-  const text = t('预计扣 {n} 积分', { n: COST_SLOT })
+  const text = t(currentApiModel.value?.unit === 'million_tokens' ? 'tokenBilling.cap' : '预计扣 {n} 积分', { n: COST_SLOT })
   const at = text.indexOf(COST_SLOT)
   if (at < 0)
     return { before: text, after: '' }
@@ -1545,10 +1410,8 @@ const countUnit = computed(() => {
 watch(() => props.params, (params) => {
   if (!params)
     return
-  quality.value = paramEnum('quality', QUALITY_ITEMS.map(item => item.id), quality.value)
-  clarity.value = paramEnum('clarity', CLARITY_ITEMS, clarity.value)
   const nextRatio = nodeRatio(params)
-  if (nextRatio && (!isImage.value || ratioItems.value.includes(nextRatio))) {
+  if (nextRatio && !isImage.value && ratioItems.value.includes(nextRatio)) {
     ratioTouched.value = true
     ratio.value = nextRatio
   }
@@ -1576,7 +1439,9 @@ watch(() => props.params, (params) => {
       if (typeof stored !== 'string' && typeof stored !== 'boolean' && typeof stored !== 'number')
         continue
       touched[field.name] = true
-      next[field.name] = coerceImageValue(field, stored)
+      next[field.name] = field === imageSizeField.value
+        ? resolveCanvasImageSize(field, stored, isPanorama.value)
+        : coerceImageValue(field, stored)
     }
     imageTouched.value = touched
     imageValues.value = next
@@ -1632,64 +1497,25 @@ onMounted(() => {
 /** 生成参数：透传给 POST /user/task 的 params（API.md 1.4） */
 function generationParams() {
   const params: Record<string, unknown> = { count: isImage.value && !isPanorama.value ? count.value : 1 }
-  if (isPanorama.value) {
-    if (panoramaSizes.value.includes(panoramaSize.value))
-      params.size = panoramaSize.value
-    if (acceptsImageQuality.value)
-      params.quality = selectedQuality.value
-  }
-  else if (isImage.value && imageFrame.value?.active) {
-    for (const field of imageSpec.value.fields) {
-      if (field.name === 'size' || field.name === 'ratio' || field.name === 'aspect_ratio')
-        continue
-      const value = imageValues.value[field.name]
-      if (value === '' || value === undefined)
-        continue
-      if (field.kind === 'number') {
-        const n = Number(value)
-        if (Number.isFinite(n))
-          params[field.name] = n
-        continue
-      }
-      params[field.name] = value
-    }
-    params.ratio = ratio.value
-    if (imageFrame.value.clarities.length)
-      params.clarity = clarity.value
-    const size = imageFrame.value.sizeFor(ratio.value, clarity.value)
-    if (size)
-      params.size = size
-  }
-  else if (isImage.value && imageSpec.value.declared) {
-    for (const field of imageSpec.value.fields) {
-      const value = imageValues.value[field.name]
-      if (value === '' || value === undefined)
-        continue
-      if (field.kind === 'number') {
-        const n = Number(value)
-        if (Number.isFinite(n))
-          params[field.name] = n
-        continue
-      }
-      params[field.name] = value
-    }
-  }
-  else if (isImage.value) {
-    params.ratio = ratio.value
-    if (acceptsImageQuality.value)
-      params.quality = selectedQuality.value
-    else
-      params.clarity = selectedClarity.value
+  if (isImage.value)
+    Object.assign(params, canvasFieldParams(imageSpec.value.fields, imageValues.value))
+  if (isVideo.value || isDirector.value) {
+    if (ratioItems.value.includes(ratio.value))
+      params.ratio = ratio.value
+    if (videoResItems.value.includes(videoRes.value))
+      params.resolution = videoRes.value
+    if (videoSeconds.value)
+      params.duration = videoSeconds.value
   }
   if (isTalkingMode.value) {
     // 口播（API.md 24.9）：有首帧图（连线的图片 / 角色 / 主体）按首帧提交，否则走全能参考；强制带声
     const hasFrame = firstThumb.value?.kind === 'image' || extraThumbs.value.some(item => item.key === 'cast') || subjectIds.value.length > 0
-    Object.assign(params, { mode: hasFrame ? 'i2v' : 'reference', ratio: ratio.value, resolution: videoRes.value, duration: videoSeconds.value, audio: true, preset: TALKING_PRESET })
+    Object.assign(params, { mode: hasFrame ? 'i2v' : 'reference', audio: true, preset: TALKING_PRESET })
   }
   else if (isVideo.value || isDirector.value) {
     const spec = videoSpec.value
-    Object.assign(params, { mode: activeMode.value, ratio: ratio.value, resolution: videoRes.value, duration: videoSeconds.value })
-    if (spec.audio !== 'hide')
+    params.mode = activeMode.value
+    if (spec.audio === 'show')
       params.audio = audioOn.value
     if (spec.promptExtendDeclared)
       params.prompt_extend = promptExtend.value
@@ -1699,27 +1525,18 @@ function generationParams() {
     const seed = Number.parseInt(seedRaw)
     if (spec.seedDeclared && seedRaw !== '' && Number.isFinite(seed))
       params.seed = seed
-    for (const field of videoExtra.value) {
-      const value = videoExtraValues.value[field.name]
-      if (value === '' || value === undefined)
-        continue
-      if (field.kind === 'number') {
-        const n = Number(value)
-        if (Number.isFinite(n))
-          params[field.name] = n
-        continue
-      }
-      params[field.name] = value
-    }
+    Object.assign(params, canvasFieldParams(videoExtra.value, videoExtraValues.value))
   }
   if (isAudio.value) {
-    Object.assign(params, { duration: Number.parseInt(audioDuration.value), audioKind: audioKind.value })
+    params.audioKind = audioKind.value
+    if (audioDurationItems.value.includes(audioDuration.value))
+      params.duration = Number.parseInt(audioDuration.value)
     if (audioKind.value === 'bgm' && audioMood.value)
       params.mood = audioMood.value
     if (audioUsesVoice(audioKind.value)) {
       if (audioLang.value)
         params.lang = audioLang.value
-      const voice = audioVoice.value.trim()
+      const voice = selectedVoice.value
       if (voice)
         params.voice = voice
     }
@@ -1749,7 +1566,7 @@ function generatePayload(): GeneratePayload {
   if (isAudio.value && audioUsesVoice(audioKind.value)) {
     if (audioLang.value)
       payload.lang = audioLang.value
-    const voice = audioVoice.value.trim()
+    const voice = selectedVoice.value
     if (voice)
       payload.voice = voice
   }
@@ -1861,7 +1678,7 @@ function setVideoMode(id: string) {
   return true
 }
 
-defineExpose({ generatePayload, subjectRefCount, videoMode: activeMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode, caretOffset, setCaret })
+defineExpose({ generatePayload: () => invalidSize.value ? undefined : generatePayload(), subjectRefCount, videoMode: activeMode, insertCameraMove, openModelMenu, openSpecMenu, openSubjectPicker, setVideoMode, caretOffset, setCaret })
 
 watch(() => props.expanded, () => {
   closeMenus()
@@ -2091,7 +1908,7 @@ function applyModelPreset(item: CanvasModelPreset) {
   }
   if (typeof item.params.duration === 'number') {
     const label = item.params.duration === -1 ? 'auto' : `${item.params.duration}s`
-    const items = isAudio.value ? audioDurationItems.value : videoDurationItems.value
+    const items = isAudio.value ? audioDurationItems.value : videoDurationValues(videoSpec.value)
     const duration = !modelOptionsReady.value || (label === 'auto' && videoSpec.value.smartDuration) || items.includes(label)
       ? label
       : (items[0] || label)
@@ -2140,6 +1957,8 @@ function removeModelPreset(id: string) {
 function applyModel(id: string, opts?: { persist?: boolean, remember?: boolean }) {
   if (!id)
     return
+  if (id !== modelId.value && (isVideo.value || isDirector.value))
+    pendingVideoModel = opts?.remember !== false && !writeBlocked.value ? id : ''
   modelId.value = id
   if (opts?.remember !== false)
     rememberModel(props.kind, id)
@@ -2162,8 +1981,8 @@ function pickModel(id: string) {
   if (writeBlocked.value)
     return
   specDirty = true
-  if (id !== modelId.value)
-    appliedSpecModel = ''
+  if (isImage.value && id !== modelId.value)
+    pendingImageModel = id
   applyModel(id)
   modelMenu.value = false
 }
@@ -2189,8 +2008,10 @@ function persistAudioParams() {
     return
   const next: Record<string, unknown> = { ...(props.params || {}) }
   const duration = Number.parseInt(audioDuration.value)
-  if (Number.isFinite(duration) && duration > 0)
+  if (audioDurationItems.value.includes(audioDuration.value))
     next.duration = duration
+  else
+    delete next.duration
   next.audioKind = audioKind.value
   if (audioKind.value === 'bgm' && audioMood.value)
     next.mood = audioMood.value
@@ -2199,7 +2020,7 @@ function persistAudioParams() {
   if (audioUsesVoice(audioKind.value)) {
     if (audioLang.value)
       next.lang = audioLang.value
-    const voice = audioVoice.value.trim()
+    const voice = selectedVoice.value
     if (voice)
       next.voice = voice
     else
@@ -2236,11 +2057,7 @@ function setAudioKind(kind: AudioKind) {
     kindMenu.value = false
     return
   }
-  const prevSeconds = AUDIO_KIND_DEFAULT_SECONDS[prev]
-  const currentSeconds = Number.parseInt(audioDuration.value)
   audioKind.value = kind
-  if (currentSeconds === prevSeconds)
-    audioDuration.value = `${AUDIO_KIND_DEFAULT_SECONDS[kind]}s`
   if (kind === 'bgm') {
     if (!audioMood.value)
       audioMood.value = 'pulse'
@@ -2278,7 +2095,7 @@ function onSend() {
     toast.add({ title: t('请先填写口播台词'), color: 'neutral', close: false, progress: false, orientation: 'horizontal' })
     return
   }
-  if (panoramaNoSize.value || mediaWarning.value || checkingImages.value)
+  if (panoramaInvalid.value || mediaWarning.value || checkingImages.value)
     return
   emit('generate', generatePayload())
 }
@@ -2830,7 +2647,7 @@ const placeholder = computed(() => {
       <i v-if="isMedia && (!noModels || isVideo || isAudio)" class="canvas-inspector__split" />
       <div v-if="isMedia" class="canvas-inspector__spec">
         <button type="button" class="canvas-inspector__meta" data-guide="inspector-audio" :class="{ 'is-on': specMenu }" :disabled="writeBlocked" :title="writeBlockedTitle || specSummary" @click="toggleSpec">
-          <i v-if="isVideo || isDirector || imageFrame" class="canvas-inspector__ratio-mini" :style="ratioBox(ratio)" />
+          <i v-if="(isVideo || isDirector) && ratioItems.length" class="canvas-inspector__ratio-mini" :style="ratioBox(ratio)" />
           <span class="canvas-inspector__spec-text">{{ specSummary }}</span>
           <UIcon
             v-if="isVideo && showVideoAudio"
@@ -2840,44 +2657,24 @@ const placeholder = computed(() => {
           <UIcon :name="specMenu ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
         </button>
         <div v-if="specMenu" class="canvas-inspector__specs" @pointerdown.stop>
-          <template v-if="isImage && !isPanorama && imageSpec.declared">
-            <section v-if="imageFrame">
-              <h4>{{ t('比例') }}</h4>
-              <div class="canvas-inspector__ratios">
-                <button
-                  v-for="item in imageFrame.ratios"
-                  :key="item"
-                  type="button"
-                  :class="{ 'is-on': ratio === item }"
-                  @click="pickRatio(item)"
-                >
-                  <i :style="ratioBox(item)" />
-                  {{ ratioLabel(item) }}
-                </button>
-              </div>
-            </section>
-            <section v-if="imageFrame && frameClarities.length">
-              <h4>{{ t('清晰度') }}</h4>
-              <div class="canvas-inspector__picks">
-                <button
-                  v-for="item in frameClarities"
-                  :key="item"
-                  type="button"
-                  :class="{ 'is-on': clarity === item }"
-                  @click="pickClarity(item)"
-                >
-                  {{ item }}
-                </button>
-              </div>
-            </section>
-            <p v-if="imageFrame && imageOutputSize" class="canvas-inspector__note">{{ t('canvas.inspector.outputSize') }} {{ imageOutputSize.replace(/x/i, '×') }}</p>
-            <div v-if="imageExtraFields.length" class="canvas-inspector__rows">
-              <div v-for="field in imageExtraFields" :key="field.name" class="canvas-inspector__row">
+          <template v-if="isImage">
+            <p v-if="panoramaNoSize" class="canvas-inspector__note">{{ t('canvas.inspector.modelNoPanoramaSize') }}</p>
+            <p v-else-if="panoramaInvalid" class="canvas-inspector__note">{{ t('canvas.inspector.noPanoramaSize') }}</p>
+            <CanvasImageSize
+              v-if="imageSizeField"
+              :field="imageSizeField"
+              :value="imageSizeValue"
+              :invalid="invalidSize"
+              @input="editImageSize"
+              @change="commitImageSize"
+            />
+            <div v-if="imageOtherFields.length" class="canvas-inspector__rows">
+              <div v-for="field in imageOtherFields" :key="field.name" class="canvas-inspector__row">
                 <span>{{ t(field.label) }}</span>
                 <StudioSelect
                   v-if="field.kind === 'select'"
                   :model-value="String(imageValues[field.name] ?? field.defaultValue)"
-                  :options="field.options.map(item => ({ value: item, label: field.name === 'size' ? item.replace(/x/i, '×') : item }))"
+                  :options="field.options.map(item => ({ value: item, label: item }))"
                   :sr-label="t(field.label)"
                   size="compact"
                   placement="up"
@@ -2908,71 +2705,9 @@ const placeholder = computed(() => {
               </div>
             </div>
           </template>
-          <template v-else-if="isImage">
-            <p v-if="isPanorama && panoramaDetailReady && !panoramaSizes.length" class="canvas-inspector__note">
-              {{ t('canvas.inspector.modelNoPanoramaSize') }}
-            </p>
-            <section v-if="isPanorama && panoramaSizes.length > 1">
-              <h4>{{ t('canvas.inspector.size') }}</h4>
-              <div class="canvas-inspector__picks">
-                <button
-                  v-for="item in panoramaSizes"
-                  :key="item"
-                  type="button"
-                  :class="{ 'is-on': panoramaSize === item }"
-                  @click="persistImageParam('size', item)"
-                >
-                  {{ item.replace(/x/i, '×') }}
-                </button>
-              </div>
-            </section>
-            <section v-if="acceptsImageQuality">
-              <h4>{{ t('画质') }}</h4>
-              <div class="canvas-inspector__picks">
-                <button
-                  v-for="item in qualityItems"
-                  :key="item.id"
-                  type="button"
-                  :class="{ 'is-on': selectedQuality === item.id }"
-                  @click="persistImageParam('quality', item.id)"
-                >
-                  {{ item.label }}
-                </button>
-              </div>
-            </section>
-            <section v-if="!isPanorama && !acceptsImageQuality">
-              <h4>{{ t('清晰度') }}</h4>
-              <div class="canvas-inspector__picks">
-                <button
-                  v-for="item in clarityItems"
-                  :key="item"
-                  type="button"
-                  :class="{ 'is-on': selectedClarity === item }"
-                  @click="persistImageParam('clarity', item)"
-                >
-                  {{ item }}
-                </button>
-              </div>
-            </section>
-            <section v-if="!isPanorama">
-              <h4>{{ t('比例') }}</h4>
-              <div class="canvas-inspector__ratios">
-                <button
-                  v-for="item in ratioItems"
-                  :key="item"
-                  type="button"
-                  :class="{ 'is-on': ratio === item }"
-                  @click="pickRatio(item)"
-                >
-                  <i :style="ratioBox(item)" />
-                  {{ ratioLabel(item) }}
-                </button>
-              </div>
-            </section>
-          </template>
           <template v-if="isVideo || isDirector">
             <div class="canvas-inspector__rows">
-              <div class="canvas-inspector__row">
+              <div v-if="ratioSelectOptions.length" class="canvas-inspector__row">
                 <span>{{ t('比例') }}</span>
                 <StudioSelect
                   :model-value="ratio"
@@ -2983,7 +2718,7 @@ const placeholder = computed(() => {
                   @update:model-value="pickRatio(String($event))"
                 />
               </div>
-              <div class="canvas-inspector__row">
+              <div v-if="videoResOptions.length" class="canvas-inspector__row">
                 <span>{{ t('分辨率') }}</span>
                 <StudioSelect
                   :model-value="videoRes"
@@ -2994,7 +2729,7 @@ const placeholder = computed(() => {
                   @update:model-value="pickVideoRes(String($event))"
                 />
               </div>
-              <div v-if="isTalkingMode" class="canvas-inspector__row">
+              <div v-if="isTalkingMode && videoDurationNumbers.length" class="canvas-inspector__row">
                 <span>{{ t('时长') }}</span>
                 <StudioSelect
                   :model-value="talkingManualSeconds == null ? 'auto' : String(talkingManualSeconds)"
@@ -3005,7 +2740,7 @@ const placeholder = computed(() => {
                   @update:model-value="onTalkingDuration"
                 />
               </div>
-              <div v-else class="canvas-inspector__row">
+              <div v-else-if="!isTalkingMode && videoDurationOptions.length" class="canvas-inspector__row">
                 <span>{{ t('时长') }}</span>
                 <StudioSelect
                   :model-value="videoDuration"
@@ -3115,7 +2850,7 @@ const placeholder = computed(() => {
             </details>
           </template>
           <template v-else-if="isAudio">
-            <section>
+            <section v-if="audioDurationItems.length">
               <h4>{{ t('时长') }}</h4>
               <div class="canvas-inspector__picks">
                 <button
@@ -3159,11 +2894,11 @@ const placeholder = computed(() => {
               </div>
               <p class="canvas-inspector__note">{{ t('非中文时服务端会先把台词翻译成该语种再配音') }}</p>
             </section>
-            <section v-if="audioUsesVoice(audioKind)">
+            <section v-if="audioUsesVoice(audioKind) && audioVoiceField">
               <h4>{{ t('音色') }}</h4>
               <StudioSelect
                 v-if="audioVoiceOptions.length"
-                :model-value="audioVoice || audioVoiceEnum?.defaultValue || ''"
+                :model-value="selectedVoice"
                 :options="audioVoiceSelectOptions"
                 :sr-label="t('音色')"
                 size="compact"
@@ -3256,7 +2991,7 @@ const placeholder = computed(() => {
         class="canvas-inspector__send"
         data-guide="inspector-run"
         :aria-label="submitting ? t('生成中…') : panoramaNoSize ? t('canvas.inspector.modelNoPanoramaSize') : t('生成')"
-        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaNoSize || checkingImages || Boolean(mediaWarning)"
+        :disabled="noModels || talkingNoModel || submitting || locked || sendLocked || panoramaInvalid || checkingImages || Boolean(mediaWarning)"
         :title="mediaWarning"
         @click="onSend"
       >

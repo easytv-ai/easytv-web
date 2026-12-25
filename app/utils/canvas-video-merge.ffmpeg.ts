@@ -4,7 +4,8 @@
  */
 
 import { authUserHeaders } from '~/utils/auth-user'
-import { arrangeClips, drawCaption, fitLayers, sceneArgs, sceneTimes, timelineArgs, type EditClip, type EditLayer } from '~/utils/canvas-timeline'
+import { arrangeClips, drawCaption, fitLayers, sceneArgs, sceneTimes, timelineArgs, type EditClip, type EditLayer, type RenderLayer } from '~/utils/canvas-timeline'
+import { canCopyTimelineVideo, timelineCopyPlan, validTimelineCopy, type CopyInput, type TimelineStream } from '~/utils/canvas-timeline-copy'
 import { renderScore } from '~/utils/canvas-agent-score'
 import { resolveMediaUrl } from '~/utils/media'
 import {
@@ -46,6 +47,7 @@ type FfmpegHandle = {
   readFile: (path: string) => Promise<Uint8Array | string>
   deleteFile: (path: string) => Promise<unknown>
   exec: (args: string[]) => Promise<number>
+  ffprobe: (args: string[]) => Promise<number>
   on: {
     (event: 'progress', callback: (event: { progress: number }) => void): void
     (event: 'log', callback: (event: { message: string }) => void): void
@@ -887,10 +889,60 @@ export const detectTimelineCuts = serial(async (clip: EditClip) => {
   }
 })
 
+async function probeTimelineStreams(ffmpeg: FfmpegHandle, file: string): Promise<TimelineStream[] | undefined> {
+  const output = 'timeline-probe.json'
+  try {
+    // 当前 wasm 版 ffprobe 正常写出 JSON 时也可能返回 -1，以本次生成的文件为准。
+    // 与 ffmpeg 共用日志级别，保持 info，后续任务依赖 Stream 日志判断音轨。
+    await ffmpeg.ffprobe(['-v', 'info', '-show_streams', '-show_data', '-of', 'json', '-o', output, file])
+    const data = await ffmpeg.readFile(output)
+    const { streams } = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data))
+    if (Array.isArray(streams) && streams.some(s => s.codec_type === 'video'))
+      return streams
+  }
+  catch {
+    // 不支持探测或输入信息不全时仍可走普通渲染。
+  }
+  finally {
+    await ffmpeg.deleteFile(output).catch(() => undefined)
+  }
+}
+
+async function tryCopyTimeline(ffmpeg: FfmpegHandle, inputs: (CopyInput & { audio: boolean })[], layers: RenderLayer[]) {
+  const plan = timelineCopyPlan(inputs, layers.length > 0)
+  if (!plan) return
+  const list = 'timeline.ffconcat'
+  const videoInput = ['-f', 'concat', '-auto_convert', '0', '-i', list]
+  try {
+    await ffmpeg.writeFile(list, new TextEncoder().encode(plan.list))
+    const attempts = plan.copyAudio ? [true, false] : [false]
+    for (const copyAudio of attempts) {
+      const args = copyAudio
+        ? ['-copyts', ...videoInput, '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-movflags', '+faststart', 'timeline.mp4']
+        : timelineArgs(inputs, layers, undefined, videoInput)
+      const { code, log } = await execLogged(ffmpeg, args)
+      // AAC 编码延迟可能导致接缝时间戳倒退，FFmpeg 此时仍返回成功。仅重做音轨再试。
+      if (code !== 0 || /non[- ]monoton|invalid dts|corrupt/i.test(log)) continue
+      const streams = await probeTimelineStreams(ffmpeg, 'timeline.mp4')
+      if (streams && validTimelineCopy(streams, plan.frames))
+        return await outputBlob(ffmpeg, 'timeline.mp4')
+    }
+  }
+  catch {
+    // 源文件仍在同一个 FFmpeg 实例中，直接回退，无需再次下载。
+  }
+  finally {
+    await ffmpeg.deleteFile(list).catch(() => undefined)
+  }
+}
+
 export const renderTimeline = serial(async (clips: EditClip[], report: (progress: MergeVideoProgress) => void, layers: EditLayer[] = [], size?: { width: number, height: number }) => {
   const ffmpeg = await loadFfmpeg(report)
   const layerFiles: string[] = []
-  const sources = new Map<string, { file: string, audio: boolean }>()
+  const sources = new Map<string, { file: string, audio: boolean, streams?: TimelineStream[] }>()
+  const fitted = fitLayers(layers, arrangeClips(clips).total).filter(layer => !layer.disabled)
+  // 指定输出尺寸的合成向导保持原流程。剪辑器默认输出 720p / 30 fps。
+  let tryCopy = !size && canCopyTimelineVideo(clips, fitted)
   const progress = ({ progress }: { progress: number }) => {
     if (Number.isFinite(progress))
       report({ phase: 'encoding', progress: 20 + Math.round(75 * Math.min(1, Math.max(0, progress))) })
@@ -901,16 +953,22 @@ export const renderTimeline = serial(async (clips: EditClip[], report: (progress
         continue
       report({ phase: 'reading', progress: Math.round(20 * index / clips.length), index: index + 1, total: clips.length })
       const file = `input-${index}.${clip.kind === 'image' ? 'jpg' : 'mp4'}`
-      const source = { file, audio: false }
+      const source: { file: string, audio: boolean, streams?: TimelineStream[] } = { file, audio: false }
       sources.set(clip.url, source)
       await writeSource(ffmpeg, clip.url, file)
+      if (tryCopy)
+        source.streams = await probeTimelineStreams(ffmpeg, file)
+      if (source.streams) {
+        source.audio = source.streams.some(s => s.codec_type === 'audio')
+        continue
+      }
+      tryCopy = false
       if (clip.kind === 'video') {
         const { log } = await execLogged(ffmpeg, ['-i', file])
         source.audio = /Stream #.*Audio:/.test(log)
       }
     }
-    const extra = []
-    const fitted = fitLayers(layers, arrangeClips(clips).total).filter(layer => !layer.disabled)
+    const extra: RenderLayer[] = []
     fitted.sort((a, b) => Number(a.kind === 'caption') - Number(b.kind === 'caption'))
     for (const layer of fitted) {
       const file = 'layer-' + layerFiles.length + (layer.kind === 'caption' ? '.png' : layer.kind === 'sound' ? '.wav' : '.mp4')
@@ -946,7 +1004,13 @@ export const renderTimeline = serial(async (clips: EditClip[], report: (progress
       }
       extra.push({ layer, file, audio })
     }
-    const args = timelineArgs(clips.map(clip => ({ clip, ...sources.get(clip.url)! })), extra, size)
+    const inputs = clips.map(clip => ({ clip, ...sources.get(clip.url)! }))
+    if (tryCopy) {
+      report({ phase: 'encoding', progress: 20 })
+      const copied = await tryCopyTimeline(ffmpeg, inputs, extra)
+      if (copied) return copied
+    }
+    const args = timelineArgs(inputs, extra, size)
     ffmpeg.on('progress', progress)
     if (await ffmpeg.exec(args) !== 0)
       throw new MergeVideoError('encode')

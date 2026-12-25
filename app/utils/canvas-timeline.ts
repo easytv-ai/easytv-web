@@ -276,9 +276,9 @@ export function sceneArgs(clip: EditClip) {
   ]
 }
 
-type RenderLayer = { layer: EditLayer, file: string, audio: boolean }
+export type RenderLayer = { layer: EditLayer, file: string, audio: boolean }
 
-export function timelineArgs(inputs: { clip: EditClip, file: string, audio: boolean }[], layers: RenderLayer[] = [], size = { width: 1280, height: 720 }) {
+export function timelineArgs(inputs: { clip: EditClip, file: string, audio: boolean }[], layers: RenderLayer[] = [], size = { width: 1280, height: 720 }, copyVideoInput?: string[]) {
   const frame = size.width + ':' + size.height
   const args = ['-y']
   const filters: string[] = []
@@ -301,16 +301,16 @@ export function timelineArgs(inputs: { clip: EditClip, file: string, audio: bool
       + (tail ? ',tpad=stop_mode=clone:stop_duration=' + tail.toFixed(4) : '')
     const light = clipLight(clip)
     const grade = clip.hidden ? ',drawbox=color=black:t=fill' : light === 1 ? '' : ',lutrgb=r=val*' + light + ':g=val*' + light + ':b=val*' + light
-    filters.push('[' + i + ':v:0]setpts=PTS-STARTPTS,fps=30,scale=' + frame + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + frame + ':(ow-iw)/2:(oh-ih)/2,setsar=1' + grade + ',format=yuv420p' + pad + ',settb=AVTB[v' + i + ']')
+    if (!copyVideoInput)
+      filters.push('[' + i + ':v:0]setpts=PTS-STARTPTS,fps=30,scale=' + frame + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + frame + ':(ow-iw)/2:(oh-ih)/2,setsar=1' + grade + ',format=yuv420p' + pad + ',settb=AVTB[v' + i + ']')
     const sound = audible && !clip.muted ? audio(i) + ',volume=' + Number(clip.volume ?? 1) + ',apad' : 'anullsrc=r=44100:cl=stereo'
     filters.push(sound + ',atrim=duration=' + length + '[a' + i + ']')
-    pads.push((effects ? '' : '[v' + i + ']') + '[a' + i + ']')
+    pads.push((effects || copyVideoInput ? '' : '[v' + i + ']') + '[a' + i + ']')
   }
   let video = 'v'
-  if (!effects)
-    filters.push(pads.join('') + 'concat=n=' + inputs.length + ':v=1:a=1[v][a]')
-  else {
-    filters.push(pads.join('') + 'concat=n=' + inputs.length + ':v=0:a=1[a]')
+  const concat = effects || copyVideoInput ? ':v=0:a=1[a]' : ':v=1:a=1[v][a]'
+  filters.push(pads.join('') + 'concat=n=' + inputs.length + concat)
+  if (effects) {
     video = 'v0'
     for (let i = 1; i < inputs.length; i++) {
       const prev = track.items[i - 1]!
@@ -357,8 +357,11 @@ export function timelineArgs(inputs: { clip: EditClip, file: string, audio: bool
   }
   if (mix.length > 1)
     filters.push(mix.join('') + 'amix=inputs=' + mix.length + ':duration=first:normalize=0,alimiter=limit=0.97:level=false[mixed]')
+  // 拼接流放在最后，原素材和配乐仍沿用完整渲染时的输入编号与混音规则。
+  const videoMap = copyVideoInput ? (inputs.length + layers.length) + ':v:0' : '[' + video + ']'
+  const encode = copyVideoInput ? ['-c:v', 'copy'] : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast']
   return [
-    ...args, '-filter_complex', filters.join(';'), '-map', '[' + video + ']', '-map', mix.length > 1 ? '[mixed]' : '[a]',
-    '-t', track.total.toFixed(4), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-c:a', 'aac', '-movflags', '+faststart', 'timeline.mp4',
+    ...args, ...(copyVideoInput ?? []), '-filter_complex', filters.join(';'), '-map', videoMap, '-map', mix.length > 1 ? '[mixed]' : '[a]',
+    '-t', track.total.toFixed(4), ...encode, '-c:a', 'aac', '-movflags', '+faststart', 'timeline.mp4',
   ]
 }

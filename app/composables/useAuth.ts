@@ -3,6 +3,8 @@
  */
 
 import userAuth from '~/api/user-auth'
+import { buildRegisterAttr } from '~/utils/attribution'
+import { signupGift, type WelcomeGift } from '~/utils/welcome-gift'
 import { hydrateAuthUserFromSelf } from '~/composables/useAuthSelfSync'
 import { AUTH_USER_STORAGE_KEY } from '~/utils/auth-user'
 import { writeAuthSessionCookie } from '~/utils/auth-session-cookie'
@@ -30,12 +32,13 @@ function tAuth(key: string): string {
 }
 
 export type TryLoginResult = { ok: true } | { ok: false; message?: string };
-export type TryRegisterResult = { ok: true } | { ok: false; message?: string };
+export type TryRegisterResult = { ok: true; signedIn: boolean } | { ok: false; message?: string };
 export type LogoutResult = { ok: true } | { ok: false; message?: string };
 
 export function useAuth() {
   const user = useState<AuthUser | null>("easyapi-auth-user", () => null);
   const isLoggedIn = useState("isLoggedIn", () => false);
+  const welcomeGift = useState<WelcomeGift | null>('signup-gift', () => null)
   const authReady = useState("auth-ready", () => false);
 
   /** 根据 localStorage 会话同步全局登录标记 */
@@ -69,6 +72,10 @@ export function useAuth() {
   }
 
   function setUser(u: AuthUser | null) {
+    if (user.value?.id !== u?.id || !u)
+      welcomeGift.value = null
+    if (u?.signup_gift)
+      welcomeGift.value = signupGift(u.id, u.signup_gift)
     user.value = u;
     isLoggedIn.value = !!u;
     if (import.meta.client) {
@@ -126,7 +133,11 @@ export function useAuth() {
     try {
       const res = await userAuth.register(data);
       if (!isLoginApiSuccess(res)) return { ok: false, message: res?.message };
-      return { ok: true };
+      // /register 已返回登录凭证。关闭密码登录时也无需再调用 /login。
+      const registered = userFromLoginResponse(res, data.username)
+      if (registered.access_token)
+        setUser(registered)
+      return { ok: true, signedIn: Boolean(registered.access_token) };
     } catch {
       return { ok: false };
     }
@@ -213,7 +224,7 @@ export function useAuth() {
     if (code.length !== 6)
       return { ok: false, message: tAuth('请输入6位验证码') }
     try {
-      const res = await userAuth.smsLogin({ mobile, code })
+      const res = await userAuth.smsLogin({ mobile, code, attr: buildRegisterAttr() })
       if (isApiFailure(res) || !isLoginApiSuccess(res)) {
         return {
           ok: false,

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { tokenRateLabel } from '~/utils/model-price'
+import type { GenerationModel } from '~/types/creative'
+import { freeQuotaLabel, modelFreeCovers } from '~/utils/model-price'
 import {
   isDiarizeModel,
   normalizeTranscribeLanguage,
@@ -20,12 +23,14 @@ const props = withDefaults(defineProps<{
   duration?: number
   /** 媒体动作清单里的转写模型 */
   models?: string[]
+  perCallModels?: string[]
   /** 按模型估积分（0 = 没定价 / 估不出） */
   estimate?: (model: string) => number
 }>(), {
   sourceLabel: '',
   duration: 0,
   models: () => [],
+  perCallModels: () => [],
   estimate: () => 0,
 })
 
@@ -39,9 +44,17 @@ const { t } = useI18n()
 const language = ref<TranscribeLanguage>('auto')
 const diarize = ref(false)
 
+const { growth, load, loading } = useStudioAppConfig()
+onMounted(() => { void load(true) })
 const canDiarize = computed(() => props.models.some(isDiarizeModel))
-const model = computed(() => pickTranscribeModel(props.models, diarize.value && canDiarize.value))
-const points = computed(() => props.estimate(model.value))
+const model = computed(() => pickTranscribeModel(props.models, diarize.value && canDiarize.value, growth.value?.transcribe_model))
+const catalog = useState<GenerationModel[]>('generation-models', () => [])
+const selected = computed(() => catalog.value.find(item => item.model === model.value))
+const freeLabel = computed(() => {
+  const row = catalog.value.find(item => item.model === model.value)
+  return row && modelFreeCovers(row, { transcribe: true, duration: props.duration }) ? freeQuotaLabel(row, t) : ''
+})
+const points = computed(() => model.value ? props.estimate(model.value) : 0)
 const durationLabel = computed(() => {
   const sec = Math.ceil(props.duration)
   return sec > 0 ? t('{n} 秒', { n: sec }) : ''
@@ -60,6 +73,8 @@ watch(() => props.open, (open) => {
 }, { immediate: true })
 
 function onConfirm() {
+  if (!model.value || loading.value)
+    return
   try {
     localStorage.setItem(TRANSCRIBE_LANG_STORAGE_KEY, language.value)
   }
@@ -120,13 +135,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
             <span>{{ t('区分说话人') }}</span>
             <small>{{ t('每句字幕前标「说话人 N：」，适合访谈、对话') }}</small>
           </label>
-          <p v-if="points > 0" class="transcribe-modal__cost">{{ t('预计 {n} 积分，按实际时长退差价', { n: points }) }}</p>
+          <p v-if="!model" class="transcribe-modal__cost">{{ t('该功能暂未开放') }}</p>
+          <p v-else-if="freeLabel" class="transcribe-modal__cost">{{ freeLabel }}</p>
+          <p v-else-if="selected?.unit === 'million_tokens'" class="transcribe-modal__cost" :title="tokenRateLabel(selected, t, true)">{{ tokenRateLabel(selected, t) }} · {{ t('tokenBilling.cap', { n: points }) }}</p>
+          <p v-else-if="points > 0 && perCallModels.includes(model)" class="transcribe-modal__cost">{{ t('预计扣 {n} 积分', { n: points }) }}</p>
+          <p v-else-if="points > 0" class="transcribe-modal__cost">{{ t('预计 {n} 积分，按实际时长退差价', { n: points }) }}</p>
           <p v-else-if="!duration" class="transcribe-modal__cost">{{ t('按音频时长计费，转写完按实际时长结算') }}</p>
         </div>
 
         <footer class="publish-modal__foot transcribe-modal__foot">
           <button type="button" class="plan-btn plan-btn--ghost" @click="emit('close')">{{ t('取消') }}</button>
-          <button type="button" class="plan-btn plan-btn--solid" @click="onConfirm">{{ t('开始转写') }}</button>
+          <button type="button" class="plan-btn plan-btn--solid" :disabled="loading || !model" @click="onConfirm">{{ t('开始转写') }}</button>
         </footer>
       </div>
     </div>

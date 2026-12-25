@@ -17,8 +17,8 @@ const teamLogsHidden = computed(() => isTeam.value && teamInfo.value?.permission
 const { gotoPricing } = usePricingModal()
 const { memberDay, memberDayActive, load: loadBillingCatalog } = useBillingCatalog()
 const localePath = useLocalePath()
-const { tasks: growthTasks, allDone: tasksAllDone, checkin, todayDone, checkinBusy, lastCompleted, loadTasks, loadCheckin, checkinWithToast } = useGrowth()
-const { growth } = useStudioAppConfig()
+const { tasks: growthTasks, allDone: tasksAllDone, checkin, todayDone, checkinBusy, checkinLoading, lastCompleted, loadTasks, loadCheckin, checkinWithToast } = useGrowth()
+const { growth, load: refreshGrowthConfig } = useStudioAppConfig()
 // 钱包里的任务流水只有模型标识，展示名从模型清单查
 const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
@@ -44,11 +44,11 @@ const streakCells = computed(() => {
     day: i + 1,
     signed: i < filled,
     today: i === todayIndex,
-    bonus: i === 6,
+    bonus: i === 6 && streakBonus.value > 0,
   }))
 })
-const checkinPoints = computed(() => checkin.value?.points_today || growth.value?.checkin_points || 0)
-const streakBonus = computed(() => checkin.value?.streak_bonus || growth.value?.checkin_streak_bonus || 0)
+const checkinPoints = computed(() => checkin.value?.points_today ?? growth.value?.checkin_points ?? 0)
+const streakBonus = computed(() => checkin.value?.streak_bonus ?? growth.value?.checkin_streak_bonus ?? 0)
 const monthSigned = computed(() => checkin.value?.month_days.length ?? 0)
 
 async function onCheckin() {
@@ -222,7 +222,8 @@ async function load() {
       billingApi.pointsLots(),
       reloadLogs(),
       loadTasks(),
-      loadCheckin(),
+      refreshGrowthConfig(true),
+      loadCheckin(true),
       loadBillingCatalog(),
     ])
     if (lotsRes?.success && Array.isArray(lotsRes.data)) {
@@ -319,7 +320,10 @@ onUnmounted(() => {
               <UIcon name="i-lucide-list-checks" class="size-4" />
               <span>{{ t('新手任务') }}</span>
               <b>{{ growthTasks.done }}/{{ growthTasks.tasks.length }}</b>
-              <small>{{ growthTasks.earned_points.toLocaleString() }} / {{ growthTasks.total_points.toLocaleString() }} {{ t('积分') }}</small>
+              <small>
+                <template v-if="growthTasks.rewardsChanged">{{ t('studio.taskRewards.current') }} </template>
+                {{ growthTasks.completedPoints.toLocaleString() }} / {{ growthTasks.total_points.toLocaleString() }} {{ t('积分') }}
+              </small>
               <UIcon name="i-lucide-chevron-right" class="size-4 wallet-tasks__arrow" />
             </button>
 
@@ -333,6 +337,7 @@ onUnmounted(() => {
               <div class="wallet-hero__balance">
                 <span>{{ isTeam ? t('团队可用积分') : t('可用积分') }}</span>
                 <strong>{{ balance.toLocaleString() }}</strong>
+                <small v-if="wallet?.token_carry_micros">{{ t('tokenBilling.carry', { n: wallet.token_carry_micros / 1_000_000 }) }}</small>
                 <small v-if="wallet?.frozen">{{ t('生成中占用') }} {{ wallet.frozen }}</small>
                 <small v-if="wallet?.expiring_in_7d" class="is-warn">{{ t('7 天内到期') }} {{ wallet.expiring_in_7d }}</small>
                 <small v-if="teamInfo">
@@ -380,7 +385,7 @@ onUnmounted(() => {
                 <span v-if="streakBonus">{{ t('连续 7 天额外 +{n}', { n: streakBonus }) }}</span>
                 <span v-if="monthSigned">{{ t('本月已签 {n} 天', { n: monthSigned }) }}</span>
               </p>
-              <button type="button" class="plan-btn plan-btn--solid wallet-checkin__btn" :disabled="todayDone || checkinBusy" @click="onCheckin">
+              <button type="button" class="plan-btn plan-btn--solid wallet-checkin__btn" :disabled="todayDone || checkinBusy || checkinLoading" @click="onCheckin">
                 {{ todayDone ? t('今日已签到') : t('签到') }}
               </button>
             </section>

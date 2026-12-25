@@ -68,10 +68,10 @@ export const oauth = {
    * 微信开放平台扫码登录：获取 state / auth_url 等预授权信息
    * redirect_url 走 query：POST /wechat/oauth/preauth?redirect_url=...
    */
-  wechatOAuthPreauth(params?: { redirect_url?: string }): Promise<any> {
+  wechatOAuthPreauth(params?: { redirect_url?: string, attr?: import('~/utils/attribution').Attribution & { anon_id: string } }): Promise<any> {
     const redirectUrl = String(params?.redirect_url ?? '').trim()
     const query = redirectUrl ? { redirect_url: redirectUrl } : undefined
-    return http.post('/wechat/oauth/preauth', undefined, undefined, query)
+    return http.post('/wechat/oauth/preauth', { attr: params?.attr }, undefined, query)
   },
 
   /**

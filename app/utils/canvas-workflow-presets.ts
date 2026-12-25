@@ -77,8 +77,8 @@ const IMAGE_EDIT_MODEL = 'qwen-image-edit'
 const VIDEO_MODEL = 'Kling-2.5'
 const PRESET_VERSION = 1
 
-/** 图片节点默认参数：16:9 出图，2K 清晰度（与 Inspector 的默认档一致，但显式写出来便于以后改） */
-const IMAGE_PARAMS = { ratio: '16:9', clarity: '2K', quality: 'std' }
+/** 图片节点默认参数：只保留配方的目标画幅 */
+const IMAGE_PARAMS = { ratio: '16:9' }
 
 /** 视频节点默认参数：5 秒、1080P，首帧驱动（上游图当第一帧） */
 const VIDEO_PARAMS = { duration: 5, resolution: '1080P', ratio: '16:9' }

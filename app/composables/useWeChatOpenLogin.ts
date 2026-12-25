@@ -1,3 +1,4 @@
+import { buildRegisterAttr } from '~/utils/attribution'
 import type { AuthUser } from '~/utils/auth-login-parse'
 import oauth from '~/api/oauth'
 import userManagement from '~/api/user-management'
@@ -25,6 +26,8 @@ const WECHAT_OAUTH_ERROR_I18N: Record<string, string> = {
   userinfo_failed: 'auth.oauth.callbackFailed',
   user_deleted: 'auth.oauth.callbackFailed',
   user_banned: 'auth.oauth.callbackFailed',
+  registration_closed: 'auth.invite.closed',
+  registration_limit: 'auth.invite.limit',
   register_disabled: 'auth.oauth.callbackFailed',
   missing_config: 'auth.wechat.notConfigured',
   already_bound: 'auth.wechat.alreadyBound',
@@ -33,6 +36,7 @@ const WECHAT_OAUTH_ERROR_I18N: Record<string, string> = {
 }
 
 interface WechatLoginStatusData {
+  signup_gift?: unknown
   status?: string
   action?: string
   access_token?: string
@@ -288,7 +292,7 @@ export function useWeChatOpenLogin() {
     if (!authUser?.access_token)
       return false
     wechatOAuthResolving.value = true
-    setUser(authUser)
+    setUser({ ...authUser, signup_gift: data.signup_gift })
     isLoggedIn.value = true
     stopLoginStatusPolling()
     clearQrCodeWithoutStoppingPoll()
@@ -485,7 +489,7 @@ export function useWeChatOpenLogin() {
   async function fetchWechatPreauth(redirectUrl?: string) {
     const url = redirectUrl ?? (import.meta.client ? window.location.href : '')
     return resolveWechatPreauth(
-      await oauth.wechatOAuthPreauth({ redirect_url: url }),
+      await oauth.wechatOAuthPreauth({ redirect_url: url, attr: buildRegisterAttr() }),
       () => oauth.wechat({ redirect_uri: url }),
     )
   }

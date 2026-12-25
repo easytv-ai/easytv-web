@@ -1,4 +1,25 @@
 {
+  "tokenBilling": {
+    "unit": "Mỗi triệu token",
+    "cap": "Tạm giữ tối đa {n} điểm",
+    "p": "Đầu vào",
+    "c": "Đầu ra",
+    "cr": "Đọc bộ nhớ đệm",
+    "cc": "Ghi bộ nhớ đệm",
+    "cc1h": "Ghi 1 giờ",
+    "cc12h": "Ghi 12 giờ",
+    "ai": "Âm thanh vào",
+    "ao": "Âm thanh ra",
+    "img": "Ảnh vào",
+    "img_o": "Ảnh ra",
+    "other": "Khác",
+    "workday": "Ngày làm việc",
+    "daily": "Hằng ngày",
+    "exclusive": "Miễn phí văn bản đầu ra khi có âm thanh đầu ra",
+    "note": "Tính theo hóa đơn thực tế, cộng dồn phần lẻ đến 1 điểm.",
+    "carry": "Đã tích lũy {n} điểm, trừ khi đủ 1 điểm",
+    "usage": "Đã dùng {n} điểm"
+  },
   "meta": {
     "description": "EasyTV là canvas sáng tạo video AI chuyên nghiệp dành cho nhà sáng tạo và đội nhóm. Sắp xếp các nút văn bản, hình ảnh, video và âm thanh trên canvas tự do, giữ nhân vật nhất quán bằng thư viện chủ thể, chọn góc máy trong bàn đạo diễn 3D và hoàn thiện bản dựng trên timeline: một quy trình từ phân cảnh đến video hoàn chỉnh. Có sẵn tạo video từ một câu và làm video tương tự chỉ với một cú nhấp.",
     "keywords": "EasyTV,canvas video AI,canvas dạng nút,canvas vô hạn,quy trình video AI,sáng tạo video AI,sản xuất phim ngắn AI,phân cảnh AI,nhất quán nhân vật,video quảng cáo AI,video marketing,văn bản thành video,làm video tương tự"
@@ -172,7 +193,9 @@
       "claimFailedHint": "Tài khoản đã được tạo. Bạn có thể nhập lại mã ở trang Ví."
     },
     "invite": {
-      "by": "{name} mời bạn, đăng ký để nhận {n} điểm",
+      "by": "{name} mời bạn. Hoàn thành video đầu tiên để nhận {n} điểm.",
+      "closed": "Tạm đóng đăng ký.",
+      "limit": "Đã đạt giới hạn đăng ký hôm nay. Hãy thử lại vào ngày mai.",
       "someone": "một người bạn"
     },
     "passwordToggle": {
@@ -4333,6 +4356,11 @@
       "pickHint": "Nhấp vào vật thể để nhận ra tên và phạm vi"
     },
     "media": {
+      "characters": "ký tự",
+      "millionChars": "triệu ký tự",
+      "millionSeconds": "triệu giây",
+      "freeRemaining": "Miễn phí hôm nay · còn {n} {unit}",
+      "confirmModelCharge": "Hạn mức miễn phí của {model} không đủ hoặc đã tắt. Tiếp tục với tối đa {n} điểm và giữ nguyên hạn mức còn lại?",
       "transcribeTruncated": "Chỉ chuyển được {n} phút đầu",
       "transcribeNoTimestamps": "Cổng không trả về dấu thời gian; thời lượng phụ đề được chia đều. Vui lòng kiểm tra.",
       "noSilence": "Không phát hiện khoảng dừng",
@@ -4707,6 +4735,9 @@
       "refUnsupportedMixed": "Một số tư liệu tham chiếu không được mô hình hiện tại hỗ trợ. Chúng đã bị gạch chéo và sẽ không được dùng khi tạo",
       "outputSize": "Đầu ra lần này",
       "watermark": "Hình mờ",
+      "customSize": "Tùy chỉnh",
+      "invalidSize": "Nhập chiều rộng và chiều cao trong giới hạn của mô hình.",
+      "sizeMultiple": "Cả hai cạnh phải là bội số của {n}",
       "noPanoramaSize": "Không có kích thước 2:1",
       "generateAudio": "Tạo âm thanh",
       "emptyForAuto": "Để trống là tự động",
@@ -4932,6 +4963,13 @@
   },
   "settings": {
     "invite": {
+      "shareVideo": "Đăng ký qua liên kết EasyTV của tôi và hoàn thành video đầu tiên để nhận {n} điểm: {url}",
+      "uncapped": "Nhận {pct}% bằng điểm cho lần thanh toán đầu của bạn bè, không giới hạn.",
+      "term": "Hoa hồng áp dụng trong {n} tháng từ khi liên kết khách hàng và sẽ bị thu hồi khi hoàn tiền.",
+      "noTerm": "Hoa hồng không giới hạn thời gian và sẽ bị thu hồi khi hoàn tiền.",
+      "entries": "Tối đa {n} bài mỗi tháng",
+      "monthCap": "Tối đa {n} điểm mỗi tháng",
+      "earned": "Tháng này đã nhận {n} điểm",
       "title": "Giới thiệu",
       "lead": "Mời bạn bè đăng ký và chi tiêu, bạn nhận điểm hoàn liên tục.",
       "qr": "Mã QR giới thiệu",
@@ -5287,17 +5325,17 @@
   "两段出片；合成退出后自己做": "Làm hai clip; ghép sau khi thoát",
   "跟练已经替你布好，先看画布上这一步。这条链两个节点：图片定住画面，视频稍后吃它当首帧。": "The walkthrough has set up this step. Two nodes: the image holds the frame, and the video will use it as the first frame.",
   "跟练已经替你布好，先看画布上这一步。图片已经连上视频：上游那张图就是视频的首帧。": "The walkthrough has set up this step. The image is already wired to the video: that still is the first frame.",
-  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9、2K。": "Nhấn “Mô phỏng tạo”. Xem khung hình đầu tiên ở tỷ lệ 16:9, độ phân giải 2K, tạo bằng qwen-image-2.0.",
+  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9。": "Nhấn “Mô phỏng tạo”. Xem khung hình đầu tiên ở tỷ lệ 16:9, tạo bằng qwen-image-2.0.",
   "点右下角生成，不扣点。视频用 Kling-2.5、5 秒；第一次先演失败，再点一次就成功。": "Nhấn “Mô phỏng tạo”. Xem video mẫu dài 5 giây được tạo bằng Kling-2.5.",
   "退出会还原画布。图定住画面，视频吃上游那张图当首帧。": "Exiting restores the canvas. The image holds the look; the video takes that still as its first frame.",
   "跟练已经替你布好，先看画布上这一步。角色一致靠同一份设定：外貌、发型、服装写进文本节点。": "The walkthrough has set up this step. Consistency comes from one brief: look, hair, and outfit live in the text node.",
   "跟练已经替你布好，先看画布上这一步。主体引用会自动把角色参考图并进任务，再补一段角色描述。": "The walkthrough has set up this step. Subject reference folds the character still into the job and adds a short description.",
-  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16、2K，五官按角色设定锁死。": "Nhấn “Mô phỏng tạo”. Kiểm tra khuôn mặt và trang phục của nhân vật trong ảnh chân dung 9:16, 2K.",
+  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16，五官按角色设定锁死。": "Nhấn “Mô phỏng tạo”. Kiểm tra khuôn mặt và trang phục của nhân vật trong ảnh chân dung 9:16.",
   "跟练已经替你布好，先看画布上这一步。视频节点也引同一个角色主体：两次出片才是同一个人。": "The walkthrough has set up this step. The video node cites the same character, so both clips are the same person.",
   "点右下角生成，不扣点。出片拿定妆图当首帧；第一次点生成会先演失败。": "Nhấn “Mô phỏng tạo”. Ảnh chân dung là khung hình đầu tiên. Lần đầu sẽ mô phỏng lỗi. Nhấn lại để thử lần nữa.",
   "退出会还原画布。要点：角色设定落成文本、两次都引同一主体、主体版本别换。": "Exiting restores the canvas. Write the brief as text, cite the same subject twice, and do not switch versions.",
   "跟练已经替你布好，先看画布上这一步。一张场景首帧扇出两条片：近景前推、全景右摇。": "The walkthrough has set up this step. One scene still fans into two clips: a push-in close-up and a right-pan wide.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9、2K；比例与时长落在各自的视频节点上。": "Nhấn “Mô phỏng tạo”. Xem khung hình đầu tiên 16:9, 2K. Mỗi nút video có tỷ lệ khung hình và thời lượng riêng.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9；比例与时长落在各自的视频节点上。": "Nhấn “Mô phỏng tạo”. Xem khung hình đầu tiên 16:9. Mỗi nút video có tỷ lệ khung hình và thời lượng riêng.",
   "跟练已经替你布好，先看画布上这一步。运镜是结构、prompt 只写动作：前推已经在节点上选好了。": "The walkthrough has set up this step. Camera moves are structure; the prompt only describes action. Push-in is already set on the node.",
   "跟练已经替你布好，先看画布上这一步。同一张首帧再连一条视频节点，只改运镜与规格。": "The walkthrough has set up this step. The same first frame feeds another video node; only the move and spec change.",
   "点右下角生成，不扣点。两条片各点一次生成：先演一次失败，再点一次就成功。": "Nhấn “Mô phỏng tạo”. Thử lần lượt hai cảnh quay. Lần đầu sẽ mô phỏng lỗi. Hãy thử lại trước khi sang cảnh tiếp theo.",
@@ -5311,14 +5349,14 @@
   "点右下角生成，不扣点。两条链各点一次生成：多镜头就是多节点。": "Nhấn “Mô phỏng tạo”. Tạo một video cho mỗi cảnh quay. Mỗi đường nối tương ứng với một cảnh.",
   "退出会还原画布。要点：一镜一条链、提示词互不串。分镜节点写多镜，生成仍是一镜一条视频。": "Exiting restores the canvas. One chain per shot, prompts stay separate. A storyboard can list many shots; generating still makes one video per shot.",
   "跟练已经替你布好，先看画布上这一步。口播是台词、语气、景别；先放讲师定妆图，竖版留字幕位。": "The walkthrough has set up this step. Talking head is lines, tone, and framing. Place the instructor still first, and leave room for captions in portrait.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16、2K；口播片也吃这张图当首帧。": "Nhấn “Mô phỏng tạo”. Xem ảnh giảng viên theo chiều dọc 9:16, 2K. Đây cũng là khung hình đầu tiên của video thuyết trình.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16；口播片也吃这张图当首帧。": "Nhấn “Mô phỏng tạo”. Xem ảnh giảng viên theo chiều dọc 9:16. Đây cũng là khung hình đầu tiên của video thuyết trình.",
   "跟练已经替你布好，先看画布上这一步。台词字数就是时长（中文 3.5 字/秒 + 1 秒收尾），自动落档。": "The walkthrough has set up this step. Line length sets duration (about 3.5 Chinese characters per second, plus 1s of tail) and picks a length bucket automatically.",
   "点右下角生成，不扣点。口播要模型带原生出声；这条示例视频本身没有音轨。": "Nhấn “Mô phỏng tạo”. Xem video mẫu không có âm thanh. Để nhân vật nói, hãy chọn mô hình hỗ trợ âm thanh tích hợp.",
   "跟练已经替你布好，先看画布上这一步。音频节点可以生成配乐或音效：选配乐、写提示词后点生成。": "The walkthrough has set up this step. An audio node can make music or SFX: pick a bed, write a prompt, then generate.",
   "点右下角生成，不扣点。这条回放真能听到声音：示例音轨落在音频节点上。": "Nhấn “Mô phỏng tạo”. Nghe bản âm thanh mẫu trong nút âm thanh.",
   "退出会还原画布。要点：台词定时长、口播要能力位、音频节点承载旁白 / 配乐。": "Exiting restores the canvas. Lines set duration, talking needs a capable model, and the audio node carries voice-over or music.",
   "跟练已经替你布好，先看画布上这一步。规格是纯数据：同一张首帧按 9:16 / 1:1 / 16:9 各出一条片。": "The walkthrough has set up this step. Specs are just data: the same first frame becomes three clips at 9:16, 1:1, and 16:9.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1、2K；卖点大字烧进图里，合成画幅没有 3:4。": "Nhấn “Mô phỏng tạo”. Xem ảnh vuông 2K có chữ giới thiệu sản phẩm. Khi ghép video, bạn không thể chọn tỷ lệ 3:4.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1；卖点大字烧进图里，合成画幅没有 3:4。": "Nhấn “Mô phỏng tạo”. Xem ảnh vuông có chữ giới thiệu sản phẩm. Khi ghép video, bạn không thể chọn tỷ lệ 3:4.",
   "跟练已经替你布好，先看画布上这一步。支线一的规格写在节点参数里：9:16、5 秒、1080P。": "The walkthrough has set up this step. Branch one stores 9:16, 5s, 1080P on the node.",
   "跟练已经替你布好，先看画布上这一步。支线二换规格不换首帧：1:1、5 秒、1080P。": "The walkthrough has set up this step. Branch two changes the spec, not the first frame: 1:1, 5s, 1080P.",
   "跟练已经替你布好，先看画布上这一步。支线三 16:9：三条支线都连在同一张首帧上。": "The walkthrough has set up this step. Branch three is 16:9. All three branches share the same first frame.",
@@ -5419,6 +5457,10 @@
     }
   },
   "studio": {
+    "taskRewards": {
+      "current": "Điểm hiện tại",
+      "paid": "Bạn đã nhận {n} điểm theo mức thưởng khi hoàn thành nhiệm vụ."
+    },
     "prompts": {
       "public": "Câu lệnh công khai",
       "mine": "Câu lệnh của tôi",

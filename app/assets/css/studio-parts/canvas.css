@@ -9572,6 +9572,10 @@ button.canvas-chat__skill-chip {
   padding-top: 0;
 }
 
+.watch-layout.is-error {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* 左栏一屏放下：播放器吃剩余高度，信息 / 简介 / 推荐条固定在下方，不滚动 */
 .watch-main {
   display: flex;
@@ -9594,6 +9598,20 @@ button.canvas-chat__skill-chip {
   overflow: hidden;
   border-radius: 18px;
   background: #000;
+}
+
+.watch-stage:has(.watch-stage__skeleton) {
+  background: var(--st-bg);
+}
+
+.watch-stage__skeleton {
+  width: 100%;
+  height: 100%;
+  background: var(--st-skel);
+}
+
+.watch-stage__skeleton ~ .watch-back {
+  background: color-mix(in srgb, var(--color-black) 65%, transparent);
 }
 
 .watch-fallback {
@@ -10147,7 +10165,13 @@ button.canvas-chat__skill-chip {
   scroll-snap-align: start;
 }
 
-.watch-thumb::after {
+.watch-thumb--skeleton {
+  aspect-ratio: 16 / 9;
+  background: var(--st-skel);
+  cursor: default;
+}
+
+.watch-thumb:not(.watch-thumb--skeleton)::after {
   content: "";
   position: absolute;
   inset: 0;

@@ -1,4 +1,25 @@
 {
+  "tokenBilling": {
+    "unit": "Per million tokens",
+    "cap": "Hold up to {n} points",
+    "p": "Input",
+    "c": "Output",
+    "cr": "Cache read",
+    "cc": "Cache write",
+    "cc1h": "Cache write 1h",
+    "cc12h": "Cache write 12h",
+    "ai": "Audio in",
+    "ao": "Audio out",
+    "img": "Image in",
+    "img_o": "Image out",
+    "other": "Otherwise",
+    "workday": "Workdays",
+    "daily": "Daily",
+    "exclusive": "Text output is free with audio output",
+    "note": "Billed from actual usage. Fractions accrue until they reach one point.",
+    "carry": "{n} pts accrued toward the next point",
+    "usage": "Usage {n} pts"
+  },
   "meta": {
     "description": "EasyTV is a professional AI video canvas for creators and teams. Arrange text, image, video and audio nodes on a free-form canvas, keep characters consistent with the subject library, set camera angles in the 3D Director desk and finish the cut on the timeline: one workflow from storyboard to final video. One-prompt videos and one-click remix are built in.",
     "keywords": "EasyTV,AI video canvas,node-based canvas,infinite canvas,AI video workflow,AI video creation,AI short drama production,AI storyboard,character consistency,AI ad video,marketing video,text to video,remix video"
@@ -172,7 +193,9 @@
       "claimFailedHint": "Your account was created. You can enter the code again on the Wallet page."
     },
     "invite": {
-      "by": "Invited by {name}. Sign up and get {n} points",
+      "by": "Invited by {name}. Earn {n} points when you finish your first video.",
+      "closed": "Registration is closed.",
+      "limit": "Daily registration limit reached. Try again tomorrow.",
       "someone": "a friend"
     },
     "passwordToggle": {
@@ -4373,6 +4396,11 @@
       "pickHint": "Click or drag. The model names what is inside"
     },
     "media": {
+      "characters": "characters",
+      "millionChars": "million characters",
+      "millionSeconds": "million seconds",
+      "freeRemaining": "Free today · {n} {unit} left",
+      "confirmModelCharge": "The free quota for {model} is insufficient or disabled. Pay up to {n} points for this request and keep your remaining quota?",
       "transcribeTruncated": "Only the first {n} minutes were transcribed",
       "transcribeNoTimestamps": "The gateway did not return timestamps; subtitle times are evenly split. Please review.",
       "noSilence": "No pauses were detected",
@@ -4747,6 +4775,9 @@
       "refUnsupportedMixed": "Some reference materials are not supported by the current model. They are crossed out and will be left out of generation",
       "outputSize": "Output",
       "watermark": "Watermark",
+      "customSize": "Custom size",
+      "invalidSize": "Enter a width and height within the model’s limits.",
+      "sizeMultiple": "Both sides must be multiples of {n}",
       "noPanoramaSize": "No 2:1 size",
       "generateAudio": "Generate audio",
       "emptyForAuto": "Leave empty for auto",
@@ -4972,6 +5003,13 @@
   },
   "settings": {
     "invite": {
+      "shareVideo": "Sign up with my EasyTV link and finish your first video to earn {n} points: {url}",
+      "uncapped": "Earn {pct}% in points on a friend’s first payment, with no cap.",
+      "term": "Commissions apply for {n} months after referral. Refunds reverse commissions.",
+      "noTerm": "No time limit on commissions. Refunds reverse commissions.",
+      "entries": "Up to {n} entries a month",
+      "monthCap": "Up to {n} points a month",
+      "earned": "Earned this month: {n} points",
       "title": "Referrals",
       "lead": "Invite friends to sign up and spend. You keep earning point rebates.",
       "qr": "Referral QR code",
@@ -5324,17 +5362,17 @@
   "两段出片；合成退出后自己做": "Make two clips; compose after you leave",
   "跟练已经替你布好，先看画布上这一步。这条链两个节点：图片定住画面，视频稍后吃它当首帧。": "The walkthrough has set up this step. Two nodes: the image holds the frame, and the video will use it as the first frame.",
   "跟练已经替你布好，先看画布上这一步。图片已经连上视频：上游那张图就是视频的首帧。": "The walkthrough has set up this step. The image is already wired to the video: that still is the first frame.",
-  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9、2K。": "Click “Simulate generation”. View the 16:9 first frame in 2K, made with qwen-image-2.0.",
+  "点右下角生成。不扣点，播的是跟练示例。模型是 qwen-image-2.0，16:9。": "Click “Simulate generation”. View the 16:9 first frame, made with qwen-image-2.0.",
   "点右下角生成，不扣点。视频用 Kling-2.5、5 秒；第一次先演失败，再点一次就成功。": "Click “Simulate generation”. Watch a 5-second example made with Kling-2.5.",
   "退出会还原画布。图定住画面，视频吃上游那张图当首帧。": "Exiting restores the canvas. The image holds the look; the video takes that still as its first frame.",
   "跟练已经替你布好，先看画布上这一步。角色一致靠同一份设定：外貌、发型、服装写进文本节点。": "The walkthrough has set up this step. Consistency comes from one brief: look, hair, and outfit live in the text node.",
   "跟练已经替你布好，先看画布上这一步。主体引用会自动把角色参考图并进任务，再补一段角色描述。": "The walkthrough has set up this step. Subject reference folds the character still into the job and adds a short description.",
-  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16、2K，五官按角色设定锁死。": "Click “Simulate generation”. Check the character’s face and outfit in the 9:16 portrait in 2K.",
+  "点右下角生成。不扣点，播的是跟练示例。定妆图是 9:16，五官按角色设定锁死。": "Click “Simulate generation”. Check the character’s face and outfit in the 9:16 portrait.",
   "跟练已经替你布好，先看画布上这一步。视频节点也引同一个角色主体：两次出片才是同一个人。": "The walkthrough has set up this step. The video node cites the same character, so both clips are the same person.",
   "点右下角生成，不扣点。出片拿定妆图当首帧；第一次点生成会先演失败。": "Click “Simulate generation”. Use the portrait as the first frame. The first attempt simulates a failure. Click again to retry.",
   "退出会还原画布。要点：角色设定落成文本、两次都引同一主体、主体版本别换。": "Exiting restores the canvas. Write the brief as text, cite the same subject twice, and do not switch versions.",
   "跟练已经替你布好，先看画布上这一步。一张场景首帧扇出两条片：近景前推、全景右摇。": "The walkthrough has set up this step. One scene still fans into two clips: a push-in close-up and a right-pan wide.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9、2K；比例与时长落在各自的视频节点上。": "Click “Simulate generation”. View the 16:9 first frame in 2K. Each video node has its own aspect ratio and duration.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 16:9；比例与时长落在各自的视频节点上。": "Click “Simulate generation”. View the 16:9 first frame. Each video node has its own aspect ratio and duration.",
   "跟练已经替你布好，先看画布上这一步。运镜是结构、prompt 只写动作：前推已经在节点上选好了。": "The walkthrough has set up this step. Camera moves are structure; the prompt only describes action. Push-in is already set on the node.",
   "跟练已经替你布好，先看画布上这一步。同一张首帧再连一条视频节点，只改运镜与规格。": "The walkthrough has set up this step. The same first frame feeds another video node; only the move and spec change.",
   "点右下角生成，不扣点。两条片各点一次生成：先演一次失败，再点一次就成功。": "Click “Simulate generation”. Try both shots in turn. The first attempt simulates a failure. Retry before moving to the next shot.",
@@ -5348,14 +5386,14 @@
   "点右下角生成，不扣点。两条链各点一次生成：多镜头就是多节点。": "Click “Simulate generation”. Make a clip for each shot. Each connection represents a separate shot.",
   "退出会还原画布。要点：一镜一条链、提示词互不串。分镜节点写多镜，生成仍是一镜一条视频。": "Exiting restores the canvas. One chain per shot, prompts stay separate. A storyboard can list many shots; generating still makes one video per shot.",
   "跟练已经替你布好，先看画布上这一步。口播是台词、语气、景别；先放讲师定妆图，竖版留字幕位。": "The walkthrough has set up this step. Talking head is lines, tone, and framing. Place the instructor still first, and leave room for captions in portrait.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16、2K；口播片也吃这张图当首帧。": "Click “Simulate generation”. View the presenter’s 9:16 first frame in 2K. It also opens the talking-head video.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 9:16；口播片也吃这张图当首帧。": "Click “Simulate generation”. View the presenter’s 9:16 first frame. It also opens the talking-head video.",
   "跟练已经替你布好，先看画布上这一步。台词字数就是时长（中文 3.5 字/秒 + 1 秒收尾），自动落档。": "The walkthrough has set up this step. Line length sets duration (about 3.5 Chinese characters per second, plus 1s of tail) and picks a length bucket automatically.",
   "点右下角生成，不扣点。口播要模型带原生出声；这条示例视频本身没有音轨。": "Click “Simulate generation”. Watch the silent example. For spoken dialogue, choose a model with native audio.",
   "跟练已经替你布好，先看画布上这一步。音频节点可以生成配乐或音效：选配乐、写提示词后点生成。": "The walkthrough has set up this step. An audio node can make music or SFX: pick a bed, write a prompt, then generate.",
   "点右下角生成，不扣点。这条回放真能听到声音：示例音轨落在音频节点上。": "Click “Simulate generation”. Listen to the sample track in the audio node.",
   "退出会还原画布。要点：台词定时长、口播要能力位、音频节点承载旁白 / 配乐。": "Exiting restores the canvas. Lines set duration, talking needs a capable model, and the audio node carries voice-over or music.",
   "跟练已经替你布好，先看画布上这一步。规格是纯数据：同一张首帧按 9:16 / 1:1 / 16:9 各出一条片。": "The walkthrough has set up this step. Specs are just data: the same first frame becomes three clips at 9:16, 1:1, and 16:9.",
-  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1、2K；卖点大字烧进图里，合成画幅没有 3:4。": "Click “Simulate generation”. View the square 2K first frame with the product text. Composition does not support 3:4.",
+  "点右下角生成。不扣点，播的是跟练示例。首帧 1:1；卖点大字烧进图里，合成画幅没有 3:4。": "Click “Simulate generation”. View the square first frame with the product text. Composition does not support 3:4.",
   "跟练已经替你布好，先看画布上这一步。支线一的规格写在节点参数里：9:16、5 秒、1080P。": "The walkthrough has set up this step. Branch one stores 9:16, 5s, 1080P on the node.",
   "跟练已经替你布好，先看画布上这一步。支线二换规格不换首帧：1:1、5 秒、1080P。": "The walkthrough has set up this step. Branch two changes the spec, not the first frame: 1:1, 5s, 1080P.",
   "跟练已经替你布好，先看画布上这一步。支线三 16:9：三条支线都连在同一张首帧上。": "The walkthrough has set up this step. Branch three is 16:9. All three branches share the same first frame.",
@@ -5873,6 +5911,10 @@
     }
   },
   "studio": {
+    "taskRewards": {
+      "current": "Current points",
+      "paid": "You received {n} points at the rates in effect when you completed these tasks."
+    },
     "prompts": {
       "public": "Public prompts",
       "mine": "My prompts",

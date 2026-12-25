@@ -503,7 +503,7 @@ export function useCanvasMediaJobs(opts: {
     }
     // confirm: false 用在已经按总价确认过的批量提交，避免每一镜再问一次
     if (options?.confirm !== false) {
-      const points = opts.estimateSpend(String(body.model || ''), (body.params || {}) as Record<string, unknown>, 1, body.inputs)
+      const points = opts.estimateSpend(String(body.model || ''), { ...body.params, text: body.prompt }, 1, body.inputs)
       const allowed = options?.quotedPoints != null ? points <= options.quotedPoints : await opts.gateSpend(points)
       if (options?.valid && !options.valid())
         return null

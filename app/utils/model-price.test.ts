@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { audioTaskSeconds, countInputImages, estimateImagePoints, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from './model-price'
+import { tokenRateLabel, modelFreeCovers, freeRemaining, audioTaskSeconds, countInputImages, estimateAudioPoints, isGenerationModel, estimateImagePoints, estimateAudioSeconds, estimateTaskPoints, estimateUpscalePoints, imageBillSize, imageChargeFactor, normalizePriceImageTier, paramBool, priceFactorOf, smartDurationSeconds, videoBillResolution, withStyleRefs } from './model-price'
+
+describe('tokenRateLabel', () => {
+  it('区分分档、零价、未提供的费率和高峰时间', () => {
+    const item = { token_pricing: {
+      tiers: [{ when: 'len <= 32000', rates: { p: 10, c: 40, cr: 0.2, cc: 0 } }, { rates: { p: 20, c: 80, cr: 1, cc: 0 } }],
+      peak_hours: '09:00–12:00', peak: 1.5, workday: true,
+    } }
+    const t = (k: string) => k
+    const short = tokenRateLabel(item, t)
+    expect(short).toContain('tokenBilling.p 10')
+    expect(short).not.toContain('tokenBilling.c 80')
+    const full = tokenRateLabel(item, t, true)
+    for (const s of ['len <= 32000', 'tokenBilling.cr 0.2', 'tokenBilling.cc 0', 'tokenBilling.c 80', '09:00–12:00 ×1.5'])
+      expect(full).toContain(s)
+    expect(full).not.toContain('tokenBilling.ao')
+  })
+})
 
 describe('estimateUpscalePoints', () => {
   it('按原图像素和倍数计价，和 billing.go 同一组数', () => {
@@ -140,6 +157,27 @@ describe('video reference image / audio output factors', () => {
   })
 })
 
+describe('estimateAudioPoints', () => {
+  it('按百万字符报价，汇总分段后取整，单段无音色按最终提示词', () => {
+    for (const [chars, expected] of [[32, 1], [240, 1], [285, 1], [286, 2], [1000, 4], [10000, 35]] as const)
+      expect(estimateAudioPoints(3500, 'million_chars', { audio_characters: 1 }, '🎙'.repeat(chars))).toBe(expected)
+    const segments = [{ text: '一'.repeat(100), pause: 3 }, { text: '二'.repeat(100) }]
+    expect(estimateAudioPoints(3500, 'million_chars', { segments }, '长'.repeat(1000))).toBe(1)
+    expect(estimateAudioPoints(3500, 'million_chars', { segments: segments.slice(0, 1) }, '长'.repeat(1000))).toBe(4)
+  })
+
+  it('转写与合成独立，兼容按次和按秒的旧价', () => {
+    const params = { transcribe: true, duration: 8 }
+    expect(estimateAudioPoints(25000, 'million_seconds', params)).toBe(1)
+    expect(estimateAudioPoints(25000, 'million_seconds', { ...params, duration: 40.1 })).toBe(2)
+    expect(estimateAudioPoints(3, 'call', params)).toBe(3)
+    expect(estimateAudioPoints(3, 'second', params)).toBe(24)
+    expect(isGenerationModel({ type: 'audio', model: 'alias', abilities: ['transcribe'] })).toBe(false)
+    expect(isGenerationModel({ type: 'audio', model: 'qwen-audio-3.0-realtime-plus' })).toBe(false)
+    expect(isGenerationModel({ type: 'audio', model: 'qwen-audio-3.0-tts-plus' })).toBe(true)
+  })
+})
+
 describe('estimateAudioSeconds', () => {
   it('语音转字幕按源时长预扣，缺失时按 60 秒，最长 20 分钟', () => {
     expect(audioTaskSeconds({ transcribe: true, duration: 72.4 })).toBe(73)
@@ -179,5 +217,25 @@ describe('countInputImages / paramBool', () => {
     expect(paramBool(0)).toBe(false)
     expect(paramBool('false')).toBe(false)
     expect(paramBool(undefined)).toBe(false)
+  })
+})
+
+describe('每日模型免费额度', () => {
+  it('文本按次，配音按实际字符，转写按向上取整的秒数', () => {
+    const row = { free_enabled: true, free_remaining: 2 }
+    expect(modelFreeCovers({ ...row, free_quota_unit: 'call' }, {}, '', 2)).toBe(true)
+    expect(modelFreeCovers({ ...row, free_quota_unit: 'call' }, {}, '', 3)).toBe(false)
+    const audio = { ...row, free_quota_unit: 'character' as const }
+    expect(modelFreeCovers(audio, {}, '你🙂')).toBe(true)
+    expect(modelFreeCovers(audio, { audio_characters: 1 }, '你好吗')).toBe(false)
+    expect(modelFreeCovers(audio, { segments: [{ text: ' 你' }, { text: '好' }] }, '忽略提示')).toBe(true)
+    expect(modelFreeCovers({ ...row, free_quota_unit: 'second' }, { transcribe: true, duration: 2.01 })).toBe(false)
+    expect(modelFreeCovers({ ...row, free_quota_unit: 'second' }, { transcribe: true, duration: 1.1 })).toBe(true)
+  })
+
+  it('新的一天恢复完整额度，关闭时保留配置但不抵扣', () => {
+    const row = { daily_free_quota: 30, free_remaining: 0, free_day: '2000-01-01' }
+    expect(freeRemaining({ ...row, free_enabled: true })).toBe(30)
+    expect(freeRemaining({ ...row, free_enabled: false })).toBe(0)
   })
 })

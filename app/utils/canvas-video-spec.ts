@@ -1,6 +1,6 @@
 /**
  * 画布视频参数卡：按模型详情 params.video.properties 出选项。
- * 详情还没到、或这张表没声明时，回落到检查器原来的常用档，不把面板掏空。
+ * 不从描述文本猜档位，未声明的规格不展示。
  * 比例 / 分辨率 / 时长 / 有声 / 改写 / 水印 / 种子由参数卡固定画；
  * 其余标量字段走 canvasVideoExtraFields，和图片参数同一套控件。
  */
@@ -21,7 +21,7 @@ export interface CanvasVideoSpec {
   durationDefault: number
   smartDuration: boolean
   durationsDeclared: boolean
-  /** unknown：详情未到，沿用面板上的有声开关；hide：参数表没声明，不显示也不提交 */
+  /** unknown：详情未到，暂不显示；hide：参数表没声明，不显示也不提交 */
   audio: CanvasVideoAudio
   audioDefault: boolean
   promptExtendDeclared: boolean
@@ -33,10 +33,6 @@ export interface CanvasVideoSpec {
   seedMax: number
 }
 
-/** 模型没声明画幅时的常用档，图片/视频节点同一套：横竖屏、方图和几种交付比例 */
-const FALLBACK_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9']
-const FALLBACK_RESOLUTIONS = ['480P', '720P', '1080P']
-const FALLBACK_DURATIONS = [5, 10, 15]
 const VIDEO_KEYS = ['video', 'videos', 'video_generation', 'text_to_video', 'image_to_video']
 
 type ParamProp = {
@@ -91,16 +87,26 @@ export function videoResolutionOptions(configured: string[] | null | undefined, 
   return allowed.map(value => declared.find(item => item.toLowerCase() === value.toLowerCase()) || value)
 }
 
-function defaultIn(options: string[], raw: unknown, fallback: string): string {
+function defaultIn(options: string[], raw: unknown): string {
   const wanted = String(raw ?? '').trim().toLowerCase()
-  if (wanted) {
-    const hit = options.find(item => item.toLowerCase() === wanted)
-    if (hit)
-      return hit
+  return options.find(item => item.toLowerCase() === wanted) || options[0] || ''
+}
+
+/** 与时长下拉框顺序一致，支持智能时长时它就是第一项。 */
+export function videoDurationValues(spec: CanvasVideoSpec): string[] {
+  const values = spec.durations.map(n => `${n}s`)
+  if (spec.smartDuration)
+    values.unshift('auto')
+  return values
+}
+
+/** 每个规格独立匹配，保留新模型声明的大小写，缺少该规格时返回空值。 */
+export function resolveCanvasVideoSelection(spec: CanvasVideoSpec, current: { ratio: string, resolution: string, duration: string }) {
+  return {
+    ratio: defaultIn(spec.ratios, current.ratio),
+    resolution: defaultIn(spec.resolutions, current.resolution),
+    duration: defaultIn(videoDurationValues(spec), current.duration),
   }
-  if (options.includes(fallback))
-    return fallback
-  return options[0] || fallback
 }
 
 export function durationOptions(prop: ParamProp | undefined): { values: number[], smart: boolean } {
@@ -124,16 +130,16 @@ export function durationOptions(prop: ParamProp | undefined): { values: number[]
     values.sort((a, b) => a - b)
     return { values, smart }
   }
-  // 有些模型只在 duration 的说明中给出取值区间（例如「支持 4–30 或 -1」）。
-  const description = prop?.description || ''
-  const range = description.match(/(?:支持|取值|supports?|accepts?)\s*(\d+)\s*[-–~至]\s*(\d+)/i)
-  const min = Number(prop?.min ?? range?.[1])
-  const max = Number(prop?.max ?? range?.[2])
-  smart = /-1\s*[(（]?(?:智能时长|smart duration)/i.test(description)
+  const min = Number(prop?.min)
+  const max = Number(prop?.max)
+  smart = Number(prop?.default) === -1
   if (Number.isFinite(min) && Number.isFinite(max) && min > 0 && max >= min && max - min <= 30) {
     for (let n = Math.ceil(min); n <= Math.floor(max); n++)
       values.push(n)
   }
+  const seconds = Number(prop?.default)
+  if (!values.length && Number.isInteger(seconds) && seconds > 0)
+    values.push(seconds)
   return { values, smart }
 }
 
@@ -148,19 +154,21 @@ function finiteBound(raw: unknown, fallback: number): number {
 
 export function canvasVideoSpec(detail: DetailLike): CanvasVideoSpec {
   const properties = videoProperties(detail)
-  const ratioEnum = enumStrings(properties?.aspect_ratio || properties?.ratio)
-  const resolutionEnum = videoResolutionOptions(detail?.resolutions, enumStrings(properties?.resolution))
+  const ratioProp = properties?.aspect_ratio || properties?.ratio
+  const ratios = enumStrings(ratioProp)
+  if (!ratios.length && typeof ratioProp?.default === 'string' && ratioProp.default.trim())
+    ratios.push(ratioProp.default.trim())
+  const resolutions = videoResolutionOptions(detail?.resolutions, enumStrings(properties?.resolution))
+  const resolutionDefault = detail?.default_resolution || properties?.resolution?.default
+  if (!resolutions.length && typeof resolutionDefault === 'string' && resolutionDefault.trim())
+    resolutions.push(resolutionDefault.trim())
   const duration = durationOptions(properties?.duration)
-  if (detail?.durations?.length)
-    duration.values = detail.durations
-  const ratiosDeclared = ratioEnum.length > 0
-  const resolutionsDeclared = resolutionEnum.length > 0
-  const durationsDeclared = duration.values.length > 0 || duration.smart
-  const ratios = ratiosDeclared ? ratioEnum : [...FALLBACK_RATIOS]
-  const resolutions = resolutionsDeclared ? resolutionEnum : [...FALLBACK_RESOLUTIONS]
-  const durations = durationsDeclared && duration.values.length ? duration.values : [...FALLBACK_DURATIONS]
+  const durations = detail?.durations?.length ? detail.durations.filter(n => n > 0) : duration.values
+  const ratiosDeclared = ratios.length > 0
+  const resolutionsDeclared = resolutions.length > 0
+  const durationsDeclared = durations.length > 0 || duration.smart
   const durationDefaultRaw = Number(properties?.duration?.default)
-  let durationDefault = durations.includes(5) ? 5 : durations[0]!
+  let durationDefault = durations[0] ?? (duration.smart ? -1 : 0)
   if (durationDefaultRaw === -1 && duration.smart)
     durationDefault = -1
   else if (durations.includes(durationDefaultRaw))
@@ -173,10 +181,10 @@ export function canvasVideoSpec(detail: DetailLike): CanvasVideoSpec {
 
   return {
     ratios,
-    ratioDefault: defaultIn(ratios, properties?.aspect_ratio?.default ?? properties?.ratio?.default, '16:9'),
+    ratioDefault: defaultIn(ratios, ratioProp?.default),
     ratiosDeclared,
     resolutions,
-    resolutionDefault: defaultIn(resolutions, detail?.default_resolution || properties?.resolution?.default, '720P'),
+    resolutionDefault: defaultIn(resolutions, resolutionDefault),
     resolutionsDeclared,
     durations,
     durationDefault,
