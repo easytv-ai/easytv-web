@@ -1,6 +1,6 @@
 import http from '~/api/http'
 import { fileHeaderBase64, putDirectParts, DIRECT_UPLOAD_THRESHOLD } from '~/utils/asset-direct-upload'
-import { multipartMime, uploadMultipart } from '~/api/asset-multipart'
+import { multipartMime, uploadMultipart, VIDEO_COMPLETE_TIMEOUT } from '~/api/asset-multipart'
 import { trackAssetUpload } from '~/utils/asset-upload-progress'
 import { canvasMediaKindFromFile } from '~/utils/canvas-drop-files'
 import type { ApiResponse, Asset, AssetType, PageQuery, Paged, AssetRef, AssetLibraryCategory } from '~/types/creative'
@@ -81,7 +81,7 @@ export const assetApi = {
   },
 
   /** 加工素材仅主动收录时展示。头像和内部预览不进入素材列表。 */
-  upload(file: File, target?: number | AssetUploadTarget, source?: AssetUploadSource, retryKey?: string, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<ApiResponse<Asset>> {
+  upload(file: File, target?: number | AssetUploadTarget, source?: AssetUploadSource, retryKey?: string, onProgress?: (percent: number) => void, signal?: AbortSignal, publish?: { onFinalize: () => void }): Promise<ApiResponse<Asset>> {
     const form = new FormData()
     form.append('file', file, file.name)
     if (typeof target === 'number') {
@@ -97,8 +97,8 @@ export const assetApi = {
     // 同一逻辑请求可以复用键，重新选择同一文件或并发上传均分配新键。
     const key = retryKey || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
     const sendForm = (onProgress?: (percent: number) => void) => http.upload('/user/asset/upload', form, onProgress, { 'Idempotency-Key': key })
-    const fallback = (onProgress?: (percent: number) => void) => file.size >= DIRECT_UPLOAD_THRESHOLD
-      ? uploadDirect(file, target, source, key, onProgress).then((res) => {
+    const fallback = (onProgress?: (percent: number) => void) => publish || file.size >= DIRECT_UPLOAD_THRESHOLD
+      ? uploadDirect(file, target, source, key, onProgress, publish?.onFinalize).then((res) => {
           if (res && !res.success && (res.data as { reason?: string } | undefined)?.reason === 'direct_unavailable')
             return sendForm(onProgress)
           return res
@@ -106,9 +106,9 @@ export const assetApi = {
       : sendForm(onProgress)
     const send = (progress?: (percent: number) => void) => {
       const standard = () => fallback(progress)
-      const mime = multipartMime(file, source)
+      const mime = multipartMime(file, source, Boolean(publish))
       return mime && typeof XMLHttpRequest !== 'undefined'
-        ? uploadMultipart(file, mime, form, key, standard, progress, signal)
+        ? uploadMultipart(file, mime, form, key, standard, progress, signal, publish?.onFinalize)
         : standard()
     }
     // 已在调用方展示进度的上传不再弹全局提示，仍按原来的素材类型入库。
@@ -145,6 +145,7 @@ async function uploadDirect(
   source: AssetUploadSource | undefined,
   retryKey: string,
   onProgress?: (percent: number) => void,
+  onFinalize?: () => void,
 ): Promise<ApiResponse<Asset>> {
   const body: Record<string, unknown> = {
     filename: file.name,
@@ -178,8 +179,8 @@ async function uploadDirect(
     return { success: false, message: '直传凭证无效' }
   try {
     await putDirectParts(file, partSize, parts, onProgress)
-    // 旧版直传的视频也要从 OSS 读回并校验整份文件，和断点续传预留相同的等待时间。
-    const options = canvasMediaKindFromFile(file) === 'video' ? { timeout: 13 * 60_000 } : undefined
+    onFinalize?.()
+    const options = canvasMediaKindFromFile(file) === 'video' ? { timeout: VIDEO_COMPLETE_TIMEOUT } : undefined
     const done = await http.post('/user/asset/upload/complete', { ticket }, undefined, undefined, options)
     if (done?.success)
       onProgress?.(100)

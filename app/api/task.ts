@@ -1,11 +1,23 @@
 import http from '~/api/http'
 import type { ApiResponse, GenerationModel, GenerationModelDetail, GenerationTask, PageQuery, Paged, TaskInput, TaskStatus, TaskSummary, TaskType } from '~/types/creative'
 
+// 同一页面的对话栏、检查器和画布会同时取清单。只合并在途请求，刷新仍读取最新定价。
+const modelRequests = new Map<string, Promise<ApiResponse<GenerationModel[]>>>()
+
 /** 生成任务：API.md 1.4 / 2.1 */
 export const taskApi = {
   /** 可用模型（匿名）；Inspector 的模型下拉读这个接口。 */
-  models(): Promise<ApiResponse<GenerationModel[]>> {
-    return http.get('/generation/models')
+  models(view?: 'chat'): Promise<ApiResponse<GenerationModel[]>> {
+    const params = view === 'chat' ? { view } : undefined
+    if (import.meta.server)
+      return http.get('/generation/models', params)
+    const key = view || 'full'
+    const pending = modelRequests.get(key)
+    if (pending)
+      return pending
+    const request = http.get('/generation/models', params).finally(() => modelRequests.delete(key))
+    modelRequests.set(key, request)
+    return request
   },
 
   /**

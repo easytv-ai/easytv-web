@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameMarks, previewRuns, roughCut, stepTimeline, timelineClock } from './canvas-timeline'
+import { detachTimelineSource, frameMarks, previewRuns, roughCut, stepTimeline, timelineClock } from './canvas-timeline'
 import { arrangeClips, captionLayers, cutClip, fitLayers, layerRows, rulerMarks, sceneArgs, sceneTimes, scorePlan, shotStats, timelineArgs, timelineMedia, transitionDuration, trimClip, type EditClip, type EditLayer } from './canvas-timeline'
 import { renderScore } from './canvas-agent-score'
 import { sanitizeGraphForSave } from './canvas-graph-save'
@@ -11,6 +11,33 @@ const clip: EditClip = {
 }
 
 describe('画布智能剪辑', () => {
+  it('断开第二条线移除其所有分段，保留同文件的其他节点和直接导入片段', () => {
+    const first = { ...clip, sourceNodeId: 'a', volume: 0.5 }
+    const second = { ...clip, sourceNodeId: 'b' }
+    const third = { ...clip, sourceNodeId: 'c', start: 4, muted: true }
+    const parts = cutClip(second, [2])!
+    const layers: EditLayer[] = [
+      { kind: 'overlay', id: 'o', at: 0, length: 1, x: 0, y: 0, size: 0.5, clip: second, volume: 0 },
+      { kind: 'sound', id: 's', at: 0, length: 2, duration: 5, name: 'B', source: second, volume: 1 },
+      { kind: 'caption', id: 't', at: 7, length: 3, text: '标题', style: 'classic' },
+    ]
+    expect(detachTimelineSource('b', [first, ...parts, third], layers)).toEqual({
+      editClips: [first, third],
+      editLayers: [{ ...layers[2], length: 1 }],
+    })
+    expect(detachTimelineSource('b', [second, clip])?.editClips).toEqual([clip])
+    expect(detachTimelineSource('b', [first, third])).toBeUndefined()
+  })
+
+  it('仅断开音频时保留主轨，断开最后一个画面时清空时间线', () => {
+    const main = { ...clip, sourceNodeId: 'a' }
+    const layers: EditLayer[] = [
+      { kind: 'sound', id: 's', at: 0, length: 2, duration: 5, name: 'B', source: { url: '/upload/b.mp3', sourceNodeId: 'b' }, volume: 1 },
+    ]
+    expect(detachTimelineSource('b', [main], layers)).toEqual({ editLayers: [] })
+    expect(detachTimelineSource('a', [main], layers)).toEqual({ editClips: [], editLayers: [] })
+  })
+
   it('按 30 fps 逐帧定位并保留切点，避免百分秒舍入导致回退一帧', () => {
     const track = arrangeClips([clip])
     let at = 0

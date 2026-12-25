@@ -5999,6 +5999,7 @@
   },
   "assets": {
     "storageUnavailable": "Impossible de joindre le stockage vidéo. Vérifiez votre connexion et les règles CORS du site.",
+    "videoFinalizing": "Assemblage et vérification de la vidéo…",
     "uploadInterrupted": "Envoi interrompu. Sélectionnez le même fichier pour reprendre.",
     "subject": {
       "detail": "Détails du sujet",

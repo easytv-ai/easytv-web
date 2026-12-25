@@ -28,11 +28,12 @@ const success = (data: unknown) => ({ success: true, data })
 const init = success({ enabled: true, session_id: 'session', part_size: 4, parts: [2] })
 const fallback = vi.fn()
 const progress = vi.fn()
+const finalize = vi.fn()
 const store = new Map<string, string>()
 function send(key: string, input = file, signal?: AbortSignal) {
   const form = new FormData()
   form.set('canvas_id', '15')
-  return uploadMultipart(input, 'video/mp4', form, key, fallback, progress, signal)
+  return uploadMultipart(input, 'video/mp4', form, key, fallback, progress, signal, finalize)
 }
 
 describe('OSS 分片上传', () => {
@@ -72,7 +73,11 @@ describe('OSS 分片上传', () => {
   })
 
   it('跳过已上传分片，最后一片按剩余字节上传，只在服务端确认后完成', async () => {
+    expect(multipartMime(file, 'upload', true)).toBe('video/mp4')
     expect(await send('A')).toEqual(success({ id: 9 }))
+    expect(finalize).toHaveBeenCalledTimes(1)
+    expect(finalize.mock.invocationCallOrder[0]!).toBeGreaterThan(put.mock.invocationCallOrder.at(-1)!)
+    expect(finalize.mock.invocationCallOrder[0]!).toBeLessThan(api.post.mock.invocationCallOrder.at(-1)!)
     expect(api.post.mock.calls[0]?.[1]).toMatchObject({ canvas_id: 15, upload_key: 'A', size: 9, source: 'upload' })
     // 兼容旧服务只返回首片 url，剩余分片单独签名。
     expect(api.post.mock.calls.filter(([url]) => url.endsWith('/part')).map(([, body]) => body)).toEqual([
@@ -86,7 +91,7 @@ describe('OSS 分片上传', () => {
     for (const [xhr] of put.mock.calls)
       expect(xhr.setRequestHeader.mock.calls).toEqual([['Content-Type', 'application/octet-stream']])
     expect(api.post.mock.calls.at(-1)).toEqual([
-      '/user/asset/multipart/complete', { session_id: 'session' }, undefined, undefined, { timeout: 780000 },
+      '/user/asset/multipart/complete', { session_id: 'session' }, undefined, undefined, { timeout: 120000 },
     ])
     expect(progress.mock.calls.at(-1)).toEqual([100])
     expect(progress.mock.calls.slice(0, -1).every(([n]) => n < 100)).toBe(true)

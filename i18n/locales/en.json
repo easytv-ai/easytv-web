@@ -6161,6 +6161,7 @@
   },
   "assets": {
     "storageUnavailable": "Could not reach video storage. Check your connection and the CORS settings for this site.",
+    "videoFinalizing": "Merging and checking video…",
     "uploadInterrupted": "Upload interrupted. Select the same file to resume.",
     "subject": {
       "detail": "Subject details",

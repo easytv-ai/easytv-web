@@ -3742,6 +3742,7 @@
   },
   "assets": {
     "storageUnavailable": "无法连接视频存储服务，请检查网络和当前网址的跨域设置。",
+    "videoFinalizing": "正在合并并校验视频…",
     "uploadInterrupted": "上传中断，请重新选择同一文件继续上传",
     "subject": {
       "detail": "主体详情",

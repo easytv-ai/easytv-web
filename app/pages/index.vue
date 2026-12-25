@@ -12,6 +12,7 @@ definePageMeta({
   keepalive: true,
 })
 
+const localePath = useLocalePath()
 usePageSeo('home', { bare: true })
 
 const runtime = useRuntimeConfig().public
@@ -59,7 +60,6 @@ useHead({
 })
 
 const route = useRoute()
-const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
 
 /** Skill 详情搬到了技能库，旧链接 /?skill=:id（以及 /agent?skill=:id）转过去 */

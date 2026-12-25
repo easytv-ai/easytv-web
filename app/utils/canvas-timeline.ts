@@ -72,6 +72,20 @@ export function fitLayers(layers: EditLayer[], total: number) {
   })
 }
 
+export function detachTimelineSource(sourceNodeId: string, clips: EditClip[] = [], layers: EditLayer[] = []) {
+  const editClips = clips.filter(clip => clip.sourceNodeId !== sourceNodeId)
+  const editLayers = layers.filter((layer) => {
+    if (layer.kind === 'overlay')
+      return layer.clip.sourceNodeId !== sourceNodeId
+    if (layer.kind === 'sound' && 'url' in layer.source)
+      return layer.source.sourceNodeId !== sourceNodeId
+    return true
+  })
+  if (editClips.length === clips.length)
+    return editLayers.length === layers.length ? undefined : { editLayers }
+  return { editClips, editLayers: fitLayers(editLayers, arrangeClips(editClips).total) }
+}
+
 export function captionLayers(srt: string, style: CaptionStyle, total: number, offset = 0, limit = total, from = 0) {
   return fitLayers(viralCuesFromSrt(srt).map(cue => ({
     id: newClipId(), kind: 'caption', text: cue.text, style,

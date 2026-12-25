@@ -40,10 +40,11 @@ const props = defineProps<{
   canCut: boolean
   viewer?: boolean
 }>()
+const emit = defineEmits<{ cut: [id: string] }>()
 
 const { t } = useI18n()
 // 只读预览挂在自己的 Vue Flow 变换层内，不接管编辑器的全局相机和绘制回调。
-const { viewport, viewportRef, paneDragging, removeEdges } = useVueFlow(props.viewer ? undefined : 'easytv-canvas')
+const { viewport, viewportRef, paneDragging } = useVueFlow(props.viewer ? undefined : 'easytv-canvas')
 const moving = ref(false)
 const canvasEdgeCamera = props.viewer
   ? computed(() => ({ ...viewport.value, moving: moving.value || paneDragging.value }))
@@ -477,7 +478,7 @@ function onCut(event: MouseEvent) {
   event.stopPropagation()
   if (!props.canCut || !cut.id)
     return
-  removeEdges([cut.id])
+  emit('cut', cut.id)
   hideCut()
 }
 

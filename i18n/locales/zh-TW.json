@@ -6001,6 +6001,7 @@
   },
   "assets": {
     "storageUnavailable": "無法連線到影片儲存服務，請檢查網路與目前網址的跨來源設定。",
+    "videoFinalizing": "正在合併並驗證影片…",
     "uploadInterrupted": "上傳中斷，請重新選擇相同檔案繼續上傳",
     "subject": {
       "detail": "主體詳情",

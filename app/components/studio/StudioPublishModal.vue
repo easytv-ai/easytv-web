@@ -36,6 +36,7 @@ const { openSettings } = useSettingsModal()
 const submitting = ref(false)
 const uploading = ref(false)
 const uploadPercent = ref(0)
+const finalizing = ref(false)
 const dragging = ref(false)
 const pickerOpen = ref(false)
 const videoPickerOpen = ref(false)
@@ -175,6 +176,7 @@ async function uploadVideoFile(file: File) {
     error.value = t('只支持视频文件')
     return
   }
+  finalizing.value = false
   uploading.value = true
   uploadPercent.value = 0
   error.value = ''
@@ -185,6 +187,8 @@ async function uploadVideoFile(file: File) {
       'upload',
       undefined,
       (percent) => { uploadPercent.value = percent },
+      undefined,
+      { onFinalize: () => { finalizing.value = true } },
     )
     if (!res?.success || !res.data) {
       error.value = res?.message || t('上传失败，请稍后重试')
@@ -326,8 +330,9 @@ async function submit() {
             @drop.prevent="onVideoDrop"
           >
             <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-upload'" class="size-7" :class="{ 'animate-spin': uploading }" />
-            <em>{{ uploading ? t('上传中…') : t('点击或拖入成片视频') }}</em>
-            <small v-if="uploading && uploadPercent">{{ uploadPercent }}%</small>
+            <em v-if="uploading && finalizing">{{ t('assets.videoFinalizing') }}</em>
+            <em v-else>{{ uploading ? t('上传中…') : t('点击或拖入成片视频') }}</em>
+            <small v-if="uploading && !finalizing && uploadPercent">{{ uploadPercent }}%</small>
             <button
               v-else
               type="button"

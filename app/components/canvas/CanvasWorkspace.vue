@@ -140,6 +140,7 @@ import { canvasViewportSettled } from '~/utils/canvas-viewport-tween'
 import { startCanvasTouch } from '~/utils/canvas-touch'
 import { VISUAL_VIEWPORT_NARROW_PX } from '~/composables/useVisualViewportFit'
 import { subtitleSourceNodes } from '~/utils/timeline'
+import { detachTimelineSource } from '~/utils/canvas-timeline'
 import { parseStyleExtract, styleExtractInstruction } from '~/utils/canvas-style-extract'
 import { dedupeRefNames, type RefCandidate } from '~/utils/canvas-autolink'
 import {
@@ -1736,6 +1737,11 @@ function finishCanvasTouch(event?: TouchEvent) {
 }
 
 function onCanvasPointerDown(event: PointerEvent) {
+  // 框选和平移会阻止默认失焦，先让节点或分组的改名框走原有的 blur 保存。
+  const active = document.activeElement
+  if (event.button === 0 && active instanceof HTMLInputElement && active !== event.target && active.classList.contains('cnode__title-input'))
+    active.blur()
+
   if (event.pointerType === 'touch' || touchPan)
     return
   if ((event.target as HTMLElement)?.closest?.('.cut-dock'))
@@ -2979,6 +2985,22 @@ function onEmptyStartSkill(skill: CanvasStartSkill) {
   if (practiceBlocked())
     return
   emit('skill-start', skill)
+}
+
+// 只在主动剪线时移除片段。删除源节点时，剪辑器仍保留已剪入的素材快照。
+function onCutEdge(id: string) {
+  const edge = (edges.value as Edge[]).find(item => item.id === id)
+  if (!edge || edge.deletable === false)
+    return
+  const target = findNode(edge.target) as CanvasFlowNode | undefined
+  if (target?.data?.kind === 'timeline') {
+    if (idLocked(target.id))
+      return
+    const patch = detachTimelineSource(edge.source, target.data.editClips, target.data.editLayers)
+    if (patch)
+      updateNodeData<CanvasNodeData>(target.id, patch)
+  }
+  removeEdges([id])
 }
 
 /**
@@ -9743,6 +9765,7 @@ async function stopFollowing() {
       :edges="edges"
       :hide-edges="hideEdges"
       :can-cut="!readonly && !canvasLocked && !practiceLocked"
+      @cut="onCutEdge"
     />
 
     <svg v-if="alignLines.length" class="canvas-align" aria-hidden="true">

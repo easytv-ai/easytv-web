@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { createSingletonPromise, until } from '@vueuse/core'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
+import { useChatModelMenu } from '~/composables/useChatModelMenu'
 import { useToast } from '#imports'
 import { useAuth } from '~/composables/useAuth'
 import type { ChatGesture, ChatWindowMode } from '~/utils/canvas-chat-window'
@@ -807,10 +808,8 @@ async function loadQuota() {
 }
 
 // ---- 模型能力 ----
-const models = ref<GenerationModel[]>([])
-const modelsLoading = ref(true)
+const { models, modelsLoading, textModels, textLoading, warmTextModels, loadModels } = useChatModelMenu()
 const chatModel = ref('')
-const textModels = computed(() => models.value.filter(item => item.type === 'text'))
 const modelGroups = computed(() => {
   const order: { type: GenerationModel['type'], label: string }[] = [
     { type: 'text', label: '文本' },
@@ -823,27 +822,19 @@ const modelGroups = computed(() => {
     .filter(group => group.items.length)
 })
 
-async function loadModels() {
-  modelsLoading.value = true
-  try {
-    const res = await taskApi.models()
-    if (!res?.success || !res.data)
-      return
-    models.value = res.data
-    await seedEntryGenModels()
-    const saved = readStorage<{ model?: string }>(CANVAS_AGENT_SETTINGS_KEY, {})
-    const want = String(saved.model || '')
-    if (want && textModels.value.some(item => item.model === want))
-      chatModel.value = want
-    else if (!chatModel.value && textModels.value.length)
-      chatModel.value = textModels.value[0]!.model
-    if (!agentAutoModel.value)
-      ensureModelIcon(pickedModelId.value || chatModel.value)
-  }
-  finally {
-    modelsLoading.value = false
-  }
-}
+watch(textModels, (rows) => {
+  const saved = readStorage<{ model?: string }>(CANVAS_AGENT_SETTINGS_KEY, {})
+  const want = pickedModelId.value || saved.model || chatModel.value
+  chatModel.value = rows.find(row => row.model === want)?.model || rows[0]?.model || ''
+})
+
+watch(models, (rows) => {
+  // 完整清单可能撤下了预览时选中的模型。
+  if (pickedModelId.value && !rows.some(row => row.model === pickedModelId.value))
+    pickedModelId.value = ''
+  // 图片和视频默认值独立初始化，不阻塞对话菜单。
+  void seedEntryGenModels()
+})
 
 // ---- 模型面板（Agent 弹层）----
 const modelTab = ref<GenerationModel['type']>('text')
@@ -861,7 +852,7 @@ const activeModelGroup = computed(() => modelGroups.value.find(group => group.ty
 const selectedTextModel = computed(() => pickedModelId.value || chatModel.value)
 const displayModel = computed(() => {
   const id = selectedTextModel.value
-  return models.value.find(item => item.model === id) || null
+  return models.value.find(item => item.model === id) || textModels.value.find(item => item.model === id) || null
 })
 /** 画布浮窗在模型选择器的提示里显示配置来源。 */
 const modelNote = computed(() => {
@@ -944,7 +935,7 @@ function withoutStylePrefix(text: string) {
 }
 /** 列表上的 icon 是 Lobe 图标名，选择器不再为图标打详情 */
 function listedIcon(model: string) {
-  const row = models.value.find(item => item.model === model)
+  const row = models.value.find(item => item.model === model) || textModels.value.find(item => item.model === model)
   return String(row?.icon || '').trim()
 }
 
@@ -1024,7 +1015,7 @@ function autoChatModel(attachments: ChatAttachment[] = []) {
 function dialogueTextModel(attachments: ChatAttachment[] = []) {
   if (agentAutoModel.value)
     return autoChatModel(attachments)
-  const hit = models.value.find(item => item.model === chatModel.value)
+  const hit = textModels.value.find(item => item.model === chatModel.value)
   if (hit?.type === 'text' && chatModel.value)
     return chatModel.value
   return autoChatModel(attachments)
@@ -2395,6 +2386,8 @@ let warmChatTimer = 0
 const warmModels = createSingletonPromise(loadModels)
 
 onMounted(() => {
+  if (homeEntry.value)
+    void warmTextModels()
   const initialRun = runId
   void (async () => {
     try {
@@ -2406,7 +2399,7 @@ onMounted(() => {
     if (!holdingEntry.value && !busy.value && runAlive(initialRun))
       restoreActive()
   })()
-  // 模型、技能、额度不是画布第一屏要的。让开网络，节点上的图和视频先出来。
+  // 完整清单和额度让开首屏资源。提前点开菜单时直接触发并复用同一请求。
   const warmChat = () => {
     warmChatIdle = 0
     warmChatTimer = 0
@@ -2539,8 +2532,12 @@ function togglePopover(name: Popover) {
   }
   if (next === 'model' && modelGroups.value.length && !modelGroups.value.some(group => group.type === modelTab.value))
     modelTab.value = modelGroups.value[0]!.type
-  if (next === 'model')
+  if (next === 'model') {
+    if (!props.skillDock)
+      void warmTextModels()
+    void warmModels()
     void warmModelIcons()
+  }
 }
 
 function openSettings() {
@@ -6316,6 +6313,7 @@ function openGenModels() {
     popover.value = null
     return
   }
+  void warmModels()
   void warmModelIcons(genMediaTab.value)
   popover.value = 'genmodel'
 }
@@ -6341,6 +6339,9 @@ async function seedEntryGenModels() {
   if (settings.value.imageModel || settings.value.videoModel)
     return
   await loadAppConfig()
+  // 配置返回前用户可能已切换到手动模型或智能匹配。
+  if (settings.value.genAuto || settings.value.imageModel || settings.value.videoModel)
+    return
   const image = wizardGenModel('image')
   const video = wizardGenModel('video')
   if (!image && !video)
@@ -6348,6 +6349,9 @@ async function seedEntryGenModels() {
   settings.value.imageModel = image
   settings.value.videoModel = video
   saveSettings()
+  // 保存图片和视频默认值会重写同一个存储项，保留等待期间已选的对话模型。
+  if (pickedModelId.value && pickedModelId.value === chatModel.value)
+    saveChatModel()
 }
 
 function pickGenModel(item: GenerationModel) {
@@ -7976,7 +7980,7 @@ function promoOf(item: GenerationModel) {
     :root="rootEl"
     :rows="popover === 'model' ? textModels : genMediaList"
     :price="priceHint"
-    :loading="modelsLoading"
+    :loading="popover === 'model' ? textLoading : modelsLoading"
     :media="genMediaTab"
     :selected="popover === 'model' ? (agentAutoModel ? '' : selectedTextModel) : chosenGenModel(genMediaTab)"
     :smart-match="genMatch"

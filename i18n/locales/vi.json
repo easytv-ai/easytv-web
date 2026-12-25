@@ -5999,6 +5999,7 @@
   },
   "assets": {
     "storageUnavailable": "Không thể kết nối với kho video. Kiểm tra mạng và cấu hình CORS của trang này.",
+    "videoFinalizing": "Đang ghép và kiểm tra video…",
     "uploadInterrupted": "Tải lên bị gián đoạn. Chọn lại cùng tệp để tiếp tục.",
     "subject": {
       "detail": "Chi tiết chủ thể",

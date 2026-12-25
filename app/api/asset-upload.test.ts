@@ -208,6 +208,23 @@ describe('素材上传', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('发布小视频时也直传 OSS，最后一片成功后进入合并阶段', async () => {
+    const small = new File(['clip'], 'clip.mp4', { type: 'video/mp4' })
+    fetchMock
+      .mockResolvedValueOnce({ success: true, data: { enabled: false } })
+      .mockResolvedValueOnce({ success: true, data: { ticket: 'ticket', part_size: 8 * 1024 * 1024, parts: [{ number: 1, url: 'https://oss.test/part1' }] } })
+      .mockResolvedValueOnce({ success: true, data: { id: 9 } })
+    const onFinalize = vi.fn()
+    const result = assetApi.upload(small, undefined, 'upload', undefined, vi.fn(), undefined, { onFinalize })
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    expect(requests[0]!.open).toHaveBeenCalledWith('PUT', 'https://oss.test/part1')
+    expect(onFinalize).not.toHaveBeenCalled()
+    requests[0]!.onload()
+    expect(await result).toMatchObject({ success: true })
+    expect(onFinalize).toHaveBeenCalledTimes(1)
+    expect(onFinalize.mock.invocationCallOrder[0]!).toBeLessThan(fetchMock.mock.invocationCallOrder[2]!)
+  })
+
   it('视频刚好 64 MiB 时无需传入取消信号即可续传，未开启续传时走原分片直传', async () => {
     const big = new File(['clip'], 'clip.mp4', { type: 'video/mp4' })
     Object.defineProperty(big, 'size', { value: DIRECT_UPLOAD_THRESHOLD })
@@ -237,7 +254,7 @@ describe('素材上传', () => {
     expect(await result).toEqual({ success: true, data: { id: 9, url: 'https://cdn.example/a.mp4' } })
     expect(fetchMock.mock.calls[2]![0]).toBe('https://example.test/user/asset/upload/complete')
     expect(fetchMock.mock.calls[2]![1].body).toEqual({ ticket: 'ticket-1' })
-    expect(fetchMock.mock.calls[2]![1].timeout).toBe(13 * 60_000)
+    expect(fetchMock.mock.calls[2]![1].timeout).toBe(120_000)
     expect(progress).toHaveBeenCalledWith(100)
   })
 

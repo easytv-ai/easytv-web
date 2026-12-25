@@ -6000,6 +6000,7 @@
   },
   "assets": {
     "storageUnavailable": "動画ストレージに接続できません。ネットワークとサイトの CORS 設定を確認してください。",
+    "videoFinalizing": "動画を結合して確認しています…",
     "uploadInterrupted": "アップロードが中断されました。同じファイルを選択して再開してください。",
     "subject": {
       "detail": "主体の詳細",

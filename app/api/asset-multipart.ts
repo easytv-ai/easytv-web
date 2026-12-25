@@ -5,6 +5,7 @@ import { DIRECT_UPLOAD_THRESHOLD } from '~/utils/asset-direct-upload'
 import { getHttpStatusMessage } from '~/utils/http-status-message'
 import { readWorkspaceTeamId } from '~/utils/workspace'
 
+export const VIDEO_COMPLETE_TIMEOUT = 120_000
 const MiB = 1024 * 1024
 const base = '/user/asset/multipart'
 const active = new Set<string>()
@@ -19,8 +20,8 @@ type Session = {
   parts?: number[] | null
 }
 
-export function multipartMime(file: File, source?: string) {
-  if (file.size < DIRECT_UPLOAD_THRESHOLD || (source && source !== 'upload' && source !== 'media' && source !== 'compose'))
+export function multipartMime(file: File, source?: string, publish = false) {
+  if ((!publish && file.size < DIRECT_UPLOAD_THRESHOLD) || (source && source !== 'upload' && source !== 'media' && source !== 'compose'))
     return ''
   if (/\.mp4$/i.test(file.name))
     return 'video/mp4'
@@ -180,7 +181,7 @@ function waitForUpload(ms: number, signal?: AbortSignal) {
 
 // 合并后的校验可能持续 12 分钟。代理断开时先确认服务端状态，避免并发提交合并。
 async function completeMultipart(session: Session, init: () => Promise<InitResult>, owner: string, interrupted: Result, signal?: AbortSignal): Promise<Result> {
-  const timeout = 13 * 60_000
+  const timeout = VIDEO_COMPLETE_TIMEOUT
   const deadline = Date.now() + timeout
   const valid = () => !signal?.aborted && workspace() === owner
   let polling = Boolean(session.processing)
@@ -219,7 +220,7 @@ async function completeMultipart(session: Session, init: () => Promise<InitResul
   return interrupted
 }
 
-export async function uploadMultipart(file: File, mime: string, form: FormData, key: string, fallback: () => Promise<Result>, progress?: (percent: number) => void, signal?: AbortSignal): Promise<Result> {
+export async function uploadMultipart(file: File, mime: string, form: FormData, key: string, fallback: () => Promise<Result>, progress?: (percent: number) => void, signal?: AbortSignal, onFinalize?: () => void): Promise<Result> {
   if (file.size > 2048 * MiB)
     return { success: false, message: getHttpStatusMessage(413) }
   const owner = workspace()
@@ -297,6 +298,7 @@ export async function uploadMultipart(file: File, mime: string, form: FormData, 
           return { success: false, message }
         }
       }
+      onFinalize?.()
       result = await completeMultipart(session, init, owner, interrupted, signal)
     }
     clearKey = Boolean(result?.success && result.data)
