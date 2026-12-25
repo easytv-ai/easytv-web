@@ -15,7 +15,6 @@
 - 提示词库里的提示词，怎么拿到自己的画布里用？
 
 ### 小技巧（tips）
-- 怎么从视频里取一帧当下一个镜头的参考图？
 - 生成前怎么看这次要扣多少积分？
 - 模型下拉里的留用率是什么意思？怎么用它选模型？
 - 上游节点改了，下游提示“结果已过期”该怎么处理？
@@ -59,6 +58,7 @@
 - 分镜组是什么？一张宫格图怎么切成单张？ → storyboard-group-grid-split
 - 想统一整部片子的画风，风格库和风格参考图怎么用？ → unify-look-style-library
 - 视频里有不想要的停顿，怎么一键去掉？ → remove-pauses-from-video
+- 怎么从视频里取一帧当下一个镜头的参考图？ → grab-frame-from-video-as-reference
 
 ### 积分与账号（billing）
 - EasyTV 的积分是怎么扣的？生成失败会退吗？ → how-credits-are-charged
