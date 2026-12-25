@@ -129,6 +129,7 @@ async function loadSummary() {
   if (seq === summarySeq && res?.success && res.data) {
     summary.value = res.data
     activeCount.value = res.data.active
+    syncTaskPoll()
   }
 }
 
@@ -183,6 +184,7 @@ async function load(reset = true) {
     if (seq === loadSeq) {
       loading.value = false
       loadingMore.value = false
+      syncTaskPoll()
     }
   }
 }
@@ -361,15 +363,19 @@ watch(keyword, () => {
 watch([typeFilter, statusFilter], () => applyFilters())
 
 let active = false
-function activate() {
-  if (active) return
-  active = true
-  if (route.query.keyword !== undefined)
-    keyword.value = String(route.query.keyword)
-  window.clearTimeout(keywordTimer)
-  void loadSummary()
-  void load()
-  void ensureModelNames()
+let pollRunning = false
+function needsTaskPoll() {
+  return Boolean(summary.value?.active) || tasks.value.some(item => item.billing_pending)
+}
+function syncTaskPoll() {
+  if (!active || !needsTaskPoll()) {
+    stopTaskPoll()
+    pollRunning = false
+    return
+  }
+  if (pollRunning)
+    return
+  pollRunning = true
   let polling = false
   stopTaskPoll = startHiddenAwarePoll(async () => {
     if (polling) return
@@ -379,13 +385,28 @@ function activate() {
     }
     finally {
       polling = false
+      if (!needsTaskPoll()) {
+        stopTaskPoll()
+        pollRunning = false
+      }
     }
   }, POLL_MS)
+}
+function activate() {
+  if (active) return
+  active = true
+  if (route.query.keyword !== undefined)
+    keyword.value = String(route.query.keyword)
+  window.clearTimeout(keywordTimer)
+  void loadSummary()
+  void load()
+  void ensureModelNames()
 }
 function deactivate() {
   active = false
   window.clearTimeout(keywordTimer)
   stopTaskPoll()
+  pollRunning = false
 }
 onMounted(activate)
 onActivated(activate)

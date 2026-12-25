@@ -36,7 +36,7 @@ async function nativeVariants(playlist: string, signal: AbortSignal) {
   }))
 }
 
-/** 只在点击播放后请求清单和分片。切换作品时即使库仍在加载，也不能再绑定旧播放器。 */
+/** 开始播放时才请求清单和分片。切换作品时即使库仍在加载，也不能再绑定旧播放器。 */
 export function createWorkPlayer(video: HTMLVideoElement, playlist: string, mp4: string, onError: () => void, onQuality?: (state: WorkQuality) => void) {
   let disposed = false
   let starting = false

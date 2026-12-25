@@ -3,6 +3,8 @@ import { useMediaQuery, useResizeObserver } from '@vueuse/core'
 import workApi from '~/api/work'
 import type { WorkProcess } from '~/types/creative'
 
+const ShareCanvasViewer = defineAsyncComponent(() => import('~/components/share/ShareCanvasViewer.vue'))
+
 const { t } = useI18n()
 
 /**

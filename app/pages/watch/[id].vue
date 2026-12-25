@@ -203,6 +203,7 @@ watch(videoRef, (video, _, onCleanup) => {
     if (state.options.length < 2)
       qualityOpen.value = false
   })
+  void startPlayback()
   onCleanup(() => {
     player?.destroy()
     player = undefined
@@ -241,12 +242,10 @@ watch(current, (work, prev) => {
     return
   playing.value = false
   played.value = false
+  muted.value = false
   currentTime.value = 0
   duration.value = 0
   buffered.value = 0
-  nextTick(() => {
-    videoRef.value?.pause()
-  })
 }, { immediate: true })
 
 watch([loading, watchLoad, workId], async ([busy, load, id]) => {
@@ -325,12 +324,25 @@ function onLoaded() {
   video.playbackRate = playbackRate.value
 }
 
+async function startPlayback() {
+  const video = videoRef.value
+  if (!video)
+    return
+  await player?.play()
+  // 带声自动播放常被浏览器拦住。先静音再播，进度条出来后用户可以开声音。
+  if (video.paused) {
+    video.muted = true
+    muted.value = true
+    await player?.play()
+  }
+}
+
 async function togglePlay() {
   const video = videoRef.value
   if (!video)
     return
   if (video.paused) {
-    await player?.play()
+    await startPlayback()
   }
   else {
     video.pause()

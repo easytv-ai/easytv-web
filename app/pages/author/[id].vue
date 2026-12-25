@@ -187,17 +187,12 @@ onMounted(async () => {
   profileLoading.value = false
 })
 
-function playPreview(event: MouseEvent) {
-  const video = (event.currentTarget as HTMLElement).querySelector('video')
-  void video?.play().catch(() => {})
+const previewingId = ref(0)
+function playPreview(item: Work) {
+  previewingId.value = item.id
 }
-
-function stopPreview(event: MouseEvent) {
-  const video = (event.currentTarget as HTMLElement).querySelector('video')
-  if (video) {
-    video.pause()
-    video.currentTime = 0
-  }
+function stopPreview() {
+  previewingId.value = 0
 }
 </script>
 
@@ -212,7 +207,7 @@ function stopPreview(event: MouseEvent) {
       <aside class="author-side">
         <template v-if="profile">
           <div class="author-side__id">
-            <img v-if="avatar" :src="avatar" :alt="name" class="author-side__avatar">
+            <img v-if="avatar" :src="avatar" :alt="name" class="author-side__avatar" loading="lazy" decoding="async">
             <span v-else class="author-side__avatar">{{ name.slice(0, 1) }}</span>
             <div class="author-side__name">
               <h1 :title="name">{{ name }}</h1>
@@ -340,17 +335,26 @@ function stopPreview(event: MouseEvent) {
               :key="item.id"
               :to="localePath(`/watch/${item.id}`)"
               class="show-card"
-              @mouseenter="playPreview"
+              @mouseenter="playPreview(item)"
               @mouseleave="stopPreview"
             >
               <div class="show-card__cover">
+                <img
+                  v-if="item.cover_url"
+                  :src="resolveMediaUrl(item.cover_url)"
+                  :alt="item.title"
+                  loading="lazy"
+                  decoding="async"
+                >
                 <video
+                  v-if="item.video_url && (previewingId === item.id || !item.cover_url)"
                   :src="resolveMediaUrl(item.video_url)"
-                  :poster="resolveMediaUrl(item.cover_url)"
+                  :poster="item.cover_url ? resolveMediaUrl(item.cover_url) : undefined"
                   muted
                   loop
                   playsinline
-                  preload="metadata"
+                  :preload="previewingId === item.id ? 'auto' : 'metadata'"
+                  :autoplay="previewingId === item.id"
                 />
                 <i class="show-card__play" aria-hidden="true">
                   <span><UIcon name="i-lucide-play" class="size-5" /></span>

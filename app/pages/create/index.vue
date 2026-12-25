@@ -15,6 +15,8 @@ import { resolveMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
 import { normalizeDialogue, normalizeLangLines, normalizeStates, planForSave } from '~/utils/plan-dialogue'
 
+const CreateLayers = defineAsyncComponent(() => import('~/components/create/CreateLayers.vue'))
+
 const { t } = useI18n()
 
 /**

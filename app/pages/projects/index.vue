@@ -550,7 +550,7 @@ watch(keyword, () => {
 
         <article v-for="item in projects" :key="item.id" class="projects-card">
           <button type="button" class="projects-card__thumb" @click="openProject(item)">
-            <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
+            <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy" decoding="async">
             <UIcon v-else name="i-lucide-workflow" class="projects-card__ph" />
           </button>
           <span v-if="item.team_shared" class="projects-card__owner">
@@ -767,7 +767,7 @@ watch(keyword, () => {
               :disabled="trashPending || !canGenerate || item.can_delete === false"
               @click="toggleTrashItem(item.id)"
             >
-              <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name">
+              <img v-if="item.cover_url" :src="resolveMediaUrl(item.cover_url)" :alt="item.name" loading="lazy" decoding="async">
               <UIcon v-else name="i-lucide-workflow" class="projects-card__ph" />
               <span v-if="canGenerate && item.can_delete !== false" class="projects-trash__check" :class="{ 'is-on': selectedTrash.includes(item.id) }" />
             </button>

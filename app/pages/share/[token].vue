@@ -2,6 +2,8 @@
 import canvasApi from '~/api/canvas'
 import type { SharedCanvas } from '~/types/creative'
 
+const ShareCanvasViewer = defineAsyncComponent(() => import('~/components/share/ShareCanvasViewer.vue'))
+
 const { t } = useI18n()
 
 /**
