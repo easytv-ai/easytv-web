@@ -6,11 +6,8 @@ import projectApi from '~/api/project'
 import { useProjectTrash } from '~/composables/useProjectTrash'
 import { useStudioRemovalScope } from '~/composables/useStudioRemovalScope'
 import type { CanvasSummary, Project } from '~/types/creative'
-import { authUserHeaders } from '~/utils/auth-user'
-import { resolveAcceptLanguageHeader } from '~/utils/acceptLanguage'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import { canManageTrash, projectTrashDays } from '~/utils/project-trash'
-import { handleTeamForbidden } from '~/utils/workspace'
 
 const { t } = useI18n()
 
@@ -43,13 +40,12 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 const keyword = ref('')
 const menuFor = ref<number | null>(null)
 const PAGE_SIZE = 24
-const projectListQuery = { page: 1, page_size: PAGE_SIZE }
 const TRASH_PAGE_SIZE = 18
 let keywordTimer: number | undefined
 
 const {
   items: projects,
-  total: projectTotal,
+  removeById,
   page: projectsPage,
   loading: projectsLoading,
   busy,
@@ -60,8 +56,6 @@ const {
   replacing,
   reload,
   loadMore,
-  adopt,
-  fail: failProjects,
 } = useStudioPaged<Project>({
   pageSize: PAGE_SIZE,
   cacheKey: 'projects',
@@ -103,10 +97,7 @@ function onOpenCountChange(projectId: number, delta: number) {
   const apply = (row: Project) => {
     row.open_comments = Math.max(0, (row.open_comments || 0) + delta)
   }
-  const row = projects.value.find(item => item.id === projectId)
-  if (row)
-    apply(row)
-  else if (commentTarget.value?.id === projectId)
+  if (commentTarget.value?.id === projectId && !projects.value.includes(commentTarget.value))
     apply(commentTarget.value)
 }
 
@@ -176,24 +167,8 @@ function trashStatus(item: Project) {
   return t('剩余 {n} 天', { n: days })
 }
 
-/** 侧栏「我的项目」和这里共用一份列表，改名、删除、移动后马上对上 */
-const sideSnap = useState<{ items: Project[], total: number, page: number } | null>('studio-my-projects', () => null)
-const projectsRev = useState('studio-projects-rev', () => 0)
-
-function patchSide(id: number, next: Project | null) {
-  const snap = sideSnap.value
-  if (!snap)
-    return
-  const items = next
-    ? snap.items.map(item => item.id === id ? { ...item, ...next } : item)
-    : snap.items.filter(item => item.id !== id)
-  sideSnap.value = {
-    ...snap,
-    items,
-    total: next ? snap.total : Math.max(0, snap.total - 1),
-  }
-  projectsRev.value += 1
-}
+const { change, announce, syncRows } = useProjectChanges()
+syncRows(projects, removeById)
 
 const ownTrash = computed(() => trashItems.value.filter(item => !item.team_shared && item.can_delete !== false))
 const allTrashSelected = computed(() => !!ownTrash.value.length && ownTrash.value.every(item => selectedTrash.value.includes(item.id)))
@@ -216,8 +191,7 @@ async function moveProject(item: Project) {
   menuFor.value = null
   if (!(await moveWithPreview(item)))
     return
-  patchSide(item.id, null)
-  await reload()
+  announce({ kind: 'move', id: item.id })
 }
 
 function formatDate(ts: number) {
@@ -267,8 +241,7 @@ async function submitRename() {
       notify(res?.message || t('重命名失败'), 'error')
       return
     }
-    item.name = name
-    patchSide(item.id, { ...item, name })
+    announce({ kind: 'rename', id: item.id, name })
     renameOpen.value = false
     renameTarget.value = null
   }
@@ -281,8 +254,7 @@ async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await trashProject(item)))
     return
-  patchSide(item.id, null)
-  await reload()
+  announce({ kind: 'trash', id: item.id })
   notify(t('已移到回收站'))
 }
 
@@ -364,14 +336,15 @@ async function restoreTrash() {
         continue
       }
       count++
+      removeTrashItem(id)
       restored += res.data?.restored ?? 0
       selectedTrash.value = selectedTrash.value.filter(v => v !== id)
     }
     if (!count)
       return
     notify(t('projects.page.restoredCounts', { projects: count, canvases: restored }))
+    announce({ kind: 'refresh' })
     await reloadTrash()
-    projectsRev.value += 1
   }
   finally {
     restoring.value = false
@@ -393,11 +366,10 @@ function onRenameKeydown(event: KeyboardEvent) {
   }
 }
 
-const seenProjectsRev = ref(projectsRev.value)
-
-watch(projectsRev, () => {
-  seenProjectsRev.value = projectsRev.value
+watch(change, (event) => {
   void reload()
+  if (event?.kind === 'trash' && pageActive.value && tab.value === 'trash')
+    void reloadTrash()
 })
 
 /**
@@ -420,84 +392,20 @@ async function openCommentsFromQuery() {
     openComments(res.data.project)
 }
 
-type ProjectListBody = {
-  success?: boolean
-  data?: { items?: Project[], total?: number }
-} | null
-
-/** useFetch 在卡片渲染前把第一页交过来。页签不在这次等待里。 */
-function adoptProjectPage(body: unknown) {
-  const page = body as ProjectListBody
-  const data = page?.success ? page.data : null
-  if (!data) {
-    failProjects()
-    return
-  }
-  adopt(data.items ?? [], Number(data.total ?? data.items?.length ?? 0))
-}
-
-function apiBase() {
-  const raw = String(useRuntimeConfig().public.apiBaseUrl || '').trim().replace(/\/$/, '')
-  if (!raw)
-    return ''
-  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`
-}
-
-const projectHeaders = computed(() => authUserHeaders({
-  'Accept-Language': resolveAcceptLanguageHeader(),
-}))
-
-const { data: projectPage, status: projectStatus, execute: executeProjects } = useFetch<ProjectListBody>('/user/project', {
-  key: 'projects-page',
-  baseURL: apiBase(),
-  query: projectListQuery,
-  headers: projectHeaders,
-  server: false,
-  lazy: true,
-  immediate: false,
-  timeout: 120000,
-  getCachedData() {
-    // 团队首屏重挂时，快照只负责先展示，仍要向服务端确认队友的变更。
-    if (!projectsLoaded.value || (isTeam.value && projectsPage.value === 1))
-      return
-    return {
-      success: true,
-      data: { items: projects.value, total: projectTotal.value },
-    }
-  },
-  onResponse({ response }) {
-    const body = response._data as { success?: boolean } | null
-    if (body && body.success === false)
-      handleTeamForbidden(body)
-  },
-})
-
-watch(projectPage, (body) => {
-  if (projectStatus.value === 'success')
-    adoptProjectPage(body)
-})
-
-watch(projectStatus, (value) => {
-  if (value === 'error' && !projectsLoaded.value)
-    failProjects()
-})
-
+// 首屏与后续刷新共用同一个请求序号，旧首屏不能覆盖刚完成的修改。
 if (import.meta.client)
-  void executeProjects()
+  void reload()
 
 let firstActivation = true
 onActivated(() => {
   pageActive.value = true
   if (!firstActivation && tab.value === 'trash')
     void showTrash()
-  // 队友的变更不会触发本地 projectsRev。仅刷新团队首屏，保留已翻页的列表与滚动位置。
+  // 队友的变更不会触发本地通知。仅刷新团队首屏，保留已翻页的列表与滚动位置。
   const refreshTeam = !firstActivation && isTeam.value && tab.value === 'list' && projectsPage.value === 1
-    && !projectsLoading.value && !loadingMore.value && projectStatus.value !== 'pending' && keywordTimer === undefined
+    && !projectsLoading.value && !loadingMore.value && keywordTimer === undefined
   firstActivation = false
-  if (!refreshTeam && projectsRev.value === seenProjectsRev.value)
-    return
-  seenProjectsRev.value = projectsRev.value
-  void reload()
+  if (refreshTeam) void reload()
 })
 
 onMounted(() => {
@@ -576,7 +484,7 @@ watch(keyword, () => {
     </header>
       </div>
 
-    <StudioProjectsGridSkeleton v-if="tab === 'list' && !projectsLoaded && projectStatus !== 'error'" />
+    <StudioProjectsGridSkeleton v-if="tab === 'list' && !projectsLoaded && !failed" />
     <StudioPaging
       v-else-if="tab === 'list'"
       grid-class="projects-grid"
@@ -951,7 +859,7 @@ watch(keyword, () => {
     </UModal>
     <StudioLegacyCanvasRecovery
       v-if="legacyProject && tab === 'list'" :project="legacyProject"
-      @close="legacyProject = undefined" @restored="projectsRev++"
+      @close="legacyProject = undefined" @restored="announce({ kind: 'refresh' })"
     />
   </section>
 </template>

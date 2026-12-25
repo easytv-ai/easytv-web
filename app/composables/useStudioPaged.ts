@@ -1,5 +1,5 @@
 import type { Paged } from '~/types/creative'
-import { computed, ref, type Ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, type Ref } from 'vue'
 
 type PagedResult<T> = Pick<Paged<T>, 'items' | 'total'>
 
@@ -9,6 +9,7 @@ export type PagedSnap<T> = {
   page: number
   total: number
   loaded: boolean
+  shifted?: boolean
 }
 
 /**
@@ -59,19 +60,23 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
       page: page.value,
       total: total.value,
       loaded: loaded.value,
+      shifted,
     }
   }
   let seq = 0
-  /** 上次取数之后本地删过行（removeById），下一次续翻要按偏移重算页码 */
-  let removals = 0
-  let syncedRemovals = 0
+  // 页面卸载后，旧响应不能再写入新实例共用的快照。
+  if (getCurrentScope())
+    onScopeDispose(() => { seq++ })
+  // 本地插入或删除后按实际行数续翻，快照重挂也要保留这个标记。
+  let shifted = snap?.shifted ?? false
+  let mutations = 0
 
   function readQuery() {
     return JSON.stringify(options.query?.() ?? null)
   }
 
   /** 上次重置成功时的筛选。有快照时视为已经对上当前条件，回来刷新不先闪骨架 */
-  const shownQuery = ref<string | null>(snap?.loaded && options.query ? readQuery() : null)
+  const shownQuery = ref<string | null>(snap?.loaded ? readQuery() : null)
   const hasMore = computed(() => loaded.value && items.value.length < total.value)
   /** 还没成功过、也还没失败过：给列表留出骨架屏，避免先闪「暂无」 */
   const busy = computed(() => !loaded.value && !failed.value && items.value.length === 0)
@@ -81,13 +86,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
   async function load(reset: boolean, nextPage?: number) {
     if (!reset && (loading.value || loadingMore.value))
       return false
-    const previous = {
-      page: page.value,
-      items: items.value.slice(),
-      total: total.value,
-    }
+    const query = readQuery()
     if (reset) {
-      page.value = 1
       loading.value = true
       loadingMore.value = false
     }
@@ -96,25 +96,25 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     }
     const current = ++seq
     const target = reset ? 1 : (nextPage ?? page.value)
-    const removalsAtStart = removals
+    const version = mutations
     try {
       const data = await options.fetch(target, pageSize)
       if (current !== seq)
         return false
+      // 请求发出后已确认的写入优先于旧分页和旧总数。首次加载或切换筛选仍需取得新列表。
+      if (version !== mutations) {
+        if (reset && (!loaded.value || query !== shownQuery.value))
+          return reload()
+        return false
+      }
       if (!data) {
-        if (reset) {
-          page.value = previous.page
-          items.value = previous.items
-          total.value = previous.total
-        }
         // 还有上一份列表时继续展示它；只有空着的时候才换成失败态，避免写成「暂无」
         failed.value = items.value.length === 0
         return false
       }
       const next = data.items ?? []
       page.value = target
-      // 取数途中又删了行的话，这一页仍可能错位，留到下一次续翻再校正
-      syncedRemovals = removalsAtStart
+      shifted = false
       if (reset)
         items.value = next
       else {
@@ -124,8 +124,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
       total.value = !reset && !next.length ? items.value.length : data.total
       loaded.value = true
       failed.value = false
-      if (reset && options.query)
-        shownQuery.value = readQuery()
+      if (reset)
+        shownQuery.value = query
       persist()
       return true
     }
@@ -137,7 +137,7 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     }
   }
 
-  async function reload() {
+  async function reload(): Promise<boolean> {
     return load(true)
   }
 
@@ -147,8 +147,15 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     if (items.value.length >= total.value)
       return
     // 页码只在取数成功后才前进；本地删过行就按偏移重算，避免漏掉前移的那一项
-    const shifted = removals !== syncedRemovals
     await load(false, shifted ? pageForOffset(items.value.length, pageSize) : page.value + 1)
+  }
+
+  function patchById(id: T['id'], patch: Partial<T>) {
+    const row = items.value.find(item => item.id === id)
+    if (!row) return
+    Object.assign(row, patch)
+    mutations++
+    persist()
   }
 
   function removeById(id: number | string) {
@@ -156,7 +163,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     items.value = items.value.filter(item => item.id !== id)
     if (items.value.length < before) {
       total.value = Math.max(0, total.value - 1)
-      removals += 1
+      mutations++
+      shifted = true
       persist()
     }
   }
@@ -171,8 +179,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     failed.value = false
     loading.value = false
     loadingMore.value = false
-    if (options.query)
-      shownQuery.value = readQuery()
+    shifted = false
+    shownQuery.value = readQuery()
     persist()
   }
 
@@ -185,6 +193,8 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
   }
 
   function prepend(item: T) {
+    mutations++
+    shifted = true
     const existed = items.value.some(row => row.id === item.id)
     items.value = [item, ...items.value.filter(row => row.id !== item.id)]
     if (!existed)
@@ -207,6 +217,7 @@ export function useStudioPaged<T extends { id: number | string }>(options: {
     reload,
     loadMore,
     removeById,
+    patchById,
     adopt,
     fail,
     prepend,

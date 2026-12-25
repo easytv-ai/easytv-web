@@ -13,7 +13,6 @@ import {
   productSetBrief,
   emptyCommerceForm,
   filterCommerceTemplates,
-  isCommerceHome,
   isCommerceSlug,
   skillSlug,
 } from './home-commerce'
@@ -117,12 +116,6 @@ describe('首页电商工具卡', () => {
     expect(COMMERCE_TOOLS.find(item => item.id === 'productSet')?.fields).toEqual(['products', 'name', 'selling', 'setItems', 'platform', 'ratio', 'language', 'look', 'count', 'extra'])
     expect(COMMERCE_TOOLS.find(item => item.id === 'viralVideo')?.fields).toEqual(expect.arrayContaining(['remakeMode', 'subtitle', 'personRef', 'ethnicity']))
     expect(COMMERCE_TOOLS.find(item => item.id === 'talkingSell')?.fields).toContain('tone')
-  })
-
-  it('只有商业广告分类开启电商工具区', () => {
-    expect(isCommerceHome('商业广告')).toBe(true)
-    expect(isCommerceHome('全部')).toBe(false)
-    expect(isCommerceHome('电影美学')).toBe(false)
   })
 
   it('按 slug 对齐官方技能，重复 slug 只留第一条', () => {

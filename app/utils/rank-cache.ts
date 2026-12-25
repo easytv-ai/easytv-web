@@ -22,6 +22,9 @@ export function createRankCache<T>(ttlMs = RANK_CACHE_TTL_MS) {
       }
       return hit.rows
     },
+    clear() {
+      store.clear()
+    },
     set(key: string, rows: T, now = Date.now()) {
       store.set(key, { rows, at: now })
     },

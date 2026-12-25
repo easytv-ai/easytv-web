@@ -72,9 +72,10 @@ watch(data, (body) => {
   projects.value = readItems(body)
 })
 
-/** 侧栏删除、改名、移动，以及画布新建项目，都会把这两处加一 */
-const projectsRev = useState('studio-projects-rev', () => 0)
-const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
+const { change, announce, syncRows } = useProjectChanges()
+syncRows(projects, (id) => {
+  projects.value = projects.value.filter(row => row.id !== id)
+})
 const menuFor = ref<number | null>(null)
 const { coverTarget, canChangeCover, saveCover } = useProjectCover(projects)
 const { movingId, moveWithPreview } = useProjectMove()
@@ -167,8 +168,7 @@ async function submitRename() {
       notify(res?.message || t('重命名失败'), 'error')
       return
     }
-    item.name = name
-    projectsRev.value += 1
+    announce({ kind: 'rename', id: item.id, name })
     renameOpen.value = false
     renameTarget.value = null
   }
@@ -181,8 +181,7 @@ async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await trashProject(item)))
     return
-  projects.value = projects.value.filter(row => row.id !== item.id)
-  projectsRev.value += 1
+  announce({ kind: 'trash', id: item.id })
   notify(t('已移到回收站'))
 }
 
@@ -190,8 +189,7 @@ async function moveProject(item: Project) {
   menuFor.value = null
   if (!(await moveWithPreview(item)))
     return
-  projects.value = projects.value.filter(row => row.id !== item.id)
-  projectsRev.value += 1
+  announce({ kind: 'move', id: item.id })
 }
 
 function refreshBoards() {
@@ -225,7 +223,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onPageVisible)
 })
 
-watch([projectsRev, sidebarProjectsRev], () => {
+watch(change, () => {
   refreshBoards()
 })
 

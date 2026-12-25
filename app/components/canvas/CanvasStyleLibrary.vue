@@ -71,7 +71,14 @@ const fav = ref<Style[]>([])
 const favLoading = ref(false)
 const favFailed = ref(false)
 /** 正在投稿 / 撤回 / 删除的那条 */
-const { busyId, fail, toggleSubmission, onRemove } = useMyStyleActions(mine)
+const { busyId, fail, toggleSubmission, onRemove } = useMyStyleActions(mine, (id, removed) => {
+  if (removed) {
+    list.value = list.value.filter(row => row.id !== id)
+    fav.value = fav.value.filter(row => row.id !== id)
+    recent.value = recent.value.filter(row => row.id !== id)
+  }
+  if (props.open) void load()
+})
 let seq = 0
 let mineSeq = 0
 let recentSeq = 0
@@ -491,7 +498,7 @@ watch(() => props.open, (open) => {
 
 watch(() => props.mineVersion, () => {
   if (props.open)
-    void loadMine()
+    void load()
 })
 
 onMounted(() => window.addEventListener('keydown', onKey, true))

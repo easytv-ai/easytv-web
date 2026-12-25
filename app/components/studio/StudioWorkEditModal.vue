@@ -20,6 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const { announce } = useWorkChanges()
 const { names: categories, load: loadCategories } = useContentCategories('work')
 const submitting = ref(false)
 const error = ref('')
@@ -82,6 +83,7 @@ function onCoverPicked(assets: Asset[]) {
 async function submit() {
   if (submitting.value || !props.work)
     return
+  const work = props.work
   const title = form.title.trim()
   if (!title) {
     error.value = t('请填写作品标题')
@@ -105,13 +107,14 @@ async function submit() {
       lang: workRegionCode(form.region),
     }
     const refresh = refreshSnapshot.value && form.visibility !== 'video' && form.visibility === workVisibility(props.work)
-    const res = await workApi.update(props.work.id, refresh ? { ...payload, refresh_snapshot: true } : payload)
+    const res = await workApi.update(work.id, refresh ? { ...payload, refresh_snapshot: true } : payload)
     if (!res?.success) {
       error.value = res?.message || t('保存失败')
       return
     }
+    announce({ kind: 'update', id: work.id, status: work.status })
     toast.add({ title: t('作品已更新'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
-    emit('saved', { ...props.work, ...payload })
+    emit('saved', { ...work, ...payload })
     emit('close')
   }
   finally {
@@ -127,7 +130,8 @@ async function submit() {
         <header class="asset-picker__head">
           <div>
             <h2 id="work-edit-title">{{ t('编辑作品') }}</h2>
-            <p>{{ t('改动会立即体现在首页和播放页') }}</p>
+            <p v-if="work.status === 1">{{ t('改动会立即体现在首页和播放页') }}</p>
+            <p v-else-if="work.status === 3">{{ t('studio.publish.reviewHint') }}</p>
           </div>
           <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="submitting" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />

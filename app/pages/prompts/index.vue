@@ -158,6 +158,12 @@ function onChanged(deleted: boolean) {
   switchLibrary(true)
 }
 
+watch(useState('studio-prompt-rev', () => 0), () => {
+  if (!mine.value) return
+  void loadMeta()
+  void fetchList()
+})
+
 usePromptOwnerChange(() => {
   if (mine.value || editor.value)
     switchLibrary(false)

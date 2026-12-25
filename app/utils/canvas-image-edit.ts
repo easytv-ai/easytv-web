@@ -347,6 +347,41 @@ export async function compositeMarkImage(src: string, ink: Blob): Promise<Blob> 
   }
 }
 
+// 与服务端 TargetVideoSize 一致，显式尺寸优先，比例换算取偶数。
+export function frameTarget(params: Record<string, unknown> = {}) {
+  const explicit = String(params.size || '').trim().match(/^(\d+)\s*x\s*(\d+)$/i)
+  if (explicit && Number(explicit[1]) && Number(explicit[2]))
+    return { width: Number(explicit[1]), height: Number(explicit[2]) }
+  const short = Number(String(params.resolution || '').replace(/\D/g, ''))
+  if (!(short >= 120 && short <= 4320)) return null
+  const ratio = String(params.aspect_ratio || params.ratio || '').trim().match(/^(\d+)\s*:\s*(\d+)$/)
+  const [w, h] = ratio && Number(ratio[1]) && Number(ratio[2]) ? [Number(ratio[1]), Number(ratio[2])] : [16, 9]
+  const side = (n: number) => 2 * Math.floor(short * n / Math.min(w, h) / 2)
+  return { width: side(w), height: side(h) }
+}
+
+export async function fitVideoFrame(src: string, width: number, height: number) {
+  if (width * height > 4096 * 4320 * 2)
+    throw new Error('frame size')
+  const image = await loadEditBitmap(src)
+  try {
+    // 调用方已按素材记录跳过匹配项。原图缺少尺寸记录时也要输出带尺寸的新文件。
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('ctx')
+    const scale = Math.max(width / image.width, height / image.height)
+    const w = image.width * scale
+    const h = image.height * scale
+    ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h)
+    return await canvasToJpeg(canvas)
+  }
+  finally {
+    image.close()
+  }
+}
+
 export async function cropImage(
   src: string,
   box: { x: number, y: number, w: number, h: number },

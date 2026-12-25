@@ -19,6 +19,7 @@ const toast = useToast()
 const localePath = useLocalePath()
 const { confirm } = useConfirm()
 const { refresh: refreshWallet } = useWallet()
+const { activeCount } = useTaskActivity()
 // 任务只存模型标识，展示名从模型清单里查；没配展示名的回退可读标识
 const { ensure: ensureModelNames, displayName: modelDisplayName } = useModelDisplayName()
 
@@ -121,10 +122,14 @@ function queryParams() {
   }
 }
 
+let summarySeq = 0
 async function loadSummary() {
+  const seq = ++summarySeq
   const res = await taskApi.summary()
-  if (res?.success && res.data)
+  if (seq === summarySeq && res?.success && res.data) {
     summary.value = res.data
+    activeCount.value = res.data.active
+  }
 }
 
 let loadSeq = 0
@@ -143,6 +148,7 @@ function failTaskLoad(reset: boolean, previousPage: number, message?: string) {
 
 async function load(reset = true) {
   const seq = ++loadSeq
+  const filters = filterKey()
   const previousPage = page.value
   if (reset) {
     page.value = 1
@@ -160,12 +166,13 @@ async function load(reset = true) {
       failTaskLoad(reset, previousPage, res?.message)
       return
     }
-    tasks.value = reset ? res.data.items : [...tasks.value, ...res.data.items]
+    const seen = new Set(tasks.value.map(item => item.id))
+    tasks.value = reset ? res.data.items : [...tasks.value, ...res.data.items.filter(item => !seen.has(item.id))]
     total.value = res.data.total
     loaded.value = true
     failed.value = false
     if (reset)
-      shownFilters.value = filterKey()
+      shownFilters.value = filters
   }
   catch {
     if (seq !== loadSeq)
@@ -208,14 +215,27 @@ async function pollBilling() {
 
 /** 轮询进行中的任务，状态变化后刷新概览与钱包 */
 async function pollActive() {
-  if (!activeIds.value.length)
+  if (loading.value || loadingMore.value) return
+  if (!activeIds.value.length) {
+    // 已完成、失败等筛选下没有进行中的行，仍要在新结果归入该筛选时更新。
+    const previous = summary.value
+    if (previous?.active) {
+      await loadSummary()
+      if (summary.value?.active !== previous.active) {
+        void load()
+        void refreshWallet()
+      }
+    }
     return
+  }
+  const seq = loadSeq
+  const ids = activeIds.value
   const res = await taskApi.list({ page: 1, page_size: 100, active: 1 })
-  if (!res?.success || !res.data)
+  if (seq !== loadSeq || !res?.success || !res.data)
     return
   const stillActive = new Map(res.data.items.map(item => [item.id, item]))
   let changed = false
-  for (const id of activeIds.value) {
+  for (const id of ids) {
     const fresh = stillActive.get(id)
     if (fresh) {
       const local = tasks.value.find(item => item.id === id)
@@ -223,14 +243,20 @@ async function pollActive() {
         Object.assign(local, fresh)
     }
     else {
-      changed = true
       const detail = await taskApi.get(id)
+      if (seq !== loadSeq) return
       const local = tasks.value.find(item => item.id === id)
-      if (local && detail?.success && detail.data)
+      if (local && detail?.success && detail.data) {
         Object.assign(local, detail.data)
+        if (!isActive(local)) changed = true
+      }
     }
   }
   if (changed) {
+    if (statusFilter.value === 'active') {
+      tasks.value = tasks.value.filter(isActive)
+      void load()
+    }
     void loadSummary()
     void refreshWallet()
   }
@@ -249,8 +275,14 @@ async function cancelTask(item: GenerationTask) {
       notify(res?.message || t('取消失败'), 'error')
       return
     }
-    item.status = 'cancelled'
-    item.points_frozen = 0
+    const row = tasks.value.find(task => task.id === item.id)
+    if (row) {
+      row.status = 'cancelled'
+      row.points_frozen = 0
+      if (statusFilter.value === 'active')
+        tasks.value = tasks.value.filter(isActive)
+    }
+    void load()
     notify(t('任务已取消，积分已退回'))
     void loadSummary()
     void refreshWallet()
@@ -270,8 +302,8 @@ async function retryTask(item: GenerationTask) {
       notify(res?.message || t('重试失败'), 'error')
       return
     }
-    tasks.value = [res.data, ...tasks.value]
-    total.value += 1
+    // 重试产生新任务，原来的失败记录仍保留。由服务端按当前状态和单号筛选。
+    void load()
     notify(res.data.status === 'failed' ? (res.data.error_msg || t('重试失败')) : t('已重新提交'), res.data.status === 'failed' ? 'error' : 'success')
     void loadSummary()
     void refreshWallet()
@@ -313,8 +345,7 @@ async function copyResult(item: GenerationTask) {
 
 // 已在任务页时再从钱包点另一条，地址变了但页面不重建
 watch(() => route.query.keyword, (v) => {
-  keyword.value = String(v ?? '')
-  applyFilters()
+  if (active) keyword.value = String(v ?? '')
 })
 
 function applyFilters() {
@@ -325,23 +356,41 @@ function applyFilters() {
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => applyFilters(), 320)
-})
+}, { flush: 'sync' })
 
 watch([typeFilter, statusFilter], () => applyFilters())
 
-onMounted(() => {
+let active = false
+function activate() {
+  if (active) return
+  active = true
+  if (route.query.keyword !== undefined)
+    keyword.value = String(route.query.keyword)
+  window.clearTimeout(keywordTimer)
   void loadSummary()
   void load()
   void ensureModelNames()
+  let polling = false
   stopTaskPoll = startHiddenAwarePoll(async () => {
-    await Promise.all([pollActive(), pollBilling()])
+    if (polling) return
+    polling = true
+    try {
+      await Promise.all([pollActive(), pollBilling()])
+    }
+    finally {
+      polling = false
+    }
   }, POLL_MS)
-})
-
-onBeforeUnmount(() => {
+}
+function deactivate() {
+  active = false
   window.clearTimeout(keywordTimer)
   stopTaskPoll()
-})
+}
+onMounted(activate)
+onActivated(activate)
+onDeactivated(deactivate)
+onBeforeUnmount(deactivate)
 </script>
 
 <template>

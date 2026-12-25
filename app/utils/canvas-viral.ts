@@ -16,7 +16,6 @@ export const VIRAL_BATCH_LAYER = 'viral_shot'
 
 export type ViralShotBatch = {
   nodeId: string
-  waitOnly?: boolean
   prompt: string
   params: Record<string, unknown>
   /** 这一镜自己的素材。不传就用整批共用的 inputs */
@@ -58,11 +57,7 @@ export function viralShotBatchItems(model: string, shots: ViralShotBatch[], inpu
     prompt: shot.prompt,
     params: shot.params,
     inputs: shot.inputs ?? inputs,
-    depends: index === 0
-      ? []
-      : shot.waitOnly
-        ? [{ node_id: shots[index - 1]!.nodeId, role: '' }]
-        : [{ node_id: shots[index - 1]!.nodeId, role: 'first_frame', from: 'last_frame' }],
+    depends: index === 0 ? [] : [{ node_id: shots[index - 1]!.nodeId, role: '' }],
   }))
 }
 

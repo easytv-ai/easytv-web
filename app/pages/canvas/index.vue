@@ -177,14 +177,8 @@ const boundProjectId = ref(projectIdHint)
 provide('assetPickerProjectId', boundProjectId)
 /** 第一次保存时挂到这个项目。「创建新项目」后清掉，避免新画布还写回刚才的项目 */
 let attachProjectId = projectIdHint
-/** 侧栏「我的项目」只在进站时拉一次。新建项目后通知它重拉 */
-const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
-/** 首页画布卡片和项目页也听这一下 */
-const projectsRev = useState('studio-projects-rev', () => 0)
-function noteSidebarProjects() {
-  sidebarProjectsRev.value += 1
-  projectsRev.value += 1
-}
+const { announce: projectChanged } = useProjectChanges()
+const { announce: workChanged } = useWorkChanges()
 const spineOpen = ref(false)
 let spineDismissedFor = 0
 
@@ -858,8 +852,10 @@ async function runSave(manual: boolean) {
       }
       else {
         version.value = res.data.version
-        if (res.data.frozen_works)
+        if (res.data.frozen_works) {
+          workChanged({ kind: 'processed' })
           notify(t('studio.publish.autoFrozen', { n: res.data.frozen_works }))
+        }
         if (!keepHistoryPin)
           historyVersionId.value = 0
         savedAt.value = res.data.updated_at
@@ -880,7 +876,7 @@ async function runSave(manual: boolean) {
     return
   }
   if (outcome === 'ok' && (createdNewProject || (renamed && !teamShared.value)))
-    noteSidebarProjects()
+    projectChanged({ kind: 'refresh' })
   // 保存途中又有改动、而对应的定时器已经在途中触发过（被合并掉了）时，补排一次
   if (needsFollowUp(saveMachine.value) && !autosaveTimer)
     scheduleAutosave()
@@ -1698,11 +1694,11 @@ function onResizeStart(event: PointerEvent) {
           type="button"
           class="canvas-editor__publish"
           :disabled="loading || booting"
-          :aria-label="t('发布作品')"
+          :aria-label="t('studio.publish.title')"
           @click="openPublish"
         >
           <UIcon name="i-lucide-send" class="size-4" />
-          {{ t('发布作品') }}
+          {{ t('studio.publish.title') }}
         </button>
         <div class="canvas-editor__tools">
           <div id="canvas-faces-slot" class="canvas-faces-slot" />

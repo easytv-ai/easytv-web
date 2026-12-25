@@ -48,7 +48,7 @@ function notify(title: string, color: 'error' | 'success' = 'error') {
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 const {
-  items: subjects, busy, failed, loadingMore, hasMore, replacing, reload, loadMore, removeById, adopt,
+  items: subjects, busy, failed, loadingMore, hasMore, replacing, reload, loadMore, removeById, patchById, adopt,
 } = useStudioPaged<Subject>({
   pageSize: 30,
   query: () => [teamId.value, kind.value, folder.value, tag.value, favorite.value, sort.value, keyword.value.trim()],
@@ -113,9 +113,7 @@ async function toggleFavorite(item: Subject) {
       notify(res?.message || t('保存失败'))
       return
     }
-    const row = subjects.value.find(s => s.id === item.id)
-    if (row)
-      row.favorited = res.data.favorited
+    patchById(item.id, { favorited: res.data.favorited })
     if (favorite.value && !res.data.favorited)
       removeById(item.id)
   }

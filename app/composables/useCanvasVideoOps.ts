@@ -14,7 +14,7 @@ import type { Asset, GeneratePayload, GenerationModel, GenerationTask, TaskInput
 import { cameraMovesPrompt, isRetakeInProgress, RETAKE_SEGMENT_COUNT, type CanvasNodeData } from '~/utils/canvas-node-kinds'
 import { isContentNode, isNodeLocked, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
 import { extendSourceWindow, type ExtendStudioPayload, type ExtendStudioRef } from '~/utils/canvas-extend-studio'
-import { canvasMergeRunning } from '~/utils/canvas-merge-state'
+import { canvasMergeRunning, publishMergeProgress } from '~/utils/canvas-merge-state'
 import { isMediaUrl } from '~/utils/media'
 import { shortModelName } from '~/utils/model-name'
 import { hasVideoReference } from '~/utils/canvas-viral'
@@ -24,7 +24,6 @@ import { useGenerationModelDetail } from '~/composables/useGenerationModelDetail
 type ContentNode = CanvasFlowNode & { data: CanvasNodeData }
 
 export function useCanvasVideoOps(opts: {
-  trimReference?: (assetId: number, start: number, end: number) => Promise<number | null>
   selected: ComputedRef<CanvasFlowNode | null>
   canvasLocked: Ref<boolean>
   nodeMenu: Ref<any>
@@ -312,9 +311,6 @@ export function useCanvasVideoOps(opts: {
       opts.notify(opts.t('assets.library.selectVideo'), 'error')
       return null
     }
-    const server = await opts.trimReference?.(assetId, start, end)
-    if (server != null)
-      return server || null
     const src = extendStudioSrc.value
     if (!src) {
       opts.notify(opts.t('请先生成或添加一段视频'), 'error')
@@ -327,9 +323,9 @@ export function useCanvasVideoOps(opts: {
     canvasMergeRunning.value = true
     try {
       const { trimVideoBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
-      const blob = await trimVideoBlob(src, start, end)
+      const blob = await trimVideoBlob(src, start, end, publishMergeProgress)
       const file = new File([blob], 'extend-source.mp4', { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file, undefined, 'media')
+      const uploaded = await assetApi.upload(file, { canvasId: opts.canvasId() }, 'media')
       if (!uploaded?.success || !uploaded.data?.id) {
         opts.notify(uploaded?.message || opts.t('提交失败'), 'error')
         return null
@@ -342,6 +338,7 @@ export function useCanvasVideoOps(opts: {
     }
     finally {
       canvasMergeRunning.value = false
+      publishMergeProgress(null)
     }
   }
 

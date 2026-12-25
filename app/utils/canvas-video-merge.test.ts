@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  isMergeResult,
+  isBrowserEditResult,
   mergeConcatScript,
   concatOutputTruncated,
   mergeDurationShort,
@@ -70,14 +71,25 @@ describe('mergeReadableUrl', () => {
   })
 })
 
-describe('isMergeResult', () => {
+describe('合并选中视频', () => {
+  it('一键合并只走浏览器拼接，不根据后台合成能力切换路径', () => {
+    const workspace = readFileSync('app/components/canvas/CanvasWorkspace.vue', 'utf8')
+    const action = workspace.match(/^([ \t]*)if \(name === 'merge-videos'\) \{[\s\S]*?\n\1\}/m)?.[0]
+    expect(action).toContain('mergeSelectedVideos(clips)')
+    expect(action).not.toMatch(/submitCompose|mediaActions/)
+  })
+
+  it('成片上传前的本地预览也不显示模型生成栏', () => {
+    expect(isBrowserEditResult({ content: 'blob:http://localhost/film', params: { videoEditOperation: 'concat' } })).toBe(true)
+  })
+
   it('已有成片地址的拼接结果不再当生成节点', () => {
-    expect(isMergeResult({
+    expect(isBrowserEditResult({
       content: 'https://tv-oss.easyapi.com/easytv/a.mp4',
       params: { videoEditOperation: 'concat' },
     })).toBe(true)
-    expect(isMergeResult({ content: '', params: { videoEditOperation: 'concat' } })).toBe(false)
-    expect(isMergeResult({ content: 'https://tv-oss.easyapi.com/easytv/a.mp4', params: {} })).toBe(false)
+    expect(isBrowserEditResult({ content: '', params: { videoEditOperation: 'concat' } })).toBe(false)
+    expect(isBrowserEditResult({ content: 'https://tv-oss.easyapi.com/easytv/a.mp4', params: {} })).toBe(false)
   })
 })
 

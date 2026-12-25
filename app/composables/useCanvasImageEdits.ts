@@ -1219,7 +1219,7 @@ const viralGeneratePoints = computed(() => {
 let viralDisposed = false
 onScopeDispose(() => { viralDisposed = true })
 
-async function prepareServerCuts(from: CanvasFlowNode & { data: CanvasNodeData }, cuts: ViralRequests, plan: ViralPlan, limits: ReturnType<typeof videoReferenceLimits>) {
+async function resumeServerCuts(from: CanvasFlowNode & { data: CanvasNodeData }, cuts: ViralRequests, plan: ViralPlan, limits: ReturnType<typeof videoReferenceLimits>) {
   const canvas = Number(canvasId()) || 0
   const source = plan.sourceAssetId
   const millis = (s: number) => Math.round(s * 1000) / 1000
@@ -1228,28 +1228,20 @@ async function prepareServerCuts(from: CanvasFlowNode & { data: CanvasNodeData }
   const current = () => !viralDisposed && (Number(canvasId()) || 0) === canvas
     && viralNodeId.value === from.id && currentViralNode()?.data.assetId === source
     && !!viralPlan.value && !nodeFrozen(currentViralNode() || undefined)
-  const record = (id?: number) => {
+  const record = () => {
     const latest = viralPlan.value
     if (current() && latest)
-      writeViralPlan({ ...latest, trimJob: id ? { id, key } : undefined })
+      writeViralPlan({ ...latest, trimJob: undefined })
   }
   viralStep.value = t('canvas.remix.trimQueued')
-  const existing = plan.trimJob?.key === key ? plan.trimJob.id : 0
-  let res = existing
-    ? await mediaApi.get(existing)
-    : await canvasSource.media({ action: 'trim_ranges', asset_id: source, canvas_id: canvas, node_id: from.id, params: { ranges } })
-  if (!res.success || !res.data?.id) {
-    if (existing && !res.success)
-      record()
-    notify(res.message || t('提交失败'), 'error')
-    return false
-  }
-  const id = res.data.id
-  if (!existing)
-    record(id)
+  const id = plan.trimJob?.key === key ? plan.trimJob.id : 0
+  if (!id)
+    return null
+  let res = await mediaApi.get(id)
   const deadline = Date.now() + 15 * 60_000
   while (current()) {
     const job = res.data
+    if (!res.success) record()
     if (!res.success || !job || job.id !== id || job.action !== 'trim_ranges' || job.source_asset_id !== source || job.canvas_id !== canvas || job.node_id !== from.id) {
       notify(res.message || t('canvas.shared.referenceClipInvalid'), 'error')
       return false
@@ -1288,7 +1280,7 @@ async function prepareServerCuts(from: CanvasFlowNode & { data: CanvasNodeData }
   return false
 }
 
-async function prepareViralInputs(from: CanvasFlowNode & { data: CanvasNodeData }, model: GenerationModel, detail: GenerationModelDetail | null, requests: ViralRequests, plan: ViralPlan, background: boolean) {
+async function prepareViralInputs(from: CanvasFlowNode & { data: CanvasNodeData }, model: GenerationModel, detail: GenerationModelDetail | null, requests: ViralRequests, plan: ViralPlan) {
   const support = canvasRefSupport({ kind: 'video', detail })
   if (requests.some(item => item.video) && support.known && !support.roles.has('reference_video')) {
     notify(t('canvas.shared.modelNoVideoInput'), 'error')
@@ -1313,23 +1305,22 @@ async function prepareViralInputs(from: CanvasFlowNode & { data: CanvasNodeData 
   const total = viralCost(model.model, requests)
   if (!await gateSpend(total))
     return false
-  if (background)
-    return true
   const cuts = requests.filter(item => item.window?.trim)
   if (!cuts.length)
     return true
-  // 一旦提交给 Worker，只查询该任务，避免网络波动时重复裁剪和上传。
-  if (plan.trimJob || mediaActions?.value.some(action => action.action === 'trim_ranges' && action.available)) {
+  // 旧画布可接回已提交的同一裁剪任务，新裁剪只在浏览器执行。
+  if (plan.trimJob) {
     try {
-      if (!await prepareServerCuts(from, cuts, plan, limits))
-        return false
+      const resumed = await resumeServerCuts(from, cuts, plan, limits)
+      if (resumed !== null) {
+        const actual = viralCost(model.model, requests)
+        return resumed && (actual <= total || await gateSpend(actual))
+      }
     }
     catch {
       notify(t('提交失败'), 'error')
       return false
     }
-    const actual = viralCost(model.model, requests)
-    return actual <= total || await gateSpend(actual)
   }
   if (canvasMergeRunning.value) {
     notify(t('canvas.cut.busy'))
@@ -1379,7 +1370,7 @@ async function prepareViralInputs(from: CanvasFlowNode & { data: CanvasNodeData 
       const uploads = await Promise.allSettled(pair.map(async (item, i) => {
         const index = start + i
         const file = new File([blobs[index]!], 'remake-reference-' + (index + 1) + '.mp4', { type: 'video/mp4' })
-        const uploaded = await assetApi.upload(file, undefined, 'media')
+        const uploaded = await assetApi.upload(file, { canvasId: canvasId() }, 'media')
         if (!uploaded?.success || !uploaded.data?.id)
           return uploaded?.message || t('提交失败')
         const asset_id = uploaded.data.id
@@ -1870,32 +1861,6 @@ async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData
       return budget
   }
   const extra = direction.trim().slice(0, 300)
-  if (sourceAssetId > 0 && !capture && workerAvailable('viral_analysis')) {
-    if (!metadata)
-      await viralDurationWait
-    const duration = metadata?.duration || viralSourceSeconds.value
-    if (!(duration > 0)) {
-      notify(t('canvas.videoTool.durationUnknown'), 'error')
-      return
-    }
-    const { times, ranges } = reverseSamples(duration, true)
-    const budget = await authorize({ reverse: 'timestamped', frames: times.length })
-    if (budget === undefined)
-      return
-    const asset = metadata ?? (await assetApi.get(sourceAssetId)).data
-    if (!current())
-      return
-    const { w, h } = nodeSize(from)
-    const analysis = { sourceAssetId, duration, width: asset?.width || w, height: asset?.height || h, extra }
-    const res = await canvasSource.media({
-      action: 'viral_analysis', asset_id: sourceAssetId, canvas_id: canvasId() || undefined,
-      params: { times, prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction), model: vision, budget_points: budget },
-    })
-    if (res?.success && res.data?.id)
-      return { kind: 'media', id: res.data.id, analysis }
-    notify(res?.message || t('提交失败'), 'error')
-    return
-  }
   const material = capture
     ? await collectRemakeInputs(capture, current)
     : await collectVideoReverseInputs(src, sourceAssetId, true, metadata?.duration)
@@ -1910,12 +1875,10 @@ async function submitViralAnalysis(from: CanvasFlowNode & { data: CanvasNodeData
     prompt: viralAnalysisInstruction(locale.value, ranges, duration, direction),
   })
   if (res?.success && res.data?.id)
-    return { kind: 'task', id: res.data.id, analysis: { sourceAssetId, sourceKey: local?.key, duration, width, height, extra } }
+    return { kind: 'task', id: res.data.id, analysis: { sourceAssetId, sourceKey: local?.key, duration, width: metadata?.width || width, height: metadata?.height || height, extra } }
   notify(res?.message || t('提交失败'), 'error')
 }
 
-const workerAvailable = (action: string) => !!mediaActions?.value.some(a => a.action === action && a.available)
-const viralBackground = computed(() => workerAvailable('viral_remake') && !viralPlan.value?.trimJob)
 const trackedBatch = ref<GenerationBatch | null>(null)
 let batchRevision = 0
 let viralPollOn = false
@@ -2264,6 +2227,74 @@ async function uploadViralSource(from: CanvasFlowNode & { data: CanvasNodeData }
   }
 }
 
+// 续帧不能交给批次的 last_frame 依赖，否则后台会调用 FFmpeg。
+async function startFrameChain(canvas: number, model: string, ids: string[], shots: ViralRequests) {
+  const run = opts.beginLocalRun?.(shots.length) ?? { remaining: shots.length, stopped: false }
+  const finish = () => opts.endLocalRun?.(run)
+  const current = (index: number) => {
+    const node = findNode(ids[index]!)
+    return !run.stopped && !viralDisposed && canvas === Number(canvasId()) && !opts.blocked?.()
+      && isContentNode(node) && !nodeFrozen(node) && !node.data.taskId && !node.data.content
+      && node.data.prompt === shots[index]?.prompt && node.data.model === model ? node : null
+  }
+  async function startShot(index: number, previous?: { id: number, url: string }) {
+    const shot = shots[index]!
+    const inputs = [...shot.inputs]
+    if (!current(index))
+      return false
+    if (previous) {
+      const valid = () => {
+        const data = findNode(ids[index - 1]!)?.data
+        return current(index) && data?.kind === 'video' && data.taskId === previous.id && data.content === previous.url
+      }
+      // Infinity 让浏览器按实际时长取末帧，跳过 OSS 截图。
+      const frame = await captureVideoFrame(resolveMediaUrl(previous.url), Infinity)
+      if (!valid()) return false
+      const image = await assetApi.upload(new File([frame.blob], 'last-frame.jpg', { type: 'image/jpeg' }), { canvasId: canvas }, 'media')
+      if (!valid()) return false
+      if (!image?.success || !image.data?.id)
+        throw new Error(image?.message || t('关键帧上传失败'))
+      inputs.push({ asset_id: image.data.id, role: 'first_frame' })
+      updateNodeData(ids[index]!, canvasSyncRefFields([{ assetId: image.data.id, url: image.data.url }]))
+    }
+    const node = current(index)
+    if (!node) return false
+    run.remaining--
+    const task = await submitDerivedTask(node, '爆款复刻', {
+      type: 'video', model, prompt: shot.prompt, params: shot.params, inputs,
+    }, { confirm: false })
+    if (!task?.id || task.status === 'failed' || task.status === 'cancelled')
+      return false
+    if (index + 1 < shots.length) {
+      opts.trackTask(node.id, task.id, (result) => {
+        if (result.state !== 'settled' || result.view.status !== 'succeeded' || !result.view.url) {
+          finish()
+          return
+        }
+        void submit(index + 1, { id: task.id, url: result.view.url }).catch((error) => {
+          if (current(index + 1))
+            notify(error instanceof Error ? error.message : t('canvas.shared.videoReadFail'), 'error')
+        })
+      })
+    }
+    else {
+      finish()
+    }
+    return true
+  }
+  async function submit(index: number, previous?: { id: number, url: string }) {
+    let started = false
+    try {
+      started = await startShot(index, previous)
+      return started
+    }
+    finally {
+      if (!started) finish()
+    }
+  }
+  return submit(0)
+}
+
 async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData }) {
   let plan = from.data.viralPlan
   if (!plan?.shots.length || !(matchesRemakeSource(from.data, plan) || remakeSourceUploaded(from.data, plan)) || viralPicturesPending.value)
@@ -2295,15 +2326,17 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       from = uploaded
       plan = uploaded.data.viralPlan
     }
+    const submittedCanvas = canvasId()
     const sourceAssetId = plan.sourceAssetId
     const prepared = viralRequests(plan, model, detail)
     if (!prepared.length)
       return false
-    const background = viralBackground.value
-    const budget = Math.ceil(viralCost(model.model, prepared))
-    if (!await prepareViralInputs(from, model, detail, prepared, plan, background))
+    if (!await prepareViralInputs(from, model, detail, prepared, plan))
       return
-    if (prepared.length === 1 && !background) {
+    if (viralDisposed || canvasId() !== submittedCanvas || currentViralNode()?.id !== from.id
+      || currentViralNode()?.data.assetId !== sourceAssetId || nodeFrozen(from) || opts.blocked?.())
+      return
+    if (prepared.length === 1) {
       const item = prepared[0]!
       const { params, inputs, prompt } = item
       const sibling = ensureMergedViralClip(from, plan, true, item)
@@ -2324,21 +2357,10 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       return Boolean(task)
     }
     const outputY = viralOutputY(from)
-    const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown>, inputs?: TaskInput[], waitOnly: boolean }> = []
-    const created: string[] = []
+    const spawned: Array<{ nodeId: string, prompt: string, params: Record<string, unknown>, inputs: TaskInput[] }> = []
     for (let index = 0; index < prepared.length; index++) {
       const item = prepared[index]!
       const { inputs: mine, params, prompt } = item
-      if (prepared.length === 1) {
-        const existing = mergedViralClip(from)
-        const sibling = ensureMergedViralClip(from, plan, true, item)
-        if (!sibling)
-          return false
-        if (!existing)
-          created.push(sibling.id)
-        spawned.push({ nodeId: sibling.id, prompt, params, inputs: mine, waitOnly: item.waitOnly })
-        continue
-      }
       const mode = params.mode
       const sibling = spawnMediaNode(from, 'video', '爆款复刻', `${viralVersionLabel(from.data)}_${t('镜头')}${index + 1}`, {
         at: { x: from.position.x + size.w + 420, y: outputY + index * (size.h + 36) },
@@ -2356,12 +2378,11 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
           ...(index === 0 ? { taskStatus: 'pending' as const, taskProgress: 0, taskError: '' } : {}),
         },
       })
-      created.push(sibling.id)
-      spawned.push({ nodeId: sibling.id, prompt, params, inputs: mine, waitOnly: item.waitOnly })
+      spawned.push({ nodeId: sibling.id, prompt, params, inputs: mine })
     }
     const abandonSpawned = async () => {
-      for (const id of created)
-        opts.dropNode?.(id)
+      for (const shot of spawned)
+        opts.dropNode?.(shot.nodeId)
       await nextTick()
       try {
         await opts.saveCanvas?.()
@@ -2370,15 +2391,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
         // 撤不掉服务端那份时，刷新还能看到节点，但没有批次在跑
       }
     }
-    let mergeNodeId = ''
-    if (background && spawned.length > 1 && plan.autoMerge !== false) {
-      mergeNodeId = spawnMediaNode(from, 'video', t('canvas.merge.tag'), t('canvas.merge.label', { n: spawned.length }), {
-        link: false, select: false, at: { x: from.position.x + 2 * (size.w + 420), y: outputY },
-        data: { viralMerge: true, viralParentId: from.id, viralVersion: from.data.remakeVersions?.index, taskStatus: 'pending', taskProgress: 0 },
-      }).id
-      created.push(mergeNodeId)
-    }
-    else if (!background && plan.autoMerge !== false) {
+    if (plan.autoMerge !== false) {
       updateNodeData(spawned[0]!.nodeId, {
         viralAssembly: { canvasId: Number(canvasId()), ids: spawned.map(item => item.nodeId) },
       })
@@ -2386,7 +2399,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     await nextTick()
     pushHistory()
     viralStep.value = t('canvas.remix.saving')
-    if (!await viralNodesPersisted([...spawned.map(shot => shot.nodeId), mergeNodeId].filter(Boolean))) {
+    if (!await viralNodesPersisted(spawned.map(shot => shot.nodeId))) {
       await abandonSpawned()
       notify(t('canvas.imageEdit.remakeCanvasUnsaved'), 'error')
       return
@@ -2399,28 +2412,31 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
       notify(t('canvas.imageEdit.remakeBatchRunning'), 'error')
       return
     }
-    const remake = background ? {
-      source_asset_id: sourceAssetId,
-      merge_node_id: mergeNodeId,
-      cuts: prepared.flatMap(({ window }, index) => window?.trim
-        ? [{ node_id: spawned[index]!.nodeId, start: Number(window.start.toFixed(3)), end: Number(window.end.toFixed(3)) }]
-        : []),
-    } : undefined
-    const res = await batchApi.create(canvas, {
+    if (viralDisposed || canvas !== Number(canvasId()))
+      return
+    if (!prepared[0]!.waitOnly) {
+      const started = await startFrameChain(canvas, model.model, spawned.map(shot => shot.nodeId), prepared)
+      if (started) {
+        viralOpen.value = false
+        notify(t('canvas.remix.chainInBrowser'))
+      }
+      return started
+    }
+    const res = await canvasSource.batch(canvas, {
+      budget_points: Math.ceil(viralCost(model.model, prepared)),
       items: viralShotBatchItems(model.model, spawned, []),
-      ...(remake ? { remake, budget_points: budget } : {}),
     })
     let batch = res?.success ? res.data : null
-    if (!batch && remake) {
+    if (!batch) {
       // 响应丢失时只查询，绝不重复发起有积分消费的批次。
       const lookup = await batchApi.latest(canvas)
       const candidate = lookup?.data
-      if (!lookup?.success) {
-        notify(res?.message || t('提交失败'), 'error')
+      if (!lookup?.success && !res) {
+        notify(t('提交失败'), 'error')
         void restoreViralBatch()
         return
       }
-      if (candidate?.remake_stage && candidate.id !== latest?.data?.id && candidate.items?.length === spawned.length
+      if (candidate && candidate.canvas_id === canvas && candidate.id !== latest?.data?.id && candidate.items?.length === spawned.length
         && candidate.items.every((item, i) => item.node_id === spawned[i]?.nodeId))
         batch = candidate
     }
@@ -2436,7 +2452,7 @@ async function generateViralShots(from: CanvasFlowNode & { data: CanvasNodeData 
     ensureViralPolling()
     viralOpen.value = false
     void refreshWallet()
-    notify(batch.remake_stage ? t('canvas.remix.accepted') : t('canvas.imageEdit.remakeSubmitted', { n: spawned.length }))
+    notify(t('canvas.imageEdit.remakeSubmitted', { n: spawned.length }))
     return true
   }
   finally {
@@ -2496,7 +2512,7 @@ function browserEditData(content: string, prompt: string, operation: string): Pa
 async function uploadBrowserMedia(nodeId: string, blob: Blob, filename: string, mime: string) {
   try {
     const file = new File([blob], filename, { type: mime })
-    const uploaded = await assetApi.upload(file, undefined, 'media')
+    const uploaded = await assetApi.upload(file, { canvasId: canvasId() }, 'media')
     if (!uploaded?.success || !uploaded.data?.url)
       throw new Error(uploaded?.message || '')
     updateNodeData(nodeId, { content: uploaded.data.url, assetId: uploaded.data.id })
@@ -2566,16 +2582,6 @@ async function onSeparateAv(audioTag: '音轨' | '人声' | '背景音' = '音�
     return
   }
 
-  if (from.data.assetId && workerAvailable('split_av')) {
-    const audio = spawnMediaNode(from, 'audio', audioTag, `${sourceLabel}_${audioLabel}`, { place: 'up', data: { taskStatus: 'pending' } })
-    const silent = spawnMediaNode(from, 'video', '无声', `${sourceLabel}_${t('无声')}`, {
-      data: { prompt: from.data.prompt, silent: true }, select: true,
-    })
-    await submitMediaJob(silent, action, { asset_id: from.data.assetId }, {}, {
-      label: '音视频分离', linkedId: audio.id, dropOnFail: [silent.id, audio.id],
-    })
-    return
-  }
   const url = resolveMediaUrl(src)
   const parts = await withBrowserMediaJob('split-av', async () => {
     const { splitAvBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
@@ -2643,20 +2649,8 @@ async function onViralRhythm() {
   }
   viralAudioBusy.value = true
   try {
-    if (plan.rhythmJobId || (plan.sourceAssetId && workerAvailable('viral_accents') && plan.duration <= 1200)) {
-      let id = plan.rhythmJobId
-      if (!id) {
-        const res = await canvasSource.media({ action: 'viral_accents', asset_id: plan.sourceAssetId, canvas_id: Number(canvasId()), node_id: from.id })
-        if (!res.success || !res.data?.id) {
-          notify(res.message || t('提交失败'), 'error')
-          return
-        }
-        id = res.data.id
-        if (currentViralNode()?.id !== from.id || viralPlan.value?.sourceAssetId !== plan.sourceAssetId)
-          return
-        writeViralPlan({ ...viralPlan.value, rhythmJobId: id })
-        await opts.saveCanvas?.()
-      }
+    if (plan.rhythmJobId) {
+      const id = plan.rhythmJobId
       const job = await opts.waitMediaJob(id, 900000)
       const latest = viralPlan.value
       if (viralDisposed || !latest || latest.rhythmJobId !== id || currentViralNode()?.id !== from.id)
@@ -2764,7 +2758,7 @@ async function onTranscribeConfirm(opts: { language: string, diarize: boolean, m
   }
 }
 
-async function submitTranscription(request: typeof transcribeDialog, opts: { language: string, diarize: boolean, model: string }) {
+async function submitTranscription(request: typeof transcribeDialog, settings: { language: string, diarize: boolean, model: string }) {
   const from = findNode(request.sourceId) as CanvasFlowNode | undefined
   if (!from || !isContentNode(from) || nodeFrozen(from) || (request.remakeAssetId && request.remakeAssetId !== from.data.assetId))
     return
@@ -2775,36 +2769,34 @@ async function submitTranscription(request: typeof transcribeDialog, opts: { lan
   const raw = request.remakeKey ? viralVideoUrl(from) : clip?.url || String(from.data.content || '').trim()
   if (!raw || (!request.remakeKey && !isMediaUrl(raw)))
     return
-  let audioId = clip ? clip.assetId : from.data.assetId
-  const server = !!audioId && workerAvailable('transcribe') && workerAvailable('trim')
-  if (!server) {
-    const url = request.remakeKey ? raw : resolveMediaUrl(raw)
-    const blob = await withBrowserMediaJob('split-av', async () => {
-      const { extractSpeechBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
-      return extractSpeechBlob(url, publishMergeProgress)
-    })
-    if (!blob)
-      return
-    const file = new File([blob], 'speech.m4a', { type: 'audio/mp4' })
-    const uploaded = await assetApi.upload(file, undefined, 'media')
-    if (!uploaded?.success || !uploaded.data?.id) {
-      notify(uploaded?.message || t('提交失败'), 'error')
-      return
-    }
-    audioId = uploaded.data.id
+  const url = request.remakeKey ? raw : resolveMediaUrl(raw)
+  const blob = await withBrowserMediaJob('split-av', async () => {
+    const { extractSpeechBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
+    return extractSpeechBlob(url, publishMergeProgress)
+  })
+  if (!blob)
+    return
+  const file = new File([blob], 'speech.m4a', { type: 'audio/mp4' })
+  const uploaded = await assetApi.upload(file, { canvasId: canvasId() }, 'media')
+  if (!uploaded?.success || !uploaded.data?.id) {
+    notify(uploaded?.message || t('提交失败'), 'error')
+    return
   }
+  const audioId = uploaded.data.id
+  if (viralDisposed || nodeFrozen(from) || findNode(from.id)?.data !== from.data || opts.blocked?.())
+    return
   if ((request.remakeAssetId || request.remakeKey) && currentViralNode()?.id !== from.id)
     return
   const textNode = spawnDerivedText(from, '字幕') as CanvasFlowNode & { data: CanvasNodeData }
   updateNodeData(textNode.id, { label: `${request.sourceLabel}_${t('字幕')}` })
   const params: Record<string, unknown> = {
-    language: opts.language,
-    prepared: !server,
+    language: settings.language,
+    prepared: true,
     duration: request.duration > 0 ? request.duration : undefined,
   }
-  if (opts.diarize)
+  if (settings.diarize)
     params.diarize = true
-  const accepted = await submitMediaJob(textNode, 'transcribe', { asset_id: audioId }, params, { label: '语音转字幕', model: opts.model, dropOnFail: [textNode.id] })
+  const accepted = await submitMediaJob(textNode, 'transcribe', { asset_id: audioId }, params, { label: '语音转字幕', model: settings.model, dropOnFail: [textNode.id] })
   if (accepted && (request.remakeAssetId || request.remakeKey)) {
     const source = findNode(request.sourceId) as CanvasFlowNode | undefined
     if (isContentNode(source) && source.data.viralPlan?.sourceAssetId === request.remakeAssetId
@@ -2823,11 +2815,6 @@ async function onRemoveSilence() {
     return
   const kind = from.data.kind === 'audio' ? 'audio' : 'video'
   const sourceLabel = from.data.label || t(kind === 'audio' ? '音频' : '视频')
-  if (from.data.assetId && workerAvailable('remove_silence')) {
-    const result = spawnMediaNode(from, kind, '去停顿', `${sourceLabel}_${t('去停顿')}`, { select: true, data: { prompt: from.data.prompt } })
-    await submitMediaJob(result, 'remove_silence', { asset_id: from.data.assetId }, {}, { label: '去停顿', dropOnFail: [result.id] })
-    return
-  }
   const url = resolveMediaUrl(src)
   const duration = await probeMediaDuration(url)
   const result = await withBrowserMediaJob('silence', async () => {
@@ -3461,15 +3448,6 @@ async function runVideoCrop(nodeId: string, box: {
   })
   const cropW = Math.max(8, Math.round(box.w))
   const cropH = Math.max(8, Math.round(box.h))
-  if (from.data.assetId && workerAvailable('crop')) {
-    const label = from.data.label || canvasNodeTitle('video', canvasKindIndex(nodes.value, from.id, 'video'), t)
-    const result = spawnMediaNode(from, 'video', '裁剪', `${label}_${t('裁剪')}`, {
-      place: 'down', ...canvasFitMediaSize(cropW, cropH), select: true,
-      data: { prompt: from.data.prompt, cropRect: { ...rect, width: cropW, height: cropH, sourceLabel: label } },
-    })
-    await submitMediaJob(result, 'crop', { asset_id: from.data.assetId }, { rect }, { label: '裁剪', dropOnFail: [result.id] })
-    return
-  }
   const blob = await withBrowserMediaJob('crop', async () => {
     const { cropVideoBlob } = await import('~/utils/canvas-video-merge.ffmpeg')
     return cropVideoBlob(resolveMediaUrl(src), rect, publishMergeProgress)
@@ -3818,7 +3796,6 @@ async function runImageEdit(
     onViralBind,
     onViralMerge,
     onViralDialogue,
-    viralBackground,
     retryViralBatch,
     trackedBatch,
     stopPendingBatch,

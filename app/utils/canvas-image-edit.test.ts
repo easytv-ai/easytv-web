@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { framePullInstruction, imageOpCss, imageOpsSwapped, isSameOriginMediaUrl, outpaintFrameSize, outpaintPrompt, parseUpscaleAction, promptReverseInstruction, promptReverseVideoInstruction, upscaleClarity, upscalePrompt, upscaleRatio, upscaleTierSize } from './canvas-image-edit'
+import { frameTarget, framePullInstruction, imageOpCss, imageOpsSwapped, isSameOriginMediaUrl, outpaintFrameSize, outpaintPrompt, parseUpscaleAction, promptReverseInstruction, promptReverseVideoInstruction, upscaleClarity, upscalePrompt, upscaleRatio, upscaleTierSize } from './canvas-image-edit'
+
+describe('视频首帧尺寸', () => {
+  it('按显式尺寸、输出画幅和短边顺序推导', () => {
+    expect(frameTarget({ size: '720x1280', resolution: '480p' })).toEqual({ width: 720, height: 1280 })
+    expect(frameTarget({ aspect_ratio: '9:16', ratio: '16:9', resolution: '1080P' })).toEqual({ width: 1080, height: 1920 })
+    expect(frameTarget({ resolution: '480p' })).toEqual({ width: 852, height: 480 })
+    expect(frameTarget({})).toBeNull()
+  })
+})
 
 describe('isSameOriginMediaUrl', () => {
   const origin = 'https://www.easytv.ai'

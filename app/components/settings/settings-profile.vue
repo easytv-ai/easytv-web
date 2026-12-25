@@ -53,6 +53,7 @@ function fmt(ts: number) {
 const profile = reactive({ nickname: '', mobile: '', username: '', avatar: '' })
 const canChangePassword = ref(false)
 const profileSetting = ref('')
+const { announce } = useWorkChanges()
 const nicknameSaving = ref(false)
 const avatarSaving = ref(false)
 const avatarInput = ref<HTMLInputElement | null>(null)
@@ -114,6 +115,7 @@ async function onAvatarChosen(event: Event) {
     profileSetting.value = setting
     if (user.value)
       setUser({ ...user.value, avatar: url })
+    announce({ kind: 'profile' })
     notify(t('头像已更新'), 'success')
   }
   finally {
@@ -152,6 +154,7 @@ async function saveNickname() {
     nicknameEditing.value = false
     if (user.value)
       setUser({ ...user.value, nickname })
+    announce({ kind: 'profile' })
     notify(t('昵称已更新'), 'success')
   }
   finally {

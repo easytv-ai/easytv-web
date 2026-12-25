@@ -9,6 +9,7 @@ import { workPreviewUrl } from '~/utils/work-playback'
 import { createWorkPlayer, qualityName, type WorkQuality } from '~/utils/work-player'
 import { classifyPublicWorkResponse } from '~/utils/watch-load'
 import { useTrack } from '~/composables/useTrack'
+import { createWatchProgress } from '~/utils/watch-progress'
 
 const { t, locale } = useI18n()
 
@@ -59,7 +60,7 @@ const watchError = computed(() => {
 })
 
 
-const rail = useState<Work[]>('watch-rail', () => [])
+const { rail, change, updateMetrics } = useWorkChanges()
 
 useHead({
   title: computed(() => current.value?.title || t('成片')),
@@ -223,10 +224,12 @@ function notify(title: string, color: 'neutral' | 'error' | 'success' = 'neutral
   toast.add({ title, color, close: false, progress: false, orientation: 'horizontal' })
 }
 
+let railRequest = 0
 async function loadRail() {
+  const request = ++railRequest
   const lang = workFeedLang(locale.value)
-  const res = await workApi.feed({ page: 1, page_size: 30, lang })
-  if (workFeedLang(locale.value) !== lang)
+  const res = await workApi.feed({ page: 1, page_size: 30, lang, feed: 'explore' })
+  if (request !== railRequest || workFeedLang(locale.value) !== lang)
     return
   if (res?.success && res.data)
     rail.value = res.data.items
@@ -265,6 +268,22 @@ function formatTime(value: number) {
   const seconds = String(total % 60).padStart(2, '0')
   return `${minutes}:${seconds}`
 }
+
+watch(videoRef, (video, _, onCleanup) => {
+  const id = current.value?.id
+  if (!video || !id)
+    return
+  const record = createWatchProgress(name => track(name, { work_id: id }))
+  const sample = () => record(video.played, video.duration, document.hidden)
+  video.addEventListener('timeupdate', sample)
+  video.addEventListener('ended', sample)
+  document.addEventListener('visibilitychange', sample)
+  onCleanup(() => {
+    video.removeEventListener('timeupdate', sample)
+    video.removeEventListener('ended', sample)
+    document.removeEventListener('visibilitychange', sample)
+  })
+})
 
 function onTimeUpdate() {
   const video = videoRef.value
@@ -423,13 +442,17 @@ async function toggleLike() {
     return
   liking.value = true
   try {
-    const res = await workApi.like(current.value.id)
+    const work = current.value
+    const res = await workApi.like(work.id)
     if (!res?.success || !res.data) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
-    liked.value = res.data.liked
-    current.value.like_count = res.data.like_count
+    updateMetrics({ id: work.id, liked: res.data.liked, like_count: res.data.like_count })
+    if (current.value?.id === work.id) {
+      liked.value = res.data.liked
+      Object.assign(current.value, res.data)
+    }
   }
   finally {
     liking.value = false
@@ -473,6 +496,7 @@ async function toggleSource() {
       return
     }
     sourceData.value = res.data
+    track('work_process', { work_id: res.data.work.id })
   }
   finally {
     sourceLoading.value = false
@@ -494,8 +518,9 @@ watch(workId, () => {
 
 // ---- 右栏评论 ----
 function onCommentCount(delta: number) {
-  if (current.value)
-    current.value.comment_count = Math.max(0, (current.value.comment_count || 0) + delta)
+  if (!current.value) return
+  current.value.comment_count = Math.max(0, (current.value.comment_count || 0) + delta)
+  updateMetrics({ id: current.value.id, comment_count: current.value.comment_count })
 }
 
 // ---- 举报（作品 POST /user/work/:id/report，评论 POST /user/comment/:id/report） ----
@@ -656,6 +681,20 @@ function goBack() {
   else
     void router.push(localePath('/'))
 }
+
+watch(change, (event) => {
+  void loadRail()
+  if (hiddenWorkId(event) === workId.value) {
+    shown.value = null
+    void router.replace(localePath('/studio'))
+  }
+  else if (event?.kind === 'update' && event.id === workId.value) {
+    sourceData.value = null
+    sourceOpen.value = false
+    void refreshWork()
+  }
+})
+onBeforeUnmount(() => { railRequest++ })
 
 watch(locale, () => {
   void loadRail()

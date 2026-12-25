@@ -359,6 +359,15 @@ async function removeAssets(items: Asset[]) {
     await reload()
 }
 
+watch(useProjectChanges().change, (event) => {
+  if (!active) return
+  void loadProjects()
+  if (showMedia.value && event?.kind !== 'rename') refreshAssets()
+})
+watch(useState('studio-picker-assets-rev', () => 0), () => {
+  if (active && showMedia.value) refreshAssets()
+})
+
 function refreshAssets() {
   clearPicked()
   void refreshNotices()
@@ -636,8 +645,10 @@ async function saveName() {
       return
     }
     item.name = res.data?.name || name
+    const row = assets.value.find(asset => asset.id === item.id)
+    if (row) row.name = item.name
     renaming.value = null
-    if (keyword.value.trim()) scheduleLoad()
+    if (keyword.value.trim() || listing.value.loading || listing.value.loadingMore) scheduleLoad()
   }
   finally { renameBusy.value = false }
 }

@@ -3,13 +3,12 @@ import assetApi from '~/api/asset'
 import { useCanvasAssetSource } from '~/composables/useCanvasAssetSource'
 import { composeApi } from '~/api/screenplay'
 import type { ComposeJob } from '~/types/creative'
-import { canvasMergeRunning, publishMergeProgress } from '~/utils/canvas-merge-state'
-import { probeMediaDuration } from '~/utils/canvas-video-frame'
+import { canvasMergeRunning, publishMergeProgress, trackMergeUpload } from '~/utils/canvas-merge-state'
+import { canvasLocalUrl } from '~/utils/canvas-local-url'
 import { MergeVideoError } from '~/utils/canvas-video-merge'
 import {
   composeNodeSize,
   composeReady,
-  composeTimeline,
   type ComposeOptions,
   type ComposeSource,
 } from '~/utils/canvas-compose'
@@ -37,10 +36,10 @@ export type ComposeSubmitHooks = {
 }
 
 /**
- * 优先提交到后台时间线合成，旧版服务沿用浏览器拼接。
+ * 画布合成在浏览器完成。只轮询旧画布上已有的合成任务。
  */
 export function useCanvasCompose(opts: {
-  serverAvailable?: () => boolean
+  addEdges: (edge: { id: string, source: string, target: string, sourceHandle: string, targetHandle: string }) => void
   canvasId: () => number
   nodes: Ref<CanvasFlowNode[]>
   findNode: (id: string) => CanvasFlowNode | undefined
@@ -52,8 +51,6 @@ export function useCanvasCompose(opts: {
     label: string,
     layout?: CanvasMediaSpawnLayout,
   ) => ComposeContentNode
-  dropNode: (id: string) => void
-  requestSave?: () => Promise<unknown>
   pushHistory: () => void
   notify: (title: string, color?: 'neutral' | 'error') => void
   t: (key: string, params?: Record<string, unknown>) => string
@@ -185,127 +182,70 @@ export function useCanvasCompose(opts: {
       error: '',
       busy: true,
     }
-    const owned: string[] = []
     canvasMergeRunning.value = true
+    publishMergeProgress({ phase: 'loading', progress: 0 })
+    let scoreUrl = ''
     try {
-      const right = Math.max(...ordered.map(item => item.x + item.w))
-      const top = Math.min(...ordered.map(item => item.y))
-      const size = composeNodeSize(options.aspect)
-      const sibling = opts.spawnMediaNode(first, 'video', opts.t('canvas.compose.tag'), opts.t('canvas.compose.label', { n: ordered.length }), {
-        at: { x: right + 80, y: top },
-        w: size.w,
-        h: size.h,
-        data: {
-          prompt: '',
-          taskStatus: 'running',
-          taskProgress: 5,
-        },
-        select: true,
-        link: true,
-      })
-      hooks?.onNode?.(sibling.id)
-      patchRun({
-        nodeId: sibling.id,
-        job: { id: 0, status: 1, progress: 5 } as ComposeJob,
-      })
-
       const canvas = await canvasSource.ensure()
       if (!canvas) throw new Error(opts.t('保存失败'))
       const score = options.autoScore ? (await import('~/utils/canvas-agent-score')).renderCutScore(ordered) : null
       if (options.autoScore && !score)
         throw new Error(opts.t('canvas.chat.production.scoreLimit'))
-      if (canvas && ordered.length <= 24 && opts.serverAvailable?.()) {
-        if (score) {
-          const track = await assetApi.upload(new File([score], 'ambient.wav', { type: score.type }), undefined, 'media')
-          if (!track?.success || !track.data?.id)
-            throw new Error(track?.message || opts.t('canvas.compose.submitFail'))
-          options = { ...options, bgmAssetId: track.data.id }
-        }
-        await opts.requestSave?.()
-        const res = await composeApi.create(canvas, {
-          timeline: composeTimeline(ordered, options), preview: options.preview, package: options.package,
+      const audio = options.bgmAssetId && opts.nodes.value.find(node =>
+        isContentNode(node) && node.data.kind === 'audio' && node.data.assetId === options.bgmAssetId)
+      if (score)
+        scoreUrl = URL.createObjectURL(score)
+      const bgm = scoreUrl || (audio && isContentNode(audio) ? audio.data.content : '')
+      if (options.bgmAssetId && !bgm)
+        throw new Error(opts.t('canvas.compose.needClip'))
+      const text = options.subtitleNodeId ? opts.findNode(options.subtitleNodeId) : null
+      const { composeInBrowser } = await import('~/utils/canvas-compose-browser')
+      const blob = await composeInBrowser(ordered, options, bgm, isContentNode(text) ? text.data.content : '', (p) => {
+        publishMergeProgress(p)
+        if (run.value?.job)
+          run.value.job.progress = Math.max(run.value.job.progress, p.progress)
+      })
+      if (opts.canvasId() !== canvas || opts.blocked?.() || ordered.some(item => !opts.findNode(item.id)))
+        throw new Error(opts.t('canvas.job.interrupted'))
+      const localUrl = canvasLocalUrl(blob)
+      const right = Math.max(...ordered.map(item => item.x + item.w))
+      const top = Math.min(...ordered.map(item => item.y))
+      const sibling = opts.spawnMediaNode(first, 'video', opts.t('canvas.compose.tag'), opts.t('canvas.compose.label', { n: ordered.length }), {
+        at: { x: right + 80, y: top },
+        ...composeNodeSize(options.aspect),
+        data: {
+          content: localUrl, prompt: '', taskStatus: 'succeeded', taskProgress: 100,
+          params: { videoEditOperation: 'concat' },
+        },
+        select: true, link: false, parent: false,
+      })
+      for (const source of new Set(ordered.map(item => item.id))) {
+        opts.addEdges({
+          id: 'e-compose-' + source + '-' + sibling.id, source, target: sibling.id, sourceHandle: 'out', targetHandle: 'in',
         })
-        if (!res?.success || !res.data?.id)
-          throw new Error(res?.message || opts.t('canvas.compose.submitFail'))
-        const job = res.data
-        patchRun({ job })
-        applyJob(sibling.id, job)
-        opts.pushHistory()
-        void opts.requestSave?.().catch(() => {})
-        if (job.status === 2 || job.status === -1) {
-          patchRun({ busy: false, error: job.error || '' })
-          settleSubmit({ ok: job.status === 2, nodeId: sibling.id, error: job.error })
-        }
-        else {
-          watchJob()
-          opts.notify(opts.t('canvas.remix.accepted'))
-        }
-        return
       }
-      const { mergeVideoBlobs, trimVideoBlob, mixBgmBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
-      const urls: string[] = []
-      for (const item of ordered) {
-        const start = Math.max(0, Number(item.trimIn) || 0)
-        const end = Math.max(0, Number(item.trimOut) || 0)
-        const duration = item.duration > 0 ? item.duration : 0
-        const clipEnd = end > start ? end : duration
-        const trimmed = start > 0.05 || (clipEnd > start + 0.05 && duration > 0 && clipEnd < duration - 0.05)
-        if (!trimmed) {
-          urls.push(item.url)
-          continue
-        }
-        const blob = await trimVideoBlob(item.url, start, clipEnd, publishMergeProgress)
-        const url = URL.createObjectURL(blob)
-        owned.push(url)
-        urls.push(url)
-      }
-      opts.updateNodeData(sibling.id, { taskProgress: 40 })
-      patchRun({ job: { id: 0, status: 1, progress: 40 } as ComposeJob })
-      let blob = await mergeVideoBlobs(urls, publishMergeProgress)
-      const bgmId = Number(options.bgmAssetId) || 0
-      if (score || bgmId > 0) {
-        const audio = opts.nodes.value.find(node =>
-          isContentNode(node) && node.data.kind === 'audio' && Number(node.data.assetId) === bgmId)
-        const bgmUrl = score ? URL.createObjectURL(score) : audio && isContentNode(audio) ? String(audio.data.content || '').trim() : ''
-        if (score)
-          owned.push(bgmUrl)
-        if (bgmUrl) {
-          const preview = URL.createObjectURL(blob)
-          owned.push(preview)
-          const duration = await probeMediaDuration(preview)
-          if (duration > 0.3)
-            blob = await mixBgmBlobs(preview, bgmUrl, duration, options.bgmVolume, publishMergeProgress)
+      hooks?.onNode?.(sibling.id)
+      patchRun({ nodeId: sibling.id, busy: false, error: '', job: { id: 0, status: 2, progress: 100 } as ComposeJob })
+      const save = async () => {
+        const file = new File([blob], 'compose-' + ordered.length + '.mp4', { type: 'video/mp4' })
+        const uploaded = await assetApi.upload(file, { canvasId: canvas }, 'compose')
+        if (!uploaded?.success || !uploaded.data?.url)
+          throw new Error('compose-upload')
+        const node = opts.findNode(sibling.id)
+        if (opts.canvasId() === canvas && isContentNode(node) && node.data.content === localUrl) {
+          opts.updateNodeData(sibling.id, { content: uploaded.data.url, assetId: uploaded.data.id })
+          opts.pushHistory()
         }
       }
-      const localUrl = URL.createObjectURL(blob)
-      opts.updateNodeData(sibling.id, {
-        content: localUrl,
-        taskStatus: 'succeeded',
-        taskProgress: 100,
-        taskError: '',
-        params: { videoEditOperation: 'concat' },
-      })
-      patchRun({ busy: false, error: '', job: { id: 0, status: 2, progress: 100 } as ComposeJob })
+      const upload = save()
+      trackMergeUpload(upload)
+      void upload.catch(() => opts.notify(opts.t('canvas.merge.uploadFail'), 'error'))
       opts.pushHistory()
-      opts.track('canvas_compose_ok', {
-        canvas_id: opts.canvasId(),
-        clips: ordered.length,
-        browser: true,
-      })
+      opts.track('canvas_compose_ok', { canvas_id: canvas, clips: ordered.length, browser: true })
       opts.notify(opts.t('canvas.compose.ok'))
       settleSubmit({ ok: true, nodeId: sibling.id })
-      const file = new File([blob], `compose-${ordered.length}.mp4`, { type: 'video/mp4' })
-      const uploaded = await assetApi.upload(file, { canvasId: canvas }, 'compose')
-      if (uploaded?.success && uploaded.data?.url) {
-        URL.revokeObjectURL(localUrl)
-        opts.updateNodeData(sibling.id, { content: uploaded.data.url, assetId: uploaded.data.id })
-        opts.pushHistory()
-      }
     }
     catch (error) {
-      const current = run.value
-      if (current?.nodeId)
-        opts.dropNode(current.nodeId)
       const message = error instanceof MergeVideoError
         ? opts.t('canvas.merge.fail')
         : (error instanceof Error && error.message ? error.message : opts.t('canvas.compose.submitFail'))
@@ -316,12 +256,8 @@ export function useCanvasCompose(opts: {
     finally {
       canvasMergeRunning.value = false
       publishMergeProgress(null)
-      for (const url of owned)
-        URL.revokeObjectURL(url)
-      if (run.value && !run.value.job && run.value.busy) {
-        patchRun({ busy: false })
-        settleSubmit({ ok: false, error: run.value.error || opts.t('canvas.compose.submitFail') })
-      }
+      if (scoreUrl)
+        URL.revokeObjectURL(scoreUrl)
     }
   }
 

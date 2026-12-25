@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { TIMELINE_KEY, type TimelineResource } from '~/composables/useCanvasTimeline'
+import { TIMELINE_KEY, type TimelineMediaSource, type TimelineResource } from '~/composables/useCanvasTimeline'
+import { useTimelineLibrary } from '~/composables/useTimelineLibrary'
+import type { AssetType } from '~/types/creative'
+import AssetProjectSelect from './AssetProjectSelect.vue'
 import StudioSelect from '../studio/StudioSelect.vue'
 import { clipLight, captionLayers, scorePlan, timelineMedia, transitionDuration, transitions, type EditClip, type EditLayer, type CaptionStyle, type Transition, type ShotStats } from '~/utils/canvas-timeline'
 import type { ScoreMood } from '~/utils/canvas-agent-score'
@@ -24,48 +27,98 @@ const emit = defineEmits<{ select: [id: string], seek: [at: number], pause: [], 
 const panel = defineModel<string>('panel', { required: true })
 const { t } = useI18n()
 const editor = inject(TIMELINE_KEY)!
-const showTimeline = ref(false)
+const source = defineModel<TimelineMediaSource>('source', { required: true })
+const inLibrary = computed(() => panel.value === 'media' && source.value === 'library')
 const trackMedia = computed(() => timelineMedia(props.clips, props.layers).map(({ asset, nodeId }) => ({
   nodeId, asset: { ...asset, name: editor.names.clip({ ...asset, assetId: asset.id }) },
 })))
 const used = computed(() => new Set(trackMedia.value.map(r => r.asset.id || r.asset.url)))
-const filter = ref('')
+const filter = ref<AssetType | ''>('')
 const query = ref('')
 const sorted = ref(false)
 const searching = ref(false)
 const searchBox = ref<HTMLInputElement>()
+const fileInput = ref<HTMLInputElement>()
+const projectOpen = ref(false)
+const library = reactive(useTimelineLibrary({
+  active: inLibrary, type: filter, query, aliases: editor.names.aliasIDs, notify: editor.notify,
+}))
+const emptyMessage = computed(() => {
+  if (query.value || filter.value) return t('canvas.timeline.noMatch')
+  if (!inLibrary.value) return t('canvas.timeline.noMedia')
+  if (library.source === 'library') return t('assets.library.emptySaved')
+  return t(library.source === 'upload' ? 'assets.library.empty' : 'assets.library.noGenerated')
+})
+const selecting = computed(() => inLibrary.value && library.multiple)
+const selection = library.selection
 const types = computed(() => [
   { value: '', label: t('canvas.timeline.any') }, { value: 'video', label: t('视频') },
   { value: 'image', label: t('图片') }, { value: 'audio', label: t('音频') },
 ])
 const resources = computed(() => {
-  const list: TimelineResource[] = showTimeline.value ? trackMedia.value : editor.resources.value
-  const q = query.value.trim().toLowerCase()
+  const list: TimelineResource[] = inLibrary.value
+    ? library.items.map(asset => ({ asset, fromLibrary: true }))
+    : source.value === 'timeline' ? trackMedia.value : editor.resources.value
+  // 库里的关键词还可命中项目和提示词，不能再按本页文件名过滤一次。
+  const q = inLibrary.value ? '' : query.value.trim().toLowerCase()
   const items = list.map((resource) => {
     const { asset, nodeId } = resource
-    const info = editor.names.cache.get(asset.id || 0)
+    const info = resource.fromLibrary ? resource.asset : editor.names.cache.get(asset.id || 0)
     const data = nodeId && editor.names.byNode.value.get(nodeId)
     const version = versionTag(info?.node_version)
     const suffix = ' · ' + version
-    const label = version && asset.name.endsWith(suffix) ? asset.name.slice(0, -suffix.length) : asset.name
+    const label = resource.fromLibrary ? editor.names.assetName(resource.asset)
+      : version && asset.name.endsWith(suffix) ? asset.name.slice(0, -suffix.length) : asset.name
     const active = asset.id && editor.names.index.value.unique.has(asset.id)
     const status = [
       active && version ? t('canvas.candidates.current') : '',
-      !showTimeline.value && used.value.has(asset.id || asset.url) ? t('canvas.naming.used') : '',
+      source.value !== 'timeline' && used.value.has(asset.id || asset.url) ? t('canvas.naming.used') : '',
     ].filter(Boolean).join(' · ') || nodeCandidateTime(info?.created_at || 0)
     const search = q && [asset.name, info?.original_name, info?.name, info?.node_name, data && data.label, data && data.model, data && data.prompt].join(' ').toLowerCase()
     return { ...resource, label, version, status, search, duration: nodeCandidateDuration(info?.duration || 0), cover: info?.cover_url }
   }).filter(({ asset, search }) => (!filter.value || filter.value === asset.type) && (!q || search.includes(q)))
-  return sorted.value ? items.sort((a, b) => a.asset.name.localeCompare(b.asset.name, undefined, { numeric: true })) : items
+  return !inLibrary.value && sorted.value ? items.sort((a, b) => a.asset.name.localeCompare(b.asset.name, undefined, { numeric: true })) : items
 })
+function openLibrary(audio = false) {
+  panel.value = 'media'
+  source.value = 'library'
+  filter.value = audio ? 'audio' : ''
+  query.value = ''
+  searching.value = false
+}
+function chooseResource(resource: TimelineResource) {
+  if (resource.fromLibrary && selecting.value)
+    selection.togglePick(resource.asset)
+  else
+    void editor.append(props.id, [resource], resource.asset.type === 'audio' ? at.value : undefined)
+}
+async function addSelected() {
+  const items = selection.selected.map(asset => ({ asset, fromLibrary: true as const }))
+  await editor.append(props.id, items, items.every(item => item.asset.type === 'audio') ? at.value : undefined)
+  library.endSelection()
+}
+async function uploadMedia(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (!files.length || !library.check()) return
+  await editor.append(props.id, files, files.every(file => file.type.startsWith('audio/')) ? at.value : undefined)
+  if (inLibrary.value && library.source === 'upload') void library.reload()
+}
 function toggleSearch() {
   searching.value = !searching.value
   query.value = ''
   nextTick(() => searchBox.value?.focus())
 }
-watch([panel, () => trackMedia.value.length], ([tool, count]) => {
-  if (tool !== 'media' || !count)
-    showTimeline.value = false
+watch([source, () => trackMedia.value.length], ([tab, count]) => {
+  if (tab === 'timeline' && !count) source.value = 'canvas'
+}, { immediate: true })
+watch(inLibrary, (visible) => {
+  if (!visible) {
+    projectOpen.value = searching.value = false
+    filter.value = ''
+    query.value = ''
+  }
 })
 const tools = [
   { key: 'media', icon: 'i-lucide-folder-open' },
@@ -170,27 +223,52 @@ function transition(type?: Transition, all = false) {
   <aside class="cut-panel">
     <header>
       <div v-if="panel === 'media'" class="source-switch">
-        <button type="button" :aria-pressed="!showTimeline" @click="showTimeline = false">{{ t('canvas.timeline.media') }}</button>
-        <button type="button" :disabled="busy" @click="editor.pick(id)">{{ t('canvas.timeline.library') }}</button>
-        <button v-if="trackMedia.length" type="button" :aria-pressed="showTimeline" @click="showTimeline = true">{{ t('canvas.timeline.trackMedia') }}</button>
+        <button type="button" :aria-pressed="source === 'canvas'" @click="source = 'canvas'">{{ t('canvas.timeline.media') }}</button>
+        <button type="button" :aria-pressed="inLibrary" @click="!inLibrary && openLibrary()">{{ t('canvas.timeline.library') }}</button>
+        <button v-if="trackMedia.length" type="button" :aria-pressed="source === 'timeline'" @click="source = 'timeline'">{{ t('canvas.timeline.trackMedia') }}</button>
       </div>
       <strong v-else>{{ toolName(panel) }}</strong>
     </header>
     <template v-if="panel === 'media'">
+      <div v-if="inLibrary" class="library-scope">
+        <StudioSelect v-model="library.source" :options="library.sources" size="compact" placement="auto" menu-class="cut-menu" :sr-label="t('canvas.timeline.library')" />
+        <AssetProjectSelect
+          v-model="library.project" v-model:open="projectOpen" :current="library.currentProject"
+          :workspace-current="library.check" class="library-project" @keydown.esc.stop
+        />
+      </div>
       <div class="source-tools">
         <StudioSelect v-if="!searching" v-model="filter" class="bare" size="compact" placement="auto" menu-class="cut-menu" :sr-label="t('canvas.timeline.resources')" :options="types" />
-        <input v-else ref="searchBox" v-model="query" :placeholder="t('canvas.timeline.search')" @keydown.esc.stop="toggleSearch">
+        <input v-else ref="searchBox" v-model="query" :placeholder="t('canvas.timeline.search')" :aria-label="t('canvas.timeline.search')" @keydown.esc.stop="toggleSearch">
         <button type="button" :title="t('canvas.timeline.search')" @click="toggleSearch"><UIcon :name="searching ? 'i-lucide-x' : 'i-lucide-search'" /></button>
-        <button type="button" :title="t('canvas.timeline.sort')" :aria-pressed="sorted" @click="sorted = !sorted"><UIcon name="i-lucide-sliders-horizontal" /></button>
+        <template v-if="inLibrary">
+          <button type="button" :title="t('canvas.chat.draft.multi')" :aria-pressed="selecting" @click="selecting ? library.endSelection() : library.multiple = true">
+            <UIcon name="i-lucide-list-checks" />
+          </button>
+          <button type="button" :title="t('上传素材')" :disabled="busy || library.changed" @click="fileInput?.click()">
+            <UIcon name="i-lucide-upload" />
+          </button>
+          <input ref="fileInput" type="file" hidden multiple :accept="total ? 'image/*,video/*,audio/*' : 'image/*,video/*'" @change="uploadMedia">
+        </template>
+        <button v-else type="button" :title="t('canvas.timeline.sort')" :aria-pressed="sorted" @click="sorted = !sorted"><UIcon name="i-lucide-sliders-horizontal" /></button>
       </div>
-      <div v-if="resources.length" class="cut-grid">
+      <p v-if="inLibrary && library.changed" class="empty-media">{{ t('assets.lifecycle.workspaceChanged') }}</p>
+      <div v-else-if="inLibrary && library.listing.busy" class="empty-media" role="status">
+        <UIcon name="i-lucide-loader-circle" class="animate-spin" />{{ t('加载中…') }}
+      </div>
+      <div v-else-if="inLibrary && library.listing.failed" class="empty-media">
+        <p>{{ t('资产加载失败') }}</p>
+        <button type="button" @click="library.reload()">{{ t('重试') }}</button>
+      </div>
+      <div v-else-if="resources.length || (inLibrary && library.listing.hasMore)" :key="source" class="cut-grid">
         <div v-for="resource in resources" :key="resource.nodeId || resource.asset.id || resource.asset.url">
           <button
             v-media-hover="resource.asset.type === 'video' ? resolveMediaUrl(resource.asset.url) : ''"
             type="button" :disabled="busy || (!total && resource.asset.type === 'audio')"
-            draggable="true" @dragstart="emit('dragMedia', resource)" @dragend="emit('dragMedia')"
-            :title="t('canvas.timeline.add') + ' · ' + resource.asset.name"
-            @click="editor.append(id, [resource], resource.asset.type === 'audio' ? at : undefined)"
+            :draggable="!selecting" @dragstart="emit('dragMedia', resource)" @dragend="emit('dragMedia')"
+            :aria-pressed="selecting && resource.asset.id ? selection.isPicked(resource.asset.id) : undefined"
+            :title="selecting ? resource.label : t('canvas.timeline.add') + ' · ' + resource.asset.name"
+            @click="chooseResource(resource)"
           >
             <span class="thumb" draggable="false">
               <img v-if="resource.asset.type === 'video' && resource.cover" :src="resolveMediaUrl(resource.cover)" alt="" loading="lazy">
@@ -198,22 +276,34 @@ function transition(type?: Transition, all = false) {
               <UIcon v-else-if="resource.asset.type === 'audio'" name="i-lucide-music" class="music-icon" />
               <img v-else :src="resolveMediaUrl(resource.asset.url)" alt="" loading="lazy">
               <i v-if="resource.asset.type === 'video'" class="play-icon" aria-hidden="true" />
-              <UIcon name="i-lucide-circle-plus" class="add-icon" />
+              <span v-if="selecting && resource.asset.id" class="pick-order">{{ selection.selectionOrder.get(resource.asset.id) }}</span>
+              <UIcon v-else name="i-lucide-circle-plus" class="add-icon" />
               <span v-if="resource.version" class="version">{{ resource.version }}</span>
               <span v-if="resource.duration" class="duration">{{ resource.duration }}</span>
             </span>
             <span class="filename">{{ resource.label }}</span>
             <span v-if="resource.status" class="media-status">{{ resource.status }}</span>
           </button>
-          <button v-if="resource.asset.type !== 'audio' && total" type="button" class="overlay-add" :title="t('canvas.timeline.overlay')" :disabled="busy" @click="editor.append(id, [resource], at)">
+          <button v-if="!selecting && resource.asset.type !== 'audio' && total" type="button" class="overlay-add" :title="t('canvas.timeline.overlay')" :disabled="busy" @click="editor.append(id, [resource], at)">
             <UIcon name="i-lucide-picture-in-picture-2" />
           </button>
         </div>
+        <button v-if="inLibrary && library.listing.hasMore" type="button" class="library-more" :disabled="library.listing.loadingMore" @click="library.listing.loadMore()">
+          {{ t(library.listing.loadingMore ? '加载中…' : 'assets.library.loadMore') }}
+        </button>
       </div>
       <div v-else class="empty-media">
         <UIcon name="i-lucide-folder-open" />
-        <p>{{ t(query || filter ? 'canvas.timeline.noMatch' : 'canvas.timeline.noMedia') }}</p>
-        <button type="button" :disabled="busy" @click="editor.pick(id)"><UIcon name="i-lucide-plus" />{{ t('canvas.timeline.add') }}</button>
+        <p>{{ emptyMessage }}</p>
+        <button v-if="!inLibrary" type="button" @click="openLibrary()"><UIcon name="i-lucide-plus" />{{ t('canvas.timeline.add') }}</button>
+        <button v-else-if="query || filter" type="button" @click="query = ''; filter = ''">{{ t('assets.library.clear') }}</button>
+        <button v-else-if="library.project > 0" type="button" @click="library.project = -1">{{ t('全部资产') }}</button>
+      </div>
+      <div v-if="selecting" class="library-actions">
+        <button type="button" @click="library.endSelection()">{{ t('取消') }}</button>
+        <button type="button" class="primary" :disabled="busy || !selection.selected.length" @click="addSelected">
+          {{ t('canvas.timeline.add') }} ({{ selection.selected.length }})
+        </button>
       </div>
     </template>
     <slot v-else-if="panel === 'settings'" />
@@ -264,7 +354,7 @@ function transition(type?: Transition, all = false) {
         <strong>{{ t(`canvas.timeline.${plan.mood}`) }} · {{ seconds.toFixed(1) }}s</strong>
         <button type="button" class="primary" :disabled="seconds > 180" @click="music">{{ t('canvas.timeline.generate') }}</button>
         <p v-if="seconds > 180">{{ t('canvas.timeline.maxMusic') }}</p>
-        <button type="button" :disabled="busy" @click="editor.pick(id, true, at)">
+        <button type="button" :disabled="busy" @click="openLibrary(true)">
           <UIcon name="i-lucide-folder-open" />{{ t('canvas.timeline.audio') }}
         </button>
       </template>
@@ -315,6 +405,12 @@ function transition(type?: Transition, all = false) {
 .source-tools button { background: transparent; color: var(--st-muted); }
 .source-tools button :deep(.iconify) { font-size: 14px; }
 .source-tools .bare { margin-right: auto; }
+.library-scope { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 8px; margin-bottom: -8px; }
+.library-scope :deep(.library-project) { height: 30px; font-size: 12px; color: var(--st-text); background: var(--st-hover); border: 1px solid var(--st-chip-border); border-radius: var(--ea-radius-md); }
+.library-scope :deep(.library-project .iconify) { color: var(--st-muted); }
+.library-actions { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.library-actions .primary { flex: 1 0 auto; }
+.library-actions, .source-tools { flex-shrink: 0; }
 .cut-panel p { line-height: 1.65; color: var(--st-muted); }
 .cut-panel input { min-width: 0; flex: 1; }
 .cut-panel .import { justify-content: center; }
@@ -338,7 +434,12 @@ function transition(type?: Transition, all = false) {
 .fx-grid .fade::after { mask-image: linear-gradient(to right,transparent,#000); transform: none; }
 .fx-grid .fadeblack::after, .fx-grid .fadewhite::after { transform: none; background: linear-gradient(to right,transparent,black,#efad77); }
 .fx-grid .fadewhite::after { background: linear-gradient(to right,transparent,white,#efad77); }
-.cut-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px 12px; }
+.cut-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px 12px; overflow-y: auto; scrollbar-width: thin; min-height: 80px; overscroll-behavior: contain; }
+.cut-grid button.library-more { grid-column: 1 / -1; text-align: center; padding: 8px; background: var(--st-hover); }
+.cut-grid button[aria-pressed=true] { background: transparent; box-shadow: none; }
+.cut-grid button[aria-pressed=true] .thumb { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.thumb .pick-order { position: absolute; right: 5px; top: 5px; border: 1px solid var(--st-text); border-radius: 50%; background: var(--st-card); color: var(--st-text); width: 20px; height: 20px; display: grid; place-items: center; }
+.thumb .pick-order:not(:empty) { background: var(--st-accent); border-color: var(--st-accent); color: var(--st-card); }
 .cut-grid > div { position: relative; min-width: 0; }
 .cut-grid button { width: 100%; display: grid; grid-template-columns: minmax(0,1fr); padding: 0; background: none; text-align: left; gap: 9px; }
 .cut-grid button:hover:enabled { background: none; }
@@ -375,6 +476,16 @@ function transition(type?: Transition, all = false) {
   .cut-panel { flex-basis: 36%; min-width: 138px; }
   .style-grid, .fx-grid, .moods { grid-template-columns: 1fr; }
   .source-tools { flex-wrap: wrap; }
+  .library-scope { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .source-tools input:not([hidden]) { flex-basis: 100%; }
+  .source-tools button { padding: 5px; }
   .cut-grid { gap: 8px; }
+}
+@media (max-width: 520px) {
+  .cut-panel { padding-inline: 8px; }
+  .cut-panel header { margin-inline: -8px; padding-inline: 8px; }
+  .source-switch { gap: 8px; }
+  .source-tools button { padding: 4px; }
+  .cut-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
 </style>

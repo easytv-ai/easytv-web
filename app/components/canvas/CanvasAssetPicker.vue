@@ -70,6 +70,7 @@ watch(uploading, value => emit('uploading', value))
 const keyword = ref('')
 const { user } = useAuth()
 const { teamId, canGenerate } = useWorkspace()
+const pickerAssetsRev = useState('studio-picker-assets-rev', () => 0)
 const canvasProject = inject<Ref<number> | null>('assetPickerProjectId', null)
 const currentProject = computed(() => props.projectId || canvasProject?.value || undefined)
 const initialSource = computed(() => props.canvas || currentProject.value ? defaultAssetSource : 'library')
@@ -344,6 +345,7 @@ async function onFilesChosen(event: Event) {
     const res = source
       ? await assetApi.upload(file, undefined, source)
       : await canvasSource.upload(file)
+    if (!source && res?.success && res.data) pickerAssetsRev.value++
     if (!request.valid()) return
     if (!res?.success || !res.data) {
       notify(res?.message || t('上传失败'), 'error')
@@ -389,6 +391,7 @@ async function onFilesChosen(event: Event) {
 async function removeAsset(item: Asset) {
   const result = await remove([item])
   if (!result) return
+  pickerAssetsRev.value++
   // 并发删除返回 missing 时该行也不能继续被选中；结果不明时由刷新确认列表。
   selection.discard(item.id)
   if (group.value?.id === item.id) {

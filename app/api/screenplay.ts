@@ -1,6 +1,6 @@
 import http from '~/api/http'
 import { submitAI } from '~/api/ai-operation'
-import type { ApiResponse, ComposeJob, DialogueShotsRequest, DialogueShotsResult, LocalizeResult, ProductionReport, ReviewGate, Screenplay, ScreenplayBuildResult, ScreenplayEstimate, ScreenplayPlan, ScreenplaySyncResult, Shot, ShotReview, ShotReviewReason, ShotReviewStatus, Timeline, TimelineDetail, TimelineLockResult, TranslateResult } from '~/types/creative'
+import type { ApiResponse, ComposeJob, DialogueShotsRequest, DialogueShotsResult, LocalizeResult, ProductionReport, ReviewGate, Screenplay, ScreenplayBuildResult, ScreenplayEstimate, ScreenplayPlan, ScreenplaySyncResult, Shot, ShotReview, ShotReviewReason, ShotReviewStatus, Timeline, TimelineDetail, TimelineInputs, TimelineLockResult, TranslateResult } from '~/types/creative'
 import { timelineSaveOutcome, type TimelineSaveOutcome } from '~/utils/timeline'
 
 export type ScreenplayModels = { image_model?: string, video_model?: string, audio_model?: string }
@@ -59,11 +59,6 @@ export const subtitleApi = {
 
 /** 成片工作室 · 合成：API.md 8.2 */
 export const composeApi = {
-  /** 给了 timeline 就按时间线合成（API.md 12.3），其余旧字段不再生效；preview=true 出 480p 低清试听（API.md 25.4）；package=true 同时出交付包（API.md 26.2，预览时忽略） */
-  create(canvasId: number, body: { clip_order?: string[], subtitles?: boolean, voice?: boolean, bgm_asset_id?: number, screenplay_id?: number, lang?: string, subtitle_text?: string, timeline?: Timeline, preview?: boolean, package?: boolean }): Promise<ApiResponse<ComposeJob>> {
-    return http.post(`/user/canvas/${canvasId}/compose`, body)
-  },
-
   /** 轮询：status / progress / output_asset_id / output_url / error */
   get(id: number): Promise<ApiResponse<ComposeJob>> {
     return http.get(`/user/compose/${id}`)
@@ -79,6 +74,10 @@ export default screenplayApi
 
 /** 镜头视图与成片时间线：API.md 12.1 / 12.2 */
 export const timelineApi = {
+  inputs(canvasId: number, timeline: Timeline): Promise<ApiResponse<TimelineInputs>> {
+    return http.post(`/user/canvas/${canvasId}/timeline/inputs`, { timeline })
+  },
+
   shots(canvasId: number): Promise<ApiResponse<{ shots: Shot[] }>> {
     return http.get(`/user/canvas/${canvasId}/shots`)
   },

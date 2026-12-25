@@ -1363,7 +1363,8 @@
         "nothing": "没有可以提交的节点",
         "saveMergeFail": "生成结果与画布上的其他修改合并后仍保存失败，请刷新页面后重试",
         "saveFail": "生成结果保存到画布失败",
-        "handedOff": "已交给服务端生成 {n} 个节点，预计 {p} 积分，关掉页面也会继续",
+        "preparingFrame": "浏览器正在处理首帧",
+        "handedOff": "已提交 {n} 个节点，预计 {p} 积分。请保持本页打开，以便衔接镜头。",
         "continueGenerate": "继续生成",
         "serverRunning": "服务端生成中",
         "pausedReason": "已暂停：{reason}",
@@ -1381,7 +1382,7 @@
       "batch": {
         "all": "一键生成全部",
         "budget": "预算上限",
-        "serverOrder": "交给服务端按依赖顺序生成，关掉页面也会继续",
+        "serverOrder": "镜头衔接由浏览器处理，请保持本页打开。",
         "progress": "进度 {done}/{total}",
         "spent": "已用 {s} / 预计 {e} 积分",
         "budgetOf": "预算 {b}",
@@ -1397,8 +1398,8 @@
       }
     },
     "leave": {
-      "title": "任务会在后台继续",
-      "message": "关闭或离开本页不会中断生成，可在任务中心查看进度。",
+      "title": "离开制作页面？",
+      "message": "已提交的生成任务会继续。需要浏览器处理的镜头会等待你重新打开生成步骤。",
       "confirm": "仍要离开",
       "stay": "留在本页"
     },
@@ -1618,7 +1619,7 @@
       "right": "后移",
       "remove": "移除片段",
       "loading": "正在读取素材…",
-      "empty": "拖拽素材到编辑轨道，或点击上传素材",
+      "empty": "拖拽素材到轨道，或点击从资产库选择",
       "readError": "部分素材无法读取，请选择已上传的图片或视频。",
       "noCuts": "未检测到明显的镜头切换，可移动播放头手动分割。",
       "analysisFailed": "镜头检测失败，请重试或手动分割。"
@@ -2568,6 +2569,7 @@
       "speech": "口播",
       "hits": "镜头内重音",
       "inherit": "全部素材",
+      "chainInBrowser": "正在浏览器中逐镜衔接，请保持画布打开。",
       "autoMerge": "完成后自动拼接（在本页执行）"
     },
     "imageEdit": {
@@ -2913,7 +2915,7 @@
     "video": {
       "processing": "视频处理中",
       "failed": "视频处理失败",
-      "progressHint": "视频处理中，可在「我的作品」查看进度",
+      "progressHint": "视频处理中，完成后将提交人工审核",
       "refreshStatus": "刷新状态",
       "playbackFailed": "视频播放失败"
     },
@@ -3014,7 +3016,6 @@
       "canvasHint": "连接剧本、角色和分镜",
       "edit": "智能剪辑",
       "editHint": "分割、排序、调整时长",
-      "swapProduct": "换成我的商品",
       "scene": {
         "film": {
           "headline": "今天，想拍点什么？",
@@ -3504,7 +3505,18 @@
       "processHint": "观众可查看公开版本的画布节点、连线、部分素材预览和提示词。",
       "frozen": "已保存公开快照 #{id}。后续画布修改不会自动公开。",
       "legacy": "历史作品还没有快照。若作品已上架并公开画布，系统会在下次编辑前固定当前公开内容。",
-      "republish": "确认当前画布并重新上架",
+      "title": "发布作品",
+      "dropVideo": "点击或拖入成片视频",
+      "replaceVideo": "更换视频",
+      "videoFilesOnly": "只支持视频文件",
+      "chooseVideo": "选择视频",
+      "openCanvas": "去画布发布",
+      "canvasHint": "在画布顶栏点「发布作品」，上传视频即可。",
+      "submitReview": "提交审核",
+      "pendingReview": "待审核",
+      "reviewSubmitted": "作品已提交，等待人工审核",
+      "reviewHint": "作品经人工审核通过后才会公开，可在「我的作品」查看进度。",
+      "republish": "确认当前画布并送审",
       "republishHint": "《{name}》尚未固定公开版本。重新上架将公开当前画布的节点、提示词和媒体预览，并保留原有做同款权限。若不想公开这些内容，请先将作品改为仅成片。",
       "autoFrozen": "已固定 {n} 部历史作品原先公开的内容。本次画布修改不会自动公开。",
       "entryInvalid": "原版本已失效，请在活动期内重新投稿",

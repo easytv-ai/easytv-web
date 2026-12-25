@@ -54,6 +54,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const skillChange = useSkillChanges()
 const localePath = useLocalePath()
 const { requireLogin } = useRequireLogin()
 const { confirm } = useConfirm()
@@ -166,13 +167,16 @@ async function onSave() {
     return
   if (!requireLogin())
     return
+  const id = props.skill.id
   favoriting.value = true
   try {
-    const res = await skillApi.favorite(props.skill.id)
+    const res = await skillApi.favorite(id)
     if (!res?.success || !res.data) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
+    skillChange.value = { kind: 'favorite', id, favorited: res.data.favorited, stars: res.data.stars }
+    if (props.skill?.id !== id) return
     saved.value = res.data.favorited
     starsCount.value = res.data.stars
     emit('favorite', props.skill.id, res.data.favorited, res.data.stars)
@@ -210,6 +214,7 @@ async function onSubmitReview() {
       return
     }
     notify(t('已提交审核，通过后自动上架'), 'success')
+    skillChange.value = { kind: 'review', id }
     emit('review', id, 1)
   }
   finally {
@@ -239,6 +244,7 @@ async function onWithdrawReview(unpublish: boolean) {
       return
     }
     notify(t('已撤回'), 'success')
+    skillChange.value = { kind: 'review', id }
     emit('review', id, live && !unpublish ? 2 : 0)
   }
   finally {

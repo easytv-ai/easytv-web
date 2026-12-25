@@ -16,7 +16,7 @@ const props = defineProps<{
   canvasId?: number
   nodeId?: string
   /** 画布页把 node_id 对成卡片标题和正文摘要；项目页没有画布时不传 */
-  nodeHint?: (nodeId: string) => { title: string, excerpt: string } | null
+  nodeHint?: (nodeId: string) => { title: string, excerpt: string, fullText?: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +32,12 @@ const toast = useToast()
 const { confirm } = useConfirm()
 const { user } = useAuth()
 const { requireLogin } = useRequireLogin()
+
+const { comments: projectComments } = useProjectChanges()
+function changeCount(id: number, delta: number) {
+  projectComments.value = { id, delta }
+  emit('openCountChange', id, delta)
+}
 
 const MAX_LEN = 1000
 const PAGE_SIZE = 20
@@ -59,9 +65,11 @@ const {
   reload,
   loadMore,
   removeById,
+  patchById,
   prepend,
 } = useStudioPaged<ProjectComment>({
   pageSize: PAGE_SIZE,
+  query: () => [props.project?.id, props.canvasId, props.nodeId, onlyOpen.value],
   async fetch(page, pageSize) {
     const id = props.project?.id
     if (!id)
@@ -145,6 +153,8 @@ async function submit() {
     return
   if (!requireLogin())
     return
+  const canvasId = props.canvasId
+  const nodeId = props.nodeId
   posting.value = true
   try {
     const res = await projectApi.addComment(projectId, {
@@ -156,10 +166,11 @@ async function submit() {
       notify(res?.message || t('发表失败'), 'error')
       return
     }
+    changeCount(projectId, 1)
+    if (!props.open || props.project?.id !== projectId || props.canvasId !== canvasId || props.nodeId !== nodeId) return
     prepend(res.data)
     draft.value = ''
     void nextTick(fitInput)
-    emit('openCountChange', projectId, 1)
     notify(t('已发表'), 'success')
   }
   finally {
@@ -178,14 +189,16 @@ async function toggleResolved(item: ProjectComment) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
-    item.resolved = next ? 1 : 0
-    item.resolved_by = next ? myId.value : 0
-    item.resolved_at = next ? Math.floor(Date.now() / 1000) : 0
-    item.resolved_by_nickname = next ? (user.value?.nickname || '') : ''
+    patchById(item.id, {
+      resolved: next ? 1 : 0,
+      resolved_by: next ? myId.value : 0,
+      resolved_at: next ? Math.floor(Date.now() / 1000) : 0,
+      resolved_by_nickname: next ? (user.value?.nickname || '') : '',
+    })
     // 只看未解决时，标记解决后这行不再属于当前筛选，直接移出列表
     if (next && onlyOpen.value)
       removeById(item.id)
-    emit('openCountChange', item.project_id, next ? -1 : 1)
+    changeCount(item.project_id, next ? -1 : 1)
   }
   finally {
     toggling.value = null
@@ -212,7 +225,7 @@ async function remove(item: ProjectComment) {
     const wasOpen = !item.resolved
     removeById(item.id)
     if (wasOpen)
-      emit('openCountChange', item.project_id, -1)
+      changeCount(item.project_id, -1)
   }
   finally {
     deleting.value = null
@@ -272,7 +285,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
             </h2>
             <p v-if="scopedHint">{{ t('挂在 {name}', { name: scopedHint.title }) }}</p>
             <p v-else>{{ project?.name || t('项目') }}</p>
-            <p v-if="scopedHint?.excerpt" class="pc-target">{{ scopedHint.excerpt }}</p>
+            <p v-if="scopedHint?.excerpt" class="pc-target" :title="scopedHint.fullText">{{ scopedHint.excerpt }}</p>
           </div>
           <button type="button" class="inbox-panel__close" :aria-label="t('关闭')" @click="emit('close')">
             <UIcon name="i-lucide-x" class="size-4" />
@@ -328,7 +341,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
                   <UIcon name="i-lucide-locate-fixed" class="size-3.5" />
                   <span>
                     <strong>{{ row.hint.title }}</strong>
-                    <small v-if="row.hint.excerpt">{{ row.hint.excerpt }}</small>
+                    <small v-if="row.hint.excerpt" :title="row.hint.fullText">{{ row.hint.excerpt }}</small>
                   </span>
                 </button>
                 <span v-else-if="row.item.node_id && nodeHint" class="pc-chip">{{ t('节点已不在这张画布上') }}</span>

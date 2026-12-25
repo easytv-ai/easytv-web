@@ -293,14 +293,14 @@ describe('buildViralShotPrompt', () => {
 })
 
 describe('viralShotBatchItems', () => {
-  it('第一镜没有依赖，后面每一镜等上一镜的末帧', () => {
+  it('批次只等待上一镜完成，不要求服务器抽取末帧', () => {
     const items = viralShotBatchItems('wan', [
       { nodeId: 'video-2', prompt: 'a', params: { duration: 4 } },
       { nodeId: 'video-3', prompt: 'b', params: { duration: 4 } },
     ], [{ asset_id: 9, role: 'reference_video' }])
     expect(items.map(item => item.node_id)).toEqual(['video-2', 'video-3'])
     expect(items[0]?.depends).toEqual([])
-    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: 'first_frame', from: 'last_frame' }])
+    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: '' }])
     expect(items[1]?.inputs).toEqual([{ asset_id: 9, role: 'reference_video' }])
     expect(items[0]?.layer).toBe('viral_shot')
   })
@@ -312,7 +312,7 @@ describe('viralShotBatchItems', () => {
     ], [{ asset_id: 1, role: 'reference' }])
     expect(items[0]?.inputs).toEqual([{ asset_id: 9, role: 'reference_video' }])
     expect(items[1]?.inputs).toEqual([])
-    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: 'first_frame', from: 'last_frame' }])
+    expect(items[1]?.depends).toEqual([{ node_id: 'video-2', role: '' }])
   })
 })
 

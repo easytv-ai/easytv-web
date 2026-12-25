@@ -206,9 +206,9 @@ export function mergeReadableUrl(url: string, pageOrigin: string) {
   return `/api/canvas-media?url=${encodeURIComponent(value)}`
 }
 
-/** 浏览器拼接的成片。已经有画面，不再走模型生成。 */
-export function isMergeResult(data: { content?: string, params?: Record<string, unknown> } | null | undefined) {
-  return data?.params?.videoEditOperation === 'concat' && isMediaUrl(data.content)
+/** 浏览器处理完成的媒体只显示编辑工具，不弹模型生成面板。 */
+export function isBrowserEditResult(data: { content?: string, params?: Record<string, unknown> } | null | undefined) {
+  return Boolean(data?.params?.videoEditOperation) && isMediaUrl(data?.content)
 }
 
 /** ffmpeg 时间参数，固定小数点，避免本地化把点写成逗号 */

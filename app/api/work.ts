@@ -5,7 +5,7 @@ import type { ApiResponse, AuthorProfile, PageQuery, Paged, Work, WorkComment, W
 export const workApi = {
   /** 公开信息流（已发布） */
   /** lang：投放地区（zh / en / ja / fr / vi / ru）。该地区没有成片时返回空列表 */
-  feed(query: PageQuery & { keyword?: string, category?: string, user_id?: number, featured?: 1, lang?: string } = {}): Promise<ApiResponse<Paged<Work>>> {
+  feed(query: PageQuery & { keyword?: string, category?: string, user_id?: number, featured?: 1, lang?: string, feed?: 'home' | 'explore', version?: number } = {}): Promise<ApiResponse<Paged<Work> & { version?: number }>> {
     return http.get('/work', query)
   },
 

@@ -9,6 +9,8 @@ export type EditClip = {
   kind: 'image' | 'video'
   transition?: { type: Transition, duration: number }
   volume?: number
+  /** 配音延长画面时，保留原出点并定格该帧。 */
+  freezeTail?: number
   brightness?: number
   markers?: number[]
   hidden?: boolean
@@ -26,7 +28,7 @@ export type Transition = typeof transitions[number]
 export type CaptionStyle = 'classic' | 'boxed' | 'gold'
 
 type LayerTime = { id: string, at: number, length: number, disabled?: boolean }
-export type Caption = LayerTime & { kind: 'caption', text: string, style: CaptionStyle, title?: boolean }
+export type Caption = LayerTime & { kind: 'caption', text: string, style: CaptionStyle, title?: boolean, watermark?: boolean }
 export type Sound = LayerTime & {
   kind: 'sound'
   start?: number
@@ -138,6 +140,15 @@ export function drawCaption(canvas: HTMLCanvasElement, caption: Caption) {
   canvas.width = 1280
   canvas.height = 200
   const ctx = canvas.getContext('2d')!
+  if (caption.watermark) {
+    ctx.font = '28px sans-serif'
+    ctx.textAlign = 'right'
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    ctx.fillRect(1244 - ctx.measureText(caption.text).width, 143, ctx.measureText(caption.text).width + 16, 46)
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'
+    ctx.fillText(caption.text, 1252, 176)
+    return
+  }
   ctx.font = 'bold 42px sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -267,7 +278,8 @@ export function sceneArgs(clip: EditClip) {
 
 type RenderLayer = { layer: EditLayer, file: string, audio: boolean }
 
-export function timelineArgs(inputs: { clip: EditClip, file: string, audio: boolean }[], layers: RenderLayer[] = []) {
+export function timelineArgs(inputs: { clip: EditClip, file: string, audio: boolean }[], layers: RenderLayer[] = [], size = { width: 1280, height: 720 }) {
+  const frame = size.width + ':' + size.height
   const args = ['-y']
   const filters: string[] = []
   const track = arrangeClips(inputs.map(input => input.clip))
@@ -281,13 +293,15 @@ export function timelineArgs(inputs: { clip: EditClip, file: string, audio: bool
       args.push('-loop', '1', '-framerate', '30')
     else
       args.push('-ss', String(clip.start))
-    args.push('-t', length, '-i', file)
+    const tail = Math.max(0, clip.freezeTail || 0)
+    args.push('-t', (clip.end - clip.start - tail).toFixed(4), '-i', file)
     // Pre-roll a still of the incoming shot. Audio and absolute layer times stay unchanged.
     const lead = joins[i - 1]
-    const pad = lead ? ',tpad=start_mode=clone:start_duration=' + lead.toFixed(4) : ''
+    const pad = (lead ? ',tpad=start_mode=clone:start_duration=' + lead.toFixed(4) : '')
+      + (tail ? ',tpad=stop_mode=clone:stop_duration=' + tail.toFixed(4) : '')
     const light = clipLight(clip)
     const grade = clip.hidden ? ',drawbox=color=black:t=fill' : light === 1 ? '' : ',lutrgb=r=val*' + light + ':g=val*' + light + ':b=val*' + light
-    filters.push('[' + i + ':v:0]setpts=PTS-STARTPTS,fps=30,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1' + grade + ',format=yuv420p' + pad + ',settb=AVTB[v' + i + ']')
+    filters.push('[' + i + ':v:0]setpts=PTS-STARTPTS,fps=30,scale=' + frame + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + frame + ':(ow-iw)/2:(oh-ih)/2,setsar=1' + grade + ',format=yuv420p' + pad + ',settb=AVTB[v' + i + ']')
     const sound = audible && !clip.muted ? audio(i) + ',volume=' + Number(clip.volume ?? 1) + ',apad' : 'anullsrc=r=44100:cl=stereo'
     filters.push(sound + ',atrim=duration=' + length + '[a' + i + ']')
     pads.push((effects ? '' : '[v' + i + ']') + '[a' + i + ']')
@@ -321,13 +335,13 @@ export function timelineArgs(inputs: { clip: EditClip, file: string, audio: bool
     if (layer.kind !== 'sound') {
       const image = layer.kind === 'caption' || layer.clip.kind === 'image'
       let x = 0
-      let y = layer.kind === 'caption' && layer.title ? 226 : 520
-      let scale = ''
+      let y = layer.kind === 'caption' && layer.title ? Math.round(size.height * 226 / 720) : size.height - Math.round(size.width * 200 / 1280)
+      let scale = size.width === 1280 ? '' : 'scale=' + size.width + ':-2,'
       if (layer.kind === 'overlay') {
-        const width = Math.max(2, Math.round(640 * layer.size)) * 2
-        const height = Math.max(2, Math.round(360 * layer.size)) * 2
-        x = Math.round((1280 - width) * layer.x)
-        y = Math.round((720 - height) * layer.y)
+        const width = Math.max(2, Math.round(size.width / 2 * layer.size)) * 2
+        const height = Math.max(2, Math.round(size.height / 2 * layer.size)) * 2
+        x = Math.round((size.width - width) * layer.x)
+        y = Math.round((size.height - height) * layer.y)
         scale = 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,'
       }
       const shift = image ? '' : '+' + at + '/TB'

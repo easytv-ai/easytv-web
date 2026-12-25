@@ -47,7 +47,7 @@ async function load() {
   loading.value = false
 }
 onMounted(load)
-watch(lang, load)
+watch([lang, useWorkChanges().change], load)
 </script>
 
 <template>

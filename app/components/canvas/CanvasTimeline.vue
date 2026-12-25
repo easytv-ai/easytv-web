@@ -5,7 +5,7 @@ import { newClipId } from '~/utils/timeline'
 import CanvasTimelinePanel from './CanvasTimelinePanel.vue'
 import CanvasTimelineLayer from './CanvasTimelineLayer.vue'
 import CanvasTimelineStrip from './CanvasTimelineStrip.vue'
-import { TIMELINE_KEY, type TimelineResource } from '~/composables/useCanvasTimeline'
+import { TIMELINE_KEY, type TimelineMediaSource, type TimelineResource } from '~/composables/useCanvasTimeline'
 import { arrangeClips, clipLight, timelineClock as clock, stepTimeline, frameMarks, roughCut, cutClip, rulerMarks, trimClip, layerRows, previewRuns, transitionDuration, type CaptionStyle, type EditLayer, type EditClip, type ShotStats } from '~/utils/canvas-timeline'
 import { SPLIT_MIN_PART } from '~/utils/canvas-video-merge'
 import { resolveMediaUrl } from '~/utils/media'
@@ -149,6 +149,18 @@ watch(zoom, async () => {
 })
 
 const panel = ref('media')
+const mediaSource = ref<TimelineMediaSource>('canvas')
+
+async function openLibrary() {
+  if (!active.value) {
+    editor.open(props.id)
+    await nextTick()
+  }
+  if (!active.value) return
+  panel.value = 'media'
+  mediaSource.value = 'library'
+  if (!expanded.value) setExpanded(true)
+}
 const stats = shallowReactive(new WeakMap<EditClip, ShotStats>())
 const visibleLayers = computed(() => props.layers.filter(layer => layer.kind !== 'caption'
   || (shownTime.value >= layer.at && shownTime.value < layer.at + layer.length)))
@@ -346,7 +358,7 @@ function chooseBoundary(index: number, until: number) {
 
 watch(() => props.layers, (layers, before) => {
   const added = layers.find(layer => !before.some(old => old.id === layer.id))
-  if (added && expanded.value)
+  if (added && expanded.value && !(panel.value === 'media' && mediaSource.value === 'library'))
     selectLayer(layers.find(layer => layer.id === selection.value && !before.some(old => old.id === layer.id))?.id ?? added.id)
   if (!selected.value)
     selection.value = ''
@@ -939,7 +951,7 @@ function keydown(event: KeyboardEvent) {
         </header>
         <div class="cut-stage">
           <CanvasTimelinePanel
-            :id="id" v-model:panel="panel" :busy="busy" :clips="clips" :layers="layers" :stats="stats"
+            :id="id" v-model:panel="panel" v-model:source="mediaSource" :busy="busy" :clips="clips" :layers="layers" :stats="stats"
             :index="current?.index ?? 0" :time="time" :total="track.total" :offset="current?.offset ?? 0"
             @pause="pause" @select="selection = $event" @seek="seek($event)"
             @drag-media="draggedResource = $event; dropOver = false"
@@ -1174,7 +1186,7 @@ function keydown(event: KeyboardEvent) {
                   />
                 </button>
               </div>
-              <button v-else type="button" class="cut-empty" :disabled="busy" @contextmenu.stop.prevent="copied && showMenu($event)" @click="editor.pick(id)">
+              <button v-else type="button" class="cut-empty" :disabled="busy" @contextmenu.stop.prevent="copied && showMenu($event)" @click="openLibrary">
                 <UIcon :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-film'" :class="{ 'animate-spin': busy }" />
                 {{ t(busy ? 'canvas.timeline.loading' : 'canvas.timeline.empty') }}
               </button>
@@ -1223,7 +1235,7 @@ function keydown(event: KeyboardEvent) {
         <CanvasTimelineStrip :clip="item.clip" :node-fraction="item.length / track.total" @ready="stripReady" />
       </button>
     </div>
-    <button v-else type="button" class="node-empty"><UIcon name="i-lucide-film" />{{ t('canvas.timeline.empty') }}</button>
+    <button v-else type="button" class="node-empty" @click.stop="openLibrary"><UIcon name="i-lucide-film" />{{ t('canvas.timeline.empty') }}</button>
   </div>
   <Teleport :disabled="!screen" :to="screen || 'body'">
     <div class="cut-preview" :class="{ filled: picture, 'with-film': !active, pending: picture?.kind === 'video' && loadingPicture && !holding }">
@@ -1258,7 +1270,7 @@ function keydown(event: KeyboardEvent) {
       <template v-else-if="!screen">
         <UIcon name="i-lucide-clapperboard" class="size-7" />
         <span>{{ t('canvas.timeline.hint') }}</span>
-        <button v-if="editor.editable(id)" type="button" class="nodrag" @pointerdown.stop @click.stop="editor.pick(id)">
+        <button v-if="editor.editable(id)" type="button" class="nodrag" @pointerdown.stop @click.stop="openLibrary">
           <UIcon name="i-lucide-plus" />{{ t('canvas.timeline.add') }}
         </button>
       </template>

@@ -427,10 +427,6 @@ export function isCommerceSlug(slug: string | undefined) {
   return COMMERCE_SLUGS.has(skillSlug(slug))
 }
 
-export function isCommerceHome(tag: string) {
-  return tag === COMMERCE_TAG
-}
-
 export function hasCommerceField(tool: CommerceTool, field: CommerceField) {
   return tool.fields.includes(field)
 }

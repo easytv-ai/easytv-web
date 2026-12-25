@@ -8,6 +8,7 @@ import {
   episodeStatusLabel,
   isCatalogEpisode,
   factLabel,
+  factOption,
   formatImpact,
   formatImpactRow,
   impactQueryOf,
@@ -189,6 +190,12 @@ describe('文案', () => {
     expect(factLabel({ key: 'f1', text: '手机里有录音', revealed_in: 1, audience_knows: true, known_by: [] })).toBe('手机里有录音')
     expect(factLabel({ key: 'f1', text: '一二三四五六', revealed_in: 1, audience_knows: true, known_by: [] }, 3)).toBe('一二三…')
     expect(factLabel({ key: 'f1', text: '  ', revealed_in: 1, audience_knows: true, known_by: [] })).toBe('f1')
+  })
+
+  it('事实选项只给被截短的标签附上原文', () => {
+    const fact = { key: 'f1', text: ' 一二三四 ', revealed_in: 1, audience_knows: true, known_by: [] }
+    expect(factOption(fact, 3)).toEqual({ value: 'f1', label: '一二三…', title: '一二三四' })
+    expect(factOption(fact, 4).title).toBeUndefined()
   })
 })
 

@@ -98,6 +98,7 @@ useHead({
 })
 useSeoMeta({ robots: 'noindex' })
 
+const { track } = useTrack()
 async function load() {
   if (!workId.value) {
     error.value = t('制作过程暂不可用')
@@ -113,6 +114,7 @@ async function load() {
       return
     }
     data.value = res.data
+    track('work_process', { work_id: res.data.work.id })
   }
   catch {
     error.value = t('制作过程暂不可用')

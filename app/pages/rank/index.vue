@@ -150,20 +150,25 @@ function step(delta: number) {
 const creatorShots = ref<Record<number, Work | null>>({})
 const authorId = computed(() => active.value?.author?.user_id)
 const creatorShot = computed(() => authorId.value ? creatorShots.value[authorId.value] : null)
-watch(authorId, (id, _, onCleanup) => {
+const { change, metrics: workMetrics } = useWorkChanges()
+watch([authorId, change], ([id], _, onCleanup) => {
+  let cancelled = false
   if (!id || id in creatorShots.value)
     return
   const timer = setTimeout(async () => {
     try {
       const res = await workApi.feed({ user_id: id, page: 1, page_size: 1 })
-      if (res?.success)
+      if (!cancelled && res?.success)
         creatorShots.value[id] = res.data?.items?.[0] ?? null
     }
     catch {
       // 预览失败时仍显示作者名、首字头像和完整榜单。
     }
   }, 180)
-  onCleanup(() => clearTimeout(timer))
+  onCleanup(() => {
+    cancelled = true
+    clearTimeout(timer)
+  })
 })
 
 function syncFollow(author: RankAuthorItem, following: boolean, followers: number) {
@@ -176,6 +181,25 @@ function syncFollow(author: RankAuthorItem, following: boolean, followers: numbe
     match.followers = followers
   }
 }
+
+watch(change, (event) => {
+  cache.clear()
+  creatorShots.value = {}
+  const hidden = hiddenWorkId(event)
+  if (hidden && tab.value === 'works')
+    rows.value = (rows.value as RankWorkItem[]).filter(row => row.work.id !== hidden)
+  if (tab.value !== 'skills') void load()
+}, { flush: 'sync' })
+
+watch([useSkillChanges(), useState('studio-follow-rev', () => 0)], () => {
+  cache.clear()
+  if (loading.value) void load()
+})
+watch(workMetrics, (patch) => {
+  if (!patch || !('liked' in patch)) return
+  cache.clear()
+  if (loading.value && tab.value !== 'skills') void load()
+})
 
 watch(key, () => {
   cancelPreview()

@@ -14,6 +14,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { requireLogin } = useRequireLogin()
 const liking = ref(false)
+const { updateMetrics } = useWorkChanges()
 
 const liked = computed(() => Boolean(props.work.liked))
 const count = computed(() => Number(props.work.like_count || 0))
@@ -26,21 +27,22 @@ async function toggle(event: Event) {
     return
   if (!requireLogin())
     return
-  const beforeLiked = Boolean(props.work.liked)
-  const beforeCount = Number(props.work.like_count || 0)
-  props.work.liked = !beforeLiked
-  props.work.like_count = Math.max(0, beforeCount + (beforeLiked ? -1 : 1))
+  const work = props.work
+  const beforeLiked = Boolean(work.liked)
+  const beforeCount = Number(work.like_count || 0)
+  work.liked = !beforeLiked
+  work.like_count = Math.max(0, beforeCount + (beforeLiked ? -1 : 1))
   liking.value = true
   try {
-    const res = await workApi.like(props.work.id)
+    const res = await workApi.like(work.id).catch(() => null)
     if (!res?.success || !res.data) {
-      props.work.liked = beforeLiked
-      props.work.like_count = beforeCount
+      work.liked = beforeLiked
+      work.like_count = beforeCount
       toast.add({ title: res?.message || t('操作失败'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
       return
     }
-    props.work.liked = res.data.liked
-    props.work.like_count = res.data.like_count
+    Object.assign(work, res.data)
+    updateMetrics({ id: work.id, liked: res.data.liked, like_count: res.data.like_count })
   }
   finally {
     liking.value = false

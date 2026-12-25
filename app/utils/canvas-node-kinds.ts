@@ -22,6 +22,7 @@ export type CanvasNodeData = {
   content: string
   prompt: string
   mode: 'idle' | 'write'
+  line?: string
   editClips?: import('./canvas-timeline').EditClip[]
   editLayers?: import('./canvas-timeline').EditLayer[]
   /** 文本节点卡片背景色 */
@@ -834,7 +835,7 @@ export function canvasRatioSize(ratio?: string) {
 }
 
 /**
- * 只读画布的图片 / 视频卡片。编辑器不看空节点的 16:9 占位，按裁切、生成尺寸、画幅来。
+ * 只读画布和编辑器的空媒体卡片共用画幅规则，按裁切、生成尺寸、画幅来。
  * 都没有时才用画布上存的宽高；再没有就交给调用方用默认占位。
  */
 export function canvasPublicMediaSize(
@@ -928,15 +929,16 @@ export function canvasCommentNodeHint(
   nodes: Array<{ id: string, position: { x: number, y: number }, data?: { kind?: string } | null }>,
   id: string,
   tr: (key: string) => string = key => key,
-): { title: string, excerpt: string } | null {
+): { title: string, excerpt: string, fullText?: string } | null {
   const node = nodes.find(item => item.id === id)
   const data = node?.data
   if (!node || !data?.kind)
     return null
   const content = data as Partial<CanvasNodeData>
+  const text = commentNodeText(content)
   return {
     title: commentNodeTitle(nodes, node.id, content, tr),
-    excerpt: commentNodeExcerpt(content),
+    ...(text.length > 42 ? { excerpt: `${text.slice(0, 42)}…`, fullText: text } : { excerpt: text }),
   }
 }
 
@@ -982,7 +984,7 @@ function commentNodeTitle(
   return index ? `${tr(label)}${index}` : tr(label)
 }
 
-function commentNodeExcerpt(data: Partial<CanvasNodeData>) {
+function commentNodeText(data: Partial<CanvasNodeData>) {
   const raw = data.kind === 'text' ? (data.content || data.prompt || '') : (data.prompt || '')
   const text = String(raw)
     .replace(/<[^>]+>/g, ' ')
@@ -991,7 +993,7 @@ function commentNodeExcerpt(data: Partial<CanvasNodeData>) {
     .trim()
   if (!text || /^(https?:|data:|blob:|\/)/i.test(text))
     return ''
-  return text.length > 42 ? `${text.slice(0, 42)}…` : text
+  return text
 }
 
 /** 同类型节点按画布位置编号，卡片标签用同一套数字。 */

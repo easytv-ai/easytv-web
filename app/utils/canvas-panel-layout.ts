@@ -32,6 +32,30 @@ export function canvasFlowToClient(
   }
 }
 
+function panelAnchor(box: CanvasNodeBox, viewport: CanvasViewportLike, pane: CanvasPaneRect, gap: number) {
+  const point = canvasFlowToClient(viewport, box.x + box.w / 2, box.y + box.h, pane)
+  return { left: point.x, top: point.y + gap }
+}
+
+/** 生成框只投影节点下缘的中心点，宽度和间距始终使用屏幕像素。 */
+export function canvasInspectorPosition(
+  layout: { box: CanvasNodeBox, pane: CanvasPaneRect, width: number, gap: number, lesson: boolean },
+  viewport: CanvasViewportLike,
+) {
+  const { box, pane, width, gap, lesson } = layout
+  const anchor = panelAnchor(box, viewport, pane, gap)
+  if (!lesson || !pane.width || !pane.height)
+    return { ...anchor, width }
+  // 跟练时保留两侧留白，让最右侧的生成按钮始终可见。
+  const fittedWidth = Math.min(width, pane.width - 24)
+  const inset = fittedWidth / 2 + 12
+  return {
+    left: Math.max(pane.left + inset, Math.min(anchor.left, pane.left + pane.width - inset)),
+    top: Math.min(anchor.top, pane.top + pane.height - 270),
+    width: fittedWidth,
+  }
+}
+
 /**
  * 浮动面板贴在节点下缘居中。
  * 完全跟随节点：节点滚出屏幕时面板也跟着出屏（position: fixed 超出视口不可见）。
@@ -48,13 +72,7 @@ export function canvasPanelBelowNode(
 ): { left: string, top: string, width?: string } | null {
   if (!box)
     return null
-  const z = viewport.zoom || 1
-  const origin = canvasFlowToClient(viewport, box.x, box.y, opts.paneRect ?? canvasFlowPaneRect())
-  const gap = opts.gap ?? 16
-  const left = origin.x + (box.w * z) / 2
-  // 完全跟随节点：上下左右都不夹界，节点滚出屏幕时面板也跟着出屏，
-  // position: fixed 的元素超出视口自然不可见，滚回来就重新出现
-  const top = origin.y + box.h * z + gap
+  const { left, top } = panelAnchor(box, viewport, opts.paneRect ?? canvasFlowPaneRect(), opts.gap ?? 16)
   const panelW = opts.panelW
   if (!panelW) {
     return {

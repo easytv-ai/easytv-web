@@ -7,9 +7,10 @@ const api = vi.hoisted(() => ({ submit: vi.fn(), withdraw: vi.fn(), remove: vi.f
 vi.mock('~/api/style', () => ({ default: api }))
 
 function mountActions(status: Style['status'] = 1) {
+  const changed = vi.fn()
   const item: Style = { id: 7, status, name: 'Film', cover_url: '', prompt: 'Film', negative: '', category: '', tags: [], kinds: [], uses: 0 }
   const mine = ref([item, { ...item, id: 8 }])
-  return { ...useMyStyleActions(mine), mine, item }
+  return { ...useMyStyleActions(mine, changed), mine, item, changed }
 }
 
 describe('我的风格管理', () => {
@@ -46,16 +47,18 @@ describe('我的风格管理', () => {
   })
 
   it('取消或请求失败时保留风格，只有确认并删除成功后才移除', async () => {
-    const { item, mine, onRemove, busyId } = mountActions()
+    const { item, mine, onRemove, busyId, changed } = mountActions()
     confirm.mockResolvedValueOnce(false).mockResolvedValue(true)
     api.remove.mockRejectedValueOnce(new Error('failed')).mockResolvedValue({ success: true })
     await onRemove(item)
     expect(api.remove).not.toHaveBeenCalled()
     await onRemove(item)
     expect(mine.value).toHaveLength(2)
+    expect(changed).not.toHaveBeenCalled()
     expect(busyId.value).toBe(0)
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
     await onRemove(item)
     expect(mine.value.map(row => row.id)).toEqual([8])
+    expect(changed).toHaveBeenCalledExactlyOnceWith(item.id, true)
   })
 })

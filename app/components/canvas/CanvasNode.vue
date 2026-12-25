@@ -7,7 +7,7 @@ import {
   CANVAS_NODE_ITEMS,
   canvasFitMediaSize,
   canvasMediaSizeClose,
-  canvasRatioSize,
+  canvasPublicMediaSize,
   textCardHeight,
   canvasNodeIcon,
   canvasStageSize,
@@ -34,7 +34,7 @@ import CanvasTimeline from '~/components/canvas/CanvasTimeline.vue'
 import CanvasAudioPlayer from '~/components/canvas/CanvasAudioPlayer.vue'
 import CanvasFramePanel from '~/components/canvas/CanvasFramePanel.vue'
 import { CANVAS_CHANGE_KEY, CANVAS_REMAKE_KEY, CANVAS_RENAME_KEY } from '~/utils/canvas-change'
-import { groupTitleColor } from '~/utils/canvas-group'
+import { groupTitleColor, nodeSize, type CanvasFlowNode } from '~/utils/canvas-group'
 import { CANVAS_STALE_KEY } from '~/utils/canvas-upstream'
 import { CANVAS_RETRY_BLOCK_KEY } from '~/utils/canvas-run-queue'
 import { practiceSessionDefault, type PracticeSession } from '~/composables/useCanvasPractice'
@@ -53,10 +53,16 @@ const readZoom = inject(CANVAS_ZOOM_KEY, () => 1)
 const textRef = ref<HTMLTextAreaElement | null>(null)
 const mediaRef = ref<HTMLImageElement | null>(null)
 const stagePreset = computed(() => canvasStageSize(props.data.kind) ?? { w: 252, h: 220, minW: 160, minH: 140 })
-const stageBox = reactive({
-  w: stagePreset.value.w,
-  h: stagePreset.value.h,
-})
+// 首帧沿用创建或存档时的布局，避免媒体加载前先闪一下默认横屏。
+function initialStageBox() {
+  if (['image', 'panorama', 'video'].includes(props.data.kind)) {
+    const node = findNode(props.id) as CanvasFlowNode | undefined
+    if (node)
+      return nodeSize(node)
+  }
+  return { w: stagePreset.value.w, h: stagePreset.value.h }
+}
+const stageBox = reactive(initialStageBox())
 const resizing = ref(false)
 const mediaPx = ref('')
 
@@ -181,6 +187,7 @@ const retakeSpanLabel = computed(() => {
   return `${clock(params.start * duration)}–${clock(params.end * duration)}`
 })
 const isFramePull = computed(() => isFramePullNode(props.data))
+const previewFrame = computed(() => isBlank.value && (isImage.value || props.data.kind === 'video') && !isFramePull.value && !props.data.cropRect)
 const isDepthMotion = computed(() => isDepthMotionNode(props.data))
 const isDepthExtract = computed(() => props.data.tag === '深度提取' || Boolean(props.data.depthParams))
 const depthSizeLabel = computed(() => {
@@ -309,6 +316,8 @@ const generatingLabel = computed(() => {
     if (props.data.taskPhase === 'confirming')
       return t('canvas.deliveryConfirming')
   }
+  if (props.data.retakeStitch?.clip)
+    return t('canvas.merge.encoding')
   const label = props.data.mediaJobId || props.data.composeJobId ? t('处理中') : t('生成中')
   const progress = Number(props.data.taskProgress)
   if (imageElapsed.value > 0 && !progress)
@@ -455,10 +464,17 @@ const kindNo = computed(() => {
 const stageSize = computed(() => {
   if (!isStage.value)
     return null
-  const style: Record<string, string> = {
-    width: `${stageBox.w}px`,
-    height: `${stageBox.h}px`,
+  const width = `${stageBox.w}px`
+  const height = `${stageBox.h}px`
+  if (previewFrame.value) {
+    return {
+      '--canvas-preview-w': width,
+      '--canvas-preview-h': height,
+      width: 'var(--canvas-preview-w)',
+      height: 'var(--canvas-preview-h)',
+    }
   }
+  const style: Record<string, string> = { width, height }
   if (isImage.value || props.data.kind === 'video')
     style.aspectRatio = `${stageBox.w} / ${stageBox.h}`
   return style
@@ -657,11 +673,10 @@ const initialVideoSrc = videoSrc.value
 /** 视频元数据里的真实像素。有它就以成片为准，不用 params.ratio 猜比例。 */
 const videoMeasured = ref<{ width: number, height: number } | null>(null)
 
-function fitStageToMedia(width: number, height: number, dirty: boolean, label = true) {
+function fitStageToMedia(width: number, height: number, dirty: boolean) {
   if (resizing.value || !width || !height)
     return
-  if (label)
-    mediaPx.value = `${Math.round(width)} × ${Math.round(height)}`
+  mediaPx.value = `${Math.round(width)} × ${Math.round(height)}`
   const next = canvasFitMediaSize(width, height)
   if (canvasMediaSizeClose(next, stageBox))
     return
@@ -683,90 +698,40 @@ function onImageError() {
   imageThumbBroken.value = true
 }
 
-function videoRatioPixels() {
-  const ratio = typeof props.data.params?.ratio === 'string' ? props.data.params.ratio.trim() : ''
-  const matched = ratio.match(/^(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)$/)
-  if (!matched)
+// 仅空卡片预览生成画幅。只写一次目标尺寸，过渡帧由浏览器绘制，不写进画布历史。
+watch(() => {
+  if (!previewFrame.value)
     return null
-  const width = Number(matched[1])
-  const height = Number(matched[2])
-  if (!width || !height)
-    return null
-  return { width, height }
-}
-
-/** 卡片比例：裁切框优先，其次成片像素，最后才用生成参数里的比例。 */
-function videoDisplayPixels(measured?: { width: number, height: number } | null) {
-  const crop = props.data.cropRect
-  if (crop?.width && crop?.height)
-    return { width: crop.width, height: crop.height, label: true }
-  const pixels = measured?.width && measured.height ? measured : null
-  if (pixels)
-    return { width: pixels.width, height: pixels.height, label: true }
-  const ratio = videoRatioPixels()
-  if (!ratio)
-    return null
-  return { width: ratio.width, height: ratio.height, label: false }
-}
-
-/** 还没出片时按已选比例占位。全景固定 2:1，其它没选过就用 16:9。 */
-function blankMediaBox() {
-  if (isPanorama.value)
-    return canvasRatioSize('2:1')
-  const size = typeof props.data.params?.size === 'string' ? props.data.params.size : ''
-  const matched = size.toLowerCase().match(/^(\d+)x(\d+)$/)
-  if (matched)
-    return canvasFitMediaSize(Number(matched[1]), Number(matched[2]))
-  const ratio = typeof props.data.params?.ratio === 'string' ? props.data.params.ratio : ''
-  return canvasRatioSize(ratio || '16:9')
-}
-
-function fitBlankMedia() {
-  const next = blankMediaBox()
-  if (canvasMediaSizeClose(next, stageBox))
+  return canvasPublicMediaSize(props.data)
+}, (next, previous, onCleanup) => {
+  if (!next || canvasMediaSizeClose(next, stageBox))
     return
-  applyStageSize(next.w, next.h)
-  nextTick(() => updateNodeInternals([props.id]))
-}
-
-/** 图片和视频的卡片只跟成片像素或所选比例走，不用节点上存的旧宽高 */
-function usesMediaRatio() {
-  return (isImage.value || props.data.kind === 'video') && !isFramePull.value
-}
-
-function syncMediaCard() {
-  if (!usesMediaRatio())
-    return
-  if (isImage.value) {
-    const img = mediaRef.value
-    if (imageSrc.value && img?.complete && img.naturalWidth) {
-      fitImageNode(img)
-      return
-    }
-    fitBlankMedia()
+  if (previous === undefined || !props.selected || !import.meta.client) {
+    applyStageSize(next.w, next.h)
     return
   }
-  fitVideoNode()
-}
+  // 快速改选时把卡片和生成框的目标放到同一绘制帧，避免各自从不同的中间值起步。
+  const frame = requestAnimationFrame(() => applyStageSize(next.w, next.h))
+  onCleanup(() => cancelAnimationFrame(frame))
+}, { immediate: true })
 
-function fitVideoNode(measured?: { width: number, height: number } | null) {
+/** 取得真实尺寸后才调整视频卡片，裁切框优先于原片。 */
+function fitVideoNode() {
   if (props.data.kind !== 'video' || isFramePull.value)
     return
-  const size = videoDisplayPixels(measured)
-  if (!size) {
-    if (!videoSrc.value)
-      fitBlankMedia()
+  const crop = props.data.cropRect
+  const size = crop?.width && crop.height ? crop : videoMeasured.value
+  if (!size)
     return
-  }
   const dirty = Boolean(videoSrc.value) && videoSrc.value !== initialVideoSrc
-  fitStageToMedia(size.width, size.height, dirty, Boolean(videoSrc.value) && size.label)
+  fitStageToMedia(size.width, size.height, dirty)
 }
 
 function onVideoMeta(size: { width: number, height: number }) {
   if (!size.width || !size.height)
     return
   videoMeasured.value = size
-  fitVideoNode(size)
+  fitVideoNode()
 }
 
 function onMediaLoad(event: Event) {
@@ -864,7 +829,7 @@ watch(
       containTextCard(textFitReady)
       return
     }
-    if (usesMediaRatio())
+    if ((isImage.value || props.data.kind === 'video') && !isFramePull.value)
       return
     if (width)
       stageBox.w = width
@@ -897,7 +862,7 @@ watch(
     if (rect?.width && rect?.height)
       mediaPx.value = `${Math.round(rect.width)} × ${Math.round(rect.height)}`
     if (props.data.kind === 'video')
-      fitVideoNode(videoMeasured.value)
+      fitVideoNode()
   },
   { immediate: true },
 )
@@ -906,9 +871,6 @@ watch(imageSrc, async (src) => {
   if (!src) {
     mediaPx.value = ''
     imagePreviewOpen.value = false
-    if (!isImage.value || resizing.value)
-      return
-    fitBlankMedia()
     return
   }
   await nextTick()
@@ -921,28 +883,11 @@ watch(videoSrc, (src) => {
   if (props.data.kind !== 'video' || isFramePull.value)
     return
   videoMeasured.value = null
-  if (!src) {
+  if (!src)
     mediaPx.value = ''
-    fitBlankMedia()
-    return
-  }
-  fitVideoNode()
+  else
+    fitVideoNode()
 })
-
-watch(
-  () => [
-    typeof props.data.params?.ratio === 'string' ? props.data.params.ratio : '',
-    typeof props.data.params?.size === 'string' ? props.data.params.size : '',
-  ],
-  () => {
-    if (isImage.value && !imageSrc.value) {
-      fitBlankMedia()
-      return
-    }
-    if (props.data.kind === 'video' && !videoMeasured.value)
-      fitVideoNode()
-  },
-)
 
 onMounted(() => {
   if (!isStage.value)
@@ -954,10 +899,14 @@ onMounted(() => {
     nextTick(() => updateNodeInternals([props.id]))
     return
   }
-  if (usesMediaRatio()) {
-    syncMediaCard()
+  if (isImage.value) {
+    const img = mediaRef.value
+    if (imageSrc.value && img?.complete && img.naturalWidth)
+      fitImageNode(img)
     return
   }
+  if (props.data.kind === 'video' && !isFramePull.value)
+    return
   const w = props.dimensions?.width || stagePreset.value.w
   const h = props.dimensions?.height || stagePreset.value.h
   stageBox.w = w
@@ -985,6 +934,7 @@ onMounted(() => {
       'is-write': isWrite,
       'has-prompt': hasContent,
       'is-blank': isBlank,
+      'is-frame-preview': previewFrame,
       'is-hd': isHd,
       'is-retake': isRetake,
       'is-frame': isFramePull,

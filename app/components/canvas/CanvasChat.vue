@@ -414,11 +414,15 @@ async function loadSkillForModal(id: number) {
   return pub?.success && pub.data ? pub.data : null
 }
 
-function dropSkillPanelCache(nav: string) {
-  skillPanelCache.delete(nav)
-  if (popover.value === 'skill' && skillNav.value === nav)
-    void loadSkillPanel(nav)
-}
+const skillChange = useSkillChanges()
+let panelRequest = 0
+watch(skillChange, () => {
+  panelRequest++
+  skillPanelCache.clear()
+  skillPanel.value = []
+  skillPanelLoading.value = false
+  if (popover.value === 'skill') void loadSkillPanel(skillNav.value)
+})
 
 /** 详情直接打开技能库同一个弹窗，不离开当前页 */
 async function openSkillDetail(item: ChatSkill) {
@@ -447,7 +451,6 @@ function closeSkillDetail() {
 function onSkillReviewed(id: number) {
   if (skillDetailRaw.value?.id === id)
     closeSkillDetail()
-  skillPanelCache.clear()
 }
 
 function onSkillDetailEdit() {
@@ -461,7 +464,6 @@ function onSkillDetailEdit() {
 
 function onSkillDetailSaved() {
   skillDetailEditor.value = false
-  dropSkillPanelCache(MINE_NAV)
 }
 
 function focusSkillPreview(items: ChatSkill[]) {
@@ -474,8 +476,10 @@ function focusSkillPreview(items: ChatSkill[]) {
 watch(skillPanel, items => focusSkillPreview(items))
 
 async function loadSkillPanel(nav: string) {
+  const request = ++panelRequest
   const cached = skillPanelCache.get(nav)
   if (cached) {
+    skillPanelLoading.value = false
     skillPanel.value = cached
     skillPanelFailed.value = false
     return
@@ -488,7 +492,7 @@ async function loadSkillPanel(nav: string) {
       : nav === FAV_NAV
         ? await skillApi.favorites({ page: 1, page_size: 30 })
         : await skillApi.list({ page: 1, page_size: 30, category: nav || undefined })
-    if (skillNav.value !== nav)
+    if (request !== panelRequest || skillNav.value !== nav)
       return
     if (!res?.success || !res.data) {
       skillPanel.value = []
@@ -503,14 +507,14 @@ async function loadSkillPanel(nav: string) {
     skillPanelFailed.value = false
   }
   catch {
-    if (skillNav.value !== nav)
+    if (request !== panelRequest || skillNav.value !== nav)
       return
     skillPanel.value = []
     skillPanelFailed.value = true
     notify(t('Skill 加载失败'), 'error')
   }
   finally {
-    skillPanelLoading.value = false
+    if (request === panelRequest) skillPanelLoading.value = false
   }
 }
 
@@ -695,7 +699,7 @@ async function saveSkillAuthorCard(attach = false, card?: SkillAuthorCard) {
       return
     }
     skillAuthorSaved.value = saved
-    dropSkillPanelCache(MINE_NAV)
+    skillChange.value = { kind: 'save', id: saved.id }
     if (attach) {
       const chatSkill = toChatSkill(saved)
       skillAuthoring.value = false
@@ -727,7 +731,6 @@ function onSkillAuthorSaved(skill: Skill | null) {
   skillAuthorSaved.value = skill?.id ? skill : skillAuthorSaved.value
   const attach = skill?.id ? toChatSkill(skill) : null
   newChat()
-  dropSkillPanelCache(MINE_NAV)
   if (attach)
     addSkill(attach)
 }
@@ -8122,7 +8125,6 @@ function promoOf(item: GenerationModel) {
   <StudioSkillModal
     :skill="skillDetail"
     @close="closeSkillDetail"
-    @favorite="dropSkillPanelCache(FAV_NAV)"
     @edit="onSkillDetailEdit"
     @review="onSkillReviewed"
   />

@@ -222,6 +222,12 @@ function selectPromptTag(tag: string) {
   void loadPrompts()
 }
 
+const promptRevision = useState('studio-prompt-rev', () => 0)
+function onPromptSaved() {
+  promptRevision.value++
+  switchPrompts(true)
+}
+
 function switchPrompts(mine: boolean) {
   if (mine && !requireLogin())
     return
@@ -583,6 +589,6 @@ onUnmounted(() => {
     </div>
   </Teleport>
 
-  <StudioPromptEditor v-if="promptEditor" :editing="false" :initial-content="initialContent" @close="promptEditor = false" @changed="switchPrompts(true)" />
+  <StudioPromptEditor v-if="promptEditor" :editing="false" :initial-content="initialContent" @close="promptEditor = false" @changed="onPromptSaved" />
   <StudioSkillEditor :open="editorOpen" :skill="null" @close="editorOpen = false" @saved="onSkillSaved" />
 </template>

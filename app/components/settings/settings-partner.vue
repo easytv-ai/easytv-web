@@ -144,15 +144,28 @@ const ugcWorkOptions = computed(() => [
 ])
 
 /** 关联作品下拉：我的作品前 50 条 */
+let worksRequest = 0
 async function loadUgcWorks() {
   if (ugcWorksLoaded.value)
     return
-  const res = await workApi.mine({ page: 1, page_size: 50 })
+  const request = ++worksRequest
+  const res = await workApi.mine({ page: 1, page_size: 50, status: 1 })
   if (!res?.success || !res.data)
     return
+  if (request !== worksRequest) return
   ugcWorks.value = res.data.items ?? []
   ugcWorksLoaded.value = true
 }
+
+watch(useWorkChanges().change, (event) => {
+  if (!isLoggedIn.value || event?.kind === 'profile') return
+  if (event?.kind === 'remove') {
+    ugcWorks.value = ugcWorks.value.filter(work => work.id !== event.id)
+    if (ugcForm.work_id === event.id) ugcForm.work_id = 0
+  }
+  ugcWorksLoaded.value = false
+  void loadUgcWorks()
+})
 
 function isValidUgcUrl(url: string) {
   return /^https?:\/\/\S+$/i.test(url) && url.length <= 500
@@ -288,7 +301,7 @@ watch(isLoggedIn, (on) => {
         <tbody>
           <tr v-for="r in ugc.items" :key="r.id">
             <td><i class="invite-badge">{{ ugcPlatformLabel(r.platform) }}</i></td>
-            <td class="creator-table__title"><a :href="r.url" target="_blank" rel="noopener noreferrer">{{ ugcShortUrl(r.url) }}</a></td>
+            <td class="creator-table__title"><a :href="r.url" :title="r.url" target="_blank" rel="noopener noreferrer">{{ ugcShortUrl(r.url) }}</a></td>
             <td class="creator-table__title">{{ r.work_title || '—' }}</td>
             <td>
               <i class="skill-review-badge" :class="ugcStatusBadge(r.status).cls" :title="r.status === 2 && r.remark ? r.remark : undefined">

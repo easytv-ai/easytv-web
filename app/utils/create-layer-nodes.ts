@@ -104,7 +104,7 @@ export function previousShotVideo(videos: LayerFlowNode[], video: LayerFlowNode)
   return prev
 }
 
-export type ShotVideoDepend = { node_id: string, role: string, from?: 'last_frame' }
+export type ShotVideoDepend = { node_id: string, role: string, from?: 'browser_frame' }
 
 /**
  * 镜头视频的批量依赖。第一镜用分镜图当首帧；后面的镜用上一镜成片的末帧当首帧，分镜图改作参考。
@@ -113,7 +113,7 @@ export function shotVideoDepends(video: LayerFlowNode, videos: LayerFlowNode[], 
   const prev = previousShotVideo(videos, video)
   const depends: ShotVideoDepend[] = []
   if (prev)
-    depends.push({ node_id: prev.id, role: 'first_frame', from: 'last_frame' })
+    depends.push({ node_id: prev.id, role: 'first_frame', from: 'browser_frame' })
   const ref = refId.trim()
   if (ref)
     depends.push({ node_id: ref, role: prev ? 'reference' : 'first_frame' })

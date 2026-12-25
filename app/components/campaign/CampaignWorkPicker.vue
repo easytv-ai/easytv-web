@@ -94,6 +94,10 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+watch(useWorkChanges().change, () => {
+  if (props.open) void reload()
+})
+
 watch(() => props.open, (open) => {
   if (!open)
     return

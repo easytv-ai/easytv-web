@@ -17,6 +17,12 @@ export const batchApi = {
     return http.get(`/user/canvas/${canvasId}/batch`)
   },
 
+  frame(id: number, itemId: number, sourceId: number, assetId: number): Promise<ApiResponse<GenerationBatch>> {
+    return http.post(`/user/batch/${id}/browser-frame`, {
+      item_id: itemId, source_asset_id: sourceId, asset_id: assetId, failed: !assetId,
+    })
+  },
+
   action(id: number, action: BatchAction, approvedPoints?: number): Promise<ApiResponse<GenerationBatch>> {
     return http.post(`/user/batch/${id}/${action}`, approvedPoints == null ? undefined : { approved_points: approvedPoints })
   },

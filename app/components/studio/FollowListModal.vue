@@ -48,9 +48,11 @@ function onKeydown(event: KeyboardEvent) {
 function onFollowChange(row: FollowedAuthor, following: boolean, followers: number) {
   row.is_following = following
   row.followers = followers
-  if (following)
-    return
-  list.removeById(row.id)
+}
+
+// change 还会在乐观更新和失败回滚时触发，只有服务端确认后才移除并扣一次关注数。
+function unfollow(id: number) {
+  list.removeById(id)
   emit('change', -1)
 }
 
@@ -116,6 +118,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   :followers="row.followers"
                   size="compact"
                   @change="(on, followers) => onFollowChange(row, on, followers)"
+                  @unfollowed="unfollow(row.id)"
                 />
               </div>
             </div>

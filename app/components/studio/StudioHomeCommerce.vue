@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
 import skillApi from '~/api/skill'
-import type { Asset, Skill, Work } from '~/types/creative'
+import type { Asset, Skill } from '~/types/creative'
 import { dropChatEntry, stashChatEntry, writeChatEntry, type ChatEntryDraft } from '~/utils/chat-entry'
 import { resolveMediaUrl } from '~/utils/media'
 import {
@@ -202,16 +202,6 @@ function open(id: CommerceToolId) {
   linkOpen.value = false
   error.value = ''
   nextTick(() => closeButton.value?.focus({ preventScroll: true }))
-}
-
-function remixWork(work: Work) {
-  if (!requireLogin())
-    return
-  open(work.video_url ? 'viralVideo' : 'viralImage')
-  if (work.video_url) {
-    form.value.mediaLink = resolveMediaUrl(work.video_url)
-    linkOpen.value = true
-  }
 }
 
 function close() {
@@ -584,7 +574,7 @@ async function generate() {
 
 onDeactivated(close)
 onBeforeUnmount(releaseAll)
-defineExpose({ open, remixWork })
+defineExpose({ open })
 </script>
 
 <template>

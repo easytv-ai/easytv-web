@@ -41,25 +41,31 @@ function resetFilters() {
   keyword.value = ''
 }
 
+let request = 0
 async function load() {
+  const token = ++request
   loading.value = true
   failed.value = false
   try {
     // 与画布风格库一致，每人最多 100 条，一次获取后本地筛选。
     const res = await styleApi.mine({ page: 1, page_size: 100 })
+    if (token !== request) return
     if (res?.success && Array.isArray(res.data?.items))
       mine.value = res.data.items
     else
       failed.value = true
   }
   catch {
-    failed.value = true
+    if (token === request) failed.value = true
   }
   finally {
-    loading.value = false
+    if (token === request) loading.value = false
   }
 }
 onMounted(load)
+onActivated(() => {
+  if (!loading.value) void load()
+})
 
 function pictures(item: Style) {
   return [...new Set([item.cover_url, ...(item.ref_urls ?? [])].filter(Boolean).map(resolveMediaUrl))]

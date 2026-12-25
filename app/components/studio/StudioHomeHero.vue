@@ -48,6 +48,9 @@ function openRemake() {
   nextTick(() => stage.value?.scrollIntoView({ block: 'nearest' }))
 }
 const { items, busy, failed, reload, hasMore, loadMore, loadingMore } = useHomeSkills()
+watch(useSkillChanges(), (event) => {
+  if (event?.kind === 'review' || event?.kind === 'remove') void reload()
+})
 const brokenCovers = reactive(new Set<number>())
 
 function coverError(event: Event, id: number, original: string) {
@@ -103,7 +106,7 @@ onMounted(() => {
 })
 watch([items, busy, hasMore], updateSkillOverflow, { flush: 'post' })
 onBeforeUnmount(() => skillResize?.disconnect())
-defineExpose({ chat, items, remakeOpen })
+defineExpose({ chat, items })
 </script>
 
 <template>

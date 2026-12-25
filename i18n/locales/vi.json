@@ -455,13 +455,6 @@
   "发布": "Đăng",
   "发布中…": "Đang đăng…",
   "发布为作品": "Đăng thành tác phẩm",
-  "发布作品": "Đăng tác phẩm",
-  "点击或拖入成片视频": "Nhấp hoặc thả video vào đây",
-  "更换视频": "Đổi video",
-  "只支持视频文件": "Chỉ hỗ trợ tệp video",
-  "选择视频": "Chọn video",
-  "去画布发布": "Đăng trên canvas",
-  "在画布顶栏点「发布作品」，上传视频即可。": "Nhấn “Đăng tác phẩm” trên thanh canvas rồi tải video lên.",
   "发布后出现在首页「精选成片」，可随时下架": "Sau khi đăng, tác phẩm xuất hiện ở mục “Video tuyển chọn” trên trang chủ, có thể gỡ bất cứ lúc nào",
   "发布失败，请稍后重试": "Đăng thất bại, vui lòng thử lại sau",
   "发现": "Khám phá",
@@ -3549,7 +3542,8 @@
         "nothing": "Không có nút nào để gửi",
         "saveMergeFail": "Kết quả tạo vẫn không lưu được sau khi gộp với các thay đổi khác trên bảng vẽ, hãy tải lại trang rồi thử lại",
         "saveFail": "Không lưu được kết quả tạo vào bảng vẽ",
-        "handedOff": "Đã giao máy chủ tạo {n} nút, dự kiến {p} điểm, đóng trang vẫn tiếp tục",
+        "preparingFrame": "Đang chuẩn bị khung hình đầu trong trình duyệt",
+        "handedOff": "Đã gửi {n} nút, dự kiến {p} điểm. Hãy giữ trang này mở để nối các cảnh.",
         "continueGenerate": "Vẫn tiếp tục tạo",
         "serverRunning": "Máy chủ đang tạo",
         "pausedReason": "Đã tạm dừng: {reason}",
@@ -3567,7 +3561,7 @@
       "batch": {
         "all": "Tạo tất cả bằng một lần bấm",
         "budget": "Hạn mức ngân sách",
-        "serverOrder": "Giao cho máy chủ tạo theo thứ tự phụ thuộc, đóng trang vẫn tiếp tục",
+        "serverOrder": "Hãy giữ trang này mở khi trình duyệt chuẩn bị khung hình nối các cảnh.",
         "progress": "Tiến độ {done}/{total}",
         "spent": "Đã dùng {s} / dự kiến {e} điểm",
         "budgetOf": "Ngân sách {b}",
@@ -3583,8 +3577,8 @@
       }
     },
     "leave": {
-      "title": "Tiến trình vẫn chạy nền",
-      "message": "Rời trang này không dừng tạo nội dung. Bạn có thể xem tiến độ trong Trung tâm tác vụ.",
+      "title": "Rời trang sản xuất?",
+      "message": "Các tác vụ đã gửi sẽ tiếp tục. Cảnh cần trình duyệt sẽ đợi bạn quay lại bước tạo.",
       "confirm": "Vẫn rời đi",
       "stay": "Ở lại trang"
     },
@@ -3804,7 +3798,7 @@
       "right": "Đưa xuống",
       "remove": "Bỏ đoạn",
       "loading": "Đang đọc…",
-      "empty": "Kéo tư liệu vào đây hoặc nhấp để tải lên",
+      "empty": "Kéo tư liệu vào đây hoặc nhấp để chọn từ thư viện",
       "readError": "Không đọc được một số tư liệu. Hãy chọn ảnh hoặc video đã tải lên.",
       "noCuts": "Không phát hiện chuyển cảnh. Di chuyển đầu phát để cắt thủ công.",
       "analysisFailed": "Phân tích thất bại. Thử lại hoặc cắt thủ công."
@@ -4754,6 +4748,7 @@
       "speech": "Lời thoại",
       "hits": "Điểm nhấn trong cảnh",
       "inherit": "Tất cả ảnh",
+      "chainInBrowser": "Giữ trang làm việc mở khi trình duyệt nối từng cảnh.",
       "autoMerge": "Tự ghép trong thẻ này"
     },
     "imageEdit": {
@@ -5099,7 +5094,7 @@
     "video": {
       "processing": "Đang xử lý video",
       "failed": "Lỗi xử lý video",
-      "progressHint": "Đang xử lý video. Xem tiến độ trong Tác phẩm của tôi.",
+      "progressHint": "Đang xử lý video. Sau đó video sẽ được gửi cho kiểm duyệt viên.",
       "refreshStatus": "Cập nhật trạng thái",
       "playbackFailed": "Không thể phát video"
     },
@@ -5468,7 +5463,18 @@
       "processHint": "Người xem có thể thấy các nút, đường nối, một số bản xem trước và câu lệnh trên bảng vẽ đã chia sẻ.",
       "frozen": "Bản chụp công khai #{id}. Các chỉnh sửa sau sẽ không tự động công khai.",
       "legacy": "Tác phẩm này chưa có bản chụp. Nếu bảng vẽ đang được công khai, phiên bản hiện tại sẽ được lưu trước lần chỉnh sửa tiếp theo.",
-      "republish": "Xác nhận bảng vẽ và đăng lại",
+      "title": "Đăng tác phẩm",
+      "dropVideo": "Nhấp hoặc thả video vào đây",
+      "replaceVideo": "Đổi video",
+      "videoFilesOnly": "Chỉ hỗ trợ tệp video",
+      "chooseVideo": "Chọn video",
+      "openCanvas": "Đăng trên canvas",
+      "canvasHint": "Nhấn “Đăng tác phẩm” trên thanh canvas rồi tải video lên.",
+      "submitReview": "Gửi duyệt",
+      "pendingReview": "Chờ duyệt",
+      "reviewSubmitted": "Đã gửi tác phẩm để xét duyệt",
+      "reviewHint": "Video chỉ được công khai sau khi kiểm duyệt viên phê duyệt. Xem tiến độ trong Tác phẩm của tôi.",
+      "republish": "Xác nhận canvas và gửi duyệt",
       "republishHint": "“{name}” chưa có phiên bản công khai cố định. Đăng lại sẽ công khai các nút, câu lệnh và bản xem trước hiện tại, giữ quyền tạo bản tương tự. Để giữ riêng tư, hãy chọn chỉ video trước.",
       "autoFrozen": "Đã giữ nguyên nội dung công khai của {n} tác phẩm cũ. Các thay đổi này vẫn riêng tư.",
       "entryInvalid": "Phiên bản không còn hợp lệ. Hãy gửi lại khi còn hạn.",
@@ -5756,7 +5762,6 @@
       "canvasHint": "Nối kịch bản, vai diễn và cảnh",
       "edit": "Dựng phim",
       "editHint": "Cắt và sắp xếp các đoạn video",
-      "swapProduct": "Đổi sang sản phẩm của tôi",
       "scene": {
         "film": {
           "headline": "Hôm nay muốn quay gì?",

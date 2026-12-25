@@ -455,13 +455,6 @@
   "发布": "Publish",
   "发布中…": "Publishing…",
   "发布为作品": "Publish as work",
-  "发布作品": "Publish work",
-  "点击或拖入成片视频": "Click or drop a video",
-  "更换视频": "Replace video",
-  "只支持视频文件": "Only video files are supported",
-  "选择视频": "Choose video",
-  "去画布发布": "Publish on canvas",
-  "在画布顶栏点「发布作品」，上传视频即可。": "Tap “Publish work” on the canvas top bar and upload a video.",
   "发布后出现在首页「精选成片」，可随时下架": "After publishing it appears in \"Featured films\" on Home; you can unpublish at any time",
   "发布失败，请稍后重试": "Publish failed, please try again later",
   "发现": "Discover",
@@ -3589,7 +3582,8 @@
         "nothing": "Nothing to submit",
         "saveMergeFail": "Could not save results after merging with other canvas edits. Refresh the page and try again.",
         "saveFail": "Could not save results to the canvas",
-        "handedOff": "Server is generating {n} nodes (about {p} credits). It keeps going after you close the page.",
+        "preparingFrame": "Preparing the first frame in your browser",
+        "handedOff": "Submitted {n} nodes for an estimated {p} credits. Keep this page open to connect shots.",
         "continueGenerate": "Generate anyway",
         "serverRunning": "Generating on server",
         "pausedReason": "Paused: {reason}",
@@ -3607,7 +3601,7 @@
       "batch": {
         "all": "Generate everything",
         "budget": "Budget cap",
-        "serverOrder": "Runs on the server in dependency order and keeps going after you close the page",
+        "serverOrder": "Keep this page open while your browser prepares frames between shots.",
         "progress": "Progress {done}/{total}",
         "spent": "{s} / ~{e} credits used",
         "budgetOf": "Budget {b}",
@@ -3623,8 +3617,8 @@
       }
     },
     "leave": {
-      "title": "Generation continues in the background",
-      "message": "Leaving this page will not stop generation. You can check progress in Tasks.",
+      "title": "Leave production?",
+      "message": "Submitted tasks will continue. Shots that need your browser will wait until you return to the generation step.",
       "confirm": "Leave anyway",
       "stay": "Stay"
     },
@@ -3844,7 +3838,7 @@
       "right": "Move later",
       "remove": "Remove clip",
       "loading": "Reading media…",
-      "empty": "Drop media here or click to upload",
+      "empty": "Drop media here or click to browse the library",
       "readError": "Some media could not be read. Choose uploaded images or videos.",
       "noCuts": "No scene changes found. Move the playhead to split manually.",
       "analysisFailed": "Scene detection failed. Retry or split manually."
@@ -4794,6 +4788,7 @@
       "speech": "Speech",
       "hits": "Accents in shot",
       "inherit": "All images",
+      "chainInBrowser": "Keep the canvas open while the browser links each shot.",
       "autoMerge": "Auto-join in this tab"
     },
     "imageEdit": {
@@ -5139,7 +5134,7 @@
     "video": {
       "processing": "Processing video",
       "failed": "Video processing failed",
-      "progressHint": "Video is processing. Check progress in My works.",
+      "progressHint": "Processing video. Manual review follows.",
       "refreshStatus": "Refresh status",
       "playbackFailed": "Video playback failed"
     },
@@ -5434,7 +5429,6 @@
       "canvasHint": "Connect scripts, cast and shots",
       "edit": "Smart editor",
       "editHint": "Split, reorder and trim clips",
-      "swapProduct": "Use my product",
       "scene": {
         "film": {
           "headline": "What will you film today?",
@@ -5923,7 +5917,18 @@
       "processHint": "Viewers can see the shared canvas nodes, connections, some media previews and prompts.",
       "frozen": "Public snapshot #{id}. Later canvas edits stay private until shared.",
       "legacy": "This older work has no snapshot. If its canvas is public, the current version will be saved before the next edit.",
-      "republish": "Confirm canvas and republish",
+      "title": "Publish work",
+      "dropVideo": "Click or drop a video",
+      "replaceVideo": "Replace video",
+      "videoFilesOnly": "Only video files are supported",
+      "chooseVideo": "Choose video",
+      "openCanvas": "Publish on canvas",
+      "canvasHint": "Tap “Publish work” on the canvas top bar and upload a video.",
+      "submitReview": "Submit for review",
+      "pendingReview": "Pending review",
+      "reviewSubmitted": "Submitted for manual review",
+      "reviewHint": "Your video goes public after manual approval. Check its status in My works.",
+      "republish": "Confirm canvas and submit for review",
       "republishHint": "“{name}” has no frozen public version. Republishing will expose current canvas nodes, prompts and media previews under the existing remix permission. To keep edits private, switch to video only first.",
       "autoFrozen": "Preserved the public version of {n} older works. Your canvas edits stay private.",
       "entryInvalid": "Version unavailable. Resubmit while entries are open.",

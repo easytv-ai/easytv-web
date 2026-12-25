@@ -514,7 +514,7 @@ onUnmounted(() => {
                     </span>
                     <span class="wallet-list__sub">
                       <em class="wallet-task-status" :class="`is-${task.status}`">{{ TASK_STATUS_LABEL[task.status] || task.status }}</em>
-                      {{ task.prompt.slice(0, 40) }} · {{ fmtDateTime(task.created_at) }}
+                      <span :title="task.prompt.length > 40 ? task.prompt : undefined">{{ task.prompt.slice(0, 40) }}</span> · {{ fmtDateTime(task.created_at) }}
                     </span>
                   </li>
                 </ul>

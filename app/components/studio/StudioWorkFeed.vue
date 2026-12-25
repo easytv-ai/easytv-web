@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import StudioExploreSpotlight from './StudioExploreSpotlight.vue'
-import { ALL_TAG, useWorkFeedRevision, useWorkFeedView } from './work-feed-view'
+import { ALL_TAG, useWorkFeedView } from './work-feed-view'
 import workApi from '~/api/work'
 import rankApi from '~/api/rank'
+import { useWorkExposure } from '~/composables/useWorkExposure'
 import type { PagedSnap } from '~/composables/useStudioPaged'
 import type { RankWorkItem, Work } from '~/types/creative'
-import { isCommerceHome } from './home-commerce'
 import { resolveMediaUrl } from '~/utils/media'
 import { workFeedLang } from '~/utils/work-lang'
 
 /** 成片信息流：分类 / 搜索 + 本周热门 + 成片网格。按当前界面对应的投放地区取片（GET /work?lang=、GET /rank/works?lang=） */
 const props = withDefaults(defineProps<{
-  /** 只看运营精选（GET /work?featured=1），首页用；探索页看全部已发布 */
+  /** 首页自动精选与人工精选混排，探索页展示完整推荐列表。 */
   featured?: boolean
   /** 是否展示本周热门 */
   hot?: boolean
@@ -33,10 +33,14 @@ const feedLang = computed(() => workFeedLang(locale.value))
 const { feedScope, viewSnap, baseTags, loadCategories, featuredTags, selectedTag, activeTag } = useWorkFeedView(props.featured)
 const keyword = ref(props.featured ? '' : viewSnap.value.keyword)
 const PAGE_SIZE = 24
+const { exposure: vExposure, click: trackClick } = useWorkExposure()
+let feedVersion: number | undefined
+let feedRequest = 0
 let keywordTimer: number | undefined
 
 /** 每种界面语言各留一份列表，切回来先画出这门语言的成片 */
-const pagedBags = useState<Record<string, PagedSnap<Work> | null>>(`studio-paged-bags:work-feed:${feedScope}`, () => ({}))
+const { pages: pagedBags, hot: hotSnap } = useWorkFeedCache(feedScope)
+const { change, metrics } = useWorkChanges()
 const cacheKey = computed(() => props.featured ? `${feedLang.value}:${activeTag.value}` : feedLang.value)
 const pagedCache = {
   get value() {
@@ -59,10 +63,12 @@ const {
   hasMore,
   reload,
   loadMore,
+  removeById,
 } = useStudioPaged<Work>({
   pageSize: PAGE_SIZE,
   cache: pagedCache,
   async fetch(page, pageSize) {
+    const request = ++feedRequest
     const q = keyword.value.trim()
     const res = await workApi.feed({
       page,
@@ -70,22 +76,21 @@ const {
       keyword: q || undefined,
       category: activeTag.value === ALL_TAG ? undefined : activeTag.value || undefined,
       lang: feedLang.value,
-      featured: props.featured ? 1 : undefined,
+      feed: q ? undefined : props.featured ? 'home' : 'explore',
+      version: page > 1 && !q ? feedVersion : undefined,
     })
     if (!res?.success || !res.data) {
       toast.add({ title: res?.message || t('成片加载失败'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
       return null
     }
+    if (request === feedRequest)
+      feedVersion = res.data.version
     return res.data
   },
 })
 
 // 本周热门独立于下方列表的分类和搜索，只按界面语言取前 5 部。
 const HOT_LIMIT = 5
-const hotSnap = useState(`studio-work-feed-hot:${feedScope}`, () => ({
-  lang: '',
-  items: [] as RankWorkItem[],
-}))
 const hotRows = ref<RankWorkItem[]>(hotSnap.value.lang === feedLang.value ? hotSnap.value.items.slice() : [])
 const waitingForHot = ref(props.hot && !hotRows.value.length)
 const highlights = computed(() => hotRows.value.filter(row => row.work.cover_url))
@@ -110,21 +115,23 @@ const emptyDescription = computed(() => {
     : t('换个分类或关键词试试，也可以去创作台生成新的作品。')
 })
 
+let hotRequest = 0
 async function loadHot() {
+  const request = ++hotRequest
   const lang = feedLang.value
   try {
     const res = await rankApi.works('week', lang)
-    if (!res?.success || !res.data || feedLang.value !== lang)
+    if (request !== hotRequest || !res?.success || !res.data || feedLang.value !== lang)
       return
     hotRows.value = (res.data.items ?? []).slice(0, HOT_LIMIT)
     persistView()
   }
   catch {
-    if (feedLang.value === lang)
+    if (request === hotRequest && feedLang.value === lang)
       hotRows.value = []
   }
   finally {
-    if (feedLang.value === lang)
+    if (request === hotRequest && feedLang.value === lang)
       waitingForHot.value = false
   }
 }
@@ -236,13 +243,26 @@ function refreshWorks() {
   void reloadFeed()
 }
 
-watch(useWorkFeedRevision(), refreshWorks)
+watch(change, (event) => {
+  const hidden = hiddenWorkId(event)
+  if (hidden) {
+    removeById(hidden)
+    hotRows.value = hotRows.value.filter(row => row.work.id !== hidden)
+  }
+  refreshWorks()
+})
+watch(metrics, (patch) => {
+  const work = items.value.find(row => row.id === patch?.id)
+  if (work) Object.assign(work, patch)
+  if (loading.value || loadingMore.value) void reloadFeed()
+})
 onMounted(() => {
   void loadCategories()
   refreshWorks()
 })
 
 onBeforeUnmount(() => {
+  hotRequest++
   window.clearTimeout(keywordTimer)
 })
 </script>
@@ -335,7 +355,7 @@ onBeforeUnmount(() => {
         </article>
       </template>
       <div class="show-grid">
-        <StudioWorkCard v-for="item in items" :key="item.id" :work="item" :featured="featured" :commerce="featured && isCommerceHome(activeTag)" />
+        <StudioWorkCard v-for="item in items" :key="item.id" v-exposure="item.id" :work="item" :featured="featured" @open-work="trackClick(item.id)" />
       </div>
     </StudioPaging>
   </div>

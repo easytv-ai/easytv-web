@@ -8,6 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 export type StudioSelectOption = {
   value: string | number
   label: string
+  title?: string
   disabled?: boolean
 }
 
@@ -36,9 +37,8 @@ const rootRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 
-const currentLabel = computed(() =>
-  props.options.find(item => item.value === props.modelValue)?.label ?? (props.modelValue == null ? '' : String(props.modelValue)),
-)
+const currentOption = computed(() => props.options.find(item => item.value === props.modelValue))
+const currentLabel = computed(() => currentOption.value?.label ?? (props.modelValue == null ? '' : String(props.modelValue)))
 
 function toggle() {
   if (props.disabled)
@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
       @click="toggle"
       @keydown="listbox.onTriggerKeydown"
     >
-      <span>{{ currentLabel }}</span>
+      <span :title="currentOption?.title">{{ currentLabel }}</span>
       <UIcon name="i-lucide-chevron-down" class="size-4 studio-select__chevron" />
     </button>
     <Teleport to="body">
@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
             :disabled="option.disabled"
             @click="listbox.onPick(option.value, option.disabled)"
           >
-            <span>{{ option.label }}</span>
+            <span :title="option.title">{{ option.label }}</span>
             <UIcon v-if="option.value === modelValue" name="i-lucide-check" class="size-3.5" />
           </button>
         </li>

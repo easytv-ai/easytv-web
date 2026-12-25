@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
 import { canvasNodeId } from '~/utils/canvas-node-id'
+import { useCanvasAssetSource } from './useCanvasAssetSource'
 import { batchApi } from '~/api/batch'
 import canvasApi from '~/api/canvas'
 import { batchActive, batchNodePatches } from '~/utils/create-batch'
@@ -73,6 +74,7 @@ export function useCanvasMatrix(opts: {
   /** 与面板同口径的估价：刷新后还原未提交 plan 时补上预算 */
   estimate?: (model: string, params: Record<string, unknown>) => number
 }) {
+  const canvasSource = useCanvasAssetSource(opts.canvasId)
   const run = ref<MatrixRunState | null>(null)
 
   let stopBatchPoll = () => {}
@@ -409,7 +411,7 @@ export function useCanvasMatrix(opts: {
         return
       }
       const items = matrixBatchItems(plan, run.value?.nodeIds ?? [])
-      const res = await batchApi.create(canvasId, {
+      const res = await canvasSource.batch(canvasId, {
         items,
         budget_points: Math.max(0, Math.floor(points) || 0),
       })
@@ -458,7 +460,7 @@ export function useCanvasMatrix(opts: {
         return
       }
       const items = matrixBatchItems(used, run.value.nodeIds)
-      const res = await batchApi.create(canvasId, { items, budget_points: Math.max(0, Math.floor(run.value.points) || 0) })
+      const res = await canvasSource.batch(canvasId, { items, budget_points: Math.max(0, Math.floor(run.value.points) || 0) })
       if (!res?.success || !res.data) {
         patchState({ error: res?.message || opts.t('提交失败') })
         opts.notify(res?.message || opts.t('提交失败'), 'error')

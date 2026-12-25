@@ -3,7 +3,7 @@ import styleApi from '~/api/style'
 import type { Style } from '~/types/creative'
 
 /** 画布风格库和资产页共用的投稿、撤回、删除操作。 */
-export function useMyStyleActions(mine: Ref<Style[]>) {
+export function useMyStyleActions(mine: Ref<Style[]>, changed?: (id: number, removed: boolean) => void) {
   const { t } = useI18n()
   const { confirm } = useConfirm()
   const toast = useToast()
@@ -31,6 +31,7 @@ export function useMyStyleActions(mine: Ref<Style[]>) {
       }
       const status = withdraw ? 1 : 3
       mine.value = mine.value.map(row => row.id === item.id ? { ...row, ...res.data, status } : row)
+      changed?.(item.id, false)
       notify(withdraw ? t('已撤回') : t('已投稿，等待运营审核'), 'success')
     }
     catch (error) {
@@ -60,6 +61,7 @@ export function useMyStyleActions(mine: Ref<Style[]>) {
         return
       }
       mine.value = mine.value.filter(row => row.id !== item.id)
+      changed?.(item.id, true)
       notify(t('已删除'), 'success')
     }
     catch (error) {

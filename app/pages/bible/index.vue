@@ -8,7 +8,7 @@ import {
   bibleName,
   emptyBible,
   episodeNoLabel,
-  factLabel,
+  factOption,
   isCatalogEpisode,
   formatImpact,
   impactQueryOf,
@@ -297,7 +297,7 @@ const impactValueOptions = computed(() => {
   if (kind === 'prop')
     return bible.value.props.map(p => ({ value: p.key, label: bibleName(bible.value.props, p.key) }))
   if (kind === 'fact')
-    return bible.value.facts.map(f => ({ value: f.key, label: factLabel(f, 30) }))
+    return bible.value.facts.map(f => factOption(f, 30))
   return []
 })
 

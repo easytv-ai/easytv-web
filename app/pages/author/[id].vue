@@ -112,12 +112,18 @@ function fmtDate(ts: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+let profileRequest = 0
 async function loadProfile() {
+  const request = ++profileRequest
   const res = await workApi.author(authorId.value)
+  if (request !== profileRequest)
+    return
   if (!res?.success || !res.data) {
-    error.value = res?.message || t('作者不存在')
+    if (!profile.value)
+      error.value = res?.message || t('作者不存在')
     return
   }
+  error.value = ''
   profile.value = res.data
 }
 
@@ -143,6 +149,36 @@ const shareAuthor = computed<ShareAuthor | null>(() => {
     cover: published.items.value[0]?.cover_url,
     avatar: avatar.value,
   }
+})
+
+// 管理弹窗删除或上下架作品时，主页仍挂载着，已打开过的赞过列表也需要同步。
+const { change, metrics } = useWorkChanges()
+watch(change, (event) => {
+  if (!mine.value && String(user.value?.id) !== String(authorId.value))
+    return
+  const hidden = hiddenWorkId(event)
+  if (hidden) {
+    published.removeById(hidden)
+    likes.removeById(hidden)
+  }
+  void loadProfile()
+  void published.reload()
+  if (likes.loaded.value || likes.loading.value)
+    void likes.reload()
+})
+
+watch(metrics, (patch) => {
+  if (!patch) return
+  const work = published.items.value.find(row => row.id === patch.id)
+  if (work) {
+    Object.assign(work, patch)
+    if ('liked' in patch) void loadProfile()
+  }
+  if (!mine.value || !('liked' in patch)) return
+  if (!patch.liked)
+    likes.removeById(patch.id)
+  if (likes.loading.value || likes.loadingMore.value || (likes.loaded.value && patch.liked))
+    void likes.reload()
 })
 
 onMounted(async () => {

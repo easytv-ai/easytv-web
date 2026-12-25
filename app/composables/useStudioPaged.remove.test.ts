@@ -57,6 +57,30 @@ describe('useStudioPaged 删行后续翻', () => {
     expect(pager.items.value.map(row => row.id)).toEqual([4, 5, 6, 7, 8, 9])
   })
 
+  it.each([true, false])('刷新中删除后，旧响应不能还原已删行和总数（请求成功 %s）', async (ok) => {
+    const pager = useStudioPaged<{ id: number }>({
+      fetch: async () => ok ? { items: [{ id: 1 }, { id: 2 }], total: 2 } : null,
+    })
+    pager.adopt([{ id: 1 }, { id: 2 }], 2)
+    const pending = pager.reload()
+    pager.removeById(1)
+    await pending
+    expect(pager.items.value).toEqual([{ id: 2 }])
+    expect(pager.total.value).toBe(1)
+    expect(pager.loading.value).toBe(false)
+  })
+
+  it('续页途中插入新行不能被旧总数截断', async () => {
+    server = fakeServer(5)
+    const pager = useStudioPaged<{ id: number }>({ pageSize: 2, fetch: server.fetch })
+    await pager.reload()
+    const pending = pager.loadMore()
+    pager.prepend({ id: 0 })
+    await pending
+    expect(pager.total.value).toBe(6)
+    expect(pager.loadingMore.value).toBe(false)
+  })
+
   it('没删过行时仍按页码顺序翻', async () => {
     server = fakeServer(7)
     const pager = useStudioPaged<{ id: number }>({ pageSize: 3, fetch: server.fetch })

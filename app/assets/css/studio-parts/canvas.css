@@ -1582,6 +1582,12 @@ html.dark .canvas-marquee {
   z-index: 2 !important;
 }
 
+/* Vue Flow 内联的是最终宽高。命中区和连线端口随卡片当前尺寸变化。 */
+.canvas-flow .vue-flow__node-easytv:has(> .cnode.is-frame-preview) {
+  width: max-content !important;
+  height: max-content !important;
+}
+
 .canvas-flow .vue-flow__node-easytv.selected,
 .canvas-flow .vue-flow__node-easytv.dragging {
   z-index: 3 !important;
@@ -2839,6 +2845,25 @@ html.dark .canvas-sel-layer__box {
   z-index: 70;
   background: rgba(24, 24, 27, 0.28);
   backdrop-filter: blur(8px);
+}
+
+/* 只让节点尺寸参与缓动，拖拽和缩放时的屏幕坐标始终即时更新。 */
+@property --canvas-preview-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 320px;
+}
+
+@property --canvas-preview-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 180px;
+}
+
+.cnode.is-frame-preview,
+.canvas-inspector {
+  transition: --canvas-preview-w var(--st-motion-camera) var(--st-motion-ease-out),
+    --canvas-preview-h var(--st-motion-camera) var(--st-motion-ease-out);
 }
 
 .canvas-inspector {

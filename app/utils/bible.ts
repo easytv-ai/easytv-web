@@ -266,6 +266,12 @@ export function factLabel(fact: BibleFact, n = 24): string {
   return text.length > n ? `${text.slice(0, n)}…` : text
 }
 
+export function factOption(fact: BibleFact, limit: number) {
+  const label = factLabel(fact, limit)
+  const text = fact.text.trim()
+  return { value: fact.key, label, title: text.length > limit ? text : undefined }
+}
+
 /** 集目录只列还在生成、待确认、已建画布的集。失败的策划案没有场和镜，不占一行。 */
 export function isCatalogEpisode(status: ScreenplayStatus | number): boolean {
   return status !== -1

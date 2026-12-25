@@ -24,9 +24,7 @@ const snap = useState<Snap | null>('studio-my-projects', () => null)
 /** 这份列表是谁的。退出登录、换账号都是站内跳转，不刷新页面，缓存要跟着账号走 */
 const snapOwner = useState('studio-my-projects-owner', () => '')
 const accountKey = computed(() => isLoggedIn.value ? String(user.value?.id ?? user.value?.username ?? '') : '')
-const projectsRev = useState('studio-projects-rev', () => 0)
-/** 画布首次保存新建了项目时加一。侧栏一直挂着，不能只靠进站那一次请求 */
-const sidebarProjectsRev = useState('studio-sidebar-projects-rev', () => 0)
+const { change, announce, syncRows } = useProjectChanges()
 const projects = computed(() => snap.value?.items ?? [])
 const hasMore = computed(() => {
   const data = snap.value
@@ -66,21 +64,6 @@ function dropStaleSnap() {
   menuFor.value = null
   preview.value = null
   return true
-}
-
-function applyFirstPage(data: { items: Project[], total: number }) {
-  const current = snap.value
-  if (!current || current.items.length <= data.items.length) {
-    snap.value = { items: data.items.slice(), total: data.total, page: 1 }
-    return
-  }
-  const freshIds = new Set(data.items.map(item => item.id))
-  const rest = current.items.filter(item => !freshIds.has(item.id))
-  snap.value = {
-    items: data.items.concat(rest),
-    total: data.total,
-    page: current.page,
-  }
 }
 
 function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
@@ -126,8 +109,8 @@ function hidePreview() {
   }, 80)
 }
 
-async function fetchPage(page: number) {
-  const res = await projectApi.list({ page, page_size: PAGE })
+async function fetchPage(page: number, size = PAGE) {
+  const res = await projectApi.list({ page, page_size: size })
   if (!res?.success || !res.data)
     return null
   return res.data
@@ -162,7 +145,7 @@ async function load() {
   }
 }
 
-/** 已有缓存时补拉第一页。新建的项目排在最前；已经点过「更多」的旧条目留在后面 */
+/** 重新取已展开的范围。直接拼接旧尾部会复活已删除的条目。 */
 async function refreshList() {
   if (dropStaleSnap()) {
     void load()
@@ -172,10 +155,18 @@ async function refreshList() {
     return
   const gen = ++fetchGen
   try {
-    const data = await fetchPage(1)
-    if (!data || gen !== fetchGen)
-      return
-    applyFirstPage(data)
+    const pages = Math.max(1, Math.ceil((snap.value?.items.length ?? 0) / PAGE))
+    const size = Math.min(pages * PAGE, 96)
+    const items: Project[] = []
+    for (let page = 1; ; page++) {
+      const data = await fetchPage(page, size)
+      if (!data || gen !== fetchGen) return
+      items.push(...(data.items ?? []))
+      if (!data.items?.length || items.length >= Math.min(data.total, pages * PAGE)) {
+        snap.value = { items, total: data.total, page: Math.ceil(items.length / PAGE) }
+        return
+      }
+    }
   }
   catch {
     // 侧栏只是快捷入口，失败时留着上一份列表
@@ -186,11 +177,12 @@ async function showMore() {
   const data = snap.value
   if (!data || loadingMore.value || data.items.length >= data.total)
     return
+  const gen = fetchGen
   loadingMore.value = true
   try {
     const nextPage = Math.floor(data.items.length / PAGE) + 1
     const next = await fetchPage(nextPage)
-    if (!next)
+    if (!next || gen !== fetchGen)
       return
     const latest = snap.value
     if (!latest)
@@ -211,7 +203,7 @@ async function showMore() {
   }
 }
 
-function dropSide(id: number) {
+syncRows(projects, (id) => {
   const data = snap.value
   if (!data)
     return
@@ -220,8 +212,8 @@ function dropSide(id: number) {
     items: data.items.filter(item => item.id !== id),
     total: Math.max(0, data.total - 1),
   }
-  projectsRev.value += 1
-}
+  if (preview.value?.id === id) closePreview()
+})
 
 function openComments(item: Project) {
   menuFor.value = null
@@ -268,8 +260,7 @@ async function submitRename() {
       notify(res?.message || t('重命名失败'), 'error')
       return
     }
-    item.name = name
-    projectsRev.value += 1
+    announce({ kind: 'rename', id: item.id, name })
     renameOpen.value = false
     renameTarget.value = null
   }
@@ -282,7 +273,7 @@ async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await trashProject(item)))
     return
-  dropSide(item.id)
+  announce({ kind: 'trash', id: item.id })
   notify(t('已移到回收站'))
 }
 
@@ -290,7 +281,7 @@ async function moveProject(item: Project) {
   menuFor.value = null
   if (!(await moveWithPreview(item)))
     return
-  dropSide(item.id)
+  announce({ kind: 'move', id: item.id })
 }
 
 function onRenameKeydown(event: KeyboardEvent) {
@@ -303,7 +294,8 @@ function onRenameKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   if (isLoggedIn.value) {
-    void load()
+    if (snap.value) void refreshList()
+    else void load()
     void loadTeams()
   }
   window.addEventListener('keydown', onRenameKeydown, true)
@@ -321,7 +313,7 @@ watch(accountKey, () => {
   void load()
 })
 
-watch([sidebarProjectsRev, projectsRev], () => {
+watch(change, () => {
   void refreshList()
 })
 

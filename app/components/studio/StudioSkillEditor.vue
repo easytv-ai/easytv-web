@@ -28,6 +28,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const skillChange = useSkillChanges()
 const submitting = ref(false)
 const submittingPlaza = ref(false)
 const error = ref('')
@@ -387,6 +388,7 @@ async function submit(toPlaza = false) {
       const submitted = await skillApi.submit(id)
       if (!submitted?.success) {
         error.value = submitted?.message || t('操作失败')
+        skillChange.value = { kind: 'save', id }
         emit('saved', saved)
         return
       }
@@ -395,6 +397,7 @@ async function submit(toPlaza = false) {
     else {
       toast.add({ title: props.skill || skillId ? t('Skill 已更新') : t('Skill 已创建'), color: 'success', close: false, progress: false, orientation: 'horizontal' })
     }
+    skillChange.value = { kind: 'save', id }
     emit('saved', saved)
     emit('close')
   }

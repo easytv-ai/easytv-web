@@ -144,7 +144,7 @@ describe('shotVideoDepends', () => {
     ])
     expect(previousShotVideo(videos, videos[0]! )?.id).toBe('video-1')
     expect(shotVideoDepends(videos[0]!, videos, 'frame-2')).toEqual([
-      { node_id: 'video-1', role: 'first_frame', from: 'last_frame' },
+      { node_id: 'video-1', role: 'first_frame', from: 'browser_frame' },
       { node_id: 'frame-2', role: 'reference' },
     ])
   })

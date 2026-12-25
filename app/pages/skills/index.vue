@@ -139,6 +139,46 @@ const lists = reactive<Record<Tab, SkillList>>({
 })
 const fetchSeq: Record<Tab, number> = { plaza: 0, fav: 0, mine: 0 }
 let pageActive = false
+const skillChange = useSkillChanges()
+
+function invalidate(tab: Tab) {
+  fetchSeq[tab]++
+  const state = lists[tab]
+  state.loaded = state.loading = state.loadingMore = false
+}
+
+function invalidateLists() {
+  invalidate('plaza')
+  invalidate('fav')
+  invalidate('mine')
+}
+
+watch(skillChange, (event) => {
+  if (!event) return
+  if (event.kind === 'favorite') {
+    onFavorite(event.id, event.favorited, event.stars)
+    invalidate('fav')
+    for (const tab of ['plaza', 'mine'] as const) {
+      if (lists[tab].loading || lists[tab].loadingMore) invalidate(tab)
+    }
+  }
+  else if (event.kind === 'save') {
+    invalidate('mine')
+  }
+  else {
+    if (selectedSkill.value?.id === event.id) selectedSkill.value = null
+    if (event.kind === 'remove') {
+      for (const state of Object.values(lists)) {
+        const before = state.items.length
+        state.items = state.items.filter(row => row.id !== event.id)
+        state.total = Math.max(0, state.total - (before - state.items.length))
+      }
+    }
+    invalidateLists()
+  }
+  if (pageActive && !currentState.value.loaded)
+    void loadList(activeTab.value, true)
+})
 
 const currentState = computed(() => lists[activeTab.value])
 const currentItems = computed(() => currentState.value.items)
@@ -281,6 +321,7 @@ async function loadMoreCurrent() {
 }
 
 watch(activeTab, (tab) => {
+  if (!pageActive) return
   if (needsAuth(tab) && !isLoggedIn.value) {
     requireLogin(route.fullPath)
     return
@@ -289,15 +330,16 @@ watch(activeTab, (tab) => {
     void loadList(tab, true)
 })
 
-watch(isLoggedIn, (ok) => {
-  if (ok && !lists[activeTab.value].loaded)
-    void loadList(activeTab.value, true)
+watch([isLoggedIn, () => user.value?.id], () => {
+  invalidateLists()
+  selectedSkill.value = null
+  lists.mine = emptyList()
+  lists.fav = emptyList()
+  if (pageActive) void loadList(activeTab.value, true)
 })
 
 watch(activeTag, () => {
-  lists.plaza.loaded = false
-  lists.fav.loaded = false
-  lists.mine.loaded = false
+  invalidateLists()
   void loadList(activeTab.value, true)
 })
 
@@ -305,9 +347,7 @@ watch(activeTag, () => {
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
-    lists.plaza.loaded = false
-    lists.fav.loaded = false
-    lists.mine.loaded = false
+    invalidateLists()
     void loadList(activeTab.value, true)
   }, 320)
 })
@@ -325,9 +365,11 @@ function patchCard(items: SkillCard[], id: number, favorited: boolean, stars: nu
 }
 
 function onFavorite(id: number, favorited: boolean, stars: number) {
-  const fromPlaza = patchCard(lists.plaza.items, id, favorited, stars)
-  const fromMine = patchCard(lists.mine.items, id, favorited, stars)
+  patchCard(lists.plaza.items, id, favorited, stars)
+  patchCard(lists.mine.items, id, favorited, stars)
   if (selectedSkill.value?.id === id) {
+    selectedSkill.value.raw.favorited = favorited
+    selectedSkill.value.raw.stars = stars
     selectedSkill.value.favorited = favorited
     selectedSkill.value.stars = formatCount(stars)
   }
@@ -339,14 +381,7 @@ function onFavorite(id: number, favorited: boolean, stars: number) {
     return
   }
   patchCard(lists.fav.items, id, favorited, stars)
-  if (lists.fav.items.some(s => s.id === id))
-    return
-  const src = fromPlaza || fromMine
-  if (!src)
-    return
-  lists.fav.items = [src, ...lists.fav.items]
-  if (lists.fav.loaded)
-    lists.fav.total += 1
+  // 收藏列表按服务端的搜索、分类和排序重取，不把其他页的卡片强行插入。
 }
 
 async function toggleLibrary(item: SkillCard) {
@@ -359,7 +394,7 @@ async function toggleLibrary(item: SkillCard) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
-    onFavorite(item.id, res.data.favorited, res.data.stars)
+    skillChange.value = { kind: 'favorite', id: item.id, favorited: res.data.favorited, stars: res.data.stars }
     notify(res.data.favorited ? t('skill.library.added') : t('skill.library.removed'), 'success')
   }
   catch {
@@ -738,9 +773,7 @@ function openEdit(id: number) {
 }
 
 async function onSaved() {
-  lists.mine.loaded = false
   await gotoSkillTab('mine')
-  await loadList('mine', true)
 }
 
 /** 弹窗里提交上架 / 撤回后：先本地同步状态，再刷新「我创建的」（拿 submitted_at / remark） */
@@ -766,7 +799,7 @@ async function publishMine(item: SkillCard) {
       return
     }
     notify(t('已提交审核，通过后自动上架'), 'success')
-    await onReviewed(item.id)
+    skillChange.value = { kind: 'review', id: item.id }
   }
   catch {
     notify(t('操作失败'), 'error')
@@ -774,15 +807,6 @@ async function publishMine(item: SkillCard) {
   finally {
     publishing.value = null
   }
-}
-
-async function onReviewed(id: number) {
-  if (selectedSkill.value?.id === id)
-    selectedSkill.value = null
-  // 送审、撤回只改变某个版本，广场不可用草稿替换。重新按各列表的读取权限取数。
-  lists.plaza.loaded = lists.fav.loaded = lists.mine.loaded = false
-  if (isLoggedIn.value)
-    await loadList(activeTab.value, true)
 }
 
 async function removeMine(item: SkillCard) {
@@ -803,14 +827,7 @@ async function removeMine(item: SkillCard) {
       notify(res?.message || t('删除失败'), 'error')
       return
     }
-    const inFav = lists.fav.items.some(s => s.id === item.id)
-    lists.mine.items = lists.mine.items.filter(s => s.id !== item.id)
-    lists.fav.items = lists.fav.items.filter(s => s.id !== item.id)
-    lists.plaza.items = lists.plaza.items.filter(s => s.id !== item.id)
-    if (lists.mine.loaded)
-      lists.mine.total = Math.max(0, lists.mine.total - 1)
-    if (inFav && lists.fav.loaded)
-      lists.fav.total = Math.max(0, lists.fav.total - 1)
+    skillChange.value = { kind: 'remove', id: item.id }
     notify(t('Skill 已删除'), 'success')
   }
   catch {
@@ -863,6 +880,8 @@ onMounted(() => {
 
 onActivated(() => {
   pageActive = true
+  if (!currentState.value.loaded && !currentState.value.loading)
+    void loadList(activeTab.value, true)
   bindDockScroll()
   syncSkillCols()
 })
@@ -1073,7 +1092,7 @@ onBeforeUnmount(() => {
     </div>
     </div>
 
-    <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @favorite="onFavorite" @edit="openEdit" @review="onReviewed" @try="selectedSkill && trySkill(selectedSkill)" />
+    <StudioSkillModal :skill="selectedSkill" @close="selectedSkill = null" @edit="openEdit" @try="selectedSkill && trySkill(selectedSkill)" />
     <StudioSkillEditor :open="editorOpen" :skill="editing" :preset="editorPreset" @close="closeEditor" @saved="onSaved" />
     <StudioSkillImportModal :open="importOpen" @close="importOpen = false" @ready="applyDraft" />
     <div class="skill-dock">

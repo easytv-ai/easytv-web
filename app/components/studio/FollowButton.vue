@@ -38,6 +38,7 @@ const { confirm } = useConfirm()
 const on = ref(props.following)
 const busy = ref(false)
 const asking = ref(false)
+const followRev = useState('studio-follow-rev', () => 0)
 
 watch(() => props.following, (next) => {
   if (!busy.value)
@@ -53,6 +54,7 @@ async function toggle() {
     return
   if (!requireLogin())
     return
+  const authorId = props.authorId
   const next = !on.value
   const name = props.name.trim()
   asking.value = true
@@ -65,7 +67,7 @@ async function toggle() {
     danger: !next,
   })
   asking.value = false
-  if (!ok || busy.value)
+  if (!ok || busy.value || props.authorId !== authorId)
     return
   const before = on.value
   const beforeFollowers = Number(props.followers ?? 0)
@@ -74,7 +76,12 @@ async function toggle() {
   emit('change', on.value, Math.max(0, beforeFollowers + (before ? -1 : 1)))
   busy.value = true
   try {
-    const res = await followApi.toggle(props.authorId, next ? props.workId : 0)
+    const res = await followApi.toggle(authorId, next ? props.workId : 0).catch(() => null)
+    if (res?.success) followRev.value++
+    if (props.authorId !== authorId) {
+      on.value = props.following
+      return
+    }
     if (!res?.success || !res.data) {
       on.value = before
       emit('change', before, beforeFollowers)

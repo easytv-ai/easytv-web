@@ -7,7 +7,6 @@
  * - 上下架、删除、编辑（StudioWorkEditModal）
  */
 import workApi from '~/api/work'
-import { useWorkFeedRevision } from '~/components/studio/work-feed-view'
 import { resolveMediaUrl } from '~/utils/media'
 import { workPreviewUrl } from '~/utils/work-playback'
 import { needsLegacyPublishConfirmation } from '~/utils/work-visibility'
@@ -17,13 +16,14 @@ const { t } = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()
 const localePath = useLocalePath()
-const feedRevision = useWorkFeedRevision()
+const { change, announce, metrics, trackProcessing } = useWorkChanges()
 
 const statusFilter = ref<WorkStatus | ''>('')
 const keyword = ref('')
 let keywordTimer: number | undefined
 const STATUS_TABS: { value: WorkStatus | '', label: string }[] = [
   { value: '', label: '全部' },
+  { value: 3, label: 'studio.publish.pendingReview' },
   { value: 1, label: '已发布' },
   { value: 0, label: '草稿' },
   { value: 2, label: '已下架' },
@@ -69,7 +69,7 @@ function setStatus(value: WorkStatus | '') {
 
 const worksFiltered = computed(() => Boolean(keyword.value.trim() || statusFilter.value !== ''))
 const worksEmptyTitle = computed(() => worksFiltered.value ? t('account.work.emptyFiltered') : t('还没有发布过作品'))
-const worksEmptyHint = computed(() => worksFiltered.value ? '' : t('在画布顶栏点「发布作品」，上传视频即可。'))
+const worksEmptyHint = computed(() => worksFiltered.value ? '' : t('studio.publish.canvasHint'))
 
 watch(keyword, () => {
   window.clearTimeout(keywordTimer)
@@ -89,15 +89,15 @@ function fmt(ts: number) {
 }
 
 const WORK_STATUS: Record<number, { label: string, cls: string }> = {
+  3: { label: 'studio.publish.pendingReview', cls: 'is-off' },
   1: { label: '已发布', cls: 'is-ok' },
   2: { label: '已下架', cls: 'is-off' },
   0: { label: '草稿', cls: 'is-off' },
   [-1]: { label: '审核驳回', cls: 'is-bad' },
 }
 
-function processing(w: Work) {
-  return w.status === 0 && (w.playback_status === 'queued' || w.playback_status === 'processing')
-}
+const processing = workProcessing
+watch(works, rows => rows.forEach(trackProcessing))
 
 function workStatus(w: Work) {
   if (processing(w))
@@ -129,8 +129,8 @@ async function retryPlayback(w: Work) {
       return
     }
     Object.assign(w, res.data)
-    if (statusFilter.value !== '' && w.status !== statusFilter.value)
-      void reloadWorks()
+    trackProcessing(w)
+    announce({ kind: 'update', id: w.id, status: w.status })
   }
   finally {
     workBusy.value = null
@@ -169,13 +169,13 @@ async function toggleWork(w: Work) {
       notify(res?.message || t('操作失败'), 'error')
       return
     }
-    w.status = next
-    feedRevision.value++
-    if (statusFilter.value !== '' && statusFilter.value !== next)
+    w.status = next === 1 ? 3 : 2
+    if (next === 1)
+      w.remark = ''
+    announce({ kind: 'update', id: w.id, status: w.status })
+    if (statusFilter.value !== '' && statusFilter.value !== w.status)
       removeWorkById(w.id)
-    else if (refresh)
-      void reloadWorks()
-    notify(next === 1 ? t('作品已重新上架') : t('作品已下架'), 'success')
+    notify(next === 1 ? t('studio.publish.reviewSubmitted') : t('作品已下架'), 'success')
   }
   finally {
     workBusy.value = null
@@ -183,10 +183,7 @@ async function toggleWork(w: Work) {
 }
 
 function onWorkSaved(updated: Work) {
-  const previous = works.value.find(item => item.id === updated.id)
   works.value = works.value.map(item => item.id === updated.id ? { ...item, ...updated } : item)
-  if (previous?.show_process || previous?.open_source || updated.show_process || updated.open_source)
-    void reloadWorks()
 }
 
 async function removeWork(w: Work) {
@@ -207,13 +204,22 @@ async function removeWork(w: Work) {
       return
     }
     removeWorkById(w.id)
-    feedRevision.value++
+    announce({ kind: 'remove', id: w.id, status: w.status })
     notify(t('作品已删除'), 'success')
   }
   finally {
     workBusy.value = null
   }
 }
+
+watch(change, (event) => {
+  if (event?.kind === 'publish' || event?.kind === 'update' || event?.kind === 'processed')
+    void reloadWorks()
+})
+watch(metrics, (patch) => {
+  const row = works.value.find(work => work.id === patch?.id)
+  if (row) Object.assign(row, patch)
+})
 
 onMounted(() => {
   if (!worksLoaded.value)
@@ -272,7 +278,7 @@ onUnmounted(() => {
           :title="worksEmptyTitle"
           :description="worksEmptyHint"
         >
-          <NuxtLink v-if="!worksFiltered" :to="localePath('/canvas')" class="plan-btn plan-btn--solid">{{ t('去画布发布') }}</NuxtLink>
+          <NuxtLink v-if="!worksFiltered" :to="localePath('/canvas')" class="plan-btn plan-btn--solid">{{ t('studio.publish.openCanvas') }}</NuxtLink>
         </StudioEmpty>
       </template>
       <ul class="work-list">
@@ -303,7 +309,7 @@ onUnmounted(() => {
             <span v-if="w.status === -1" class="work-list__remark">{{ t('被驳回的作品无法自行上架，如有疑问请联系客服。') }}</span>
           </div>
           <div class="work-list__actions">
-            <button v-if="processing(w)" type="button" class="plan-btn plan-btn--ghost" :disabled="worksBusy" @click="reloadWorks()">{{ t('watch.video.refreshStatus') }}</button>
+            <button v-if="processing(w) || w.status === 3" type="button" class="plan-btn plan-btn--ghost" :disabled="worksBusy" @click="reloadWorks()">{{ t('watch.video.refreshStatus') }}</button>
             <button v-else-if="w.status === 0 && w.playback_status === 'failed'" type="button" class="plan-btn plan-btn--ghost" :disabled="workBusy !== null" @click="retryPlayback(w)">{{ t('重试') }}</button>
             <button type="button" class="plan-btn plan-btn--ghost" :disabled="workBusy === w.id" @click="editingWork = w">{{ t('编辑') }}</button>
             <button
@@ -313,7 +319,7 @@ onUnmounted(() => {
               :disabled="workBusy === w.id"
               @click="toggleWork(w)"
             >
-              {{ workBusy === w.id && w.status === 1 ? t('account.work.unpublishing') : (w.status === 1 ? t('下架') : t('重新上架')) }}
+              {{ workBusy === w.id && w.status === 1 ? t('account.work.unpublishing') : (w.status === 1 ? t('下架') : t('studio.publish.submitReview')) }}
             </button>
             <button type="button" class="plan-btn plan-btn--ghost is-danger" :disabled="workBusy === w.id" @click="removeWork(w)">{{ t('删除') }}</button>
           </div>

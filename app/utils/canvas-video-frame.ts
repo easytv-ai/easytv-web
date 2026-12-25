@@ -212,7 +212,7 @@ function seekLanded(current: number, target: number) {
 /** 等到画面实际停在目标时间附近。没到位就返回 false，调用方不能把当前帧当成这一张。 */
 async function seekVideo(video: HTMLVideoElement, time: number) {
   const target = Math.max(0, time)
-  if (seekLanded(video.currentTime, target) && video.readyState >= 2)
+  if (Math.abs(video.currentTime - target) < 0.001 && video.readyState >= 2)
     return true
   return await new Promise<boolean>((resolve) => {
     let settled = false
@@ -365,6 +365,16 @@ export async function captureVideoFrame(
   src: string,
   timeSec: number,
 ): Promise<{ blob: Blob, width: number, height: number, time: number }> {
+  // 多镜衔接先在浏览器拿到完整文件。没有 Range 支持的地址直接 seek 会停在片头。
+  if (timeSec === Infinity && !/^(blob:|data:)/i.test(src)) {
+    const url = URL.createObjectURL(await fetchReadableVideoBlob(src))
+    try {
+      return await captureVideoFrame(url, timeSec)
+    }
+    finally {
+      URL.revokeObjectURL(url)
+    }
+  }
   const snap = Number.isFinite(timeSec) ? ossVideoSnapshotUrl(src, timeSec, 1280, 'accurate') : ''
   if (snap) {
     try {
@@ -390,10 +400,11 @@ export async function captureVideoFrame(
   try {
 
     const duration = Number.isFinite(video.duration) ? video.duration : 0
+    if (timeSec === Infinity && duration <= 0) throw new Error('duration')
     let target = Math.max(0, timeSec)
     if (duration > 0) {
       // 尾帧略提前，避免部分编码 seek 不到 duration
-      const max = Math.max(0, duration - 0.04)
+      const max = Math.max(0, duration - (timeSec === Infinity ? 0.001 : 0.04))
       target = Math.min(target, max)
     }
 

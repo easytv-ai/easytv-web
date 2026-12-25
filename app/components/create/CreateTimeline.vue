@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import assetApi from '~/api/asset'
 import canvasApi from '~/api/canvas'
-import { composeApi, timelineApi } from '~/api/screenplay'
-import type { Asset, ComposeJob, NodeCandidate, Shot, ShotReviewReason, Timeline, TimelineClip, TimelineEstimate } from '~/types/creative'
-import { startHiddenAwarePoll } from '~/utils/hidden-poll'
+import { timelineApi } from '~/api/screenplay'
+import type { Asset, NodeCandidate, Shot, ShotReviewReason, Timeline, TimelineClip, TimelineEstimate } from '~/types/creative'
+import { resolveMediaUrl } from '~/utils/media'
 import { candidateReviewState, clipEffectiveAssetId, clipSourceDuration, clipUsesRejected, duplicateClip, ensureClipIds, estimateTimeline, moveClip, selectableCandidates, subtitleSourceNodes, timelineSaveOutcome, trimmedDuration, unusableClips } from '~/utils/timeline'
 
 /**
@@ -67,6 +67,7 @@ function notify(title: string, color: 'neutral' | 'error' = 'neutral') {
 }
 
 async function load() {
+  clearPreview()
   if (!props.canvasId)
     return
   loading.value = true
@@ -142,6 +143,7 @@ const saveError = ref('')
 const conflict = ref(false)
 
 function markDirty() {
+  clearPreview()
   dirty = true
   serverEstimate.value = null
   if (saveTimer)
@@ -393,63 +395,54 @@ function confirmReject() {
     void submitReview(cand, 'rejected', form.reason, form.note)
 }
 
-// ---- 整段低清试听（API.md 25.4）：走合成接口 preview=true，与正式合成互不影响 ----
-const PREVIEW_POLL_MS = 3000
-const previewJob = ref<ComposeJob | null>(null)
+// 预览在当前页面渲染，不上传临时视频。
+const previewUrl = ref('')
 const previewBusy = ref(false)
 const previewError = ref('')
-let stopPreviewPoll = () => {}
-const previewActive = computed(() => previewJob.value ? previewJob.value.status === 0 || previewJob.value.status === 1 : false)
-const previewProgress = computed(() => Math.min(100, Math.max(previewJob.value?.status === 2 ? 100 : 2, Number(previewJob.value?.progress) || 0)))
-const previewUrl = computed(() => previewJob.value?.status === 2 && previewJob.value.output_url ? resolveMediaUrl(previewJob.value.output_url) : '')
-const canPreview = computed(() => !!timeline.value && enabledCount.value > 0 && !unusable.value.length && !previewBusy.value && !previewActive.value && !conflict.value)
+const previewProgress = ref(0)
+const canPreview = computed(() => !!timeline.value && enabledCount.value > 0 && !unusable.value.length && !previewBusy.value && !conflict.value)
+let revision = 0
+
+function clearPreview() {
+  revision++
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+  previewUrl.value = ''
+  previewError.value = ''
+  previewBusy.value = false
+}
 
 async function generatePreview() {
-  if (!props.canvasId || !canPreview.value)
-    return
-  previewError.value = ''
+  if (!props.canvasId || !canPreview.value) return
+  clearPreview()
+  const run = revision
+  const canvas = props.canvasId
   previewBusy.value = true
+  previewProgress.value = 0
   try {
     const tl = await flush()
+    if (revision !== run) return
     if (!tl) {
       previewError.value = t('时间线保存失败，请稍后重试')
       return
     }
-    const res = await composeApi.create(props.canvasId, { timeline: tl, preview: true })
+    const res = await timelineApi.inputs(canvas, tl)
+    if (revision !== run) return
     if (!res?.success || !res.data) {
-      previewError.value = res?.message || t('提交失败')
+      previewError.value = res?.message || t('create.timeline.preview.fail')
       return
     }
-    previewJob.value = res.data
-    if (res.message)
-      notify(res.message)
-    stopPreviewPolling()
-    stopPreviewPoll = startHiddenAwarePoll(() => pollPreview(), PREVIEW_POLL_MS)
+    const { renderStudioPreview } = await import('~/utils/create-film')
+    if (revision !== run) return
+    const blob = await renderStudioPreview(res.data, ({ progress }) => {
+      if (run === revision) previewProgress.value = Math.max(previewProgress.value, Math.min(99, progress))
+    })
+    if (run === revision) previewUrl.value = URL.createObjectURL(blob)
+  }
+  catch {
+    if (run === revision) previewError.value = t('create.timeline.preview.fail')
   }
   finally {
-    previewBusy.value = false
-  }
-}
-
-function stopPreviewPolling() {
-  stopPreviewPoll()
-  stopPreviewPoll = () => {}
-}
-
-async function pollPreview() {
-  const job = previewJob.value
-  if (!job)
-    return
-  const res = await composeApi.get(job.id)
-  if (!res?.success || !res.data)
-    return
-  previewJob.value = res.data
-  if (res.data.status === 2) {
-    stopPreviewPolling()
-  }
-  else if (res.data.status === -1) {
-    stopPreviewPolling()
-    previewError.value = res.data.error || t('create.timeline.preview.fail')
+    if (run === revision) previewBusy.value = false
   }
 }
 
@@ -623,7 +616,7 @@ onMounted(() => {
   void ensureModelNames()
 })
 onBeforeUnmount(() => {
-  stopPreviewPolling()
+  clearPreview()
   if (saveTimer) {
     clearTimeout(saveTimer)
     void save()
@@ -654,7 +647,7 @@ onBeforeUnmount(() => {
         </button>
         <button type="button" class="studio-chip" :disabled="!canPreview" :title="t('create.timeline.preview.hint')" @click="generatePreview">
           <UIcon name="i-lucide-play-circle" class="size-3.5" />
-          {{ previewBusy || previewActive ? t('create.timeline.preview.busy') : previewJob ? t('create.timeline.preview.again') : t('create.timeline.preview.generate') }}
+          {{ previewBusy ? t('create.timeline.preview.busy') : previewUrl ? t('create.timeline.preview.again') : t('create.timeline.preview.generate') }}
         </button>
       </div>
       <p v-if="locked" class="create-hint">{{ t('create.timeline.lock.readonly') }}</p>
@@ -663,15 +656,14 @@ onBeforeUnmount(() => {
         <CreateProductionReport :canvas-id="canvasId" />
       </div>
 
-      <div v-if="previewJob || previewError" class="ctl-preview">
-        <div v-if="previewActive" class="create-progress">
+      <div v-if="previewBusy || previewUrl || previewError" class="ctl-preview">
+        <div v-if="previewBusy" class="create-progress">
           <div class="create-progress__bar"><i :style="{ width: `${previewProgress}%` }" /></div>
-          <span>{{ previewJob?.status === 0 ? t('create.timeline.preview.queued') : t('create.timeline.preview.progress', { n: previewProgress }) }}</span>
+          <span>{{ t('create.timeline.preview.progress', { n: previewProgress }) }}</span>
         </div>
         <template v-else-if="previewUrl">
           <video class="ctl-preview__video" :src="previewUrl" controls playsinline preload="metadata" />
           <p class="create-hint">{{ t('create.timeline.preview.note') }}</p>
-          <p v-if="previewJob?.warning" class="create-hint">{{ previewJob.warning }}</p>
         </template>
         <p v-if="previewError" class="publish-error">{{ t('create.timeline.preview.failMsg', { msg: previewError }) }}</p>
       </div>

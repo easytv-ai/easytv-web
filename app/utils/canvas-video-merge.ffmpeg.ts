@@ -835,7 +835,6 @@ async function extractSpreadFrameBlobsJob(
       const out = `spread-${outs.length}.jpg`
       outs.push(out)
       let at = start
-      let got = false
       for (let attempt = 0; attempt < 3 && at >= 0; attempt++) {
         const args = ['-y']
         if (at > 0)
@@ -843,15 +842,16 @@ async function extractSpreadFrameBlobsJob(
         args.push('-i', input, '-vf', `scale=${DISTILL_FRAME_WIDTH}:-2`, '-frames:v', '1', '-q:v', '3', out)
         const code = await ffmpeg.exec(args)
         if (code === 0) {
-          got = true
-          break
+          // 估算时长越过片尾时，FFmpeg 可能成功退出但没有写出文件。
+          const frame = await outputBlob(ffmpeg, out, 'image/jpeg').catch(() => null)
+          if (frame) {
+            blobs.push(frame)
+            break
+          }
         }
         await ffmpeg.deleteFile(out).catch(() => undefined)
         at = Math.round(Math.max(0, at - 0.5) * 1000) / 1000
       }
-      if (!got)
-        continue
-      blobs.push(await outputBlob(ffmpeg, out, 'image/jpeg'))
     }
     if (!blobs.length)
       throw new MergeVideoError('encode')
@@ -887,7 +887,7 @@ export const detectTimelineCuts = serial(async (clip: EditClip) => {
   }
 })
 
-export const renderTimeline = serial(async (clips: EditClip[], report: (progress: MergeVideoProgress) => void, layers: EditLayer[] = []) => {
+export const renderTimeline = serial(async (clips: EditClip[], report: (progress: MergeVideoProgress) => void, layers: EditLayer[] = [], size?: { width: number, height: number }) => {
   const ffmpeg = await loadFfmpeg(report)
   const layerFiles: string[] = []
   const sources = new Map<string, { file: string, audio: boolean }>()
@@ -946,7 +946,7 @@ export const renderTimeline = serial(async (clips: EditClip[], report: (progress
       }
       extra.push({ layer, file, audio })
     }
-    const args = timelineArgs(clips.map(clip => ({ clip, ...sources.get(clip.url)! })), extra)
+    const args = timelineArgs(clips.map(clip => ({ clip, ...sources.get(clip.url)! })), extra, size)
     ffmpeg.on('progress', progress)
     if (await ffmpeg.exec(args) !== 0)
       throw new MergeVideoError('encode')

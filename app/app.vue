@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { slowTaskCount } from '~/utils/task-wait'
 import { LOGIN_MODAL_REQUIRED, OPEN_LOGIN_COOKIE, type LoginModalTab } from '~/utils/login-modal'
+import { useOverflowTitles } from '~/composables/useOverflowTitles'
+
+useOverflowTitles()
 
 const { t } = useI18n()
 const config = useRuntimeConfig()

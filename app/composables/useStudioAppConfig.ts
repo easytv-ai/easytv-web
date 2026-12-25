@@ -36,6 +36,7 @@ export interface GrowthConfig {
    * 运营要能立刻换默认，而不是等发版。
    */
   compose_image_model: string
+  compose_watermark?: boolean
   compose_video_model: string
   compose_audio_model: string
   /** 运营配的看图文本模型（反推提示词 / 智能识别），空串表示按偏好自动挑 */
@@ -80,6 +81,7 @@ export function normalizeGrowth(raw: unknown): GrowthConfig | null {
     ugc_monthly_cap: num(g.ugc_monthly_cap),
     ugc_monthly_entries: num(g.ugc_monthly_entries),
     compose_image_model: String(g.compose_image_model ?? ''),
+    compose_watermark: g.compose_watermark === true || g.compose_watermark === 1,
     compose_video_model: String(g.compose_video_model ?? ''),
     compose_audio_model: String(g.compose_audio_model ?? ''),
     vision_text_model: String(g.vision_text_model ?? '').trim(),

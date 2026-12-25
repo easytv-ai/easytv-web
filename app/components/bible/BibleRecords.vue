@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Bible, BibleEpisode, BiblePropChange } from '~/types/creative'
 import type { StudioSelectOption } from '~/components/studio/StudioSelect.vue'
-import { bibleName, episodeNoLabel, factLabel } from '~/utils/bible'
+import { bibleName, episodeNoLabel, factOption } from '~/utils/bible'
 import { recordGenerateView } from '~/utils/bible-record'
 
 const { t } = useI18n()
@@ -36,7 +36,10 @@ function episodeCharacters(e: BibleEpisode) {
 }
 
 function episodeFacts(e: BibleEpisode) {
-  return e.revealed.map(k => props.bible.facts.find(f => f.key === k)).filter(Boolean).map(f => factLabel(f!, 40)).join('；')
+  return e.revealed.flatMap((key) => {
+    const fact = props.bible.facts.find(f => f.key === key)
+    return fact ? [factOption(fact, 40)] : []
+  })
 }
 
 function episodeThreads(e: BibleEpisode) {
@@ -80,7 +83,12 @@ function propChangeLabel(pc: BiblePropChange) {
       <p v-if="e.summary" class="bible-record__summary">{{ e.summary }}</p>
       <dl class="bible-record__facts">
         <div v-if="e.characters.length"><dt>{{ t('出场') }}</dt><dd>{{ episodeCharacters(e) }}</dd></div>
-        <div v-if="e.revealed.length"><dt>{{ t('揭示') }}</dt><dd>{{ episodeFacts(e) }}</dd></div>
+        <div v-if="e.revealed.length">
+          <dt>{{ t('揭示') }}</dt>
+          <dd>
+            <span v-for="(fact, index) in episodeFacts(e)" :key="fact.value" :title="fact.title">{{ index ? '；' : '' }}{{ fact.label }}</span>
+          </dd>
+        </div>
         <div v-if="e.open.length"><dt>{{ t('未解') }}</dt><dd>{{ episodeThreads(e) }}</dd></div>
         <div v-if="e.relationships.length"><dt>{{ t('关系变化') }}</dt><dd>{{ e.relationships.join('；') }}</dd></div>
         <div v-if="e.prop_changes.length"><dt>{{ t('道具变化') }}</dt><dd>{{ e.prop_changes.map(propChangeLabel).join('；') }}</dd></div>

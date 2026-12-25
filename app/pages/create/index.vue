@@ -4,7 +4,6 @@ import canvasApi from '~/api/canvas'
 import projectApi from '~/api/project'
 import taskApi from '~/api/task'
 import { composeApi, screenplayApi } from '~/api/screenplay'
-import mediaApi from '~/api/media'
 import type { DialogueShotsRequest, GenerationModel, Project, Screenplay, ScreenplayEstimate, ScreenplayPlan, Work } from '~/types/creative'
 import { CREATE_ASPECTS, CREATE_MAX_INPUT, CREATE_SECONDS } from '~/components/create/CreateStepInput.vue'
 import { groupLayerNodes, shotNoOf, type LayerFlowNode } from '~/utils/create-layer-nodes'
@@ -591,7 +590,7 @@ function onLocalized(row: Screenplay) {
 watch(lang, () => persistState())
 
 // ---- 第 4 步：合成 ----
-/** 资产齐全时提交后台合成。 */
+/** 成片在浏览器拼接，上传后的素材可直接发布。 */
 type MergeClip = { id: string, url: string, shot: number, assetId: number, seconds: number }
 const mergeClips = ref<MergeClip[]>([])
 const missingShots = computed(() => Math.max(0, (plan.value?.shots.length ?? 0) - mergeClips.value.length))
@@ -688,6 +687,7 @@ async function finishFilm(url: string, assetId: number) {
   await goStep(5)
 }
 
+// 只查询升级前已提交的任务，新的合成不再创建服务端作业。
 const filmJob = ref(0)
 let filmClosed = false
 onBeforeUnmount(() => { filmClosed = true })
@@ -735,8 +735,11 @@ async function startCompose() {
     return
   if (filmJob.value)
     return followFilm()
+  const canvas = canvasId.value
+  const current = () => !filmClosed && canvasId.value === canvas && step.value === 4
   if (!mergeClips.value.length)
     await loadMergeClips()
+  if (!current() || composing.value) return
   if (!mergeClips.value.length) {
     error.value = t('还没有生成成功的镜头视频')
     return
@@ -751,38 +754,33 @@ async function startCompose() {
       await finishFilm(only.url, only.assetId)
       return
     }
-    if (mergeClips.value.length <= 24 && mergeClips.value.every(clip => clip.assetId > 0)
-      && (await mediaApi.actions()).data?.some(a => a.action === 'compose' && a.available)) {
-      const res = await composeApi.create(canvasId.value, {
-        clip_order: mergeClips.value.map(clip => clip.id), screenplay_id: screenplay.value?.id, subtitles: false, voice: false,
-      })
-      if (!res?.success || !res.data?.id)
-        throw new Error(res.message || t('canvas.compose.submitFail'))
-      filmJob.value = res.data.id
-      persistState()
-      notify(t('canvas.remix.accepted'))
-      await followFilm()
-      return
-    }
-    const { mergeVideoBlobs } = await import('~/utils/canvas-video-merge.ffmpeg')
-    const blob = await mergeVideoBlobs(mergeClips.value.map(clip => clip.url), (progress) => {
+    const { renderStudioFilm } = await import('~/utils/create-film')
+    if (!current()) return
+    const watermark = !!growth.value?.compose_watermark && !isMember.value
+    const blob = await renderStudioFilm(mergeClips.value, plan.value?.aspect, watermark, (progress) => {
+      if (!current()) return
       mergePhase.value = progress.phase
-      mergeProgress.value = Math.min(99, Math.max(2, progress.progress))
+      mergeProgress.value = Math.max(mergeProgress.value, Math.round(progress.progress * 0.9))
       if (progress.index)
         mergeRead.value = { n: progress.index, total: progress.total || mergeClips.value.length }
     })
+    if (!current()) return
     mergePhase.value = 'uploading'
-    mergeProgress.value = 100
+    mergeProgress.value = 90
     const file = new File([blob], `${plan.value?.title || 'film'}.mp4`, { type: 'video/mp4' })
-    const uploaded = await assetApi.upload(file, { canvasId: canvasId.value }, 'compose')
+    const uploaded = await assetApi.upload(file, { canvasId: canvas }, 'compose', undefined, (percent) => {
+      if (current()) mergeProgress.value = Math.min(99, 90 + Math.round(percent / 10))
+    })
+    if (!current()) return
     if (!uploaded?.success || !uploaded.data?.url) {
       error.value = uploaded?.message || t('canvas.merge.uploadFail')
       return
     }
+    mergeProgress.value = 100
     await finishFilm(resolveMediaUrl(uploaded.data.url), uploaded.data.id)
   }
   catch (cause) {
-    error.value = mergeFailText(cause)
+    if (current()) error.value = mergeFailText(cause)
   }
   finally {
     composing.value = false
@@ -803,9 +801,8 @@ function openPublish() {
   publishOpen.value = true
 }
 
-async function onPublished(work: Work) {
+function onSubmitted(work: Work) {
   track('create_publish', { screenplay_id: screenplay.value?.id, work_id: work.id })
-  await navigateTo(localePath(`/watch/${work.id}`))
 }
 
 const canvasHref = computed(() => canvasId.value ? localePath(`/canvas?id=${canvasId.value}`) : '')
@@ -813,7 +810,7 @@ const canvasHref = computed(() => canvasId.value ? localePath(`/canvas?id=${canv
 const bibleHref = computed(() => screenplay.value?.project_id ? localePath(`/bible?project=${screenplay.value.project_id}`) : '')
 
 async function restart() {
-  if (navigationBusy.value)
+  if (navigationBusy.value || !await canLeaveLayers())
     return
   if (planDirty.value && !(await confirm({
     title: t('create.studio.restartTitle'),
@@ -907,7 +904,16 @@ function stageTarget(target: Stage): Step {
   return target
 }
 
+async function canLeaveLayers() {
+  if (step.value !== 3 || !layersRunning.value || resuming.value) return true
+  return confirm({
+    title: t('create.leave.title'), message: t('create.leave.message'),
+    confirmText: t('create.leave.confirm'), cancelText: t('create.leave.stay'),
+  })
+}
+
 async function goStep(next: Step) {
+  if (next !== 3 && canvasId.value && !await canLeaveLayers()) return
   showModels.value = false
   error.value = ''
   step.value = next
@@ -1303,7 +1309,7 @@ function onPrimary() {
       :project-id="projectId || undefined"
       :canvas-id="canvasId || undefined"
       @close="publishOpen = false"
-      @published="onPublished"
+      @submitted="onSubmitted"
     />
   </section>
 </template>

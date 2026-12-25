@@ -24,8 +24,6 @@ type HeroItem = {
 const featured = ref<HeroItem[]>([])
 
 function applyFeatured(items: HeroItem[]) {
-  if (!items.length)
-    return
   featured.value = items
   index.value = 0
   playCurrentVideo()
@@ -71,9 +69,25 @@ async function loadFeatured() {
     }])
     return
   }
+  fallback = true
+  await loadWorks()
+}
+
+let fallback = false
+let request = 0
+watch(useWorkChanges().change, (event) => {
+  if (!fallback) return
+  const hidden = hiddenWorkId(event)
+  if (hidden)
+    featured.value = featured.value.filter(item => item.key !== `work-${hidden}`)
+  void loadWorks()
+})
+
+async function loadWorks() {
+  const token = ++request
   try {
     const feed = await workApi.feed({ page: 1, page_size: 30 })
-    if (feed?.success && feed.data) {
+    if (token === request && feed?.success && feed.data) {
       applyFeatured([...feed.data.items]
         .sort((a, b) => b.like_count - a.like_count)
         .slice(0, 5)

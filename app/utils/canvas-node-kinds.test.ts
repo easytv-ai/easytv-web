@@ -249,6 +249,15 @@ describe('canvasCommentNodeHint', () => {
     expect(canvasCommentNodeHint(nodes, 'missing')).toBeNull()
   })
 
+  it('长摘要保留清理后的全文供悬停查看', () => {
+    const text = '夜雨中的街道'.repeat(10)
+    const node = { id: 'long', position: { x: 0, y: 0 }, data: { kind: 'text', content: `<p>${text}</p>` } }
+    expect(canvasCommentNodeHint([node], node.id)).toMatchObject({
+      excerpt: `${text.slice(0, 42)}…`,
+      fullText: text,
+    })
+  })
+
   it('图片地址不当摘要，有标签时用标签名', () => {
     const image = [{
       id: 'image-2',

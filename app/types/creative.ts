@@ -209,6 +209,8 @@ export type ModelPromoFields = {
 }
 
 export type GenerationModel = {
+  /** 图生视频首帧需要与输出的像素尺寸完全一致。 */
+  frame_match?: number
   provider: string
   model: string
   type: TaskType
@@ -430,6 +432,8 @@ export type TaskSummary = {
 
 export type GenerationTask = {
   id: number
+  lang?: string
+  skill_id?: number
   task_no: string
   user_id: number
   project_id: number
@@ -464,7 +468,8 @@ export type GenerationTask = {
   reroll_reason?: string
 }
 
-export type WorkStatus = -1 | 0 | 1 | 2
+/** -1 驳回，0 草稿 / 转码，1 已发布，2 已下架，3 待人工审核 */
+export type WorkStatus = -1 | 0 | 1 | 2 | 3
 
 export type Work = {
   id: number
@@ -1546,6 +1551,28 @@ export type TimelineClipEstimate = {
 
 export type TimelineEstimate = { total: number, clips: TimelineClipEstimate[] }
 
+export type TimelineInputs = {
+  timeline: Timeline
+  bgm_url: string
+  watermark: boolean
+  subtitle_text: string
+  clips: {
+    clip_id?: string
+    node_id: string
+    asset_id: number
+    url: string
+    duration: number
+    text: string
+    in?: number
+    out?: number
+    voice_url?: string
+    voice_asset_id?: number
+    orig_volume?: number
+    voice_volume?: number
+    cues?: { start: number, dur: number, text: string }[]
+  }[]
+}
+
 export type TimelineDetail = {
   version: number
   timeline: Timeline
@@ -1593,6 +1620,7 @@ export type GenerationBatchItem = {
   asset_id: number
   /** 上一镜末帧抽好的图片。下一镜用它填首帧槽。还没抽到时没有这个字段 */
   frame_asset_id?: number
+  browser_frame?: { source_asset_id: number, width: number, height: number }
   trim_asset_id?: number
   trim_url?: string
   attempts: number

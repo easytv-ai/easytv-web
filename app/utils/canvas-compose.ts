@@ -1,11 +1,4 @@
-/**
- * 画布多段合成一条（选中的视频节点按阅读顺序交给 POST /user/canvas/:id/compose）。
- * 纯函数，不碰 vue-flow；顺序复用 montageOrder，时间线字段与成片工作室同一套 Timeline。
- *
- * 合成不计积分（成片向导第 4 步同口径）。单次最多 24 镜，超了要分段再拼。
- * 只把 timeline 放进这次合成请求，不调用 timelineApi.save，避免盖掉成片工作室已存的时间线。
- */
-
+/** 画布合成的选区、裁切和时间线。 */
 import type { Timeline, TimelineClip } from '~/types/creative'
 import { montageOrder } from '~/utils/canvas-montage'
 import { canvasFitMediaSize } from '~/utils/canvas-node-kinds'
@@ -29,6 +22,7 @@ export type ComposeSource = {
   y: number
   w: number
   h: number
+  line?: string
   /** 节点声明的时长（秒）；没有就按 5 秒估，与 timeline.trimmedDuration 缺素材回落同口径 */
   duration: number
   /** 入点（秒）；0 或越界按片头 */

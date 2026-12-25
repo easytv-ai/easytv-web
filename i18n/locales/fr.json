@@ -455,13 +455,6 @@
   "发布": "Publier",
   "发布中…": "Publication…",
   "发布为作品": "Publier comme œuvre",
-  "发布作品": "Publier",
-  "点击或拖入成片视频": "Cliquez ou déposez une vidéo",
-  "更换视频": "Changer la vidéo",
-  "只支持视频文件": "Fichiers vidéo uniquement",
-  "选择视频": "Choisir une vidéo",
-  "去画布发布": "Publier sur le canevas",
-  "在画布顶栏点「发布作品」，上传视频即可。": "Cliquez sur « Publier » en haut du canevas et importez une vidéo.",
   "发布后出现在首页「精选成片」，可随时下架": "Une fois publiée, l'œuvre apparaît dans « Vidéos à la une » sur l'accueil ; vous pouvez la retirer à tout moment",
   "发布失败，请稍后重试": "Échec de la publication, réessayez plus tard",
   "发现": "Découvrir",
@@ -3549,7 +3542,8 @@
         "nothing": "Aucun nœud à envoyer",
         "saveMergeFail": "Enregistrement impossible, même après fusion avec les autres modifications du canevas. Actualisez la page et réessayez",
         "saveFail": "Impossible d'enregistrer les résultats sur le canevas",
-        "handedOff": "Le serveur génère {n} nœuds (env. {p} points) et continue même si vous fermez la page",
+        "preparingFrame": "Préparation de la première image dans le navigateur",
+        "handedOff": "{n} nœuds envoyés pour environ {p} crédits. Gardez cette page ouverte pour enchaîner les plans.",
         "continueGenerate": "Générer quand même",
         "serverRunning": "Génération sur le serveur",
         "pausedReason": "En pause : {reason}",
@@ -3567,7 +3561,7 @@
       "batch": {
         "all": "Tout générer en un clic",
         "budget": "Plafond de budget",
-        "serverOrder": "Le serveur génère dans l'ordre des dépendances et continue même si vous fermez la page",
+        "serverOrder": "Gardez cette page ouverte pendant que le navigateur prépare les raccords entre les plans.",
         "progress": "Progression {done}/{total}",
         "spent": "{s} points utilisés / env. {e} prévus",
         "budgetOf": "Budget {b}",
@@ -3583,8 +3577,8 @@
       }
     },
     "leave": {
-      "title": "La génération continue en arrière-plan",
-      "message": "Quitter cette page n’arrête pas la génération. Suivez la progression dans Tâches.",
+      "title": "Quitter la production ?",
+      "message": "Les tâches envoyées continuent. Les plans qui nécessitent le navigateur attendront votre retour à l’étape de génération.",
       "confirm": "Quitter quand même",
       "stay": "Rester"
     },
@@ -3804,7 +3798,7 @@
       "right": "Reculer",
       "remove": "Retirer le clip",
       "loading": "Lecture des médias…",
-      "empty": "Déposez des médias ici ou cliquez pour les importer",
+      "empty": "Déposez des médias ici ou cliquez pour ouvrir la bibliothèque",
       "readError": "Média illisible. Sélectionnez une image ou une vidéo importée.",
       "noCuts": "Aucune transition détectée. Déplacez la tête de lecture pour scinder manuellement.",
       "analysisFailed": "Détection impossible. Réessayez ou scindez manuellement."
@@ -4754,6 +4748,7 @@
       "speech": "Voix",
       "hits": "Accents du plan",
       "inherit": "Toutes les images",
+      "chainInBrowser": "Gardez le canevas ouvert pendant le raccord des plans dans votre navigateur.",
       "autoMerge": "Assembler dans cet onglet"
     },
     "imageEdit": {
@@ -5099,7 +5094,7 @@
     "video": {
       "processing": "Traitement en cours",
       "failed": "Échec du traitement vidéo",
-      "progressHint": "Vidéo en cours de traitement. Suivez son état dans Mes créations.",
+      "progressHint": "Après traitement, la vidéo sera soumise à un modérateur.",
       "refreshStatus": "Actualiser",
       "playbackFailed": "Échec de la lecture vidéo"
     },
@@ -5468,7 +5463,18 @@
       "processHint": "Les visiteurs voient les nœuds, les connexions, certains aperçus des médias et les instructions du canevas partagé.",
       "frozen": "Instantané public nº {id}. Les modifications ultérieures ne sont pas publiées automatiquement.",
       "legacy": "Cette ancienne œuvre n’a pas d’instantané. Si son canevas est public, le contenu actuel sera figé avant la prochaine modification.",
-      "republish": "Confirmer le canevas et republier",
+      "title": "Publier",
+      "dropVideo": "Cliquez ou déposez une vidéo",
+      "replaceVideo": "Changer la vidéo",
+      "videoFilesOnly": "Fichiers vidéo uniquement",
+      "chooseVideo": "Choisir une vidéo",
+      "openCanvas": "Publier sur le canevas",
+      "canvasHint": "Cliquez sur « Publier » en haut du canevas et importez une vidéo.",
+      "submitReview": "Soumettre pour examen",
+      "pendingReview": "En attente de validation",
+      "reviewSubmitted": "Vidéo soumise pour examen",
+      "reviewHint": "La vidéo sera publiée après validation par un modérateur. Suivez son état dans Mes créations.",
+      "republish": "Confirmer le canevas et soumettre",
       "republishHint": "« {name} » ne dispose pas de version publique figée. La republication dévoilera les nœuds, prompts et aperçus actuels et conservera les droits de remix. Pour garder les modifications privées, choisissez la vidéo seule.",
       "autoFrozen": "La version publique de {n} œuvres a été conservée. Vos modifications restent privées.",
       "entryInvalid": "Version indisponible. Soumettez la nouvelle version avant la clôture.",
@@ -5756,7 +5762,6 @@
       "canvasHint": "Relier scénario, acteurs et plans",
       "edit": "Montage IA",
       "editHint": "Découpez, réorganisez et ajustez les clips",
-      "swapProduct": "Mettre mon produit",
       "scene": {
         "film": {
           "headline": "Que filmez-vous aujourd’hui ?",

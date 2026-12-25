@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { batchApi } from '~/api/batch'
+import { prepareCanvasFrames } from '~/composables/useCanvasAssetSource'
 import canvasApi from '~/api/canvas'
 import { startHiddenAwarePoll } from '~/utils/hidden-poll'
 import { timelineApi } from '~/api/screenplay'
@@ -43,8 +44,8 @@ const { t, locale } = useI18n()
  * - 视频 { count, mode: 'fl2v', ratio, resolution, duration, audio? }，首帧走 inputs role=first_frame；模型没有原生音频能力时不传 audio
  * - 音频 { count, duration, segments?, voice? }（分段配音见 API.md 25.1）
  * 任务状态与结果（taskId / assetId / content）写回节点 data 后用 PUT /user/canvas/:id 保存，画布打开即可看到结果。
- * 按层生成与「一键生成全部」都交给服务端批量编排（API.md 13）：依赖顺序、并发排队、预算上限在服务端，关掉页面也继续跑；
- * 这里只轮询批次，把提交出的任务挂到节点上，再由任务轮询取结果。
+ * 按层生成与「一键生成全部」都交给服务端批量编排（API.md 13）：依赖顺序、并发排队、预算上限在服务端，镜头衔接在浏览器取帧；
+ * 批次轮询恢复待处理的首帧，把提交出的任务挂到节点上，再由任务轮询取结果。
  */
 const props = defineProps<{
   canvasId: number
@@ -802,7 +803,9 @@ async function runNode(layer: Layer, node: FlowNode, rerollReason: string[] = []
     return 'failed'
   }
   delete gateBlocked[node.id]
-  const res = await taskApi.create({
+  const canvas = props.canvasId
+  const valid = () => !disposed && canvas === props.canvasId && nodeById(node.id) === node
+  const prepared = await prepareCanvasFrames([{
     type: layer.type,
     model,
     prompt,
@@ -812,7 +815,13 @@ async function runNode(layer: Layer, node: FlowNode, rerollReason: string[] = []
     node_id: node.id,
     project_id: props.projectId || undefined,
     reroll_reason: rerollReason.length ? rerollReason : undefined,
-  })
+  }], props.catalog || [], canvas, valid)
+  if (!valid()) return 'failed'
+  if (!prepared.data?.[0]) {
+    patchNode(node.id, { taskStatus: 'failed', taskError: prepared.message || t('关键帧上传失败') })
+    return 'failed'
+  }
+  const res = await taskApi.create(prepared.data[0])
   if (!res?.success || !res.data) {
     // 并发满：节点保持原状（待生成），由 runLayer 等空位后重试
     if ((res?.data as { reason?: string } | undefined)?.reason === 'concurrency')
@@ -855,7 +864,7 @@ function batchItemOf(layer: Layer, node: FlowNode): BatchItemRequest | null {
   if (layer.key === 'video') {
     const ref = refImageOf(node)
     const chained = shotVideoDepends(node, videoNodes.value, ref?.id || '')
-    if (chained.some(dep => dep.from === 'last_frame')) {
+    if (chained.some(dep => dep.from === 'browser_frame')) {
       const note = shotContinuityNote(String(locale.value || '').toLowerCase().startsWith('zh'))
       if (note && !prompt.includes(note))
         prompt = prompt ? `${prompt}\n${note}` : note
@@ -899,7 +908,7 @@ async function startBatch(targetLayers: Layer[]) {
       const missing = item.depends.find(dep => !included.has(dep.node_id) && !isDone(nodeById(dep.node_id) ?? { id: '', position: { x: 0, y: 0 }, data: {} }))
       if (!missing)
         return true
-      const message = missing.from === 'last_frame'
+      const message = missing.from === 'browser_frame' && videoNodes.value.some(v => v.id === missing.node_id)
         ? t('create.layers.task.missingPrev')
         : (item.type === 'video' ? t('create.layers.task.missingShot') : t('create.layers.task.upstream'))
       patchNode(item.node_id, { taskStatus: 'failed', taskError: message })
@@ -1001,16 +1010,64 @@ function applyBatch() {
   }
 }
 
+let disposed = false
+const processingFrame = ref(0)
+// 网络超时后只重送资产编号，不重复抽帧和上传。
+let preparedFrame: { key: string, assetId: number } | undefined
+async function supplyFrame() {
+  const current = batch.value
+  if (disposed || processingFrame.value || current?.status !== 'running') return
+  const item = current.items?.find(it => it.status === 'waiting' && it.browser_frame)
+  const frame = item?.browser_frame
+  if (!item || !frame) return
+  const valid = () => !disposed && props.canvasId === current.canvas_id && batch.value?.id === current.id
+    && batch.value.status === 'running'
+    && batch.value.items?.some(it => it.id === item.id && it.browser_frame?.source_asset_id === frame.source_asset_id) === true
+  processingFrame.value = item.id
+  try {
+    const key = [current.canvas_id, current.id, item.id, frame.source_asset_id, frame.width, frame.height].join(':')
+    let assetId = preparedFrame?.key === key ? preparedFrame.assetId : 0
+    if (!assetId) {
+      try {
+        const { browserFrameAsset } = await import('~/utils/browser-frame')
+        assetId = await browserFrameAsset(frame.source_asset_id, frame, current.canvas_id, valid)
+        if (assetId) preparedFrame = { key, assetId }
+      }
+      catch {
+        // 明确标记失败，允许用户修复素材后只重试失败项。
+      }
+    }
+    if (!valid()) return
+    const res = await batchApi.frame(current.id, item.id, frame.source_asset_id, assetId)
+    if (!valid()) return
+    if (res?.success && res.data) {
+      preparedFrame = undefined
+      batch.value = res.data
+      applyBatch()
+    }
+    else if (res?.message) {
+      notify(res.message, 'error')
+    }
+  }
+  catch {
+    if (valid()) notify(t('提交失败'), 'error')
+  }
+  finally {
+    processingFrame.value = 0
+  }
+}
+
 let stopBatchPoll = () => {}
 let batchPollOn = false
 
 async function loadBatch() {
-  const res = await batchApi.latest(props.canvasId)
-  if (!res?.success)
-    return
+  const canvas = props.canvasId
+  const res = await batchApi.latest(canvas)
+  if (!res?.success || disposed || props.canvasId !== canvas) return
   batch.value = res.data ?? null
   applyBatch()
   ensureBatchPolling()
+  void supplyFrame()
 }
 
 function ensureBatchPolling() {
@@ -1078,9 +1135,54 @@ const batchBlockedPct = computed(() => {
   return Math.round((batchFailureSplit(b).blocked / b.total) * 100)
 })
 
+// 历史任务的首尾帧可能仍指向视频。重拍前先转成图片，规格不变时沿用原任务的重拍记录。
+async function retakeVideo(node: FlowNode, taskId: number, rerollReason: string[]): ReturnType<typeof taskApi.retake> {
+  const canvas = props.canvasId
+  const valid = () => !disposed && props.canvasId === canvas && Number(nodeById(node.id)?.data.taskId) === taskId
+  const previous = await taskApi.get(taskId)
+  if (!previous?.success || !previous.data || !valid()) return { success: false, message: previous?.message }
+  const task = previous.data
+  const inputs = (task.inputs || []).map(item => ({ ...item }))
+  let changed = false
+  try {
+    const { frameTarget } = await import('~/utils/canvas-image-edit')
+    const { browserFrameAsset } = await import('~/utils/browser-frame')
+    const fit = props.catalog?.some(item => item.model === task.model && item.frame_match === 1)
+    for (const input of inputs) {
+      if (!['first_frame', 'last_frame', 'image'].includes(input.role || '')) continue
+      const target = fit && input.role !== 'last_frame' ? frameTarget(task.params) : null
+      const id = await browserFrameAsset(input.asset_id, target, canvas, valid)
+      if (!id || !valid()) return { success: false, message: t('关键帧上传失败') }
+      if (id !== input.asset_id) {
+        changed = true
+        input.asset_id = id
+      }
+    }
+  }
+  catch {
+    return { success: false, message: t('关键帧上传失败') }
+  }
+  if (!valid()) return { success: false }
+  const options = { reroll_reason: rerollReason, canvas_id: canvas }
+  if (!changed) return taskApi.retake(taskId, options)
+  return taskApi.create({
+    ...options, type: 'video', model: task.model, prompt: task.prompt, params: task.params, inputs,
+    project_id: props.projectId || undefined, node_id: node.id, lang: task.lang, skill_id: task.skill_id,
+  })
+}
+
 async function regenerate(layer: Layer, node: FlowNode) {
-  if (isActive(node))
-    return
+  if (isActive(node) || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    await regenerateNode(layer, node)
+  }
+  finally {
+    batchBusy.value = false
+  }
+}
+
+async function regenerateNode(layer: Layer, node: FlowNode) {
   const taskId = Number(node.data.taskId) || 0
   const status = node.data.taskStatus
   const selected = modelOf(layer, node)
@@ -1095,7 +1197,8 @@ async function regenerate(layer: Layer, node: FlowNode) {
   // 后端 retake 只接受「已成功的视频」（同参数重拍，记 retake_of）；
   // 换过模型、图片 / 音频重新生成、失败或取消后重试都按当前选择的模型新建任务
   if (taskId > 0 && layer.type === 'video' && status === 'succeeded' && !modelChanged) {
-    const res = await taskApi.retake(taskId, { reroll_reason: rerollReason, canvas_id: props.canvasId })
+    const res = await retakeVideo(node, taskId, rerollReason)
+    if (disposed || nodeById(node.id) !== node) return
     if (res?.success && res.data) {
       applyTask(node.id, res.data)
       ensurePolling()
@@ -1185,6 +1288,8 @@ watch(generating, value => emit('running', value), { immediate: true })
 function statusLabel(node: FlowNode) {
   if (isBlocked(node))
     return t('被门禁拦下')
+  if (processingFrame.value && batch.value?.items?.some(item => item.id === processingFrame.value && item.node_id === node.id))
+    return t('create.layers.task.preparingFrame')
   if (waitingIds.value.has(node.id) && !isActive(node))
     return t('create.layers.task.waiting')
   switch (node.data.taskStatus) {
@@ -1231,6 +1336,7 @@ watch(() => props.canvasId, () => void load(), { immediate: true })
 
 onMounted(() => window.addEventListener('keydown', onPreviewKey, true))
 onBeforeUnmount(() => {
+  disposed = true
   emit('running', false)
   window.removeEventListener('keydown', onPreviewKey, true)
   stopBatchPolling()

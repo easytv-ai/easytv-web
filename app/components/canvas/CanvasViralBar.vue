@@ -13,7 +13,6 @@ export type ViralModelChoice = {
 }
 
 const props = withDefaults(defineProps<{
-  background?: boolean
   open: boolean
   /** confirm 先拉片；review 替换素材后再按分镜生成 */
   stage?: 'confirm' | 'review'
@@ -439,7 +438,7 @@ function onSubmit() {
                 <span v-if="clipSeconds.length">{{ t('canvas.imageEdit.remakePreview', { n: clipSeconds.length, seconds: clipSeconds.reduce((sum, n) => sum + n, 0) }) }}</span>
                 <label v-if="clipSeconds.length > 1" class="canvas-viral__auto">
                   <input type="checkbox" :disabled="submitting" :checked="plan.autoMerge !== false" @change="emit('merge', ($event.target as HTMLInputElement).checked)">
-                  {{ background ? t('canvas.remix.mergeBackground') : t('canvas.remix.autoMerge') }}
+                  {{ t('canvas.remix.autoMerge') }}
                 </label>
               </h3>
               <ol class="canvas-viral__shots">

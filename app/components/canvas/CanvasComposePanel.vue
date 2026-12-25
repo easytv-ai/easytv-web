@@ -20,7 +20,7 @@ import StudioSelect from '~/components/studio/StudioSelect.vue'
 
 /**
  * 画布多段合成：选中的视频已按阅读顺序排好，这里定画幅 / 字幕 / 原声 / BGM，
- * 确认后由工作区存画布并提交 compose（不计积分）。
+ * 确认后由浏览器渲染成片（不计积分）。
  */
 const props = withDefaults(defineProps<{
   open: boolean

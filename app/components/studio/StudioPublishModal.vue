@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import campaignApi from '~/api/campaign'
 import assetApi from '~/api/asset'
 import StudioWorkVisibility from '~/components/studio/StudioWorkVisibility.vue'
 import workApi from '~/api/work'
 import type { Asset, Work } from '~/types/creative'
-import { useCampaign } from '~/composables/useCampaign'
 import { resolveMediaUrl } from '~/utils/media'
 import { workVisibilityFields, type WorkVisibility } from '~/utils/work-visibility'
 import { WORK_REGIONS, workFeedLang, workRegionCode } from '~/utils/work-lang'
@@ -27,13 +25,15 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  published: [work: Work]
+  submitted: [work: Work]
 }>()
 
 const toast = useToast()
-const localePath = useLocalePath()
+const { announce, trackProcessing } = useWorkChanges()
 const { openSettings } = useSettingsModal()
 const submitting = ref(false)
+// 关闭后请求仍在进行。即使重新打开弹窗，旧请求也只通知结果，不关新弹窗或跳转。
+let publishingInBackground = false
 const uploading = ref(false)
 const uploadPercent = ref(0)
 const finalizing = ref(false)
@@ -49,7 +49,6 @@ const { names: categories, load: loadCategories } = useContentCategories('work')
 const form = reactive({ title: '', description: '', category: '', cover: '', coverId: undefined as number | undefined, visibility: 'video' as WorkVisibility, region: workFeedLang(locale.value) })
 const error = ref('')
 const coverFrame = ref<{ width: number, height: number } | null>(null)
-const { running: runningCampaign, loadList: loadCampaigns } = useCampaign()
 
 function titleFromName(name: string) {
   const base = name.replace(/\.[a-z0-9]+$/i, '')
@@ -98,34 +97,11 @@ watch(() => props.open, async (open, _previous, onCleanup) => {
   form.visibility = 'video'
   form.region = workFeedLang(locale.value)
   error.value = ''
-  // 发布成功后要给「投稿到活动」入口，提前把活动列表拉好（无活动就不出现）
-  void loadCampaigns()
   // 先等后台启用的分类替换内置兜底，避免提交界面上没有的默认分类。
   await loadCategories()
   if (!closed)
     form.category = categories.value[0] ?? ''
 }, { immediate: true })
-
-/** 一键把刚发布的作品投进进行中的活动（POST /user/work/:id/enter，API.md 8.6） */
-async function enterCampaign(work: Work) {
-  const campaign = runningCampaign.value
-  if (!campaign)
-    return
-  const res = await campaignApi.enter(work.id, campaign.id)
-  if (!res?.success) {
-    toast.add({ title: res?.message || t('投稿失败，请稍后重试'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
-    return
-  }
-  toast.add({
-    title: t('投稿成功，审核通过后出现在投稿墙'),
-    description: campaign.title,
-    color: 'success',
-    close: false,
-    progress: false,
-    orientation: 'horizontal',
-    actions: [{ label: t('查看活动'), onClick: () => void navigateTo(localePath(`/campaign/${campaign.slug}`)) }],
-  })
-}
 
 function onCoverPicked(assets: Asset[]) {
   const asset = assets.find(item => item.type === 'image') || assets[0]
@@ -140,7 +116,7 @@ function onCoverPicked(assets: Asset[]) {
 function onVideoPicked(assets: Asset[]) {
   const asset = assets.find(item => item.type === 'video')
   if (!asset) {
-    error.value = t('只支持视频文件')
+    error.value = t('studio.publish.videoFilesOnly')
     return
   }
   videoPickerOpen.value = false
@@ -173,7 +149,7 @@ async function uploadVideoFile(file: File) {
   if (busy.value)
     return
   if (!isVideoFile(file)) {
-    error.value = t('只支持视频文件')
+    error.value = t('studio.publish.videoFilesOnly')
     return
   }
   finalizing.value = false
@@ -195,7 +171,7 @@ async function uploadVideoFile(file: File) {
       return
     }
     if (res.data.type !== 'video') {
-      error.value = t('只支持视频文件')
+      error.value = t('studio.publish.videoFilesOnly')
       return
     }
     setVideo(res.data)
@@ -208,6 +184,14 @@ async function uploadVideoFile(file: File) {
   }
 }
 
+function closeModal() {
+  if (submitting.value && !publishingInBackground) {
+    publishingInBackground = true
+    toast.add({ title: t('提交中…'), color: 'neutral' })
+  }
+  emit('close')
+}
+
 async function submit() {
   if (busy.value || !video.value || !form.category)
     return
@@ -217,6 +201,7 @@ async function submit() {
     return
   }
   submitting.value = true
+  publishingInBackground = false
   error.value = ''
   try {
     const res = await workApi.publish({
@@ -233,53 +218,27 @@ async function submit() {
       lang: workRegionCode(form.region),
     })
     if (!res?.success || !res.data) {
-      error.value = res?.message || t('发布失败，请稍后重试')
+      const message = res?.message || t('发布失败，请稍后重试')
+      if (publishingInBackground)
+        toast.add({ title: message, description: title, color: 'error' })
+      else
+        error.value = message
       return
     }
     const work = res.data
-    if (work.status !== 1 || (work.playback_status && work.playback_status !== 'ready')) {
-      const failed = work.playback_status === 'failed'
-      toast.add({
-        title: failed ? t('watch.video.failed') : t('watch.video.progressHint'),
-        description: work.title,
-        color: failed ? 'error' : 'neutral',
-        actions: [{ label: t('我的作品'), onClick: () => openSettings('works') }],
-      })
-      emit('close')
-      return
-    }
+    trackProcessing(work)
+    announce({ kind: 'publish', id: work.id, status: work.status })
+    const failed = work.playback_status === 'failed'
     toast.add({
-      title: t('作品已发布到首页'),
+      title: failed ? t('watch.video.failed') : workProcessing(work) ? t('watch.video.progressHint') : t('studio.publish.reviewSubmitted'),
       description: work.title,
-      color: 'success',
-      close: false,
-      progress: false,
-      orientation: 'horizontal',
-      actions: [{ label: t('查看'), onClick: () => void navigateTo(localePath(`/watch/${work.id}`)) }],
+      color: failed ? 'error' : 'neutral',
+      actions: [{ label: t('我的作品'), onClick: () => openSettings('works') }],
     })
-    // 活动投稿引导（API.md 8.6）：有进行中的活动才出现，非阻塞
-    if (runningCampaign.value) {
-      toast.add({
-        title: t('有进行中的活动，投稿参赛可冲榜领奖'),
-        description: runningCampaign.value.title,
-        color: 'neutral',
-        close: true,
-        progress: false,
-        orientation: 'horizontal',
-        actions: [{ label: t('投稿到活动'), onClick: () => void enterCampaign(work) }],
-      })
+    if (!publishingInBackground) {
+      emit('submitted', work)
+      emit('close')
     }
-    // 站外投稿引导（API.md 8.5）：非阻塞，第二条 toast 带去创作伙伴计划的入口
-    toast.add({
-      title: t('发到抖音 / 小红书后，来创作伙伴计划领积分'),
-      color: 'neutral',
-      close: true,
-      progress: false,
-      orientation: 'horizontal',
-      actions: [{ label: t('去投稿'), onClick: () => openSettings('partner') }],
-    })
-    emit('published', work)
-    emit('close')
   }
   finally {
     submitting.value = false
@@ -294,10 +253,10 @@ async function submit() {
       <div class="studio-modal publish-modal publish-modal--fit" role="dialog" aria-modal="true" aria-labelledby="publish-title">
         <header class="asset-picker__head">
           <div>
-            <h2 id="publish-title">{{ t('发布作品') }}</h2>
-            <p>{{ t('发布后出现在首页「精选成片」，可随时下架') }}</p>
+            <h2 id="publish-title">{{ t('studio.publish.title') }}</h2>
+            <p>{{ t('studio.publish.reviewHint') }}</p>
           </div>
-          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="busy" @click="emit('close')">
+          <button type="button" class="trash-modal__close" :aria-label="t('关闭')" :disabled="uploading" @click="closeModal">
             <UIcon name="i-lucide-x" class="size-4" />
           </button>
         </header>
@@ -312,7 +271,7 @@ async function submit() {
               :disabled="busy"
               @click="pickVideoFile"
             >
-              {{ t('更换视频') }}
+              {{ t('studio.publish.replaceVideo') }}
             </button>
           </div>
           <div
@@ -321,7 +280,7 @@ async function submit() {
             :class="{ 'is-drag': dragging, 'is-busy': uploading }"
             role="button"
             tabindex="0"
-            :aria-label="t('点击或拖入成片视频')"
+            :aria-label="t('studio.publish.dropVideo')"
             @click="pickVideoFile"
             @keydown.enter.prevent="pickVideoFile"
             @dragenter.prevent="dragging = true"
@@ -331,7 +290,7 @@ async function submit() {
           >
             <UIcon :name="uploading ? 'i-lucide-loader-circle' : 'i-lucide-upload'" class="size-7" :class="{ 'animate-spin': uploading }" />
             <em v-if="uploading && finalizing">{{ t('assets.videoFinalizing') }}</em>
-            <em v-else>{{ uploading ? t('上传中…') : t('点击或拖入成片视频') }}</em>
+            <em v-else>{{ uploading ? t('上传中…') : t('studio.publish.dropVideo') }}</em>
             <small v-if="uploading && !finalizing && uploadPercent">{{ uploadPercent }}%</small>
             <button
               v-else
@@ -423,7 +382,7 @@ async function submit() {
         <footer class="publish-modal__foot">
           <button type="button" class="plan-btn plan-btn--ghost" :disabled="busy" @click="emit('close')">{{ t('取消') }}</button>
           <button type="button" class="plan-btn plan-btn--solid" :disabled="busy || !form.category || !video" @click="submit">
-            {{ submitting ? t('发布中…') : t('发布') }}
+            {{ submitting ? t('提交中…') : t('studio.publish.submitReview') }}
           </button>
         </footer>
       </div>
@@ -440,7 +399,7 @@ async function submit() {
     />
     <CanvasAssetPicker
       :open="videoPickerOpen"
-      :title="t('选择视频')"
+      :title="t('studio.publish.chooseVideo')"
       :canvas="Boolean(canvasId)"
       upload-source="upload"
       single

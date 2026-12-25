@@ -148,6 +148,7 @@ function stopPreview(event: Event) {
   video.currentTime = 0
 }
 
+watch(useWorkChanges().change, onEntered)
 watch(sort, () => {
   void reloadEntries()
 })

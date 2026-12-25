@@ -3,10 +3,14 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import assetApi from '~/api/asset'
 import taskApi from '~/api/task'
-import { canvasAssetSessionKey, firstCanvasSave, useCanvasAssetSource } from './useCanvasAssetSource'
+import { canvasAssetSessionKey, firstCanvasSave, prepareCanvasFrames, useCanvasAssetSource } from './useCanvasAssetSource'
 import { useCanvasAssetSession } from './useCanvasAssetSession'
 
-vi.mock('~/api/asset', () => ({ default: { upload: vi.fn(), hold: vi.fn() } }))
+vi.mock('~/api/asset', () => ({ default: { upload: vi.fn(), hold: vi.fn(), get: vi.fn() } }))
+vi.mock('~/utils/canvas-image-edit', async importOriginal => ({
+  ...await importOriginal<typeof import('~/utils/canvas-image-edit')>(),
+  fitVideoFrame: async () => new Blob(['fit'], { type: 'image/jpeg' }),
+}))
 vi.mock('~/api/task', () => ({ default: { create: vi.fn() } }))
 vi.mock('~/api/media', () => ({ default: { create: vi.fn() } }))
 vi.mock('./useStudioRemovalScope', () => ({ useStudioRemovalScope: () => () => ({ valid: () => true }) }))
@@ -17,6 +21,31 @@ afterEach(() => {
 })
 
 describe('画布素材来源', () => {
+  it('多版视频按输出尺寸复用适配后的首帧，保留原节点和普通参考图', async () => {
+    const source = { id: 8, url: 'https://example.org/source.jpg', width: 512, height: 512 }
+    vi.mocked(assetApi.get).mockResolvedValue({ success: true, data: source as any })
+    vi.mocked(assetApi.upload).mockResolvedValueOnce({ success: true, data: { id: 9 } as any })
+      .mockResolvedValueOnce({ success: true, data: { id: 10 } as any })
+    const inputs = [{ asset_id: 8, role: 'first_frame' }, { asset_id: 11, role: 'reference_image' }]
+    const items = ['16:9', '16:9', '9:16'].map(ratio => ({
+      type: 'video' as const, model: 'fit', prompt: '', params: { resolution: '720p', ratio }, inputs,
+    }))
+    const result = await prepareCanvasFrames(items, [{ model: 'fit', frame_match: 1 }], 37, () => true)
+    expect(result.data?.map(item => item.inputs.map(input => input.asset_id))).toEqual([[9, 11], [9, 11], [10, 11]])
+    expect(assetApi.upload).toHaveBeenCalledTimes(2)
+    expect(assetApi.upload).toHaveBeenCalledWith(expect.any(File), { canvasId: 37 }, 'media')
+    expect(inputs[0]?.asset_id).toBe(8)
+  })
+
+  it('适配中切换画布不再上传或提交', async () => {
+    vi.mocked(assetApi.get).mockResolvedValueOnce({ success: true, data: { url: 'https://example.org/source.jpg' } as any })
+    const result = await prepareCanvasFrames([{
+      type: 'video', model: 'fit', prompt: '', params: { resolution: '720p' }, inputs: [{ asset_id: 8, role: 'first_frame' }],
+    }], [{ model: 'fit', frame_match: 1 }], 37, () => false)
+    expect(result.success).toBe(false)
+    expect(assetApi.upload).not.toHaveBeenCalled()
+  })
+
   it('上传和生成同时开始，共用一次首存并绑定真实画布 ID', async () => {
     let id = 0
     const save = vi.fn(async () => { await Promise.resolve(); id = 37 })

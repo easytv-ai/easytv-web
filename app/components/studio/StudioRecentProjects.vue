@@ -12,7 +12,7 @@ const { t } = useI18n()
 const toast = useToast()
 const localePath = useLocalePath()
 const { canRemove, trashProject } = useProjectTrash()
-const { isLoggedIn } = useAuth()
+const { isLoggedIn, user } = useAuth()
 const { openNewProject, openProject } = useStudioNav()
 const { isTeam, teams, loadTeams } = useWorkspace()
 
@@ -21,8 +21,16 @@ const snap = useState<{ items: Project[] } | null>('studio-recent-projects', () 
 const projects = ref<Project[]>(snap.value?.items.slice() ?? [])
 const loaded = ref(Boolean(snap.value))
 const failed = ref(false)
+let request = 0
+const { change, announce, syncRows } = useProjectChanges()
+syncRows(projects, (id) => {
+  projects.value = projects.value.filter(row => row.id !== id)
+  snap.value = { items: projects.value.slice() }
+})
+watch(change, () => { void load() })
 
 function reset() {
+  request++
   projects.value = []
   loaded.value = false
   failed.value = false
@@ -32,9 +40,11 @@ function reset() {
 async function load() {
   if (!isLoggedIn.value)
     return
+  const token = ++request
   failed.value = false
   try {
     const res = await projectApi.list({ page: 1, page_size: LIMIT })
+    if (token !== request) return
     if (!res?.success || !res.data) {
       failed.value = projects.value.length === 0
       toast.add({ title: res?.message || t('加载失败，请稍后重试'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
@@ -45,11 +55,12 @@ async function load() {
     failed.value = false
   }
   catch {
+    if (token !== request) return
     failed.value = projects.value.length === 0
     toast.add({ title: t('加载失败，请稍后重试'), color: 'error', close: false, progress: false, orientation: 'horizontal' })
   }
   finally {
-    loaded.value = true
+    if (token === request) loaded.value = true
   }
 }
 
@@ -103,12 +114,6 @@ function closeComments() {
   commentOpen.value = false
 }
 
-function onOpenCountChange(projectId: number, delta: number) {
-  const row = projects.value.find(item => item.id === projectId)
-  if (row)
-    row.open_comments = Math.max(0, (row.open_comments || 0) + delta)
-}
-
 function openBible(item: Project) {
   menuFor.value = null
   void navigateTo(localePath(`/bible?project=${item.id}`))
@@ -157,7 +162,7 @@ async function submitRename() {
       notify(res?.message || t('重命名失败'), 'error')
       return
     }
-    item.name = name
+    announce({ kind: 'rename', id: item.id, name })
     renameOpen.value = false
     renameTarget.value = null
   }
@@ -170,14 +175,14 @@ async function moveProject(item: Project) {
   menuFor.value = null
   if (!(await moveWithPreview(item)))
     return
-  await load()
+  announce({ kind: 'move', id: item.id })
 }
 
 async function removeProject(item: Project) {
   menuFor.value = null
   if (!(await trashProject(item)))
     return
-  await load()
+  announce({ kind: 'trash', id: item.id })
   notify(t('已移到回收站'))
 }
 
@@ -210,14 +215,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onRenameKeydown, true)
 })
 
-watch(isLoggedIn, (on) => {
+watch([isLoggedIn, () => user.value?.id], ([on]) => {
+  reset()
   if (on) {
     dropped.value = false
     void load()
   }
   else {
     dropped.value = true
-    reset()
   }
 })
 
@@ -350,7 +355,6 @@ onActivated(() => {
       :open="commentOpen"
       :project="commentTarget"
       @close="closeComments"
-      @open-count-change="onOpenCountChange"
     />
 
     <Teleport to="body">

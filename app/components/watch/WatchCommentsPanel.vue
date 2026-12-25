@@ -35,13 +35,21 @@ const { user } = useAuth()
 const { requireLogin } = useRequireLogin()
 
 const PAGE_SIZE = 20
-const list = ref<WorkComment[]>([])
-const total = ref(0)
-const page = ref(1)
-// 内嵌评论在客户端首次挂载时加载，服务端首屏也保留相同的加载状态。
-const loading = ref(Boolean(active.value && props.workId))
-const loadingMore = ref(false)
-const failed = ref(false)
+const { items: list, total, loading: fetching, loadingMore, failed, hasMore, reload, loadMore, prepend, removeById, adopt } = useStudioPaged<WorkComment>({
+  pageSize: PAGE_SIZE,
+  query: () => props.workId,
+  async fetch(page, pageSize) {
+    const id = props.workId
+    const res = await workApi.comments(id, { page, page_size: pageSize }).catch(() => null)
+    if (id !== props.workId) return null
+    if (!res?.success || !res.data) {
+      notify(res?.message || t('评论加载失败'), 'error')
+      return null
+    }
+    return res.data
+  },
+})
+const loading = computed(() => fetching.value || (import.meta.server && active.value && !!props.workId))
 const posting = ref(false)
 const deleting = ref<number | null>(null)
 const expanding = ref<number | null>(null)
@@ -51,7 +59,6 @@ const replyTo = ref<WorkComment | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 
-const hasMore = computed(() => list.value.length < total.value)
 const isOwner = computed(() => Boolean(user.value?.id && user.value.id === props.ownerId))
 const canSend = computed(() => Boolean(draft.value.trim()) && !posting.value)
 
@@ -88,48 +95,9 @@ function canDelete(item: WorkComment) {
   return Boolean(item.mine || isOwner.value)
 }
 
-async function load(reset = true) {
-  if (!props.workId)
-    return
-  if (reset) {
-    page.value = 1
-    loading.value = true
-    failed.value = false
-    opened.value = new Set()
-  }
-  else {
-    loadingMore.value = true
-  }
-  try {
-    const res = await workApi.comments(props.workId, { page: page.value, page_size: PAGE_SIZE })
-    if (!res?.success || !res.data) {
-      if (!reset)
-        page.value = Math.max(1, page.value - 1)
-      failed.value = list.value.length === 0
-      notify(res?.message || t('评论加载失败'), 'error')
-      return
-    }
-    list.value = reset ? res.data.items : [...list.value, ...res.data.items]
-    total.value = res.data.total
-    failed.value = false
-  }
-  catch {
-    if (!reset)
-      page.value = Math.max(1, page.value - 1)
-    failed.value = list.value.length === 0
-    notify(t('评论加载失败'), 'error')
-  }
-  finally {
-    loading.value = false
-    loadingMore.value = false
-  }
-}
-
-async function loadMore() {
-  if (loadingMore.value || !hasMore.value)
-    return
-  page.value += 1
-  await load(false)
+function load() {
+  opened.value = new Set()
+  return reload()
 }
 
 function isOpen(id: number) {
@@ -153,10 +121,11 @@ function setOpen(id: number, on: boolean) {
 async function expandReplies(item: WorkComment) {
   if (expanding.value)
     return
+  const replies = item.replies
   expanding.value = item.id
   try {
     const res = await workApi.replies(item.id, { page: 1, page_size: 100 })
-    if (res?.success && res.data)
+    if (res?.success && res.data && replies === item.replies)
       item.replies = res.data.items
   }
   finally {
@@ -187,23 +156,28 @@ async function submit() {
     return
   if (!requireLogin())
     return
+  const id = props.workId
+  const parentId = replyTo.value?.id
   posting.value = true
   try {
-    const res = await workApi.comment(props.workId, { content, parent_id: replyTo.value?.id })
+    const res = await workApi.comment(id, { content, parent_id: parentId })
+    if (id !== props.workId) return
     if (!res?.success || !res.data) {
       notify(res?.message || t('发表失败'), 'error')
       return
     }
     const created = res.data
-    const thread = replyTo.value ? threadOf(replyTo.value.id) : undefined
+    const thread = parentId ? threadOf(parentId) : undefined
     if (thread) {
       thread.replies = [...(thread.replies ?? []), created]
       thread.reply_count += 1
       setOpen(thread.id, true)
     }
+    else if (parentId) {
+      void load()
+    }
     else {
-      list.value = [{ ...created, replies: [] }, ...list.value]
-      total.value += 1
+      prepend({ ...created, replies: [] })
     }
     draft.value = ''
     replyTo.value = null
@@ -219,12 +193,14 @@ async function submit() {
 async function remove(item: WorkComment, parent?: WorkComment) {
   if (deleting.value)
     return
+  const id = props.workId
   const ok = await confirm({ message: t('删除这条评论？'), danger: true, confirmText: t('删除') })
-  if (!ok)
+  if (!ok || id !== props.workId)
     return
   deleting.value = item.id
   try {
     const res = await workApi.removeComment(item.id)
+    if (id !== props.workId) return
     if (!res?.success) {
       notify(res?.message || t('删除失败'), 'error')
       return
@@ -236,8 +212,7 @@ async function remove(item: WorkComment, parent?: WorkComment) {
     }
     else {
       removed += item.reply_count
-      list.value = list.value.filter(c => c.id !== item.id)
-      total.value = Math.max(0, total.value - 1)
+      removeById(item.id)
     }
     emit('countChange', -removed)
   }
@@ -260,8 +235,9 @@ function onInputKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(() => [active.value, props.workId] as const, ([on]) => {
-  if (!on || !import.meta.client)
+watch([active, () => props.workId], ([on, id], [, previous]) => {
+  if (previous && previous !== id) adopt([], 0)
+  if (!on || !id || !import.meta.client)
     return
   draft.value = ''
   replyTo.value = null
@@ -302,7 +278,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
           <div v-if="loading" class="watch-comments__empty">{{ t('加载中…') }}</div>
           <div v-else-if="failed && !list.length" class="watch-comments__empty">
             <strong>{{ t('评论加载失败') }}</strong>
-            <button type="button" class="wc-more wc-more--page" @click="load(true)">{{ t('重试') }}</button>
+            <button type="button" class="wc-more wc-more--page" @click="load()">{{ t('重试') }}</button>
           </div>
           <div v-else-if="!list.length" class="watch-comments__empty" @click="inputRef?.focus()">
             <span class="watch-comments__empty-icon" aria-hidden="true">
